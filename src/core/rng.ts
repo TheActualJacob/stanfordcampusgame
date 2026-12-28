@@ -1,0 +1,5 @@
+/** Deterministic RNG (mulberry32). Seed world generation from positions/ids so every client sees the same world. */
+export type Rng = (() => number) & { int(n: number): number; range(a: number, b: number): number; pick<T>(a: readonly T[]): T; chance(p: number): boolean };
+export function rng(seed: number | string): Rng { let s = typeof seed === 'string' ? hash(seed) : seed >>> 0; const f = (() => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }) as Rng; f.int = n => Math.floor(f() * n); f.range = (a, b) => a + (b - a) * f(); f.pick = a => a[Math.floor(f() * a.length)]; f.chance = p => f() < p; return f; }
+export function hash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+export const hash2 = (x: number, z: number) => { let h = (Math.round(x * 10) * 73856093) ^ (Math.round(z * 10) * 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
