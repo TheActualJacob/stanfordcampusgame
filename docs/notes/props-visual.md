@@ -31,6 +31,7 @@ Street furniture, signs, signals, fences, bikes, cafe terraces, poles and wires,
 - Ramps are static, because vehicle wheels only feel ground and static colliders.
 - Damping grows with time, otherwise a round bin rolls down the street for minutes.
 - Lamp output is set for equal light on the ground whatever the height (`cd` in `lights.ts`).
+- Painted pools multiply the picture, so overlapping ones would multiply each other and burn the ground out. `Lights.share` dims them until their product equals the sum.
 
 - `batch.ts` adds its draws after three's own (empty) draw call and needs our program to be bound. `src/core/shaders.ts` leaves that call out while a shader is still being built, so `draw()` checks the program first.
 

@@ -1,6 +1,6 @@
 # Landmarks 2: plaza, stadium, museum, halls, dish, downtown
 
-Fifteen places outside the campus core, modelled in code. No copied models, textures or artwork, and no downloaded files. Sources were public facts, the map footprints and public photographs that were only looked at.
+Seventeen places outside the campus core, modelled in code. No copied models, textures or artwork, and no downloaded files. Sources were public facts, the map footprints and public photographs that were only looked at.
 
 ## What exists
 
@@ -17,6 +17,7 @@ Fifteen places outside the campus core, modelled in code. No copied models, text
 | `dish.ts` | `dish` | 46 m radio dish at (-890, 2116) |
 | `station.ts` | `station` | Depot and platforms at (393, -1776) |
 | `theatre.ts` | `theatre` | Picture house with a neon marquee at (598, -1986) |
+| `memorials.ts` | `mausoleum`, `angel` | Granite temple with sphinxes at (-22, -1000); marble angel over an altar at (80, -1095). Quiet places: no names carved, and not in `places`, so no mission or photo picks them |
 
 The shared parts are in `kit/`: `builder.ts` (geometry per material), `arch.ts` (walls, openings, roofs), `mass.ts`, `ground.ts`, `water.ts`, `furniture.ts`, `plants.ts`, `sculpt.ts` (figures from smooth volumes). `lights.ts` lights walls at night without scene lights. `materials.ts` and `special.ts` hold the looks.
 
@@ -40,10 +41,6 @@ The shared parts are in `kit/`: `builder.ts` (geometry per material), `arch.ts` 
 
 ## Known gaps
 
-- The concert hall terrace has flower strips from the vegetation system growing through the paving.
-- A ring sculpture from the props system stands in front of the museum steps, and a tree hides part of the museum sign.
-- Trees hide the fountain in the `plaza` hero view and most of the stadium in the `stadium` one.
-- The ground system draws dry grass in the Old Union courtyard, which is a green lawn in reality, and lawn by the bookstore where the real plaza is brick.
 - Buildings have no interiors. Walls are drawn from outside only, so a camera inside a footprint sees loose trim.
 - Downtown has one modelled building, the picture house. The rest of University Avenue is generic.
 - The foot tunnel at the station has no stairs into the depot, because the depot has no interior.

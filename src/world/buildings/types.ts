@@ -38,5 +38,5 @@ export interface SlotMesh {
   /** Walls and glass: linear frame colour, reveal depth (255 = 0.6 m). */ aTrim?: Uint8Array;
   index: Uint32Array; /** Mid level: end of each quarter of the chunk in the index. */ ends?: number[];
 }
-export interface Door { building: string; x: number; y: number; z: number; /** Outward facing heading (contract convention). */ heading: number; width: number; kind: 'main' | 'side' | 'garage' | 'shop' }
+export interface Door { building: string; x: number; y: number; z: number; /** Outward facing heading (contract convention). */ heading: number; width: number; kind: 'main' | 'side' | 'garage' | 'shop'; /** Garages: length of the driveway in front, if there is one. */ drive?: number }
 export interface ChunkMesh { key: number; lod: Lod; slots: SlotMesh[]; /** Near level: what casts its shadow. */ cast?: { position: Float32Array; index: Uint32Array }; solid?: { verts: Float32Array; indices: Uint32Array }; doors: Door[]; /** x, y, z, heading, width, height, kind per window (world space). */ windows?: Float32Array; tris: number; ms: number }

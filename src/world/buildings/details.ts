@@ -114,8 +114,10 @@ export function porch(m: MeshBuilder | null, solid: SolidBuilder | null, w: Wall
 }
 
 /** Concrete drive from the garage to the street, laid on the ground. */
+/** Length of the driveway from a garage on this side to the street, 0 where there is none. */
+export const driveLength = (site: Site, street: number) => (street > 15 || street < 1.5 || site.b.use === 'shed' ? 0 : Math.min(15, street + .6));
 export function driveway(m: MeshBuilder, w: Wall, site: Site, p: SidePlan, ctx: Context, near: boolean) {
-  const o = p.openings.find(q => q.type === 'garage'), s = p.side; if (!o || s.street > 15 || s.street < 1.5 || site.b.use === 'shed') return; const len = Math.min(15, s.street + .6), n = near ? Math.ceil(len / 1.3) : Math.ceil(len / 4), a = o.s0 - .15, b = o.s1 + .15, h = (q: number, d: number) => ctx.height(w.wx(q, d), w.wz(q, d)) + .045, keep = m.tint[S.concrete]; m.shell = false; m.tint[S.concrete] = [176, 171, 162]; w.cells = null;
+  const o = p.openings.find(q => q.type === 'garage'), s = p.side; const len = driveLength(site, s.street); if (!o || !len) return; const n = near ? Math.ceil(len / 1.3) : Math.ceil(len / 4), a = o.s0 - .15, b = o.s1 + .15, h = (q: number, d: number) => ctx.height(w.wx(q, d), w.wz(q, d)) + .045, keep = m.tint[S.concrete]; m.shell = false; m.tint[S.concrete] = [176, 171, 162]; w.cells = null;
   for (let i = 0; i < n; i++) { const d0 = (len * i) / n, d1 = (len * (i + 1)) / n, A = [a, h(a, d0), d0], B = [b, h(b, d0), d0], C = [b, h(b, d1), d1], D = [a, h(a, d1), d1]; w.quad(S.concrete, A, B, C, D, [0, 1, 0]); if (near) for (const [q, r, k] of [[A, D, -1], [B, C, 1]] as const) w.quad(S.concrete, q, r, [r[0], r[1] - .16, r[2]], [q[0], q[1] - .16, q[2]], [k, 0, 0]); } m.tint[S.concrete] = keep; m.shell = true;
 }
 

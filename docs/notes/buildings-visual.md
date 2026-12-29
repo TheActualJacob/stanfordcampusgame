@@ -27,9 +27,10 @@ Vertex attributes are listed in the header of that file. Near walls and the mid 
 - `LOOK` in `buildings/materials.ts`: `weather` (dirt), `glass` (reflectance of homes and of other buildings), `lamps` (night interiors).
 - `TILE`, `BRICK`, `SAND`, `CREAM`, `HOUSE` in `styles.ts`: colours per building.
 - `FAR_TONE` in `volume.ts` and `glassShare` in `generate.ts`: brightness of the far level.
-- `fr_lit` in `rooms.ts`: share of lit windows, near and mid. `FAR_CODE` in `buildings/materials.ts` has its own `.38` for the horizon.
+- `fr_lit` in `rooms.ts`: share of lit windows, near and mid. `FAR_CODE` in `buildings/materials.ts` has its own `.47` for the horizon; keep them equal.
+- Shop signs and lanterns beside front doors are marked by a room class (`SIGN` in `signs.ts`) and lit in `WALL_CODE`. `porchlights.ts` paints the light of the lanterns on wall and ground; `PORCH_ON` is the share of homes that have it on.
 - `day` in `fr_room`: brightness of rooms by day.
-- `fr_skyline` in `rooms.ts`: treeline mirrored in glass.
+- `SKYLINE` in `rooms.ts`: treeline and daylit ground mirrored in glass, also used by `landmarks2`.
 - Quality: `low` drops rooms and tile parallax and halves textures; `medium`, `high` and `ultra` change the tile parallax steps (9, 14, 22).
 
 ## Measured
@@ -49,7 +50,6 @@ Download 5.7 MB. Texture memory about 120 MB at `high` by calculation: two array
 
 - The far level at night is only right on average: shop streets are too dark, streets of houses too bright.
 - Small relief is near only and appears at 140 m: sills, dentils, rafter tails, letters on signs, iron bars.
-- Shop signs do not light up at night.
 - A change of quality in the settings menu reaches these materials after a reload.
 - Open tile ends at the eaves cast a straight shadow.
 - The `homes` view of `tools/hero.sh` (1100, -1500) stands inside a shop, so walls look like floating slabs. Move the camera, the geometry is fine.

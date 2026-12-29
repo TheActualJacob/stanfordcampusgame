@@ -79,6 +79,7 @@ export class Fields {
   update(x: number, z: number) {
     const at = (v: number, step: number, size: number) => Math.round(v / step) * step - size / 2, c = this.coverRect.value, w = this.waysRect.value, cx = at(x, COVER_STEP, COVER_SIZE), cz = at(z, COVER_STEP, COVER_SIZE), wx = at(x, WAYS_STEP, WAYS_SIZE), wz = at(z, WAYS_STEP, WAYS_SIZE), k = this.kerbRect.value, kx = at(x, KERB_STEP, KERB_SIZE), kz = at(z, KERB_STEP, KERB_SIZE);
     if (this.kerbDirty || k.x !== kx || k.y !== kz) { this.kerbDirty = false; k.set(kx, kz, 1 / KERB_SIZE, 1); this.draw(this.kerb, this.kerbScene); }
+    if (++this.look % 45 === 0 && c.w && this.drives().length !== this.garages) this.dirty = true; // houses arrive after the ground
     if (this.dirty || c.x !== cx || c.y !== cz) { this.dirty = false; c.set(cx, cz, 1 / COVER_SIZE, 1); this.drawCover(); }
     if (w.x !== wx || w.y !== wz) { w.set(wx, wz, 1 / WAYS_SIZE, 1); this.drawWays(); }
   }
@@ -86,7 +87,16 @@ export class Fields {
     const R = this.g.renderer, old = R.getRenderTarget(), auto = R.autoClear, a = R.getClearAlpha(), c = R.getClearColor(new THREE.Color());
     R.setRenderTarget(target); R.setClearColor(0x000000, 0); R.autoClear = true; R.render(scene, this.cam); R.setRenderTarget(old); R.setClearColor(c, a); R.autoClear = auto;
   }
+  /** Driveways belong to the buildings and lie a few centimetres above the ground. Drawn as hard here, or grass would grow through them. */
+  private slabs: THREE.Mesh | null = null; private garages = -1; private look = 0;
+  private drives() { const { x, y } = this.coverRect.value; return (this.g.buildings?.doorsNear(x + COVER_SIZE / 2, y + COVER_SIZE / 2, COVER_SIZE * .72) ?? []).filter(d => d.drive); }
+  private driveways() {
+    const list = this.drives(), pos: number[] = [], idx: number[] = []; this.garages = list.length; if (this.slabs) { this.scene.remove(this.slabs); this.slabs.geometry.dispose(); this.slabs = null; } if (!list.length) return;
+    for (const d of list) { const c = Math.cos(d.heading), s = Math.sin(d.heading), h = d.width / 2 + .16, n = Math.ceil(d.drive! / 2.5), b = pos.length / 3; for (let i = 0; i <= n; i++) for (const k of [-1, 1]) { const u = d.drive! * i / n, X = d.x + c * u - s * h * k, Z = d.z + s * u + c * h * k; pos.push(X, this.g.map.top(X, Z) + .16, Z); if (i && k > 0) { const v = b + i * 2; idx.push(v - 2, v - 1, v, v - 1, v + 1, v); } } }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setIndex(idx); this.slabs = new THREE.Mesh(q, this.classOf('driveway')); this.slabs.frustumCulled = false; this.slabs.renderOrder = 1; this.scene.add(this.slabs);
+  }
   private drawCover() {
+    this.driveways();
     const { x, y } = this.coverRect.value; for (const n of this.near.values()) { const v = n.x0 < x + COVER_SIZE && n.x0 + WORLD.chunk > x && n.z0 < y + COVER_SIZE && n.z0 + WORLD.chunk > y; for (const m of n.meshes) m.visible = v; }
     this.cached(this.buildings, this.scene, x, y, COVER_SIZE, k => this.buildingMeshes(k)); this.draw(this.cover, this.scene); this.draw(this.small, this.copyScene); this.readBack();
   }
@@ -124,7 +134,7 @@ export class Fields {
   }
   /** A piece of road below the lid of an underpass: the map shows the street above it there. */
   private under(c: Net['chains'][number], i: number) { if (!c.low) return false; const x = (c.pts[i * 2 - 2] + c.pts[i * 2]) / 2, z = (c.pts[i * 2 - 1] + c.pts[i * 2 + 1]) / 2, cut = this.g.map.cutAt(x, z); return !!cut && !!stripAt(cut, x, z)?.covered; }
-  dispose() { for (const n of this.near.values()) n.kerb?.geometry.dispose(); for (const t of [this.cover, this.ways, this.kerb, this.small]) t.dispose(); for (const o of [...this.buildings.values(), ...this.wayMeshes.values()]) o.traverse(m => (m as THREE.Mesh).geometry?.dispose()); for (const m of [...this.classes.values(), this.wallMat, this.fillMat, this.wayMat, this.kerbMat, this.copy.material]) m.dispose(); this.copy.geometry.dispose(); }
+  dispose() { for (const n of this.near.values()) n.kerb?.geometry.dispose(); this.slabs?.geometry.dispose(); for (const t of [this.cover, this.ways, this.kerb, this.small]) t.dispose(); for (const o of [...this.buildings.values(), ...this.wayMeshes.values()]) o.traverse(m => (m as THREE.Mesh).geometry?.dispose()); for (const m of [...this.classes.values(), this.wallMat, this.fillMat, this.wayMat, this.kerbMat, this.copy.material]) m.dispose(); this.copy.geometry.dispose(); }
 }
 
 interface WayBuffers { pos: number[]; way: number[]; fade: number[]; idx: number[] }

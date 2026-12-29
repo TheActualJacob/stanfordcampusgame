@@ -19,6 +19,16 @@ describe('hooks', () => {
     t = 5000; const a = see(first, 40), second = await world(-700, 1450, 8, () => t); t = 5020; const b = see(second, 20); expect(a.length).toBeGreaterThan(1); expect(b.length).toBe(a.length); const mid = (l: [number, number][]) => [l.reduce((s, p) => s + p[0], 0) / l.length, l.reduce((s, p) => s + p[1], 0) / l.length], [ax, az] = mid(a), [bx, bz] = mid(b); expect(Math.hypot(ax - bx, az - bz)).toBeLessThan(6);
   }, 90000);
 });
+describe('photographs', () => {
+  it('can fill every animal page of the album', async () => {
+    // the camera belongs to gadgets, so a stand-in collects what is offered to it
+    const list: { id: string; kind: string; name: string; rare?: number; hint?: string }[] = [], h = await headless([ground, vegetation, ((g: any) => { g.gadgets = { ...g.gadgets, photo: { add: (s: any) => (list.push(s), () => {}) } }; return { id: 'gadgets' }; }) as any, wildlife], { at: [AT[0], AT[1], 0] }); h.run(1); expect(h.errors).toEqual([]); expect(list.length).toBeGreaterThan(20);
+    // the patterns of src/gameplay/activities/album.ts, tried on `kind:id` and on the name, as it does
+    const pages: Record<string, RegExp> = { squirrel: /squirrel/i, burrow: /burrow/i, coyote: /coyote/i, jay: /\bjay\b/i, crow: /\bcrow\b|raven/i, hummingbird: /hummingbird/i, hawk: /hawk/i, vulture: /vulture/i, duck: /animal:duck|mallard|^a duck$/i, turkey: /turkey(?!.?vulture)/i, barnowl: /barn.?owl/i, deer: /deer/i, egret: /egret|heron/i, lizard: /lizard/i, rabbit: /rabbit|hare/i, dog: /\bdog\b/i };
+    for (const [page, see] of Object.entries(pages)) expect(list.filter(s => see.test(`${s.kind}:${s.id}`) || see.test(s.name)).map(s => s.id), page).not.toEqual([]);
+    for (const s of list.filter(s => s.kind === 'animal')) { expect(s.hint, s.id).toBeTruthy(); expect(s.rare, s.id).toBeGreaterThanOrEqual(0); }
+  }, 60000);
+});
 describe('drawing leaves the animals alone', () => {
   // a marker written past the type checker once replaced the method that says where a hawk is
   it('writes no undeclared fields onto them', async () => { const fs = await import('node:fs'); for (const f of ['index', 'population', 'residents']) expect(fs.readFileSync(`src/wildlife/${f}.ts`, 'utf8').replace(/\(globalThis as any\)/g, '')).not.toMatch(/\([a-z]\w* as any\)\.(?!__wild)\w+ (\+|\?\?)?=[^=]/); });
