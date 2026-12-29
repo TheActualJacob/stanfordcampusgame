@@ -58,7 +58,7 @@ export async function hunt(place: keyof typeof PLACES, where: Where, attempts: n
     const near = people().filter(q => q !== c && q.pos.distanceTo(c.pos) < 4).length, e = g.map.onEdge(c.pos.x, c.pos.z, 0b11_1111, 0);
     return where === 'crowd' ? near >= 2 : where === 'crossing' ? !!e : !e;
   };
-  for (let tries = 0; r.attempts < attempts && tries < attempts * 40; tries++) {
+  for (let tries = 0; r.attempts < attempts && tries < attempts * 160; tries++) {
     const list = people().filter(fits);
     if (!list.length) { v.teleport(home, 0); t.run(1); continue; }
     const c = list[Math.floor(t.ai.ctx.rnd() * list.length)], h0 = t.ai.ctx.rnd() * Math.PI * 2, far = 34, x = c.pos.x - Math.cos(h0) * far, z = c.pos.z - Math.sin(h0) * far;
