@@ -7,8 +7,9 @@ import fs from 'node:fs'; import http from 'node:http'; import type { AddressInf
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript tool
 import { accept, startRelay } from '../tools/relay.mjs';
+import { makeRoomCode } from '../src/net/code';
 
-const ON = !!process.env.NET_BROWSER, PUBLIC = ON && !!process.env.NET_PUBLIC, CODE = 'BRTVW';
+const ON = !!process.env.NET_BROWSER, PUBLIC = ON && !!process.env.NET_PUBLIC, CODE = PUBLIC ? makeRoomCode() : 'BRTVW';
 /** The part of a Nostr relay that signalling needs: remember subscriptions, pass matching events on. */
 async function signalling() {
   type Filter = { kinds?: number[]; '#x'?: string[] }; const clients = new Map<{ json(o: unknown): void; onText: (s: string) => void; onClose: () => void }, Map<string, Filter[]>>(); let events = 0;
