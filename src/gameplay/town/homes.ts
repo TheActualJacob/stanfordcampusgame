@@ -7,15 +7,20 @@ import type { Kit } from '../engine/scene';
 import type { MissionEngine } from '../engine/missions';
 import type { Sites } from '../sites';
 import type { Spot } from '../places';
+import { doorLabel, doorOf, through } from './doors';
 import type { Garage } from './garage';
 
 export class Homes {
   constructor(private kit: Kit, private engine: MissionEngine, private garage: Garage, sites: Sites) {
-    for (const p of PROPERTIES) sites.add({ id: 'prop:' + p.id, at: kit.places.raw(p.place), spot: () => this.door(p), r: 3.4, priority: 2, label: () => (this.owns(p) ? (p.kind === 'home' ? `${p.name}: go in` : `${p.name}: check the books`) : `${p.name}: for sale, ${money(p.price)}`), use: () => this.open(p), blip: { icon: p.kind === 'home' ? 'home' : 'venture', label: p.name } });
+    for (const p of PROPERTIES) sites.add({ id: 'prop:' + p.id, at: kit.places.raw(p.place), spot: () => this.door(p), r: 3.4, priority: 2, label: () => { if (!this.owns(p)) return `${p.name}: for sale, ${money(p.price)}`; const inside = doorLabel(kit.g, 'prop:' + p.id); return inside !== undefined ? inside : p.kind === 'home' ? `${p.name}: sleep, save, garage` : `${p.name}: check the books`; }, use: () => (this.owns(p) ? through(kit.g, 'prop:' + p.id, () => this.open(p)) : this.open(p)), blip: { icon: p.kind === 'home' ? 'home' : 'venture', label: p.name } });
+  }
+  /** At the kerb of every home: drive up and put the vehicle away, without getting out first. */
+  kerbs(sites: Sites) {
+    const { g, places } = this.kit; for (const p of PROPERTIES) if (p.kind === 'home') { const f = this.front(p), k = places.nearRoad(f.x, f.z), it = () => { const v = g.player.vehicle; return v && v.role === 'player' && !v.data.mission && v.spec.cls !== 'police' && (v.data.owned || !this.garage.full) ? v : null; }; sites.add({ id: 'park:' + p.id, at: k, spot: () => k, r: 9, when: 'vehicle', enabled: () => this.owns(p), label: () => { const v = it(); return v && Math.abs(v.speed) < 3 && !this.engine.run ? `Put the ${v.spec.name} away` : null; }, use: () => { const v = it(); if (v) void this.store(v); } }); }
   }
   owns(p: Property) { return this.kit.state.d.owned.includes('home:' + p.id); }
   /** Its real front door, where there is a room behind it. */
-  front(p: Property): { x: number; z: number; heading: number } { const d = this.kit.g.interiors.list?.().find(e => e.id === ({ wilbur: 'dorm', evgr: 'flat' } as Record<string, string>)[p.id])?.door; return d ? { x: d.x + Math.cos(d.heading) * 1.4, z: d.z + Math.sin(d.heading) * 1.4, heading: d.heading } : this.door(p); }
+  front(p: Property): { x: number; z: number; heading: number } { return doorOf(this.kit.g, 'prop:' + p.id, 1.4) ?? this.door(p); }
   /** Beside the main spot, so a home never shares a prompt with a mission. */
   door(p: Property) { let d = this.doors.get(p.id); if (!d) this.doors.set(p.id, (d = this.kit.places.apart(this.kit.places.foot(p.place), this.kit.places.feet, 8))); return d; }
   /** Set once collections exist. */ collections: Collections | null = null; private doors = new Map<string, Spot>();
@@ -28,7 +33,7 @@ export class Homes {
     g.economy.own('home:' + p.id); if (p.kind === 'home') state.d.home = p.id; state.commit(); g.ui.big(p.kind === 'home' ? 'New home' : 'New venture', p.name, 'pass'); g.audio.play('purchase'); g.economy.stat('propertiesBought', 1); return true;
   }
   /** Save, heal and let eight hours pass. */
-  async sleep(p: Property) { const { g, state } = this.kit, c = g.player.char; g.player.lock('gameplay:sleep'); try { await g.ui.fade(1, 500); c.health = 100; c.stamina = 1; if (!g.net.active) g.env.setTod((g.env.tod + 8) % 24); g.wanted.clear(); state.d.home = p.id; state.commit(); g.save.flush(); } finally { await g.ui.fade(0, 700); g.player.unlock('gameplay:sleep'); } g.ui.notify('Slept eight hours. Progress saved', { icon: 'home' }); }
+  async sleep(p: Property) { const { g, state } = this.kit, c = g.player.char; g.player.lock('gameplay:sleep'); try { await g.ui.fade(1, 500); c.health = 100; c.stamina = 1; if (!g.net.active) g.env.setTod((g.env.tod + 8) % 24); g.wanted.clear(); state.d.home = p.id; state.commit(); g.save.flush(); g.interiors.refresh?.(); } finally { await g.ui.fade(0, 700); g.player.unlock('gameplay:sleep'); } g.ui.notify('Slept eight hours. Progress saved', { icon: 'home' }); }
 
   open(p: Property) {
     const { g, state } = this.kit, busy = () => !!this.engine.run; if (!this.owns(p)) { const m = g.ui.menu({ title: p.name, subtitle: p.blurb, items: () => [{ label: 'Buy', right: money(p.price), desc: [`Pays ${money(p.perDay)} a day`, p.slots ? `room for ${p.slots} vehicles` : ''].filter(Boolean).join(', '), disabled: g.economy.cash < p.price, icon: 'cash', onSelect: () => { if (this.buy(p)) m.close(); return 'refresh'; } }] }); return; }
