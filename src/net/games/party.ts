@@ -50,8 +50,9 @@ export class Party {
   /** Bring our side in line with the latest state. */
   private sync() {
     const p = this.engine.party, here = !!p?.players[this.c.selfId]; if (this.live && (this.live.id !== p?.id || p.state !== 'running')) this.end(); if (!p || p.state !== 'running' || (p.field && isQuiet(p.field.x, p.field.z, 40))) return;
-    let l = this.live; if (!l) { const kit = new Kit(this.c, this.engine, p.id, this.name); l = this.live = { id: p.id, kit, play: this.plays[p.kind as PartyKind](kit), mine: here, key: '' }; this.guard(() => l!.play.begin?.()); if (here) this.back = null; }
-    if (l.mine !== here) { l.mine = here; this.guard(() => l!.play.mine?.(here)); if (!here) { this.g.ui.stat('net-game', null); this.back = l.kit.home ? { ...l.kit.home, until: this.engine.now + RETURN } : null; } else { l.key = ''; } }
+    let l = this.live; if (!l && here && this.g.missions.active) { this.g.ui.notify(`${p.title} starts without you, because you have taken on a job.`); this.engine.request({ op: 'quit', id: p.id }); return; }
+    if (!l) { const kit = new Kit(this.c, this.engine, p.id, this.name); l = this.live = { id: p.id, kit, play: this.plays[p.kind as PartyKind](kit), mine: here, key: '' }; this.guard(() => l!.play.begin?.()); if (here) this.back = null; }
+    if (l.mine !== here) { l.mine = here; this.guard(() => l!.play.mine?.(here)); if (!here) { l.kit.release(); this.back = l.kit.home ? { ...l.kit.home, until: this.engine.now + RETURN } : null; } else { l.key = ''; } }
     const key = `${p.round}/${p.phase}`; if (key !== l.key) { l.key = key; this.guard(() => l!.play.phase?.()); }
   }
 
