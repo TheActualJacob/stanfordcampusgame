@@ -18,11 +18,13 @@ import * as THREE from 'three'; import { forgetSource } from './tight';
  */
 const WAIT = { name: 'shader not ready' }, sleep = (ms: number) => new Promise<void>(f => setTimeout(f, ms));
 type Item = { o: THREE.Object3D; scene: THREE.Scene }; type Program = { __go?: boolean; __at: number; isReady(): boolean; getUniforms(): unknown; getAttributes(): unknown; name: string; type: string; program: WebGLProgram };
+/** Nothing in it: an empty batch or no instances. Never judge by drawRange: the props batch adds its own draws to such an empty call. */
+const empty = (o: { isInstancedMesh?: boolean; count?: number; isBatchedMesh?: boolean; _multiDrawCount?: number }, g: { isInstancedBufferGeometry?: boolean; instanceCount?: number }) => o.isInstancedMesh ? o.count === 0 : o.isBatchedMesh ? o._multiDrawCount === 0 : !!g.isInstancedBufferGeometry && g.instanceCount === 0;
 export class ShaderGate {
   /** draws left out in the current frame, and in the last complete one */ skipping = 0; skipped = 0; /** programs built so far */ built = 0; enabled = true;
   /** ms per frame spent on asking */ budget = 6; /** names of programs first needed during play: candidates for warm() */ late: string[] = []; loading = true;
   /** the loading screen hides the picture: start programs, draw everything just once */ mute = true; /** asking blocks (Safari) */ slow = false;
-  private begun = 0; private since = 0; private gated = false; private dry = false; private asked = 0; private queue: Item[] = []; private rest: Item[] = []; private rested = 0; /** what was asked for: 0 its program was started, 1 it was drawn */ private seen = new Map<string, 0 | 1>(); private firsts = 0; private group: Program[] | null = null;
+  private begun = 0; private since = 0; private gated = false; private dry = false; private asked = 0; private queue: Item[] = []; private rest: Item[] = []; private rested = 0; /** what was asked for: 0 its program was started, 1 it was drawn */ private seen = new Map<string, 0 | 1>(); private firsts = 0; /** first draws per frame, see above */ most = 6; private group: Program[] | null = null;
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene) {
     if (!r.getContext().getExtension('KHR_parallel_shader_compile')) { this.enabled = this.mute = false; return; }
     this.slow = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
@@ -32,11 +34,13 @@ export class ShaderGate {
       return push.apply(this, ps);
     };
     const draw = r.renderBufferDirect; (r as any).renderBufferDirect = function (cam: THREE.Camera, scene: THREE.Scene | null, geo: THREE.BufferGeometry, mat: THREE.Material, obj: THREE.Object3D, group: any) {
+      // For something empty three would still switch the program and send every uniform. While loading it must be built all the same.
+      if (!gate.mute && !gate.dry && !gate.loading && empty(obj as any, geo as any)) { const p = (r as any).properties.get(mat); if (p.currentProgram !== undefined && p.__version === mat.version) return; }
       // shadow maps pass no scene
       const main = scene === null || scene === gate.scene; if (!gate.enabled || (!main && !gate.dry)) return draw.call(r, cam, scene as any, geo, mat, obj as any, group);
       if (gate.dry) { gate.gated = true; try { draw.call(r, cam, scene as any, geo, mat, obj as any, group); } catch (e) { if (e !== WAIT) throw e; } finally { gate.gated = false; } return; }
       const fresh = (r as any).properties.get(mat).currentProgram === undefined; let k = '', was: 0 | 1 | undefined = 1;
-      if (gate.mute || gate.slow) { if (fresh || gate.mute || !gate.drawn.has(mat)) { k = gate.kind(mat, geo, obj, scene === null); was = gate.seen.get(k); if (was === 1 && gate.mute) return; if (was !== 1 && !fresh && gate.firsts >= (gate.loading ? 12 : 1)) { gate.skipping++; return; } } }
+      if (gate.mute || gate.slow) { if (fresh || gate.mute || !gate.drawn.has(mat)) { k = gate.kind(mat, geo, obj, scene === null); was = gate.seen.get(k); if (was === 1 && gate.mute) return; if (was !== 1 && !fresh && gate.firsts >= gate.most) { gate.skipping++; return; } } }
       if (fresh) { if (!gate.room) { gate.skipping++; return; } if (!gate.begun++) gate.since = performance.now(); }
       gate.gated = true;
       try { draw.call(r, cam, scene as any, geo, mat, obj as any, group); if (was !== 1) { gate.firsts++; gate.seen.set(k, 1); } else if (k) gate.drawn.add(mat); } catch (e) { if (e !== WAIT) throw e; if (k) gate.seen.set(k, 0); gate.skipping++; } finally { gate.gated = false; }
@@ -65,11 +69,19 @@ export class ShaderGate {
     if (!this.enabled) return; const now = performance.now(), until = now + (this.loading ? 25 : 4); let from = this.queue; if (!from.length) { if (this.loading || !this.rest.length || now - this.rested < (this.slow ? (calm ? 250 : 800) : 50)) return; this.rested = now; from = this.rest; }
     const old = this.r.getRenderTarget(); this.r.setRenderTarget(target); do { const { o, scene } = from.shift()!; try { const kids = o.children; if ((o as any).isMesh) o.children = []; try { this.r.compile(o, camera, scene); } finally { o.children = kids; } } catch (e) { console.warn('[shaders] warm', o.name, e); } } while (this.queue.length && performance.now() < until && this.loading); this.r.setRenderTarget(old);
   }
+  /** how many different things were asked for so far */ get asked_() { return this.seen.size; }
   /** Still to be started before the first view is complete. */ get waiting() { return this.queue.length; }
+  /** Remembers what the picture needs now. Things that stream in later do not hold up the start. */
+  need_: { kinds: string[]; programs: Program[] } | null = null;
+  pin() { this.need_ = { kinds: [...this.seen.keys()], programs: [...this.programs] }; }
+  /** What is still missing of that. */
+  get missing() { const n = this.need_; if (!n) return 1; let k = 0; for (const q of n.kinds) if (this.seen.get(q) !== 1) k++; for (const p of n.programs) if (!p.__go) k++; return k; }
   /** Programs that were started but not asked about yet. */
   get open() { let n = 0; for (const p of this.programs) if (!p.__go) n++; return n; }
   /** Waits until everything started so far is built, or only `list`, then reads the names of the inputs, which the first draw would do otherwise. */
-  async finish(list?: Program[], step?: (left: number) => void) {
+  async finish(list?: Program[], step?: (left: number) => void) { this.finishing++; try { await this.finish_(list, step); } finally { this.finishing--; } }
+  finishing = 0;
+  private async finish_(list?: Program[], step?: (left: number) => void) {
     for (const t0 = performance.now(); performance.now() - t0 < 30000;) {
       const open = (list ?? this.programs).filter(p => !p.__go); step?.(open.length); if (!open.length) return; if (!open[open.length - 1].isReady()) { await sleep(this.slow ? 90 : 25); continue; }
       let t = performance.now(), left = false; for (const p of open) { if (!p.isReady()) { left = true; continue; } p.__go = true; this.built++; p.getUniforms(); p.getAttributes(); if (performance.now() - t > 25) { await sleep(0); t = performance.now(); } } if (left) await sleep(this.slow ? 60 : 15);

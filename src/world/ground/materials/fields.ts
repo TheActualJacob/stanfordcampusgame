@@ -84,6 +84,8 @@ export class Fields {
     if (this.dirty || c.x !== cx || c.y !== cz) { this.dirty = false; c.set(cx, cz, 1 / COVER_SIZE, 1); this.drawCover(); }
     if (w.x !== wx || w.y !== wz) { w.set(wx, wz, 1 / WAYS_SIZE, 1); this.drawWays(); }
   }
+  /** Draws all maps anew. For the start, see `prepare` in core/shaders.ts. */
+  redraw(x: number, z: number) { this.dirty = this.kerbDirty = true; this.waysRect.value.x = 1e9; this.update(x, z); }
   private draw(target: THREE.WebGLRenderTarget, scene: THREE.Scene) {
     const R = this.g.renderer, old = R.getRenderTarget(), auto = R.autoClear, a = R.getClearAlpha(), c = R.getClearColor(new THREE.Color());
     R.setRenderTarget(target); R.setClearColor(0x000000, 0); R.autoClear = true; R.render(scene, this.cam); R.setRenderTarget(old); R.setClearColor(c, a); R.autoClear = auto;
