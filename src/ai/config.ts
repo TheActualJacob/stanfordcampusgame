@@ -58,6 +58,8 @@ export const EVADE = {
   leadAlt: 1.05,
   /** Riders of two-wheelers swerve first, and hop off when there is less time than this. */
   hopOff: 1.15,
+  /** Nobody dives earlier than this: a dive cannot be changed for over a second, and drivers do steer. */
+  diveWithin: 0.95,
   /** Hopping aside, m/s. */
   step: 3.6,
   /** A dive without help from the characters system: speed and distances. */
