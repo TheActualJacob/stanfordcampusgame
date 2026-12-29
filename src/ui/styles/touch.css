@@ -9,3 +9,6 @@
 .ammo{position:absolute;right:calc(var(--k)*-2);top:calc(var(--k)*-2);min-width:calc(var(--k)*24);padding:0 calc(var(--k)*5);border-radius:99px;background:var(--cream);color:var(--ink);font:700 calc(var(--k)*14)/calc(var(--k)*22) var(--sans);text-align:center}.ammo:empty{display:none}
 .b8{--x:172;--y:104}.driving .b6{--x:28;--y:178}.driving .b7{--x:100;--y:178}.short.driving .b8{--x:172;--y:100}.short.driving .b6{--x:172;--y:160}.short.driving .b7{--x:252;--y:40}
 .narrow.online .ttop{gap:calc(var(--k)*2)}
+
+/* A scene: nothing to press but the picture itself. */
+.lettered .touch{display:none}

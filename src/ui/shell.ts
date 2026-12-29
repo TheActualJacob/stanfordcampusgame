@@ -26,7 +26,7 @@ export function mount(g: Game, core: UiCore) {
   if (drafter.alive) core.wayRoute.planner = core.jobRoute.planner = (a, b, mask, oneway) => drafter.route(a, b, mask, oneway);
   host.nav = nav; nav.onMove = () => core.sound('ui_move'); core.view = screens;
   root.append(over.tags, touch.pad, hud.el, touch.el, over.chat, over.bars, over.cards, over.subs, hint, over.black, host.el, fps.el); parent.append(root);
-  const touchy = new Cls(root, 'touching'), still = new Cls(root, 'still'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'), slipped = new Cls(root, 'slipped'), lens = new Cls(root, 'lens'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
+  const touchy = new Cls(root, 'touching'), still = new Cls(root, 'still'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), indoors = new Cls(root, 'indoors'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'), slipped = new Cls(root, 'slipped'), lens = new Cls(root, 'lens'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
 
   /** Sizes: --s scales layout, --t scales text. Phones keep 1:1, large screens grow. */
   /** For panels that other systems draw outside our root: `hud-touch` (thumbs own the bottom corners), `hud-short` (a phone on its side), `hud-busy` (a phone, map or menu is open). */
@@ -66,7 +66,7 @@ export function mount(g: Game, core: UiCore) {
     update() {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000), was = core.stack.captured; last = now;
       nav.poll(dt); if (!was) shortcuts(); core.update(dt); if (g.input.device !== device) { device = g.input.device; root.dataset.device = device; touchy.set(device === 'touch'); layout(); }
-      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); slipped.set(/busted|wasted/.test(core.cards.current?.style ?? '')); asking.set(core.stack.has('choice')); lens.set(!!g.gadgets.finder?.on); thumbs.set(device === 'touch'); busy.set(core.stack.captured || g.state !== 'playing');
+      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); indoors.set(!!g.interiors.current); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); slipped.set(/busted|wasted/.test(core.cards.current?.style ?? '')); asking.set(core.stack.has('choice')); lens.set(!!g.gadgets.finder?.on); thumbs.set(device === 'touch'); busy.set(core.stack.captured || g.state !== 'playing');
       free = g.state === 'playing' && !core.stack.captured && g.input.wantLock && !g.input.locked && device === 'kbm' ? free + dt : 0; hinted.set(free > 2.5 && !g.params.has('fly') && !navigator.webdriver);
       touch.update(dt); if (!core.stack.has('map')) tiles.work(g.state === 'playing' ? (Math.abs(q) > 25 ? .8 : .5) : 6);
       if (screens.photo) screens.photo.update(dt, nav); fps.el.hidden = !g.settings.showFps; if (g.settings.showFps) { const f = (g as unknown as { cost?: { frame?: number } }).cost?.frame; fps.set(f ? `${Math.round(1000 / f)} fps, ${f.toFixed(1)} ms` : ''); }

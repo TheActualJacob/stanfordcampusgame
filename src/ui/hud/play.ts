@@ -32,7 +32,7 @@ export class DriveRun {
   update() {
     const f = this.core.feeds.get('flow'), r = this.core.run, live = !!f && f.score > 0, end = !live && r && r.age < 2.6 && (r.how !== 'banked' || r.score > 0) ? r : null; this.on.set(live || !!end); this.over.set(!!end && end.how !== 'banked');
     if (live) { this.n.set(group(f.score)); this.x.set(f.combo && f.combo > 1 ? `×${+f.combo.toFixed(1)}` : ''); this.what.set(f.label ? clean(f.label, 24) : ''); }
-    else if (end) { this.n.set(end.how === 'banked' ? `+${group(end.score)}` : ''); this.x.set(''); this.what.set({ banked: 'Kept', crash: 'Run ended by a bump', scare: 'Run ended, someone had to jump' }[end.how]); }
+    else if (end) { this.n.set(end.how === 'banked' ? `+${group(end.score)}` : ''); this.x.set(''); this.what.set({ banked: end.best ? 'Kept, your best yet' : 'Kept', crash: 'Run ended by a bump', scare: 'Run ended, someone had to jump' }[end.how]); }
   }
 }
 

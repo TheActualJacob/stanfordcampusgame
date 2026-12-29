@@ -13,7 +13,7 @@ export class Crowd {
     this.bottom = [subs, tips]; this.top = [q('.counters'), q('.wallet')]; this.noTip = new Cls(root, 'no-tip'); this.marks = [['.feed', 'no-feed'], ['.roster', 'no-roster'], ['.objective', 'no-objective'], ['.place', 'no-place']].map(([s, c]) => ({ el: q(s), cls: new Cls(root, c) }));
     const ro = new ResizeObserver(es => {
       for (const e of es) if (e.target === subs || e.target === tips) this.root.style.setProperty(e.target === subs ? '--subh' : '--tiph', `${Math.ceil(e.contentRect.height)}px`);
-      this.dirty = true;
+      this.root.style.setProperty('--objh', `${Math.ceil(this.marks[2].el.getBoundingClientRect().height)}px`); this.dirty = true;
     });
     for (const e of [root, subs, tips, q('.counters'), q('.wallet'), ...this.marks.map(m => m.el)]) ro.observe(e);
   }

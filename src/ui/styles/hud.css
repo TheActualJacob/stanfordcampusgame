@@ -7,7 +7,7 @@
 .hud-br{right:calc(var(--m) + var(--sr));bottom:calc(var(--m) + var(--sb));align-items:flex-end}
 .hud-bc{gap:calc(var(--h)*8);left:var(--bx);bottom:max(calc(var(--b0) + var(--b1)),calc(var(--b0) + var(--subh) + var(--h)*10));transform:translateX(-50%);align-items:center;width:var(--bw)}
 .radar{display:block;filter:drop-shadow(0 3px 10px rgb(0 0 0/.4))}
-.place{display:flex;flex-direction:column;padding-bottom:calc(var(--h)*3);text-shadow:var(--sh);max-width:max(calc(var(--h)*210),calc(var(--t)*190))}.tight .place{max-width:max(calc(var(--h)*150),calc(var(--t)*120))}
+.place{display:flex;flex-direction:column;padding-bottom:calc(var(--h)*3);text-shadow:var(--sh);max-width:max(calc(var(--h)*150),calc(var(--t)*120))}.indoors .place{max-width:calc(var(--t)*230)}
 .place strong{font:600 calc(var(--t)*19)/1.15 var(--serif)}.place span{font-size:calc(var(--t)*14);opacity:.85}.place :empty{display:none}
 .objective{position:relative;padding:calc(var(--h)*9) calc(var(--h)*16) calc(var(--h)*11) calc(var(--h)*17);background:var(--glass);border-radius:calc(var(--h)*5);display:none}
 .objective.on{display:block}
@@ -116,3 +116,8 @@
 .hud-touch .fr-glide{left:calc(12px + env(safe-area-inset-left,0px));transform:none;bottom:calc(var(--hud-k)*122 + env(safe-area-inset-bottom,0px));gap:14px;padding:7px 14px 8px}
 .hud-touch .fr-finder .card{bottom:calc(var(--hud-k)*184 + env(safe-area-inset-bottom,0px))}.hud-touch.hud-short .fr-finder .card{left:36%;bottom:calc(7vh + 14px);max-width:46vw}
 .hud-touch.hud-short .fr-glide{left:42%;transform:translateX(-50%);bottom:calc(var(--hud-k)*116)}
+
+/* While a card has the floor there is nothing to press under it. */
+.carded .prompts{visibility:hidden}
+/* A narrow window with a keyboard: the street goes above the radar, away from the speedometer, and the counters below the objective. */
+.narrow:not(.touching) .hud-bl{flex-direction:column-reverse;align-items:flex-start;gap:calc(var(--h)*6)}.narrow:not(.touching) .place{max-width:48vw}.narrow:not(.touching) .wallet{min-height:calc(var(--h)*70)}.narrow:not(.touching) .counters{margin-top:var(--objh,0px)}

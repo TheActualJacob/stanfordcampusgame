@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'; import * as THREE from 'three';
 import { headless, loadMap } from './harness'; import ui from '../src/ui/index'; import vehicles from '../src/vehicles/index'; import characters from '../src/characters/index'; import player from '../src/player/index'; import buildings from '../src/world/buildings/index';
-import { RouteTracker } from '../src/ui/logic/route'; import { Control, LayerStack, type Layer } from '../src/ui/logic/layers'; import { placeList, searchPlaces, streetName } from '../src/ui/logic/places'; import { Labels } from '../src/ui/map/labels'; import { MASK } from '../src/core/mapdata'; import type { Game } from '../src/core/types';
+import { RouteTracker } from '../src/ui/logic/route'; import { Control, LayerStack, type Layer } from '../src/ui/logic/layers'; import { placeList, searchPlaces, streetName } from '../src/ui/logic/places'; import { Labels } from '../src/ui/map/labels'; import { MASK } from '../src/core/mapdata'; import type { Game } from '../src/core/types'; import type { UiCore } from '../src/ui/core';
 
 describe('routing', () => {
   const m = loadMap(), start = { x: -62, z: -330 }, hoover = m.poi(/Hoover Tower/)!;
@@ -37,6 +37,11 @@ describe('the system in the real game, without a browser', () => {
   it('installs the whole API and never blocks a script', async () => {
     const t = await headless([buildings, vehicles, characters, player, ui]), { g } = t, u = g.ui; for (const k of ['notify', 'subtitle', 'big', 'help', 'objective', 'stat', 'blip', 'setWaypoint', 'menu', 'choice', 'fade', 'hud', 'letterbox', 'phoneApp', 'open'] as const) expect(typeof u[k]).toBe('function'); expect([u.captured, u.waypoint]).toEqual([false, null]);
     let said = false; void u.subtitle('Ana', 'Hello', 500).then(() => { said = true; }); t.run(.4); await t.flush(); expect(said).toBe(false); t.run(.2); await t.flush(); expect(said).toBe(true); expect(await u.choice('Well?', ['a', 'b'])).toBe(0); await u.fade(1); await u.fade(0); let closed = 0; const m = u.menu({ title: 'Shop', items: [], onClose: () => closed++ }); expect(u.captured).toBe(true); m.close(); m.close(); expect([u.captured, closed]).toEqual([false, 1]); u.open!('settings', () => closed++); expect(closed).toBe(2); expect(t.errors).toEqual([]);
+  });
+  it('says things once: a driving run, and the place the game led to', async () => {
+    const t = await headless([buildings, vehicles, characters, player, ui]), { g } = t, core = (g.systems.get('ui') as unknown as { core: UiCore }).core, p = g.player.pos; g.setState('playing'); t.run(4); const v = g.vehicles.spawn('sedan', { x: p.x + 4, z: p.z }, 0); await g.characters.board(g.player.char, v, 0, { instant: true }); t.run(.5); const notes = () => core.notices.list.map(n => n.text); core.notices.list = [];
+    g.events.emit('flow', { vehicle: v, score: 374, ended: 'banked' }); g.ui.notify('374 points, your best yet', { icon: 'flow', title: 'Good driving, $31' }); expect(notes()).toEqual([]); expect(core.run).toMatchObject({ score: 374, best: true }); t.run(3); g.ui.notify('Something else', { icon: 'flow' }); expect(notes()).toEqual(['Something else']); core.notices.list = [];
+    g.ui.setWaypoint({ x: v.pos.x, z: v.pos.z }); t.run(.6); expect([g.ui.waypoint, notes()]).toEqual([null, []]); core.setWaypoint({ x: v.pos.x, z: v.pos.z }); t.run(.6); expect([g.ui.waypoint, notes()]).toEqual([null, ['You have arrived']]);
   });
   it('names the room you are in, and the area again outside', async () => {
     const t = await headless([buildings, vehicles, characters, player, ui]), { g } = t, core = (g.systems.get('ui') as unknown as { core: { zone: string; street: string } }).core; g.setState('playing'); await g.player.teleport(-62, -330); t.run(1); const out = core.zone; expect(out).not.toBe('');
