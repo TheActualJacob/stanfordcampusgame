@@ -7,7 +7,7 @@ import { DRUMS, PATCH } from '../synth/patches';
 import { chordScale, place, snap, stepScale, voice } from '../theory';
 
 const TITLES = ['Wet Shoes', 'Hop the Claw', 'Lifeguard Off Duty', 'Get Your Own Towel', 'Bell Bottom Backpack', 'Chlorine Fever', 'Dance Like Tuition Is Free', 'Splash Zone', 'No Diving, Just Grooving', 'Fifty Fountains', 'Slippery When Funky', 'Squeegee Boogie', 'Shallow End', 'Everybody on the Quad'] as const;
-const ARTISTS = ['The Water Features', 'Sandstone Express', 'Disco Provost', 'Velvet Sprinkler', 'Big Pump & the Filters', 'Aqua Cardigan'] as const;
+const ARTISTS = ['The Water Features', 'Sandstone Express', 'Disco Sundial', 'Velvet Sprinkler', 'Big Pump & the Filters', 'Aqua Cardigan'] as const;
 const VERSE = ['0:m9 | 0:m9 | 5:13 | 5:13', '0:m7 | 5:9 | 0:m7 | 5:9', '0:m9 | 10:9sus4 | 5:9 | 0:m9', '0:m7 | 3:maj7 | 5:9 | 7:m7'] as const, CHORUS = ['8:maj9 | 10:9 | 0:m9 | 0:m9', '3:maj9 | 10:6 | 8:maj9 | 7:7#9', '5:m9 | 10:13 | 3:maj9 | 8:maj9 7:7#9', '8:maj7 | 7:m7 | 5:m9 | 10:9sus4 10:13'] as const;
 /** One-bar funk bass rhythms with intervals: R root, 8 octave, 5 fifth, 7 flat seventh, a approach, . rest. */
 const BASS = ['R..R..8.R.7.8.a.', 'R.R...8...R.57a.', 'R..8..R.7..8.5.a', 'R...R.8.R..R7.8a'] as const, DISCO = 'R.8.R.8.R.8.R.8.', CHUCK = ['..xx..x...xx..xx', 'x.xx.xx.x.xx.xx.', '..x.xxx...x.xxx.', 'x..xx.x.x..xx.x.'] as const, CLAV = ['x..x..xx..x.x...', 'x.x..x.xx..x..x.', '..xx.x..x.xx.x..'] as const;

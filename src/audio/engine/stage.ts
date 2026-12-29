@@ -11,6 +11,7 @@ import { JobRunner } from './jobs';
 import { Ducker, Mixer, sceneFor } from './mixer';
 import { Occluder } from './occlusion';
 import { PlaceProbe, PlaceReverb } from './place';
+import { quietness } from '../world/quiet';
 import { makeListener } from './spatial';
 import { SILENT, VoicePool, type Handle, type PlayOptions } from './voices';
 
@@ -19,7 +20,7 @@ export interface Live { ctx: AudioContext; mixer: Mixer; voices: VoicePool; reve
 interface DeferredLoop { id: string; o: PlayOptions; handle: Handle | null; dead: boolean }
 
 export class Stage {
-  live: Live | null = null; readonly listener = makeListener(); readonly occluder: Occluder; readonly probe: PlaceProbe; readonly jobs: JobRunner | null; readonly bank: Bank | null; readonly ducker = new Ducker();
+  live: Live | null = null; /** 0 anywhere, 1 inside a quiet place (src/core/quiet.ts), smoothed */ quiet = 0; readonly listener = makeListener(); readonly occluder: Occluder; readonly probe: PlaceProbe; readonly jobs: JobRunner | null; readonly bank: Bank | null; readonly ducker = new Ducker();
   private owner: ContextOwner; private deferred: DeferredLoop[] = []; private onLive: ((l: Live) => void)[] = []; private unknown = new Set<string>(); private cam = new THREE.Vector3(); private last = new THREE.Vector3(); private seen = false;
   private lately = new Map<string, number>(); /** Number of play() calls accepted since boot, by resolved id (tests, debug). */ readonly played = new Map<string, number>();
   constructor(readonly g: Game) {
@@ -39,7 +40,7 @@ export class Stage {
   play(id: string, o: PlayOptions = {}): Handle {
     const r = resolveSound(id); if (!r) { if (!this.unknown.has(String(id))) { this.unknown.add(String(id)); console.debug('[audio] unknown sound id', id); } return SILENT; }
     // An event and a direct call often announce the same thing (mission passed, purchase): play it once.
-    if (!o.pos && !(o.loop ?? soundDef(r).loop)) { const t = this.clock(), gap = r.startsWith('ui.') ? .03 : r.startsWith('sting.') ? .8 : r.startsWith('bell.') ? 0 : .2; if (t - (this.lately.get(r) ?? -9) < gap) return SILENT; this.lately.set(r, t); }
+    if (!o.pos && !(o.loop ?? soundDef(r).loop)) { const t = this.clock(), gap = r.startsWith('ui.') ? .03 : r.startsWith('sting.') ? .8 : r.startsWith('bell.') || r === 'flow.build' ? 0 : r === 'camera.shutter' ? .7 : .2; if (t - (this.lately.get(r) ?? -9) < gap) return SILENT; this.lately.set(r, t); }
     this.played.set(r, (this.played.get(r) ?? 0) + 1); if (this.live) return this.live.voices.play(r, o);
     if (!(o.loop ?? soundDef(r).loop)) return SILENT;
     const d: DeferredLoop = { id: r, o: { ...o }, handle: null, dead: false }; if (audioSupported()) this.deferred.push(d);
@@ -57,7 +58,7 @@ export class Stage {
     this.seen = true; this.last.copy(this.cam); L.x = this.cam.x; L.y = this.cam.y; L.z = this.cam.z; L.rx = e[0]; L.ry = e[1]; L.rz = e[2]; L.fx = -e[8]; L.fy = -e[9]; L.fz = -e[10];
   }
   update(dt: number) {
-    this.listen(dt); const l = this.live; this.occluder.tick(); if (!l) return; l.mixer.setDuck(this.ducker.level(this.clock()));
+    this.listen(dt); this.quiet += (quietness(this.listener.x, this.listener.z) - this.quiet) * Math.min(1, dt * 2); const l = this.live; this.occluder.tick(); if (!l) return; l.mixer.setDuck(this.ducker.level(this.clock()));
     if (l.ctx.state !== 'running') return; if (this.probe.update(this.listener)) l.reverb.set(this.probe.kind, this.probe.wet); l.voices.update();
   }
   dispose() { this.live?.voices.stopAll(.01); this.live = null; this.owner.dispose(); }
