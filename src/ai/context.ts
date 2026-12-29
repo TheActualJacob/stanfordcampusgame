@@ -6,6 +6,7 @@ import { rng, type Rng } from '../core/rng';
 import { RoadGraph, type Mode } from './road/graph';
 import { Junctions } from './road/junctions';
 import { Router } from './road/router';
+import { Passages } from './road/passages';
 import { Obstacles } from './obstacles';
 import { Zones } from './zones';
 import { Zebras } from './road/zebras';
@@ -16,6 +17,8 @@ export class Ctx {
   readonly graph: RoadGraph;
   readonly junctions: Junctions;
   readonly router: Router;
+  /** Which footpaths are really open. */
+  readonly passages: Passages;
   readonly obstacles: Obstacles;
   readonly zones: Zones;
   readonly zebras: Zebras;
@@ -34,6 +37,7 @@ export class Ctx {
     this.graph = new RoadGraph(g.map);
     this.junctions = new Junctions(this.graph);
     this.router = new Router(this.graph);
+    this.passages = new Passages(this);
     this.obstacles = new Obstacles(g);
     this.zones = new Zones(g);
     this.zebras = new Zebras();
