@@ -80,6 +80,10 @@ export class Traffic {
     const { ctx } = this, { graph } = ctx, f = ctx.focus, R = TRAFFIC.spawnMax, tod = ctx.zones.traffic(), good = graph.good('car'), goodB = graph.good('bike');
     let cars = 0, bikes = 0;
     this.weights.length = this.bikeWeights.length = 0;
+    for (const i of graph.malls) { // the busiest bike roads of all
+      const e = ctx.g.map.edges[i], k = e.pts.length >> 2, b = e.len / 80;
+      if (Math.hypot(e.pts[k * 2] - f.x, e.pts[k * 2 + 1] - f.z) < TRAFFIC.bikeSpawnMax + e.len / 2 && (goodB[i * 2] || goodB[i * 2 + 1])) { bikes += b; this.bikeWeights.push({ i, w: b * 2 }); }
+    }
     const people = ctx.zones.people(ctx.zones.at(f.x, f.z));
     for (const e of ctx.g.map.edgeGrid.query(f.x - R, f.z - R, f.x + R, f.z + R)) {
       const k = e.pts.length >> 2, d = Math.hypot(e.pts[k * 2] - f.x, e.pts[k * 2 + 1] - f.z);
@@ -162,7 +166,7 @@ export class Traffic {
     if (!arriving && ctx.visible(p.x, y, p.z, TRAFFIC.visibleRange)) return false;
     if (g.net.active) for (const q of g.net.players.values()) if (q.char && Math.hypot(q.char.pos.x - p.x, q.char.pos.z - p.z) < near * 0.8) return false;
     if (!ctx.obstacles.clear(p.x, p.z, bike ? 4 : 11)) return false;
-    const spec = bike ? ctx.rnd.pick(BIKES) : g.vehicles.pick('traffic', ctx.rnd), sp = g.vehicles.specs[spec];
+    const spec = bike ? (graph.mall[e.i] && ctx.rnd() < 0.05 ? 'golfcart' : ctx.rnd.pick(BIKES)) : g.vehicles.pick('traffic', ctx.rnd), sp = g.vehicles.specs[spec];
     if (!sp || (!bike && sp.size[0] > 8 && (e.cls >= Cls.Service || e.cls === Cls.Residential)) || (sp.cls === 'cart' && e.cls < Cls.Tertiary)) return false;
     const h = graph.heading(d, s), v = g.vehicles.spawn(spec, { x: p.x, y, z: p.z }, h, { role: 'traffic' });
     const c = this.attach(v, mode, d, s, lane), v0 = Math.min(c.driver.path.v[0] || 6, bike ? 4 : 11) * 0.75;

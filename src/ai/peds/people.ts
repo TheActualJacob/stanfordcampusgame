@@ -54,6 +54,10 @@ export class People {
     const { ctx } = this, { graph, g } = ctx, f = ctx.focus, R = PEDS.spawnMax;
     let len = 0;
     this.weights.length = 0;
+    for (const i of graph.malls) { // people walk along the sides of a mall as they do on any other path
+      const e = g.map.edges[i], k = e.pts.length >> 2, d = Math.hypot(e.pts[k * 2] - f.x, e.pts[k * 2 + 1] - f.z), w = e.len * 1.6;
+      if (d < R + e.len / 2 && e.len > 6) { len += w; this.weights.push({ i, w }); }
+    }
     for (const e of g.map.edgeGrid.query(f.x - R, f.z - R, f.x + R, f.z + R)) {
       if (!(FOOT_MASK & (1 << e.cls)) || (e.tunnel && !e.low) || e.len < 4) continue;
       const k = e.pts.length >> 2, d = Math.hypot(e.pts[k * 2] - f.x, e.pts[k * 2 + 1] - f.z);

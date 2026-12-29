@@ -51,7 +51,7 @@ export class WayOut {
       heap[b] = heap[heap.length - 1]; heap.pop();
       if (closed[k]) continue;
       closed[k] = 1;
-      const x = this.X(k), z = this.Z(k), start = came[k] < 0, road = !start && map.nearestEdge(x, z, MASK.drive, 9, e => !!(good[e.i * 2] || good[e.i * 2 + 1]));
+      const x = this.X(k), z = this.Z(k), start = came[k] < 0, road = !start && map.nearestEdge(x, z, MASK.drive, 9, e => !!(good[e.i * 2] || good[e.i * 2 + 1]) || ctx.graph.mall[e.i] === 1 /* better than nothing */);
       if (road && Math.hypot(road.x - x, road.z - z) < road.edge.w / 2) { const way = this.pull(k); this.end(); return way; }
       const i = k % N, j = (k / N) | 0;
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {

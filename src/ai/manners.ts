@@ -8,6 +8,9 @@ import type { Wanted } from './police/wanted';
 export class Manners {
   private next = 0; private waited = 0; private node = -1; private thanked = new Map<number, number>(); private sore = new WeakMap<Character, number>();
   private bumped = new WeakMap<Character, number>();
+  private nextWord = 0;
+  /** Let somebody near this spot say what they think. False if nobody is there. */
+  tellOff: ((p: Vehicle['pos']) => boolean) | null = null;
   constructor(private ctx: Ctx, private wanted: Wanted, private isOfficer: (c: Character) => boolean) {
     // the vehicles system has its own way of moving people aside: a bump is a bump, whoever notices it
     ctx.g.events.on('knocked', e => { const v = ctx.g.player.vehicle; if (v && e.char.kind !== 'player' && e.char.kind !== 'remote' && footprintGap(v, e.char.pos.x, e.char.pos.z) < 1.1) this.touched(e.char, v); });
@@ -18,7 +21,7 @@ export class Manners {
   startled(c: Character, v: Vehicle, how: 'step' | 'dive') {
     if (!this.mine(v) || this.ctx.now - (this.sore.get(c) ?? -99) < 4) return;
     this.sore.set(c, this.ctx.now);
-    this.ctx.goodwill(how === 'dive' ? -GOODWILL.dive : -GOODWILL.step, 'scare');
+    this.ctx.goodwill((how === 'dive' ? -GOODWILL.dive : -GOODWILL.step) * (this.ctx.trespassing ? GOODWILL.mall : 1), 'scare');
     if (how === 'dive') this.wanted.report('recklessDriving', c.pos, 0.6);
   }
   touched(c: Character, v: Vehicle) {
@@ -33,6 +36,8 @@ export class Manners {
   update(dt: number) {
     if ((this.next -= dt) > 0) return;
     const step = (this.next = 0.2), { ctx } = this, v = ctx.g.player.vehicle;
+    ctx.trespassing = !!v && this.mine(v) && v.spec.size[2] > 1.2 && v.spec.cls !== 'cart' && Math.abs(v.speed) > 2 && ctx.graph.mallAt(v.pos.x, v.pos.z);
+    if (ctx.trespassing && ctx.now > this.nextWord) { this.nextWord = ctx.now + ctx.jitter(GOODWILL.every[0], GOODWILL.every[1]); if (this.tellOff?.(v!.pos)) ctx.goodwill(-GOODWILL.toldOff, 'scare'); }
     if (!v || !this.mine(v)) { this.node = -1; return; }
     const speed = Math.abs(v.speed);
     if (this.node < 0) {

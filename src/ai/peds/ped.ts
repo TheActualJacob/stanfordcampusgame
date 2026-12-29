@@ -76,7 +76,7 @@ export class Ped {
   }
   /** It has passed. A step aside is soon forgotten; people who had to dive have something to say. */
   shaken(v: Vehicle, how: 'step' | 'dive') {
-    if (this.state !== 'dive' || !this.free) return;
+    if (this.state !== 'dive' || !this.free || this.finish()) return;
     const { x, z } = v.pos;
     if (how === 'dive' ? this.nerve > 0.35 : this.ctx.rnd() < 0.35) this.complain(x, z, how === 'dive' ? 2.6 : 1.5);
     else if (how === 'dive') this.watch2(); else this.resume();
@@ -95,8 +95,19 @@ export class Ped {
     this.from = { x, z };
     this.c.face(Math.atan2(z - this.c.pos.z, x - this.c.pos.x));
   }
+  /** Go on complaining where they were interrupted. */
+  private finish(): boolean {
+    const w = this.grudge;
+    this.grudge = null;
+    if (!w || this.ctx.now > w.until) return false;
+    this.complain(w.x, w.z, 2.6); this.grudge = null;
+    return true;
+  }
+  /** Something they still want to say, if they have to step aside first. */
+  private grudge: { x: number; z: number; until: number } | null = null;
   complain(x: number, z: number, seconds = 3) {
     if (!this.free) return;
+    this.grudge = { x, z, until: this.ctx.now + seconds + 1.5 };
     this.set('complain', seconds, this.ctx.rnd() < 0.6 ? act('annoyed') : this.ctx.rnd() < 0.5 ? 'point' : act('shrug'));
     this.c.face(Math.atan2(z - this.c.pos.z, x - this.c.pos.x));
   }
@@ -131,7 +142,7 @@ export class Ped {
     }
     switch (this.state) {
       case 'walk': this.walk(dt); return;
-      case 'dive': if (now > this.until) this.resume(); return; // normally ended by `shaken`
+      case 'dive': if (now > this.until && !this.finish()) this.resume(); return; // normally ended by `shaken`
       case 'flee': this.run(dt); return;
       case 'call':
         if (now > this.until) { const f = this.onCall; this.onCall = null; f?.(); this.watch2(); }
