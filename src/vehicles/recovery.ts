@@ -30,7 +30,8 @@ export function findSpot(g: Game, v: VehicleImpl, x: number, y: number | undefin
   restPose(g, v.rig, x, y, z, heading, p, q); if (g.map.inWorld(x, z, EDGE) && isClear(g, v, p, q)) return true;
   for (const r of [1.5, 3, 5, 8]) for (let i = 0; i < 8; i++) { const a = heading + i * Math.PI / 4, nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (!g.map.inWorld(nx, nz, EDGE)) continue; restPose(g, v.rig, nx, y, nz, heading, p, q); if (Math.abs(p.y - (y ?? p.y)) < 3 && isClear(g, v, p, q)) return true; }
   const m = 40, cx = Math.max(-2624 + m, Math.min(2496 - m, x)), cz = Math.max(-2592 + m, Math.min(2528 - m, z)), e = g.map.nearestEdge(cx, cz, MASK.drive, 900, k => !k.tunnel && !k.bridge); if (!e) { restPose(g, v.rig, cx, undefined, cz, heading, p, q); return false; }
-  const o = { x: 0, z: 0, heading: 0 }; for (let k = 0; k < 8; k++) { g.map.along(e.edge, e.s + (k % 2 ? 1 : -1) * k * 5, o); const h = Math.cos(o.heading - heading) < 0 ? o.heading + Math.PI : o.heading; restPose(g, v.rig, o.x, undefined, o.z, h, p, q); if (isClear(g, v, p, q)) return true; } return false;
+  const o = { x: 0, z: 0, heading: 0 }; for (let k = 0; k < 8; k++) { g.map.along(e.edge, e.s + (k % 2 ? 1 : -1) * k * 5, o); if (!g.map.inWorld(o.x, o.z, EDGE)) continue; const h = Math.cos(o.heading - heading) < 0 ? o.heading + Math.PI : o.heading; restPose(g, v.rig, o.x, undefined, o.z, h, p, q); if (isClear(g, v, p, q)) return true; }
+  restPose(g, v.rig, cx, undefined, cz, heading, p, q); return false;
 }
 
 /** Watches one vehicle for being on its roof, high-centred, lost below the terrain or outside the world. */
@@ -41,7 +42,7 @@ export class Recovery {
   /** Upright again on the spot; a second call within 6 s moves it to the nearest clear road. */
   flip() {
     const v = this.v, now = this.g.time.now; if (now - this.last < .4) return; this.flips = now - this.last < 6 ? this.flips + 1 : 0; this.last = now; const p = new THREE.Vector3(), q = new THREE.Quaternion();
-    if (this.flips) { const e = this.g.map.nearestEdge(v.pos.x, v.pos.z, MASK.drive, 900, k => !k.tunnel && !k.bridge); if (e) findSpot(this.g, v, e.x, undefined, e.z, e.heading, p, q); else findSpot(this.g, v, v.pos.x, undefined, v.pos.z, v.heading, p, q); this.flips = 0; } else findSpot(this.g, v, v.pos.x, v.pos.y + .3, v.pos.z, v.heading, p, q);
+    if (this.flips) { const e = this.g.map.nearestEdge(v.pos.x, v.pos.z, MASK.drive, 900, k => !k.tunnel && !k.bridge); if (e && this.g.map.inWorld(e.x, e.z, EDGE)) findSpot(this.g, v, e.x, undefined, e.z, e.heading, p, q); else findSpot(this.g, v, v.pos.x, undefined, v.pos.z, v.heading, p, q); this.flips = 0; } else findSpot(this.g, v, v.pos.x, v.pos.y + .3, v.pos.z, v.heading, p, q);
     p.y += .06; v.place(p, q);
   }
   step(dt: number) {

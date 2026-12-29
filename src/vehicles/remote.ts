@@ -4,7 +4,7 @@ import type { VehicleNetState } from '../core/types';
 import type { VehicleImpl } from './vehicle';
 import type { Contacts } from './wheels';
 
-const SNAP = 7, COAST = .3, BLEND = 11, q1 = new THREE.Quaternion(), ax = new THREE.Vector3(), E = { x: 0, y: 0, z: 0 }, EQ = { x: 0, y: 0, z: 0, w: 1 };
+const SNAP = 7, COAST = .3, BLEND = 5, q1 = new THREE.Quaternion(), ax = new THREE.Vector3(), E = { x: 0, y: 0, z: 0 }, EQ = { x: 0, y: 0, z: 0, w: 1 };
 const finite = (a: readonly number[], n: number, lim: number) => { if (!a || a.length < n) return false; for (let i = 0; i < n; i++) if (!Number.isFinite(a[i]) || Math.abs(a[i]) > lim) return false; return true; };
 export const validState = (s: VehicleNetState) => !!s && finite(s.p, 3, 2e4) && finite(s.q, 4, 1.01) && finite(s.v, 3, 250) && finite(s.w, 3, 60) && [s.s, s.t, s.b, s.f, s.h].every(Number.isFinite) && Math.abs(Math.hypot(...s.q) - 1) < .2;
 
@@ -15,16 +15,17 @@ export class RemoteSim {
   /** Take over from the local pose. */
   begin() { const o = this.o; this.p.copy(o.pos); this.at.copy(o.pos); this.q.copy(o.quat); this.rot.copy(o.quat); this.v.copy(o.vel); const w = o.body.angvel(); this.w.set(w.x, w.y, w.z); this.err.set(0, 0, 0); this.errQ.identity(); this.age = 0; }
   /** Put the target somewhere else at once. */
-  jump(p: THREE.Vector3, q: THREE.Quaternion) { this.p.copy(p); this.at.copy(p); this.q.copy(q); this.rot.copy(q); this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.err.set(0, 0, 0); this.errQ.identity(); this.age = COAST; }
+  jump(p: THREE.Vector3, q: THREE.Quaternion) { this.p.copy(p); this.at.copy(p); this.q.copy(q); this.rot.copy(q); this.v.set(0, 0, 0); this.w.set(0, 0, 0); this.err.set(0, 0, 0); this.errQ.identity(); this.age = 0; }
   target(s: VehicleNetState, snap: boolean) {
     this.coast = Math.max(.12, Math.min(COAST, this.coast * .8 + (this.age + .1) * .2)); this.p.fromArray(s.p); this.q.set(s.q[0], s.q[1], s.q[2], s.q[3]).normalize(); this.v.fromArray(s.v); this.w.fromArray(s.w); this.age = 0; this.steer = s.s;
     this.err.subVectors(this.at, this.p); if (snap || this.err.length() > SNAP + this.v.length() * .15) { this.err.set(0, 0, 0); this.errQ.identity(); this.at.copy(this.p); this.rot.copy(this.q); return true; }
     this.errQ.copy(this.q).invert().premultiply(this.rot); return false; // rot = errQ * q
   }
   step(dt: number, near: boolean) {
-    const o = this.o; this.age += dt; const live = this.age <= this.coast, k = Math.exp(-BLEND * dt); if (live) { this.p.addScaledVector(this.v, dt); const w = this.w.length(); if (w > 1e-3) this.q.premultiply(q1.setFromAxisAngle(ax.copy(this.w).divideScalar(w), w * dt)); } else { this.v.multiplyScalar(.9); this.w.multiplyScalar(.85); }
+    const o = this.o; this.age += dt; const live = this.age <= this.coast, k = Math.exp(-(BLEND + Math.max(0, this.err.length() - 1) * 3) * dt); if (live) { this.p.addScaledVector(this.v, dt); const w = this.w.length(); if (w > 1e-3) this.q.premultiply(q1.setFromAxisAngle(ax.copy(this.w).divideScalar(w), w * dt)); } else { this.v.multiplyScalar(.9); this.w.multiplyScalar(.85); }
     this.err.multiplyScalar(k); this.errQ.slerp(q1.identity(), 1 - k); this.at.copy(this.p).add(this.err); this.rot.multiplyQuaternions(this.errQ, this.q);
-    const b = o.body; E.x = this.at.x; E.y = this.at.y; E.z = this.at.z; b.setNextKinematicTranslation(E); EQ.x = this.rot.x; EQ.y = this.rot.y; EQ.z = this.rot.z; EQ.w = this.rot.w; b.setNextKinematicRotation(EQ);
+    const b = o.body, moving = live || this.err.lengthSq() > 1e-6 || this.v.lengthSq() > 1e-4; if (b.isSleeping()) { if (!moving) { o.vel.set(0, 0, 0); return; } b.wakeUp(); }
+    E.x = this.at.x; E.y = this.at.y; E.z = this.at.z; b.setNextKinematicTranslation(E); EQ.x = this.rot.x; EQ.y = this.rot.y; EQ.z = this.rot.z; EQ.w = this.rot.w; b.setNextKinematicRotation(EQ);
     o.vel.copy(this.v); this.view(dt, near);
   }
   get angular() { return this.w; }

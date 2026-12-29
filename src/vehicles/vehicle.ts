@@ -117,7 +117,7 @@ export class VehicleImpl implements Vehicle {
   }
   applyNet(n: VehicleNetState, snap = false) {
     if (this.removed || !validState(n)) return; const c = this.controls, f = n.f | 0; c.steer = Math.max(-1, Math.min(1, n.s)); c.throttle = clamp01(n.t); c.brake = clamp01(n.b); c.horn = !!(f & 2); c.handbrake = !!(f & 16); c.boost = !!(f & 32); this.siren = !!(f & 1); this.headlights = (['auto', 'on', 'off', 'auto'] as const)[(f >> 2) & 3]; this.indicator = INDICATORS[(f >> 6) & 3]; this.throttle = c.throttle; this.braking = c.brake > .03 && this.speed > 0; this.damages.fromNet(n.h); this.wasHealth = this.health;
-    if (this.remote) { if (this.net.target(n, snap)) this.jumpRender(tmp.fromArray(n.p), tq.fromArray(n.q).normalize()); return; }
+    if (this.remote) { if (this.net.target(n, snap)) { this.jumpRender(tmp.fromArray(n.p), tq.fromArray(n.q).normalize()); this.body.setTranslation(this.pos, true); this.body.setRotation(this.quat, true); } return; }
     this.place(tmp.fromArray(n.p), tq.fromArray(n.q).normalize()); this.vel.fromArray(n.v); this.body.setLinvel(this.vel, true); T3.x = n.w[0]; T3.y = n.w[1]; T3.z = n.w[2]; this.body.setAngvel(T3, true); this.expect(this.vel.x, this.vel.y, this.vel.z);
   }
   setColor(c: number) { this.color = c; this.model.setColor(c); }

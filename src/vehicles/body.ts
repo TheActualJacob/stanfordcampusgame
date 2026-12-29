@@ -18,6 +18,6 @@ export function hullPoints(spec: VehicleSpec, rig: Rig): Float32Array {
 export function makeBody(g: Game, spec: VehicleSpec, rig: Rig, p: THREE.Vector3Like, q: THREE.QuaternionLike): { body: RAPIER.RigidBody; col: RAPIER.Collider } {
   const R = g.physics.R, W = g.physics.world, m = spec.mass, two = rig.tune.kind !== 'car';
   const body = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setCcdEnabled(true).setGravityScale(0).setAdditionalMassProperties(m, { x: rig.tune.com[0], y: rig.tune.com[1], z: 0 }, { x: rig.inertia[0], y: rig.inertia[1], z: rig.inertia[2] }, { x: 0, y: 0, z: 0, w: 1 }));
-  const col = W.createCollider(R.ColliderDesc.convexHull(hullPoints(spec, rig))!.setDensity(0).setFriction(two ? .45 : .28).setRestitution(.12).setCollisionGroups(groups(G.VEHICLE)).setSolverGroups(groups(G.VEHICLE, G.ALL & ~G.CHARACTER)).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 40), body);
+  const col = W.createCollider(R.ColliderDesc.convexHull(hullPoints(spec, rig))!.setDensity(0).setFriction(two ? .45 : .28).setRestitution(.12).setCollisionGroups(groups(G.VEHICLE, G.ALL & ~G.CHARACTER)).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 40), body);
   return { body, col };
 }

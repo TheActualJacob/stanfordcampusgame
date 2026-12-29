@@ -14,7 +14,7 @@ export function hitPeople(g: Game, vehicles: Iterable<VehicleImpl>) {
       const light = Math.min(1, v.rig.mass / 400); dir.set(v.vel.x / sp, 0, v.vel.z / sp).addScaledVector(d.set(-sh, 0, ch), Math.sign(z) * .35 * (1 - Math.min(1, Math.abs(x) / hx))).normalize(); const push = Math.min(12, rel * .72) * (.45 + .55 * light);
       g.events.emit('impact', { a: v.tag, b: { kind: 'character', ref: c }, pos: new THREE.Vector3(c.pos.x, c.pos.y + .9, c.pos.z), strength: rel });
       if (!c.remote) { c.knock(new THREE.Vector3(dir.x * push, Math.min(5, 1.2 + rel * .14 * light), dir.z * push), Math.min(4.5, 1.2 + rel * .16)); if (rel > 3.5) c.hurt(Math.min(75, (rel - 3.5) * 3.1 * (.4 + .6 * light)), v, dir.clone()); }
-      if (!v.remote) { v.slowBy(75 / (75 + v.rig.mass)); if (v.isTwo && rel > v.rig.tune.throwAt * 1.5 && v.driver) v.throwRiders(d.copy(v.vel).multiplyScalar(.7)); }
+      if (!v.remote) { v.slowBy(v.rig.mass / (v.rig.mass + 75)); if (v.isTwo && rel > v.rig.tune.throwAt * 1.5 && v.driver) v.throwRiders(d.copy(v.vel).multiplyScalar(.7)); }
     }
   }
 }
