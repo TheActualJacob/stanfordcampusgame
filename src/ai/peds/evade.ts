@@ -150,6 +150,7 @@ export class Evade {
     const { ctx } = this, c = o.char, now = ctx.now;
     if (!c) { // people on two wheels look out for motorists, not for each other
       const b = o.vehicle!;
+      if (t.v.spec.size[2] < 1) return; // nor for the player on a bicycle: they make room for each other (driver.ts, elbows), and a bicycle without its rider would only roll into the way
       if (o.hw > 0.5 || b === t.v || t.lead === EVADE.leadLawful || b.remote || !b.occupants[0] || b.occupants[0].kind === 'player') return;
       const eta = this.eta(t, o.x, o.z, o.vx, o.vz);
       if (eta > EVADE.lead) return;
