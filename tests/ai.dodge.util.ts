@@ -55,7 +55,7 @@ export async function hunt(place: keyof typeof PLACES, where: Where, attempts: n
   const clear = (x: number, z: number, h: number, len: number) => [-1, 0, 1].every(k => !g.physics.raycast({ x: x - Math.sin(h) * k, y: g.map.height(x, z) + 0.8, z: z + Math.cos(h) * k }, { x: Math.cos(h), y: 0, z: Math.sin(h) }, len, 2 | 4 | 16, v.body));
   const people = () => [...g.characters.all].filter(c => c.kind === 'ped' && !c.vehicle && !c.down && Math.hypot(c.pos.x - home.x, c.pos.z - home.z) < 105);
   const fits = (c: Character) => {
-    const near = people().filter(q => q !== c && q.pos.distanceTo(c.pos) < 4).length, e = g.map.onEdge(c.pos.x, c.pos.z, 0b11_1111, 0);
+    const near = people().filter(q => q !== c && q.pos.distanceTo(c.pos) < 4).length, e = g.map.onEdge(c.pos.x, c.pos.z, 0b11_1111, where === 'crossing' ? 1.6 : 0); // on it, or waiting at the kerb
     return where === 'crowd' ? near >= 2 : where === 'crossing' ? !!e : !e;
   };
   for (let tries = 0; r.attempts < attempts && tries < attempts * 160; tries++) {
