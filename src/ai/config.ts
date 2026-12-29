@@ -36,8 +36,9 @@ export const SIGNALS = { greenMajor: 20, greenMinor: 13, yellow: 3.4, allRed: 1.
 export const PEDS = {
   max: 70,
   spawnMin: 45,
-  spawnMax: 115,
-  keep: 140,
+  /** Close enough to be met. Further out the characters system draws distant walkers. */
+  spawnMax: 92,
+  keep: 118,
   visibleRange: 100,
   walk: [1.15, 1.65] as const,
   jog: 3.4,
@@ -48,6 +49,9 @@ export const PEDS = {
   thinkFar: 0.28,
   nearRange: 55,
 } as const;
+
+/** Gadgets nobody minds being thrown, flown or pointed at them. */
+export const HARMLESS = /disc|frisbee|kite|camera|photo/i;
 
 /** Getting out of the way of vehicles. */
 export const EVADE = {
@@ -62,8 +66,8 @@ export const EVADE = {
   step: 3.6,
   /** A dive without help from the characters system: speed and distances. */
   dive: 6.4,
-  /** What `Character.dodge` does: metres and seconds. */
-  own: { step: [1.05, 0.45], dive: [2.25, 0.6] },
+  /** What `Character.dodge` does: how far it goes in all, and in which time. A dive covers 2.2 m in the first half second and rolls on. */
+  own: { step: [1.45, 0.42], dive: [3.3, 0.97] },
   /** Room a person needs, and how much more per second of looking ahead. */
   body: 0.42,
   doubt: 0.3,
@@ -153,6 +157,7 @@ export const POLICE = {
 /** What people do with each other and around the player (peds/social.ts). */
 export const SOCIAL = {
   /** Share of walkers who are out with somebody. */ pairs: 0.3,
+  /** People within 50 m that make a place look alive at a busy hour. */ near: 26,
   /** Metres to a bench worth walking to. */ bench: 11,
   /** Metres within which a horn is meant for you. */ horn: 17,
 } as const;

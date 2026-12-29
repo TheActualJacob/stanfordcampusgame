@@ -21,7 +21,7 @@ void animal() {
 }
 `;
 const FRAG = /* glsl */ `
-varying vec3 vWCol; varying float vWKind; varying vec2 vWUv; varying vec4 vWMix; varying vec3 vWRest; varying vec4 vWInst; uniform float uWWet;
+varying vec3 vWCol; varying float vWKind; varying vec2 vWUv; varying vec4 vWMix; varying vec3 vWRest; varying vec4 vWInst; uniform float uWWet, uWFrame;
 float wHair = 0., wRough = .8, wGlass = 0., wThin = 0.; vec3 wBump = vec3( 0. );
 float wHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( .1031, .103, .0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float wNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( wHash( i ), wHash( i + vec2( 1., 0. ) ), f.x ), mix( wHash( i + vec2( 0., 1. ) ), wHash( i + vec2( 1., 1. ) ), f.x ), f.y ); }
@@ -32,14 +32,14 @@ void wPaint( inout vec4 col ) {
 	vec2 px = vec2( length( vec2( dFdx( q.x ), dFdy( q.x ) ) ), length( vec2( dFdx( q.y ), dFdy( q.y ) ) ) );
 	if ( kind < .5 ) { // hair
 		vec2 f = vec2( 210., 1700. ) / grain, s = q * f; float fine = 1. - smoothstep( .35, 1.1, px.y * f.y ), mid = 1. - smoothstep( .35, 1.1, px.y * f.y * .3 ), a = wNoise( s + seed * 40. ), b = wNoise( s * vec2( .45, .27 ) + 7. );
-		if ( shell > 0. ) { float keep = .35 * a + .65 * wNoise( s * vec2( 1.7, .8 ) + 31. ); keep = mix( .5, keep, max( fine, .4 ) ); if ( keep < .2 + shell * .62 ) discard; c *= .78 + .42 * shell; }
+		if ( shell > 0. ) { float keep = .35 * a + .65 * wNoise( s * vec2( 1.7, .8 ) + 31. ); keep = mix( .5, keep, max( fine, .4 ) ); float ign = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + uWFrame ); if ( keep < .17 + ( shell + ( ign - .5 ) * .09 ) * .62 ) discard; c *= .78 + .42 * shell; }
 		else c *= mix( 1., .8, smoothstep( .004, .014, fur ) * .6 );
 		c *= 1. + ( a - .5 ) * .62 * fine + ( b - .5 ) * .5 * mid; wBump = vec3( ( b - .5 ) * .3 * mid, ( a - .5 ) * .9 * fine + ( b - .5 ) * .5 * mid, 0. ); wHair = smoothstep( 0., .006, fur ); wRough = .78 - .2 * gloss;
 		c *= 1. - uWWet * .4; wRough -= uWWet * .25;
 	} else if ( kind < 1.5 ) { // small feathers
-		vec2 f = vec2( 135., 120. ) / grain, s = q * f; float near = 1. - smoothstep( .25, .8, max( px.x * f.x, px.y * f.y ) ); vec3 w = wScales( s ); float barb = wNoise( vec2( ( w.y * 1.4 + w.x * .5 * sign( w.y ) ) * 16., w.x * 4. ) + w.z * 50. ), soft = wNoise( s * .31 + seed * 20. );
-		c *= 1. + near * ( ( w.z - .5 ) * .16 + ( barb - .5 ) * .16 + smoothstep( .72, .96, w.x ) * .2 - smoothstep( .62, .3, w.x ) * .3 ) + ( soft - .5 ) * .14; wBump = near * vec3( ( w.x - .6 ) * .4, w.y * .35 + ( barb - .5 ) * .25, 0. ); wHair = .35; wRough = mix( .82, .42, gloss );
-		if ( gloss > .8 ) { float v = saturate( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), k = fract( v * .75 + .1 ); vec3 sheen = .5 + .5 * cos( 6.2832 * ( k + vec3( .02, .36, .68 ) ) ); c = mix( c, c * sheen * 2.1 + sheen * .012, smoothstep( .8, 1., gloss ) * .75 ); wRough = .34; }
+		vec2 f = vec2( 135., 120. ) / grain, s = q * f; s += ( vec2( wNoise( s * .7 ), wNoise( s * .7 + 40. ) ) - .5 ) * .55; float near = 1. - smoothstep( .25, .8, max( px.x * f.x, px.y * f.y ) ); vec3 w = wScales( s ); float barb = wNoise( vec2( ( w.y * 1.4 + w.x * .5 * sign( w.y ) ) * 16., w.x * 4. ) + w.z * 50. ), soft = wNoise( s * .31 + seed * 20. );
+		c *= 1. + near * ( ( w.z - .5 ) * .1 + ( barb - .5 ) * .14 + smoothstep( .7, .98, w.x ) * .07 - smoothstep( .62, .3, w.x ) * .12 ) + ( soft - .5 ) * .14; wBump = near * vec3( ( w.x - .6 ) * .16, w.y * .14 + ( barb - .5 ) * .22, 0. ); wHair = .35; wRough = mix( .82, .42, gloss );
+		if ( gloss > .8 ) { float v = saturate( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), k = fract( v * .75 + .1 ); vec3 sheen = .5 + .5 * cos( 6.2832 * ( k + vec3( .02, .36, .68 ) ) ); c = mix( c, c * ( .55 + sheen * 1.3 ) + sheen * .006, smoothstep( .8, 1., gloss ) * .5 ); wRough = .4; }
 		c *= 1. - uWWet * .18; wRough -= uWWet * .2;
 	} else if ( kind < 2.5 || kind > 6.5 ) { // long feathers: v runs across, 0 is the shaft
 		float near = 1. - smoothstep( .3, 1., px.y * 9. ), shaft = 1. - smoothstep( .03, .09 + px.y, abs( q.y * 1e4 * 1e-4 ) ), barb = wNoise( vec2( ( q.x * 900. / grain - abs( q.y ) * 5. ), q.y * 2. ) );

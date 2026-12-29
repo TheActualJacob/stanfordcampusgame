@@ -2,10 +2,10 @@ import * as THREE from 'three'; import type { Game } from '../../core/types'; im
 /** Night lighting: a few real lights near the camera, painted pools of light under every other lamp, and distant lamps as points. */
 export interface LampAt { x: number; y: number; z: number; r: number; power: number; warm: number; on: boolean; /** candela for an even brightness on the ground, whatever the height */ cd: number; /** burns in daylight too, in underpasses */ day?: boolean }
 /** candela of a lamp in an underpass, before its power */ const DARK = 14;
-const WARM = new THREE.Color(1, .72, .42), PALE = new THREE.Color(1, .86, .68), BLUE = new THREE.Color(.25, .45, 1);
+const WARM = new THREE.Color(1, .72, .42), PALE = new THREE.Color(1, .86, .68), BLUE = new THREE.Color(.25, .45, 1), /* underpass */ TUBE = new THREE.Color(1, .87, .66);
 /** Where the light of a lamp prop sits in the world. */
-export function lampAt(k: string, x: number, y: number, z: number, h: number, seed: number): LampAt | null { const l = KIND.get(k)?.lamp; if (!l) return null; return { x: x + Math.cos(h) * l.x, y: y + l.y, z: z + Math.sin(h) * l.x, r: l.r, power: l.power, warm: l.warm < 0 ? -1 : seed, on: true, day: l.day, cd: l.power * (l.day ? DARK : Math.max(6, Math.min(90, l.y * l.y * 1.05))) }; }
-const colour = (w: number, out: THREE.Color) => (w < 0 ? out.copy(BLUE) : out.copy(WARM).lerp(PALE, (Math.sin(w * 91.3) * .5 + .5)));
+export function lampAt(k: string, x: number, y: number, z: number, h: number, seed: number): LampAt | null { const l = KIND.get(k)?.lamp; if (!l) return null; return { x: x + Math.cos(h) * l.x, y: y + l.y, z: z + Math.sin(h) * l.x, r: l.r, power: l.power, warm: l.warm < 0 ? -1 : l.day ? 2 : seed, on: true, day: l.day, cd: l.power * (l.day ? DARK : Math.max(6, Math.min(90, l.y * l.y * 1.05))) }; }
+const colour = (w: number, out: THREE.Color) => (w < 0 ? out.copy(BLUE) : w > 1 ? out.copy(TUBE) : out.copy(WARM).lerp(PALE, (Math.sin(w * 91.3) * .5 + .5)));
 
 export class Lights {
   private always: THREE.MeshBasicMaterial | null = null; private pool: { l: THREE.PointLight; at: LampAt | null; k: number }[] = []; private t = 0; group = new THREE.Group(); poolMat: THREE.MeshBasicMaterial | null = null; private far: THREE.Points | null = null;
@@ -17,7 +17,7 @@ export class Lights {
   }
   /** Discs that follow the terrain, just above kerb height. */
   poolMesh(all: LampAt[], map: MapData, day = false): THREE.Mesh | null {
-    const lamps = all.filter(l => !!l.day === day), floor = (l: LampAt, x: number, z: number) => { const c = map.cutAt(x, z); if (!c || l.y > map.over(l.x, l.z)) return map.top(x, z); const s = stripAt(c, x, z); return s && !s.road ? s.y : map.height(x, z); };
+    const lamps = all.filter(l => !!l.day === day), floor = (l: LampAt, x: number, z: number) => { const c = map.cutAt(l.x, l.z), own = c && l.y < map.over(l.x, l.z) ? stripAt(c, l.x, l.z) : null; if (!own) return map.top(x, z); /* below ground a pool stays on its own floor, also where it runs into the wall */ const s = stripAt(c!, x, z); return s && s.road === own.road ? (s.road ? map.height(x, z) : s.y) : own.y; };
     const P: number[] = [], C: number[] = [], F: number[] = [], I: number[] = [], c = new THREE.Color(), SEG = 11, RINGS = [.3, .62, 1]; for (const l of lamps) { if (l.y - map.top(l.x, l.z) > 11) continue; colour(l.warm, c).multiplyScalar(l.power * 19); const b = P.length / 3, put = (x: number, z: number, u: number, v: number) => { P.push(x, floor(l, x, z) + .155, z); C.push(c.r, c.g, c.b); F.push(u, v); }; put(l.x, l.z, 0, 0); for (const r of RINGS) for (let i = 0; i < SEG; i++) { const a = i / SEG * Math.PI * 2, u = Math.cos(a) * r, v = Math.sin(a) * r; put(l.x + u * l.r, l.z + v * l.r, u, v); }
       for (let i = 0; i < SEG; i++) { const j = (i + 1) % SEG; I.push(b, b + 1 + j, b + 1 + i); for (let r = 0; r < RINGS.length - 1; r++) { const p = b + 1 + r * SEG + i, q = b + 1 + r * SEG + j; I.push(p, q, p + SEG, q, q + SEG, p + SEG); } } }
     if (!I.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.material(day)); m.matrixAutoUpdate = false; m.renderOrder = -1; m.visible = false; m.name = 'props.pools'; m.raycast = () => {}; return m;

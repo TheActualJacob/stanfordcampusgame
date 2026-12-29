@@ -16,7 +16,7 @@ Everything lives in `src/world/vegetation/` (runtime), `tools/assets/vegetation/
 | Tree, palm and shrub generators, leaf layouts, packer | `tools/assets/vegetation/gen/` |
 | Placement rules | `tools/assets/vegetation/place/place.ts` |
 
-12 tree species in 41 variants, 8 understory kinds in 17 variants. About 113,000 trees and 142,000 understory plants, all placed at build time from `map.bin` and `ground.webp`.
+12 tree species in 41 variants, 8 understory kinds in 17 variants. About 112,000 trees and 143,000 understory plants, all placed at build time from `map.bin` and `ground.webp`.
 
 ## Rebuilding
 
@@ -62,3 +62,6 @@ Crown darkness was agreed with env: N8AO 1.7, sky fill +35% and eye adaptation s
 - Hedges have no collider. Trunk colliders are plain cylinders without the root flare.
 - Colliders use the bare terrain height, not the raised surface.
 - Palm fronds do not get the second leaf set.
+- Full crown shade seen from right below a big tree is dark. That is close to a real camera, but the inside of a crown shows leaf cards more than the outside does.
+- On GPUs other than Apple's the leaves use the fallback path (`?vegsafe`). It was checked for looks on this Mac only, and its cost was not measured.
+- `fine`, the distance of twig shadows, is short: at a low sun, shadows from trees more than 20 m away are made of clumps.

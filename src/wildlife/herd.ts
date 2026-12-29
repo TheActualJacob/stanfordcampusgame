@@ -12,7 +12,7 @@ export class Herd {
   readonly group = new THREE.Group(); readonly bones = new Float32Array(ROWS * ROW); readonly origin = new THREE.Vector3(); private tex: THREE.DataTexture; readonly uniforms: Uniforms; readonly material: THREE.MeshStandardMaterial; private depth: THREE.MeshDepthMaterial; private none = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   private free: number[] = []; private batches = new Map<string, Batch>(); private shades = new Map<string, Batch[]>(); stats = { draws: 0, tris: 0, shadow: 0, rows: 0 };
   constructor(private models: Models, wet: { value: number }) {
-    this.tex = new THREE.DataTexture(this.bones, MAX_BONES * 3, ROWS, THREE.RGBAFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true; this.uniforms = { uWBones: { value: this.tex }, uWWet: wet };
+    this.tex = new THREE.DataTexture(this.bones, MAX_BONES * 3, ROWS, THREE.RGBAFormat, THREE.FloatType); this.tex.minFilter = this.tex.magFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.needsUpdate = true; this.uniforms = { uWBones: { value: this.tex }, uWWet: wet, uWFrame: { value: 0 } };
     this.material = dress(new THREE.MeshStandardMaterial({ roughness: .8, metalness: 0 }), this.uniforms); this.material.name = 'wildlife'; this.depth = dress(new THREE.MeshDepthMaterial(), this.uniforms, true); this.group.name = 'wildlife'; this.group.matrixAutoUpdate = false; for (let i = ROWS - 1; i >= 0; i--) this.free.push(i);
   }
   row() { return this.free.pop() ?? -1; } release(r: number) { if (r >= 0) this.free.push(r); } get left() { return this.free.length; }
@@ -31,6 +31,6 @@ export class Herd {
   shade(m: AnimalModel, row: number, near: boolean) { let s = this.shades.get(m.id); if (!s) { const l = m.lods; s = [this.batch(l[Math.min(1, l.length - 1)], 40, true), this.batch(l[Math.min(2, l.length - 1)], 24, true)]; s.forEach((b, i) => { b.mesh.onBeforeShadow = (_r, _o, _c, sun) => { b.geo.instanceCount = cascade(sun as THREE.OrthographicCamera) === i ? b.n : 0; }; }); this.shades.set(m.id, s); } this.put(s[near ? 0 : 1], row, 0, 0, 1); }
   end() {
     const s = this.stats; s.draws = s.tris = s.shadow = 0; s.rows = ROWS - this.free.length; const up = (b: Batch) => { b.geo.instanceCount = b.n; b.mesh.visible = b.n > 0; if (!b.n) return; b.a.clearUpdateRanges(); b.a.addUpdateRange(0, b.n * 4); b.a.needsUpdate = true; s.draws++; s.tris += b.n * b.tris; };
-    for (const b of this.batches.values()) up(b); const t = s.tris; for (const l of this.shades.values()) for (const b of l) up(b); s.shadow = s.tris - t; if (s.rows) this.tex.needsUpdate = true;
+    for (const b of this.batches.values()) up(b); const t = s.tris; for (const l of this.shades.values()) for (const b of l) up(b); s.shadow = s.tris - t; if (s.rows) this.tex.needsUpdate = true; const f = this.uniforms.uWFrame as { value: number }; f.value = (f.value + .6180339887) % 1;
   }
 }

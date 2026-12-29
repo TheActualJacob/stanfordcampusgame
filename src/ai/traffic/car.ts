@@ -47,7 +47,8 @@ export class TrafficCar {
     // boxed in for good: give up on this street and go back the way we came
     else if (d.idle > 32 && d.holdup !== 'light' && d.holdup !== 'told' && now > this.nextTurn) { this.nextTurn = now + ctx.jitter(16, 24); this.rejoin(true); }
     // an impatient tap on the horn when something that should not be there is in the way
-    if (this.mode === 'car' && d.blocked > 1.6 && now > this.nextHonk && ctx.playerDistance(v.pos.x, v.pos.z) < 70) { this.horn = ctx.jitter(0.25, 0.9); this.nextHonk = now + ctx.jitter(3, 9); }
+    if (this.mode === 'car' && d.blocked > 1.6 && now > this.nextHonk && ctx.playerDistance(v.pos.x, v.pos.z) < 70) this.grumble();
+    else if (d.blocked < 0.1 && now > this.nextHonk + 6) this.taps = 0;
     if (this.horn > 0) { this.horn -= dt; v.controls.horn = this.horn > 0; }
   }
 
@@ -59,6 +60,16 @@ export class TrafficCar {
       if (u !== this.v && d < 55 && (dx * u.vel.x + dz * u.vel.z) / (d || 1) > 5) { this.driver.pullOver = 1.6; return; }
     }
   }
+  /** A tap, another one, a long one, and then they have made their point: nobody leans on the horn for minutes, and two cars never honk at once. */
+  private grumble() {
+    const { ctx } = this, now = ctx.now;
+    if (Math.abs(now - TrafficCar.lastHorn) < 1.6) { this.nextHonk = now + ctx.jitter(1, 2.5); return; }
+    TrafficCar.lastHorn = now;
+    this.horn = this.taps < 2 ? ctx.jitter(0.14, 0.26) : ctx.jitter(0.6, 0.95);
+    this.nextHonk = now + (this.taps < 1 ? ctx.jitter(3.5, 6) : this.taps < 2 ? ctx.jitter(6, 10) : ctx.jitter(35, 60));
+    this.taps++;
+  }
+  private taps = 0; private static lastHorn = -9;
   honk(seconds: number) { if (this.mode === 'car' && this.ctx.now > this.nextHonk) { this.horn = seconds; this.nextHonk = this.ctx.now + 2.5; } }
 
   /** Pick up the road again after being shoved off it. */
@@ -140,7 +151,7 @@ export class TrafficCar {
     // walk back to the door and drive off
     if (v.occupants[0] && v.occupants[0] !== c) { this.mood = 'gone'; return; }
     const p = v.doorPoint(0), dx = p.x - c.pos.x, dz = p.z - c.pos.z, d = Math.hypot(dx, dz);
-    if (d > 1.4 && ctx.now < this.until) { c.move((dx / d) * 1.7, (dz / d) * 1.7); return; }
+    if (d > 12 && ctx.now < this.until) { c.move((dx / d) * 1.7, (dz / d) * 1.7); return; } // from here on they find their own way round the car
     c.move(0, 0);
     this.busy = true;
     settled(ctx.g.characters.board(c, v, 0, { instant: ctx.now >= this.until }), ok => { this.busy = false; if (ok) { this.mood = 'drive'; this.driver.blocked = 0; } else this.mood = 'gone'; });
