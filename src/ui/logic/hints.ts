@@ -5,7 +5,7 @@ import type { Device } from './keys';
  * appears counts as knowing it. Keys are written as tokens ([F], [Move]), so they show the player's own key, gamepad button or thumb control.
  */
 export interface HintWorld {
-  onFoot: boolean; vehicle: { bike: boolean } | null; speed: number; /** metres walked so far */ walked: number; sprinting: boolean; /** a vehicle within reach */ near: { name: string; bike: boolean } | null;
+  /** walking about, so not in a car, under a glider or in the balloon */ onFoot: boolean; gliding: boolean; /** a hole of disc golf is waiting for a throw */ tee: boolean; vehicle: { bike: boolean } | null; speed: number; /** metres walked so far */ walked: number; sprinting: boolean; /** a vehicle within reach */ near: { name: string; bike: boolean } | null;
   /** somebody within waving distance */ person: boolean; /** hands, camera, balloon ... */ gadget: string; gadgets: number; /** the big button was just used */ used: boolean;
   /** metres to the marker of the current job, or null */ target: number | null; delivering: boolean; cargo: boolean; /** clipboards */ trouble: number; /** somebody just had to jump clear */ jumped: boolean; goodwill: boolean;
   /** no job, no trouble */ free: boolean; /** jobs finished so far */ done: number; unread: number; phone: boolean; map: boolean; cool: number; friends: number;
@@ -28,6 +28,8 @@ export const HINTS: Hint[] = [
   { id: 'hands', when: w => w.free && w.onFoot && w.person && w.gadget === 'fists' && w.walked > 12, done: w => w.used, wait: .8, text: '[Left click] waves. Right next to somebody it becomes a high five.' },
   { id: 'run', when: w => w.onFoot && w.walked > 40 && w.speed > 1, done: w => w.sprinting, wait: 1.5, text: 'In a hurry? Hold [Shift] to run.', touch: 'In a hurry? Push the stick all the way up to run.' },
   { id: 'camera', when: w => w.onFoot && w.gadget === 'camera', done: w => w.gadget === 'camera' && w.used, wait: .4, ms: 10000, text: 'Hold [Right click] to look through the camera. [Left click] takes the photo.', touch: 'The arc button lifts the camera. The big button takes the photo.' },
+  { id: 'golf', when: w => w.tee && w.onFoot, wait: 1, ms: 12000, text: 'Hold [Left click] to load the throw and let go. Hold [Right click] first to take aim.', touch: 'Hold the big button to load the throw, and let go. The arc button takes aim first.' },
+  { id: 'glide', when: w => w.gliding, wait: 1, ms: 12000, text: 'Steer left and right. Forward is faster, back is slower. Pull back just before you touch down.' },
   { id: 'gadgets', when: w => w.free && w.onFoot && w.gadgets > 2 && w.walked > 250, wait: 2, text: 'Hold [Tab] to see what you carry, and pick with the number keys.', pad: 'Hold [Tab] to see what you carry. RB takes the next one.', touch: 'The small gadget button switches between the things you carry.' },
   { id: 'party', when: w => w.friends > 0 && w.free, wait: 6, text: 'You have company. Party games are in your phone, under [P].' },
 ];

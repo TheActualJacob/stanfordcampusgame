@@ -1,6 +1,7 @@
 /** A Script with hands: spawns people and vehicles, talks, moves the camera, draws blips. Everything it makes is cleaned up with it. */
 import * as THREE from 'three';
 import type { EventBus, Events } from '../../core/events';
+import { MASK } from '../../core/mapdata';
 import type { Blip, Character, Game, Vehicle, VehicleRole } from '../../core/types';
 import { hash } from '../../core/rng';
 import { dist, headingTo, type PlaceId, type Places, type Spot, type XZ } from '../places';
@@ -59,6 +60,7 @@ export class Scene extends Script {
   /** The mission vehicle under this key, spawned if needed. Same key after a checkpoint retry gives an equivalent vehicle. */
   car(key: string, spec: string, spot: Spot | (XZ & { heading: number }), o: { color?: number; role?: VehicleRole; locked?: boolean } = {}): Vehicle {
     this.check(); const old = this.cars.get(key); if (old && this.g.vehicles.all.has(old) && !old.wrecked) return old; if (old) this.dropCar(key);
+    this.g.ai.clearArea(this.v3(spot), 6.5); // the enter key takes the nearest vehicle, so no parked car may stand beside the one that is meant
     const v = this.g.vehicles.spawn(spec, { x: spot.x, y: this.ground(spot.x, spot.z), z: spot.z }, spot.heading, { role: o.role ?? 'mission', color: o.color, locked: o.locked }); v.data.mission = key; this.cars.set(key, v); return v;
   }
   dropCar(key: string) { const v = this.cars.get(key); if (!v) return; this.cars.delete(key); for (const [k, c] of this.people) if (c.vehicle === v) this.dropPerson(k); if (this.g.vehicles.all.has(v)) this.g.vehicles.remove(v); }
@@ -133,7 +135,8 @@ export class Scene extends Script {
     const stop = this.every(() => { if (this.g.input.pressed('ui_back')) this.skipping = true; });
     try { await play(); } finally { stop(); if (this.inScene) this.endScene(); }
   }
-  private endScene() { const { ui, player } = this.g; this.inScene = false; this.skipping = false; ui.letterbox(false); ui.hud(true); player.unlock('gameplay:scene'); player.camera.shot(null); }
+  /** when the last scene ended */ protected sceneAt = -99;
+  private endScene() { const { ui, player } = this.g; this.inScene = false; this.sceneAt = this.g.time.now; this.skipping = false; ui.letterbox(false); ui.hud(true); player.unlock('gameplay:scene'); player.camera.shot(null); }
   /** Hold for a beat inside a cutscene (skippable). */
   async beat(seconds: number) { let t = seconds; await this.until(dt => (t -= dt) <= 0 || this.skipping); }
   /** Camera at `from`, looking at `look`, heights above ground. */
@@ -146,9 +149,10 @@ export class Scene extends Script {
   private compose(other: Character, mark?: PlaceId) {
     const { player, ai } = this.g, me = player.char, { sight } = this.kit, ride = me.vehicle, pair = () => ({ a: me.pos, b: other.pos, in: [ride, other.vehicle] }), at = () => ({ x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 });
     if (dist(me.pos, other.pos) > 3.4 && !other.vehicle) { const spots = ride ? [Math.PI / 2, -Math.PI / 2, 0].map(a => { const h = ride.heading + a, d = (a ? ride.spec.size[2] : ride.spec.size[0]) / 2 + 0.95, c = a ? me.pos : ride.pos; return { x: c.x + Math.cos(h) * d, z: c.z + Math.sin(h) * d }; }) : [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.1].map(a => { const h = headingTo(me.pos, other.pos) + a; return { x: me.pos.x + Math.cos(h) * 1.7, z: me.pos.z + Math.sin(h) * 1.7 }; }); let top: { q: XZ; s: number } | null = null; for (const q of spots) { if (!this.places.open(q.x, q.z, 0.5)) continue; const p = this.v3(q); if (Math.abs(p.y - me.pos.y) > 1.2) continue; other.teleport(p, headingTo(p, me.pos)); const s = sight.pair(pair()).score; if (!top || s > top.s) top = { q, s }; } const q = top?.q ?? spots[0]; other.teleport(this.v3(q), headingTo(q, me.pos)); }
-    const here = at(); ai.clearArea(this.v3(here), 7); let best = sight.pair(pair()); if (!ride && !other.vehicle) {
+    const here = at(); ai.clearArea(this.v3(here), 7); /** nobody talks in the middle of the road: a car comes, and one of the two jumps out of the picture */ const road = (p: XZ) => !!this.g.map.onEdge(p.x, p.z, MASK.drive, 1.2); let best = sight.pair(pair()); if (!ride && !other.vehicle) {
+      const street = road(here); if (street) best.score -= 3;
       const near = (mark ? [MARKS[mark]] : Object.values(MARKS)).filter(q => q && dist({ x: q[0], z: q[1] }, here) < (mark ? 40 : 18)).sort((p, q) => dist({ x: p![0], z: p![1] }, here) - dist({ x: q![0], z: q![1] }, here)).slice(0, 1).map(q => q!), y = me.pos.y, put = (x: number, z: number, h: number) => { const f = (d: number) => this.v3({ x: x + Math.cos(h) * d, z: z + Math.sin(h) * d }); me.teleport(f(-0.85), h); other.teleport(f(0.85), h + Math.PI); };
-      const steps = mark || best.score >= GOOD ? [] : [3, 6].flatMap(r => [0, 2.1, 4.2].map(a => [here.x + Math.cos(a) * r, here.z + Math.sin(a) * r, a] as [number, number, number])).filter(q => this.places.open(q[0], q[1], 1.4)); let keep = [me.pos.clone(), other.pos.clone()];
+      const steps = mark || best.score >= GOOD ? [] : (street ? [5, 8, 12] : [3, 6]).flatMap(r => (street ? [0, 0.8, 1.6, 2.4, 3.1, 3.9, 4.7, 5.5] : [0, 2.1, 4.2]).map(a => [here.x + Math.cos(a) * r, here.z + Math.sin(a) * r, a] as [number, number, number])).filter(q => this.places.open(q[0], q[1], 1.4) && !road({ x: q[0], z: q[1] })); let keep = [me.pos.clone(), other.pos.clone()];
       for (const [k, t] of [...near, ...steps].entries()) { put(...t); if (Math.abs(me.pos.y - other.pos.y) > 0.4 || Math.abs(me.pos.y - y) > 3) continue; const p = sight.pair(pair()), wanted = mark && k === 0; if (wanted || p.score > best.score + 0.4) { best = p; keep = [me.pos.clone(), other.pos.clone()]; if (wanted || p.score > GOOD + 0.6) break; } }
       me.teleport(keep[0], headingTo(keep[0], keep[1])); other.teleport(keep[1], headingTo(keep[1], keep[0])); if (dist(at(), here) > 1) ai.clearArea(this.v3(at()), 7);
     }

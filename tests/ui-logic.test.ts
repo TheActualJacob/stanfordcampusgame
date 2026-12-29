@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cash, cashDelta, clean, clock, distance, duration, humanise, initials, readMs, speed } from '../src/ui/logic/format';
+import { cash, cashDelta, clean, clock, distance, duration, humanise, initials, length, readMs, speed } from '../src/ui/logic/format';
 import { BINDS, glyph, parsePrompt, segments, touchKey } from '../src/ui/logic/keys';
 import { applyMat, arch, clampArch, hitAngle, insideArch, NORTH, radarMatrix, radarScale, screenAngle } from '../src/ui/logic/radar';
 import { pickNext, type Box } from '../src/ui/logic/focus';
@@ -76,6 +76,7 @@ describe('blips', () => {
   });
   it('caller colours apply in standard mode only', () => { const b = { color: '#123456', cat: 'race' as Category }; expect(colourOf(b, 'standard')).toBe('#123456'); expect(colourOf(b, 'redgreen')).toBe(PALETTES.redgreen.race); });
   it('on the map a balloon is for riding and a door for going in', () => { const r = new BlipRegistry(), add = (icon: string) => { r.add({ id: icon, pos: { x: 0, z: 0 }, icon }); const b = r.all.get(icon)!; return [resolveIcon(b.icon), b.cat]; }; expect([add('balloon'), add('door'), add('viewpoint'), add('hot-air balloon'), add('room')]).toEqual([['hotair', 'activity'], ['doorway', 'place'], ['viewpoint', 'activity'], ['hotair', 'activity'], ['doorway', 'place']]); expect(resolveIcon('balloon')).toBe('balloon'); });
+  it('a golf hole is not rounded', () => expect([length(55, false), length(55, true), distance(55, false)]).toEqual(['180 ft', '55 m', '200 ft']));
   it('icon names resolve, unknown ones to a dot', () => { expect(ICON_NAMES.length).toBeGreaterThan(50); expect([resolveIcon('mechanic'), resolveIcon('Water_Balloon'), resolveIcon('constructor'), resolveIcon(undefined), resolveIcon('\u{1F697}')]).toEqual(['wrench', 'balloon', 'dot', 'dot', 'dot']); });
 });
 
