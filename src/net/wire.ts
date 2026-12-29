@@ -2,6 +2,8 @@
  * Message framing. Every message starts with one type byte. Hot data (snapshots, entity operations) is binary,
  * everything rare is JSON. All parsing of peer input goes through here or codec.ts and returns null when anything is off.
  */
+import { civil, isCivil } from './words';
+
 export const enum Msg {
   // link layer
   Hello = 1, Bye = 2, Ping = 3, Pong = 4, Forward = 5,
@@ -10,7 +12,7 @@ export const enum Msg {
   // entities
   Snapshot = 20, Entities = 21, Own = 22, Claim = 23, Deny = 24,
   // everything else
-  World = 30, Status = 31, Chat = 32, App = 33, Shot = 34, Hit = 35, Game = 36, Ball = 37,
+  World = 30, Status = 31, Chat = 32, App = 33, Shot = 34, Hit = 35, Game = 36, Ball = 37, Report = 38,
 }
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
@@ -78,10 +80,12 @@ const tidy = (s: string, max: number) => [...s.normalize('NFC').replace(UNSAFE, 
 
 /** Player name: short, one line. The UI inserts text as text; dropping angle brackets is a second line of defence. */
 export function cleanName(v: unknown, fallback = 'Player'): string {
-  return typeof v === 'string' ? tidy(v.slice(0, 200).replace(/[<>]/g, ''), 20) || fallback : fallback;
+  if (typeof v !== 'string' || v.length < 200 && names.has(v)) return typeof v === 'string' ? names.get(v) || fallback : fallback; const s = tidy(v.slice(0, 200).replace(/[<>]/g, ''), 20), ok = isCivil(s) ? s : ''; // a name is taken whole or not at all
+  if (names.size > 200) names.clear(); if (v.length < 200) names.set(v, ok); return ok || fallback;
 }
+/** Names are cleaned many times per second and hardly ever change. */ const names = new Map<string, string>();
 export function cleanChat(v: unknown): string {
-  return typeof v === 'string' ? tidy(v.slice(0, 1000).replace(/</g, '‹').replace(/>/g, '›'), 200) : '';
+  return typeof v === 'string' ? civil(tidy(v.slice(0, 1000).replace(/</g, '‹').replace(/>/g, '›'), 200)) : '';
 }
 
 /** Token bucket. `take` returns false when the budget is used up. */

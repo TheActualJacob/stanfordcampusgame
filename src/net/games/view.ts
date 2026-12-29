@@ -63,7 +63,7 @@ export class GamesView {
     const word = text.slice(1).trim().split(/\s+/)[0].toLowerCase(), say = (t: string) => this.g.ui.notify(t), kind = WORDS[word];
     if (kind) this.open(kind); else if (word === 'play') this.menu(); else if (word === 'tag') this.tag(); else if (word === 'race') this.race(); else if (word === 'join') this.join(); else if (word === 'stop' || word === 'leave') this.leave();
     else if (word === 'who') say(players.length ? `Here: you, ${players.join(', ')}` : 'You are alone here.');
-    else say('Commands: /play, /ball, /flag, /hide, /freeze, /relay, /race, /tag, /join, /leave, /who');
+    else say('Commands: /play, /ball, /flag, /hide, /freeze, /relay, /race, /tag, /join, /leave, /people, /mute, /who');
   }
 }
 const WORDS: Record<string, PartyKind | undefined> = { freeze: 'freeze', hide: 'hide', seek: 'hide', ball: 'ball', flag: 'flag', relay: 'relay' };
