@@ -3,7 +3,8 @@
  * corners between them. Pure and deterministic: every worker and the main thread build the same net from the same map.
  */
 import { Cls, pointInRings, type MapData, type RoadEdge } from '../../../core/mapdata';
-import { Buckets, at, cross, cumLen, dedupe, miters, offset, project, reverse, slice, smooth, type Pts } from './geom';
+import { Buckets, at, cross, cumLen, dedupe, densify, miters, offset, project, reverse, slice, smooth, type Pts } from './geom';
+import { liftBridges } from './decks';
 import { L, layerOfTag } from './layers';
 
 export const CURB_H = 0.13, CURB_W = 0.15, GUTTER_W = 0.4, WALK_W = 1.8;
@@ -19,7 +20,7 @@ export interface Chain {
   /** Junction setbacks at start and end: markings and stop bars begin after these. */ set0: number; set1: number;
   /** Side-street mouths along the chain: [s0, s1, side (-1 left, 1 right), class of the joining road]. */ mouths: [number, number, number, number][];
   /** Mapped sidewalks only: per segment, the curbed chain it is raised with (or -1). */ attach?: Int32Array;
-  /** Height of the surface above the terrain datum per point, for chains lifted over another road. */ lift?: number[];
+  /** Bridges only: deck height at each point, and whether it stands clear of the ground and needs a structure. */ deck?: Float64Array; lift?: boolean;
 }
 export interface Arm { chain: Chain; s: number; dir: 1 | -1; ang: number; /** free length before the next junction */ avail: number; line: Pts; mit: Pts; /** setback on the right / left, outgoing */ setR: number; setL: number }
 export interface Corner { a: Arm; b: Arm; /** fan centre */ px: number; pz: number; /** fan rim */ rim: Pts; /** rim index range that is the free outline */ i0: number; i1: number; minCls: Cls; maxCls: Cls; r: number }
@@ -45,6 +46,7 @@ export function buildNet(map: MapData): Net {
   const chains: Chain[] = [], chainOf = new Int32Array(map.edges.length).fill(-1);
   const arms: Map<number, Arm[]>[] = [new Map(), new Map()];
   for (const kind of ['drive', 'path'] as const) linkChains(map, kind, chains, chainOf);
+  liftBridges(map, chains);
   decideCurbs(map, chains);
   for (const c of chains) collectArms(map, c, arms[c.kind === 'drive' ? 0 : 1]);
   const corners: Corner[] = [];
@@ -103,7 +105,7 @@ function linkChains(map: MapData, kind: 'drive' | 'path', out: Chain[], chainOf:
       for (let i = 2; i < p.length; i++) pts.push(p[i]); nodes.push({ n: from === 0 ? e.b : e.a, x: p[p.length - 2], z: p[p.length - 1] });
       const q = partner.get(endKey(e.i, from === 0 ? 1 : 0)); if (q === undefined || seen.has(q >> 1)) break; e = map.edges[q >> 1]; from = (q & 1) as 0 | 1;
     }
-    const clean = smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
+    const line = smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), clean = first.bridge ? densify(line, 4) : line, cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
     out.push({ id: out.length, kind, pts: clean, cum, len, mit: miters(clean, closed && edges.length === 1), w: first.w, half: first.w / 2, cls: first.cls, lanes: first.lanes, oneway: first.oneway ? 1 : 0, layer: defaultLayer(first), name: first.name, cycle: first.cycle, link: first.link, bridge: first.bridge, closed, curb: [false, false], walk: [0, 0], edges, nodeS: nodes.map((q, i) => ({ n: q.n, s: i === 0 ? 0 : i === nodes.length - 1 ? len : project(clean, cum, q.x, q.z).s })), set0: 0, set1: 0, mouths: [] });
   }
 }

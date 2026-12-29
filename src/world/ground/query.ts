@@ -6,7 +6,7 @@ import { contains, type Shape } from './gen/convex';
 import { LAYERS, LAYER_SURFACE } from './gen/layers';
 import type { Net } from './gen/net';
 import { chunkShapes } from './gen/shapes';
-import { waterBodies, waterDepth, type WaterBody } from './gen/water';
+import { cellOf, creekAt, waterBodies, waterDepth, type WaterBody } from './gen/water';
 
 const TILE = 64, CELL = 4, N = TILE / CELL, TILES = WORLD.size / TILE;
 interface WaterCell { w: WaterBody; edges: number[] | null; ref: boolean }
@@ -17,14 +17,16 @@ export class SurfaceIndex {
   constructor(private map: MapData, private net: Net, private maxTiles = 900) { this.water = waterBodies(map); }
 
   private build(tx: number, tz: number): Tile {
-    const x0 = WORLD.x0 + tx * TILE, z0 = WORLD.z0 + tz * TILE, x1 = x0 + TILE, z1 = z0 + TILE, set = chunkShapes(this.net, x0, z0, x1, z1, true), shapes: Tile['shapes'] = new Array(N * N), near = [...this.map.areaGrid.query(x0, z0, x1, z1)], rough = new Uint8Array(N * N); let water: Tile['water'] = null;
+    const x0 = WORLD.x0 + tx * TILE, z0 = WORLD.z0 + tz * TILE, x1 = x0 + TILE, z1 = z0 + TILE, set = chunkShapes(this.net, x0, z0, x1, z1, true, true), shapes: Tile['shapes'] = new Array(N * N), near = [...this.map.areaGrid.query(x0, z0, x1, z1)], rough = new Uint8Array(N * N); let water: Tile['water'] = null;
     // a verge yields to paths and driveways that cross it, so it is looked up last
     for (const list of [set.road, set.raised.filter(s => s.prio < 3), set.flat, set.raised.filter(s => s.prio >= 3)]) for (const s of list) {
       const i0 = Math.max(0, Math.floor((s.x0 - x0) / CELL)), i1 = Math.min(N - 1, Math.floor((s.x1 - x0) / CELL)), j0 = Math.max(0, Math.floor((s.z0 - z0) / CELL)), j1 = Math.min(N - 1, Math.floor((s.z1 - z0) / CELL)), h = s.h;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const ax = x0 + i * CELL, az = z0 + j * CELL; let hit = true; for (let e = 0; e < h.length; e += 3) if (h[e] * (h[e] > 0 ? ax + CELL : ax) + h[e + 1] * (h[e + 1] > 0 ? az + CELL : az) + h[e + 2] <= 0) { hit = false; break; } if (hit) (shapes[j * N + i] ??= []).push(s); }
     }
     for (const a of near) if (a.kind === 'wood' || a.kind === 'scrub') rasterArea(a.rings, x0, z0, CELL, N, (k, _e, ref) => { if (ref) rough[k] = 1; });
-    for (const w of this.water) { const b = w.area.bbox; if (b[2] < x0 || b[0] > x1 || b[3] < z0 || b[1] > z1) continue; water ??= new Array(N * N); const list = water; rasterArea(w.area.rings, x0, z0, CELL, N, (k, edges, ref) => (list[k] ??= []).push({ w, edges, ref })); }
+    for (const w of this.water) { const b = w.area.bbox, pad = w.cells ? 44 : 0; if (b[2] + pad < x0 || b[0] - pad > x1 || b[3] + pad < z0 || b[1] - pad > z1) continue; water ??= new Array(N * N); const list = water;
+      if (w.cells) { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (w.cells.has(cellOf(x0 + i * CELL + 1, z0 + j * CELL + 1))) (list[j * N + i] ??= []).push({ w, edges: null, ref: true }); continue; }
+      rasterArea(w.area.rings, x0, z0, CELL, N, (k, edges, ref) => (list[k] ??= []).push({ w, edges, ref })); }
     return { shapes, areas: binAreas(this.map, near, x0, z0, CELL, N), rough, water };
   }
   private tile(x: number, z: number): Tile | null {
@@ -40,13 +42,13 @@ export class SurfaceIndex {
     if (t.water && this.waterIn(t, k, x, z)) return 'water';
     const s = t.shapes[k]; if (s) for (let q = 0; q < s.length; q++) if (contains(s[q], x, z)) return LAYER_SURFACE[LAYERS[s[q].layer]];
     const a = t.areas[k]; if (a) for (const c of a) if (!c.edges || insideAt(c.edges, c.ref, WORLD.x0 + Math.floor(u / CELL) * CELL, WORLD.z0 + Math.floor(v / CELL) * CELL, x, z)) return LAYER_SURFACE[LAYERS[c.style.layer]];
-    return t.rough[k] ? 'dirt' : 'grass';
+    return creekAt(this.net, this.map, x, z) ? 'water' : t.rough[k] ? 'dirt' : 'grass';
   }
   private waterIn(t: Tile, k: number, x: number, z: number): WaterBody | null {
     const list = t.water![k]; if (!list) return null; const cx = WORLD.x0 + Math.floor((x - WORLD.x0) / CELL) * CELL, cz = WORLD.z0 + Math.floor((z - WORLD.z0) / CELL) * CELL;
     for (const c of list) if ((!c.edges || insideAt(c.edges, c.ref, cx, cz, x, z)) && waterDepth(c.w, this.map.height(x, z)) > 0.02) return c.w; return null;
   }
   waterAt(x: number, z: number): { y: number; depth: number } | null {
-    const t = this.tile(x, z); if (!t?.water) return null; const k = (Math.floor((z - WORLD.z0) / CELL) % N) * N + (Math.floor((x - WORLD.x0) / CELL) % N), w = this.waterIn(t, k, x, z); return w ? { y: w.y, depth: waterDepth(w, this.map.height(x, z)) } : null;
+    const t = this.tile(x, z); if (!t) return null; const creek = creekAt(this.net, this.map, x, z); if (creek || !t.water) return creek; const k = (Math.floor((z - WORLD.z0) / CELL) % N) * N + (Math.floor((x - WORLD.x0) / CELL) % N), w = this.waterIn(t, k, x, z); return w ? { y: w.y, depth: waterDepth(w, this.map.height(x, z)) } : null;
   }
 }

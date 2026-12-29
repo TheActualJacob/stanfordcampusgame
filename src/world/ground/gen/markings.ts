@@ -19,6 +19,12 @@ export function onRoad(net: Net, x: number, z: number, margin = 0, not?: Chain):
   return false;
 }
 
+/** Is a point on any carriageway or path at ground level, with every edge pushed out by `grow`? */
+export function onAnyWay(net: Net, x: number, z: number, grow = 0, not?: Chain): boolean {
+  for (const id of net.segGrid.at(x, z)) { const c = net.chains[net.segChain[id]]; if (c !== not && !c.lift && project(c.pts, c.cum, x, z).dist < c.half + (c.curb[0] || c.curb[1] ? 0.15 : 0) + Math.max(c.walk[0], c.walk[1]) + grow) return true; }
+  return false;
+}
+
 /** Collects marks that touch the chunk. */
 class Pen {
   marks: Mark[] = []; constructor(readonly b: Bounds) {}
@@ -88,6 +94,9 @@ function streetLines(net: Net, map: MapData, c: Chain, pen: Pen, lo: number, hi:
     for (let k = 0; k < lanes; k++) { const v = two ? (L.turn ? k * L.lane : (k + 0.5) * L.lane) : v0 + (k + 0.5) * L.lane, kind = k === 0 ? 'left' : k === lanes - 1 && lanes > 2 ? 'right' : 'through'; for (const back of [7, 21]) pen.local(c, s - dir * back, dir * v, dir, ARROW[kind]); }
   }
 }
+
+/** Markings of one street, for decks that are drawn separately. */
+export function streetMarks(net: Net, map: MapData, c: Chain, b: Bounds): Mark[] { const pen = new Pen(b); streetLines(net, map, c, pen, 0, c.len); return pen.marks; }
 
 function crosswalk(net: Net, map: MapData, c: Chain, pen: Pen) {
   const tag = map.edges[c.edges[0]].crossing ?? map.edges[c.edges[c.edges.length - 1]].crossing ?? 'marked'; if (/^(no|unmarked)$/.test(tag)) return; const bars = /ladder|zebra|marked|yes/.test(tag);

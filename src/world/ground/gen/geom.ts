@@ -34,6 +34,12 @@ export function smooth(p: Pts, maxDev: number, keep?: Set<number>): Pts {
 }
 
 /** Miter vectors (unit offset to the right) per polyline point; the miter is limited so tight bends stay sane. */
+/** Same line with no piece longer than `step`. */
+export function densify(p: Pts, step: number): Pts {
+  const o: Pts = [p[0], p[1]];
+  for (let i = 2; i < p.length; i += 2) { const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / step)); for (let k = 1; k <= n; k++) o.push(p[i - 2] + (dx * k) / n, p[i - 1] + (dz * k) / n); }
+  return o;
+}
 export function miters(p: Pts, closed = false): Pts {
   const n = p.length / 2, o: Pts = new Array(p.length);
   const dir = (i: number, j: number): [number, number] => { const x = p[j * 2] - p[i * 2], z = p[j * 2 + 1] - p[i * 2 + 1], l = Math.hypot(x, z) || 1; return [x / l, z / l]; };

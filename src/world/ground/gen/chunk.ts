@@ -1,6 +1,11 @@
 import type { MapData } from '../../../core/mapdata';
 import type { ColliderData, MeshData } from './mesh';
+import { bridgeParts } from './bridges';
+import { Builder } from './build';
 import { buildNet, type Net } from './net';
+import { railParts } from './rails';
+import { stepParts } from './steps';
+import { waterParts } from './water';
 import { L } from './layers';
 import { roadMarks } from './markings';
 import { pitchMarks } from './pitches';
@@ -26,6 +31,8 @@ export function generateChunk(src: GroundSource, c: ChunkBounds, lod: Lod = 0): 
     const m = roadMarks(net, map, c); for (const q of m.road) p.drape(q.p, PAINT_LIFT, L.paint, q.tint); for (const q of m.lots) p.drape(q.p, PAINT_LIFT, L.paint, q.tint);
     for (const q of pitchMarks(map, c)) p.drape(q.p, PAINT_LIFT, L.paint, q.tint);
   }
+  const b = new Builder(p.out, c.x0, c.z0, c.x1, c.z1);
+  waterParts(net, map, b, detail, (q, lift, layer, tint) => p.drape(q, lift, layer, tint)); bridgeParts(net, map, b); railParts(net, map, b, detail); if (detail) stepParts(net, map, b);
   const meshes = p.out.finish(); let triangles = 0; for (const m of meshes) triangles += m.index.length / 3;
   return { x0: c.x0, z0: c.z0, lod, meshes, collider: detail ? p.out.solid.finish() : null, triangles };
 }

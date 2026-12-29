@@ -31,7 +31,7 @@ export function layerOfTag(tag: string | undefined): number | undefined {
 /** Areas that own a crisp surface, highest priority first. Everything else (woods, meadows, zones) only tints the terrain. */
 export const AREA_ORDER: AreaKind[] = ['fountain', 'pool', 'playground', 'sand', 'flowerbed', 'pitch', 'track', 'plaza', 'stall', 'parking', 'dirt', 'grass', 'park', 'cemetery', 'golf', 'farm'];
 export const AREA_LAYER: Partial<Record<AreaKind, number>> = {
-  fountain: L.concrete, pool: L.concrete, playground: L.court, sand: L.sand, flowerbed: L.soil, pitch: L.turf, track: L.court, plaza: L.paver, stall: L.asphalt, parking: L.asphalt, dirt: L.soil, grass: L.lawn, park: L.lawn, cemetery: L.lawn, golf: L.lawn, farm: L.soil,
+  fountain: L.water, pool: L.water, playground: L.court, sand: L.sand, flowerbed: L.soil, pitch: L.turf, track: L.court, plaza: L.paver, stall: L.asphalt, parking: L.asphalt, dirt: L.soil, grass: L.lawn, park: L.lawn, cemetery: L.lawn, golf: L.lawn, farm: L.soil,
 };
 
 /** Vertex tint, sRGB 0..255. White = the material's own colour. */

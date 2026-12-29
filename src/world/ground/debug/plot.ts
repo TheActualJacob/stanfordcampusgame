@@ -15,7 +15,7 @@ export function plotSvg(chunks: ChunkGeometry[], o: PlotOptions): string {
       const a = ix[t] * 3, b = ix[t + 1] * 3, d = ix[t + 2] * 3, ax = p[a] + c.x0, az = p[a + 2] + c.z0, bx = p[b] + c.x0, bz = p[b + 2] + c.z0, dx = p[d] + c.x0, dz = p[d + 2] + c.z0;
       if (Math.max(ax, bx, dx) < o.x0 || Math.min(ax, bx, dx) > o.x1 || Math.max(az, bz, dz) < o.z0 || Math.min(az, bz, dz) > o.z1) continue;
       const cross = (bx - ax) * (dz - az) - (bz - az) * (dx - ax), i = ix[t] * 4, tint = [0, 1, 2].map(q => m.color[i + q] / 255); let col = FILL[layer].map((v, q) => Math.round(v * tint[q]));
-      if (Math.abs(cross) < 1e-4) col = [40, 40, 60]; else if (cross > 0) col = [255, 0, 0]; else if (layer === 'concrete') { const lift = Math.hypot(m.normal[i], m.normal[i + 2]) / 32767; if (lift > 0.1) col = [120, 116, 110]; }
+      if (Math.abs(cross) < 1e-4) col = [40, 40, 60]; else if (m.normal[i + 1] < -3000) continue; /* undersides */ else if (cross > 0) col = [255, 0, 0]; else if (layer === 'concrete') { const lift = Math.hypot(m.normal[i], m.normal[i + 2]) / 32767; if (lift > 0.1) col = [120, 116, 110]; }
       const key = col.join(','), l = groups.get(key), d2 = `M${((ax - o.x0) * k).toFixed(1)} ${((az - o.z0) * k).toFixed(1)}L${((bx - o.x0) * k).toFixed(1)} ${((bz - o.z0) * k).toFixed(1)}L${((dx - o.x0) * k).toFixed(1)} ${((dz - o.z0) * k).toFixed(1)}Z`; if (l) l.push(d2); else groups.set(key, [d2]);
     }
     for (const [col, d] of groups) body.push(`<path d="${d.join('')}" fill="rgb(${col})" stroke="${o.wire ? 'rgba(0,0,0,.35)' : `rgb(${col})`}" stroke-width="${o.wire ? 0.4 : 0.6}"/>`);

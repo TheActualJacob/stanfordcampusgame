@@ -8,6 +8,7 @@ import { G } from '../../core/physics';
 import { ChunkStreamer, type Chunk } from '../../core/streaming';
 import type { Quality, SystemFactory } from '../../core/types';
 import { makeSource, type ChunkGeometry, type GroundSource, type Lod } from './gen/chunk';
+import { writeDecks } from './gen/decks';
 import { farTerrain } from './gen/far';
 import { createMaterials, type GroundMaterials } from './materials';
 import { GroundPool } from './pool';
@@ -23,7 +24,10 @@ interface Loaded { group: THREE.Group | null; colliders: import('@dimforge/rapie
 
 const factory: SystemFactory = g => {
   const headless = typeof document === 'undefined', q = g.settings.quality ?? 'high';
-  let source: GroundSource | null = null; const local = () => (source ??= makeSource(g.map)); let surfaces: SurfaceIndex | null = null; const index = () => (surfaces ??= new SurfaceIndex(g.map, local().net));
+  let source: GroundSource | null = null; 
+  // decks go back to the map so that traffic following edge.y stays on them
+  const local = () => { if (!source) { source = makeSource(g.map); writeDecks(g.map, source.net); } return source; };
+  let surfaces: SurfaceIndex | null = null; const index = () => (surfaces ??= new SurfaceIndex(g.map, local().net));
   let mats: GroundMaterials | null = null, pool: GroundPool | null = null, far: { mesh: THREE.Mesh; full: Uint32Array; per: number } | null = null;
   const root = new THREE.Group(); root.name = 'ground';
 
@@ -62,6 +66,7 @@ const factory: SystemFactory = g => {
   return {
     id: 'ground',
     async init() {
+      local();
       pool = new GroundPool(headless ? '' : new URL(g.assets.url('world/'), location.href).href, local); near = new ChunkStreamer<Loaded>({ radius: NEAR[q], concurrency: pool.width, load: headless ? c => finish(pool!.generate(c, 0) as ChunkGeometry, c) : loader(0), unload });
       if (!headless) {
         mats = createMaterials(g); g.scene.add(root); const f = farTerrain(g.map), b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(f.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(f.normal, 3)); b.setAttribute('uv', new THREE.BufferAttribute(f.uv, 2)); b.setIndex(new THREE.BufferAttribute(f.index.slice(), 1));

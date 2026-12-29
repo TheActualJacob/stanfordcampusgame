@@ -87,7 +87,7 @@ export class Painter {
         for (const p of hit) this.emitRaised(p, s.layer, s.tint); if (!rem.length) break;
       }
       if (flat && rem.length) for (const s of flat) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint); if (!rem.length) break; }
-      if (areas && rem.length) for (const c of areas) { const hit: Poly[] = [], miss: Poly[] = []; for (const p of rem) splitByArea(p, c, ax, az, hit, miss); rem = miss; this.emitAll(hit, c.style.layer, c.style.tint); if (!rem.length) break; }
+      if (areas && rem.length) for (const c of areas) { const hit: Poly[] = [], miss: Poly[] = []; for (const p of rem) splitByArea(p, c, ax, az, hit, miss); rem = miss; if (!this.detail || c.style.layer !== L.water) this.emitAll(hit, /* pools leave a hole for their basin */ c.style.layer, c.style.tint); if (!rem.length) break; }
       this.emitAll(rem, L.terrain, null);
     }
     if (this.detail && (road || raised)) this.edges(i, j, road ?? NOSHAPES, raised);
