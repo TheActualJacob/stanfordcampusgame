@@ -18,11 +18,11 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
   const api: NetApi = {
     active: false, selfId, isHost: true, room: null, status: 'offline', players, error: null,
     now: () => clock.now(),
-    async host(opt = {}) { api.leave(); givenName = opt.name ?? ''; const code = parseRoomCode(g.params.get('host')) ?? makeRoomCode(); await open(code, r => r.session.startHosting()); return code; },
+    async host(opt = {}) { api.leave(); givenName = opt.name ?? ''; const code = parseRoomCode(g.params.get('host')) ?? makeRoomCode(); await open(code, true); return code; },
     join(code) {
       const c = parseRoomCode(code); if (!c) { api.error = 'That is not a valid room code.'; return Promise.reject(new Error(api.error)); }
       if (joining?.code === c && run) return joining.promise; // the lobby and a share link may both ask
-      api.leave(); const promise = open(c, r => r.session.startJoining()); joining = { code: c, promise }; return promise;
+      api.leave(); const promise = open(c, false); joining = { code: c, promise }; return promise;
     },
     leave() { if (run) shut(null); },
     send(type, data, to) { run?.sendApp(type, data, to); },
@@ -33,7 +33,7 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
   };
   g.net = api;
 
-  function open(code: string, begin: (r: Running) => void): Promise<void> {
+  function open(code: string, hosting: boolean): Promise<void> {
     api.status = 'connecting'; api.error = null; api.room = code;
     return new Promise((resolve, reject) => {
       const fail = (message: string) => { if (run !== r) return; shut(message); reject(new Error(message)); };
@@ -45,7 +45,8 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
       });
       run = r; aborted = () => reject(new Error('Cancelled.')); let warned = -1e9;
       transport.onProblem = (m, fatal) => { if (run !== r) return; if (fatal) return fail(m); api.error = m; if (api.active && !players.size && local() - warned > 60_000) { warned = local(); g.ui.notify(m); } };
-      transport.open(code).then(() => { if (run === r) begin(r); }, e => fail(text(e)));
+      if (!hosting) r.session.startJoining(); // before opening: the host may answer while open() is still settling
+      transport.open(code).then(() => { if (run === r && hosting) r.session.startHosting(); }, e => fail(text(e)));
     });
   }
   let aborted: (() => void) | null = null;
