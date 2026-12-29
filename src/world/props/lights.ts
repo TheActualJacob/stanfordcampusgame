@@ -1,0 +1,48 @@
+import * as THREE from 'three'; import type { Game } from '../../core/types'; import { KIND } from './kinds'; import type { MapData } from '../../core/mapdata';
+/** Night lighting: a few real lights near the camera, painted pools of light under every other lamp, and distant lamps as points. */
+export interface LampAt { x: number; y: number; z: number; r: number; power: number; warm: number; on: boolean; /** candela for an even brightness on the ground, whatever the height */ cd: number }
+const WARM = new THREE.Color(1, .72, .42), PALE = new THREE.Color(1, .86, .68), BLUE = new THREE.Color(.25, .45, 1);
+/** Where the light of a lamp prop sits in the world. */
+export function lampAt(k: string, x: number, y: number, z: number, h: number, seed: number): LampAt | null { const l = KIND.get(k)?.lamp; if (!l) return null; return { x: x + Math.cos(h) * l.x, y: y + l.y, z: z + Math.sin(h) * l.x, r: l.r, power: l.power, warm: l.warm < 0 ? -1 : seed, on: true, cd: l.power * Math.max(6, Math.min(90, l.y * l.y * 1.05)) }; }
+const colour = (w: number, out: THREE.Color) => (w < 0 ? out.copy(BLUE) : out.copy(WARM).lerp(PALE, (Math.sin(w * 91.3) * .5 + .5)));
+
+/**
+ * three runs the full light model for every point light on every lit pixel of every material, even at intensity 0: six dark street lamps cost 3 ms a
+ * frame by day. This skips a lamp that adds nothing at this pixel, so the picture is identical. It touches a shared shader chunk because the pooled
+ * lamps are the only point lights in the game. If the text of the chunk ever changes, it is left alone.
+ */
+export function skipDarkLights(C: Record<string, string> = THREE.ShaderChunk as any): boolean {
+  const key = 'lights_fragment_begin', s = C[key], open = 'pointLight = pointLights[ i ];', call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', a = s.indexOf(open), b = s.indexOf(call, a);
+  if (s.includes('/* dark lamps */')) return true; if (a < 0 || b < 0 || s.indexOf('#pragma unroll_loop_end', a) < b) { console.warn('[props] light loop changed: dark lamps are not skipped'); return false; }
+  C[key] = s.slice(0, a) + open + ' /* dark lamps */ if ( pointLight.color.r + pointLight.color.g + pointLight.color.b > 0. ) {' + s.slice(a + open.length, b) + 'if ( directLight.visible ) ' + call + ' }' + s.slice(b + call.length); return true;
+}
+export class Lights {
+  private pool: { l: THREE.PointLight; at: LampAt | null; k: number }[] = []; private t = 0; group = new THREE.Group(); poolMat: THREE.MeshBasicMaterial | null = null; private far: THREE.Points | null = null;
+  constructor(private g: Game, n: number) { if (n) skipDarkLights(); for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffffff, 0, 20, 2); l.position.set(0, -500, 0); l.castShadow = false; this.group.add(l); this.pool.push({ l, at: null, k: 0 }); } this.group.name = 'props.lights'; g.scene.add(this.group); }
+  /** Light on the ground: multiplies what is already there, so it keeps the ground's own colour and detail. Mind `.rgb`: vColor is a vec4 in three r187. */
+  material() {
+    if (this.poolMat) return this.poolMat; const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, fog: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }), e = this.g.env.uniforms, near = this.pool.length ? '.35' : '1.'; // close by, a real lamp takes over; on low there is none
+    m.onBeforeCompile = s => { s.uniforms.uNight = e.uNight; s.uniforms.uWet = e.uWet; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aFall; varying vec2 vFall; varying float vDist;').replace('#include <project_vertex>', '#include <project_vertex>\nvFall = aFall; vDist = - mvPosition.z;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNight; uniform float uWet; varying vec2 vFall; varying float vDist;').replace('#include <opaque_fragment>', 'float d = length( vFall ), f = pow( 1. + 4. * d * d, - 1.5 ) * ( 1. - smoothstep( .55, 1., d ) ); /* a lamp at height h lights the ground by h^3 / (h^2 + r^2)^1.5 */ gl_FragColor = vec4( vColor.rgb * f * smoothstep( .25, .8, uNight ) * mix( ' + near + ', 1., smoothstep( 22., 65., vDist ) ) * exp( - vDist * .0012 ), 1. );').replace('#include <colorspace_fragment>', ''); }; m.customProgramCacheKey = () => 'props.pool' + near; m.name = 'props.pool'; return (this.poolMat = m);
+  }
+  /** Discs that follow the terrain, just above kerb height. */
+  poolMesh(lamps: LampAt[], map: MapData): THREE.Mesh | null {
+    const P: number[] = [], C: number[] = [], F: number[] = [], I: number[] = [], c = new THREE.Color(), SEG = 11, RINGS = [.3, .62, 1]; for (const l of lamps) { if (l.y - map.height(l.x, l.z) > 11) continue; colour(l.warm, c).multiplyScalar(l.power * 19); const b = P.length / 3, put = (x: number, z: number, u: number, v: number) => { P.push(x, map.height(x, z) + .155, z); C.push(c.r, c.g, c.b); F.push(u, v); }; put(l.x, l.z, 0, 0); for (const r of RINGS) for (let i = 0; i < SEG; i++) { const a = i / SEG * Math.PI * 2, u = Math.cos(a) * r, v = Math.sin(a) * r; put(l.x + u * l.r, l.z + v * l.r, u, v); }
+      for (let i = 0; i < SEG; i++) { const j = (i + 1) % SEG; I.push(b, b + 1 + j, b + 1 + i); for (let r = 0; r < RINGS.length - 1; r++) { const p = b + 1 + r * SEG + i, q = b + 1 + r * SEG + j; I.push(p, q, p + SEG, q, q + SEG, p + SEG); } } }
+    if (!I.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(F, 2)); g.setIndex(I); g.computeBoundingSphere(); const m = new THREE.Mesh(g, this.material()); m.matrixAutoUpdate = false; m.renderOrder = -1; m.visible = false; m.name = 'props.pools'; m.raycast = () => {}; return m;
+  }
+  /** Every street lamp in the world as a point, for the view from the hills. */
+  setFar(lamps: { x: number; z: number; k: string; h: number }[], map: MapData, near: number) {
+    const n = lamps.length, P = new Float32Array(n * 3), C = new Float32Array(n * 3), c = new THREE.Color(); lamps.forEach((q, i) => { const l = lampAt(q.k, q.x, map.height(q.x, q.z), q.z, q.h, (i * .618) % 1); if (!l) return; P.set([l.x, l.y, l.z], i * 3); colour(l.warm, c).multiplyScalar(.7 + l.power * .6); C.set([c.r, c.g, c.b], i * 3); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true, defines: { FR_ADDITIVE: 1 }, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uNear: { value: near }, uH: { value: 900 } }]),
+      vertexShader: 'attribute vec3 color; uniform float uNear; uniform float uH; varying vec3 vC;\n#include <common>\n#include <fog_pars_vertex>\nvoid main() { vec4 mvPosition = viewMatrix * vec4( position, 1. ); float d = - mvPosition.z; gl_Position = projectionMatrix * mvPosition; float s = .55 * uH * projectionMatrix[1][1] * .5 / max( d, 1. ); gl_PointSize = max( 2., s * 2. ); vC = color * smoothstep( uNear * .55, uNear, d ) * min( 1.6, .5 + s ) ;\n#include <fog_vertex>\n}',
+      fragmentShader: 'uniform float uNight; varying vec3 vC;\n#include <common>\n#include <fog_pars_fragment>\nvoid main() { float r = length( gl_PointCoord - .5 ) * 2.; gl_FragColor = vec4( vC * 5. * ( 1. - smoothstep( .1, 1., r ) ) * smoothstep( .2, .6, uNight ), 1. );\n#include <fog_fragment>\n}' }); m.uniforms.uNight = this.g.env.uniforms.uNight; m.name = 'props.far lamps';
+    this.far = new THREE.Points(g, m); this.far.frustumCulled = false; this.far.matrixAutoUpdate = false; this.far.renderOrder = 3; this.far.name = 'props.far lamps'; this.far.raycast = () => {}; this.g.scene.add(this.far);
+  }
+  update(dt: number, lamps: () => Iterable<LampAt>) {
+    const g = this.g, night = g.env.night, on = night > .12; if (this.far) { this.far.visible = on; (this.far.material as THREE.ShaderMaterial).uniforms.uH.value = g.renderer?.domElement?.height ?? 900; } if (!this.pool.length) return; const c = g.camera.position;
+    if ((this.t -= dt) <= 0) { this.t = .25; const best: { l: LampAt; d: number }[] = []; if (on) for (const l of lamps()) { if (!l.on) continue; const d = Math.hypot(l.x - c.x, (l.y - c.y) * .5, l.z - c.z) * (this.pool.some(p => p.at === l) ? .85 : 1); if (d > 62) continue; if (best.length < this.pool.length || d < best[best.length - 1].d) { best.push({ l, d }); best.sort((a, b) => a.d - b.d); if (best.length > this.pool.length) best.pop(); } }
+      const want = new Set(best.map(b => b.l)); for (const p of this.pool) if (p.at && !want.has(p.at)) p.k = Math.min(p.k, .999); for (const w of want) { if (this.pool.some(p => p.at === w)) continue; const f = this.pool.find(p => !p.at || (p.k <= .02 && !want.has(p.at))); if (f) { f.at = w; f.k = 0; f.l.position.set(w.x, w.y - .15, w.z); f.l.distance = w.r * 2.2; colour(w.warm, f.l.color); } } this.want = want; }
+    for (const p of this.pool) { const live = p.at && this.want.has(p.at) && p.at.on; p.k += ((live ? 1 : 0) - p.k) * Math.min(1, dt * 5); if (!live && p.k < .02) { p.at = null; p.k = 0; } p.l.intensity = p.at ? p.k * p.at.cd * Math.min(1, Math.max(0, (night - .25) / .4)) : 0; }
+  }
+  private want = new Set<LampAt>();
+}

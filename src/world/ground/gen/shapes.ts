@@ -1,9 +1,9 @@
-/** Convex shapes for everything built from centrelines around one chunk: carriageways, gutters, curbs, sidewalks, verges, driveways, paths. */
+/** Convex shapes for everything built from centrelines around one chunk: carriageways, curbs, sidewalks, verges, driveways, paths. */
 import { Cls } from '../../../core/mapdata';
 import { at, project, type Pts } from './geom';
 import { makeShape, type Poly, type Shape } from './convex';
 import { L, WHITE, type Tint } from './layers';
-import { CURB_W, GUTTER_W, WALK_W, cornerShape, isRoad, type Arm, type Chain, type Corner, type Net } from './net';
+import { CURB_W, WALK_W, cornerShape, isRoad, type Arm, type Chain, type Corner, type Net } from './net';
 
 /** road: always on top, never raised. raised: curb-high surfaces. flat: driveways and paths at terrain level. Each list is sorted by priority. */
 export interface ShapeSet { road: Shape[]; raised: Shape[]; flat: Shape[] }
@@ -55,11 +55,8 @@ function cornerShapes(q: Corner, net: Net, detail: boolean, to: ShapeSet) {
   const { a, b } = q, A = a.chain, B = b.chain, minor = A.cls >= B.cls ? A : B; if (q.rim.length < 4) return;
   if (isRoad(A.cls) && isRoad(B.cls)) {
     const ca = detail && armCurb(a, 'R'), cb = detail && armCurb(b, 'L'), n = q.i1 - q.i0, prio = 0.5 + minor.cls * 0.01;
-    if (!ca && !cb) { fan(q.px, q.pz, q.rim, q.i0, q.i1, minor.layer, prio, WHITE, to.road); return; }
+    fan(q.px, q.pz, q.rim, q.i0, q.i1, minor.layer, prio, WHITE, to.road); if (!ca && !cb) return;
     const base = q.rim.slice(q.i0 * 2, q.i1 * 2 + 2), rimAt = (ka: number, kb: number) => { const s = cornerShape(a, b, ka, kb, Math.max(0.6, q.r - (ka + kb) / 2), n); return s && s.i1 - s.i0 === n ? s.rim.slice(s.i0 * 2, s.i1 * 2 + 2) : null; };
-    // asphalt reaches over the straight gutters inside the mouth; where both sides have curbs a gutter follows the curve
-    const inner = cornerShape(a, b, ca ? -GUTTER_W : 0, cb ? -GUTTER_W : 0, q.r + (ca && cb ? GUTTER_W : GUTTER_W / 2), n); if (inner) fan(inner.px, inner.pz, inner.rim, -1, -1, minor.layer, prio, WHITE, to.road);
-    fan(q.px, q.pz, q.rim, q.i0, q.i1, ca && cb ? L.concrete : minor.layer, 1.5, WHITE, to.road);
     const curb = rimAt(ca ? CURB_W : 0.01, cb ? CURB_W : 0.01); if (!curb) return;
     const wa = armWalk(a, 'R'), wb = armWalk(b, 'L'), straight = Math.cos(a.ang - b.ang) < -0.85, landing = !straight && ca && cb && A.cls <= Cls.Residential && B.cls <= Cls.Residential, w = Math.max(wa, wb, landing ? WALK_W : 0);
     const back = w > 0 ? rimAt(CURB_W + (ca ? w : 0), CURB_W + (cb ? w : 0)) : null;
@@ -91,10 +88,10 @@ export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: nu
     const c = net.chains[net.segChain[id]], i = net.segIndex[id], last = c.cum.length - 1, caps = (i === 1 ? CAP0 : 0) | (i === last ? CAP1 : 0), h = c.half;
     if (c.lift) { if (decks) put(stripShape(c, i, -h, h, isRoad(c.cls) ? c.layer : L.wood, -1, WHITE, 0), to.road); continue; } // drawn as a structure; only point queries see it here
     if (c.kind === 'drive' && isRoad(c.cls)) {
-      const gl = detail && c.curb[0] ? GUTTER_W : 0, gr = detail && c.curb[1] ? GUTTER_W : 0, prio = c.cls * 0.01 - c.grade;
-      put(stripShape(c, i, -h + gl, h - gr, c.layer, prio, WHITE, (gl ? 0 : LEFT) | (gr ? 0 : RIGHT) | caps, OVERLAP), to.road);
-      if (gl) { put(stripShape(c, i, -h, -h + gl, L.concrete, 1, WHITE, LEFT), to.road); put(stripShape(c, i, -h - CURB_W - c.walk[0], -h, L.concrete, c.walk[0] ? 1 : 0, WHITE, LEFT | caps), to.raised); }
-      if (gr) { put(stripShape(c, i, h - gr, h, L.concrete, 1, WHITE, RIGHT), to.road); put(stripShape(c, i, h, h + CURB_W + c.walk[1], L.concrete, c.walk[1] ? 1 : 0, WHITE, RIGHT | caps), to.raised); }
+      // gutter pans are drawn by the materials along the curb lines, see curbs.ts
+      put(stripShape(c, i, -h, h, c.layer, c.cls * 0.01 - c.grade, WHITE, LEFT | RIGHT | caps, OVERLAP), to.road);
+      if (detail && c.curb[0]) put(stripShape(c, i, -h - CURB_W - c.walk[0], -h, L.concrete, c.walk[0] ? 1 : 0, WHITE, LEFT | caps), to.raised);
+      if (detail && c.curb[1]) put(stripShape(c, i, h, h + CURB_W + c.walk[1], L.concrete, c.walk[1] ? 1 : 0, WHITE, RIGHT | caps), to.raised);
     } else if (detail && c.attach && c.attach[i] >= 0) {
       const f = LEFT | RIGHT | (i === 1 || c.attach[i - 1] < 0 ? CAP0 : 0) | (i === last || c.attach[i + 1] < 0 ? CAP1 : 0);
       put(stripShape(c, i, -h, h, c.layer, 1.2, WHITE, f), to.raised); vergeShapes(net, c, i, to.raised);

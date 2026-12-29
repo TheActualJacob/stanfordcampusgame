@@ -1,6 +1,6 @@
 /**
- * One-off things players do to each other: gadget shots, knockdowns, injuries, vehicle damage. Whoever owns the victim
- * decides what happens to it; we only pass on what our own game saw.
+ * One-off things players do in each other's worlds: gadget shots, bumps, knocked-over passers-by, dents. Whoever owns the
+ * target decides what happens to it; we only pass on what our own game saw. Players themselves lose nothing, see gentle.ts.
  */
 import * as THREE from 'three';
 import type { Events } from '../core/events';
@@ -9,6 +9,7 @@ import { NET_ID } from './codec';
 import { LIMITS } from './config';
 import type { Context } from './context';
 import { asCharacter, asVehicle } from './entities';
+import type { Gentle } from './gentle';
 import { Bucket, Msg, num, obj, oneOf, readJson, str, vec } from './wire';
 
 const SHOT = obj({ id: str(32, /^[\w-]+$/), p: vec(4000), d: vec(4) });
@@ -17,7 +18,7 @@ const round = (v: THREE.Vector3) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFi
 
 export class Actions {
   private off: (() => void)[] = []; private budgets = new Map<string, { shots: Bucket; hurt: Bucket; hits: Bucket }>(); private knockedAt = new Map<Character, number>(); private crashedAt = new Map<Character, number>(); private sent = new Map<string, number>(); private from: string | null = null;
-  constructor(private c: Context) {}
+  constructor(private c: Context, private gentle: Gentle) { gentle.onBump = (c, vel) => this.tell(c, 'knock', vel, 0, 700); }
 
   start() {
     const ev = this.c.g.events;
@@ -54,14 +55,13 @@ export class Actions {
   onHit(from: string, msg: Uint8Array) {
     const m = readJson(msg, HIT, 512); if (!m) return this.c.mesh.punish(from, 3); const now = this.c.now(), b = this.budget(from); if (!b.hits.take(1, now)) return;
     const e = this.c.entities.all.get(m.n), by = this.c.avatars.get(from), attacker = by?.ref ? asCharacter(by) : null; if (!e?.ref || e.owner !== this.c.selfId || this.c.distance(from, e.ref.pos.x, e.ref.pos.z) > 160) return;
-    if (e.kind === 'v') { if (m.k === 'dmg') asVehicle(e).damage(m.a / 100, undefined, attacker); return; }
-    const c = asCharacter(e); if (c.dead) return;
+    // Cars that somebody uses keep their paint; only traffic and parked cars take dents from other players.
+    if (e.kind === 'v') { const v = asVehicle(e); if (m.k === 'dmg' && !e.usedAt && !v.occupants.some(o => o && (o === this.c.me || this.c.entities.of(o)?.avatar))) v.damage(m.a / 100, undefined, attacker); return; }
+    const c = asCharacter(e); if (c === this.c.me) { if (m.k === 'knock') this.gentle.nudge(new THREE.Vector3().fromArray(m.v)); return; }
+    if (c.dead) return;
     if (m.k === 'knock') { if (c.down || c.vehicle || now - (this.knockedAt.get(c) ?? -1e9) < 1500) return; c.knock(new THREE.Vector3().fromArray(m.v).clampLength(0, 25)); }
     // Being run over is noticed on both sides; count it once.
-    else if (m.k === 'hurt' && now - (this.crashedAt.get(c) ?? -1e9) > 1200 && b.hurt.take(m.a, now)) {
-      // Blacking out costs our player money and the current mission, which nobody else may decide: a peer's message never lands the final blow.
-      const a = c === this.c.me ? Math.min(m.a, c.health - 1) : m.a; if (a > 0) c.hurt(a, attacker);
-    }
+    else if (m.k === 'hurt' && now - (this.crashedAt.get(c) ?? -1e9) > 1200 && b.hurt.take(m.a, now)) c.hurt(m.a, attacker);
   }
   slow() { const now = this.c.now(); for (const m of [this.knockedAt, this.crashedAt]) for (const [k, t] of m) if (now - t > 5000) m.delete(k); for (const [k, t] of this.sent) if (now - t > 5000) this.sent.delete(k); }
   removePeer(id: string) { this.budgets.delete(id); }

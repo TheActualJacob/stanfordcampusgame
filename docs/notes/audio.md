@@ -14,12 +14,54 @@ Everything in `src/audio/`. All sound is computed in code: no audio files, no ne
 | Part | Where | In short |
 |---|---|---|
 | Stage | `engine/` | Context created on the first gesture, suspended when the tab is hidden. Voice pool with priorities, distance, pan, doppler, occlusion by buildings, reverb that follows the surroundings, ducking, limiter. |
-| Sounds | `sfx/` | 200 ids, rendered once in a worker about 3 s after load (about 60 MB of buffers). |
-| Vehicles | `vehicles/` | One AudioWorklet drives up to 12 vehicles: combustion, electric and rolling models with gears, tyres, wind, damage and wet roads. Horns and sirens per class. |
+| Sounds | `sfx/` | 265 ids, rendered once in a worker in the first seconds after load (under 60 MB of buffers, checked by a test). |
+| Vehicles | `vehicles/` | One AudioWorklet drives up to 12 vehicles: combustion, electric and rolling models with gears, tyres, wind, damage and wet roads. Horns per class, chirps and bells for campus safety. |
 | Radio | `radio/` | Six stations, composed in the worker and played by an AudioWorklet synthesiser. |
-| World | `world/` | Wind, leaves, city, crickets, rain, fountains, streams, birds by hour, crowd, leaf blower, sprinklers, train, plane, thunder, tower bells, footsteps, and reactions to every event in `g.events`. |
+| World | `world/` | Wind, leaves, city, crickets, rain, fountains, streams, birds by hour, crowd, leaf blower, sprinklers, train, plane, thunder, tower bells, footsteps, flow, campus safety, quiet places, and reactions to the events in `g.events`. |
 
 Without WebAudio (Node tests, old browsers) every call is accepted and does nothing audible. If the worker or a worklet fails to load, a warning is logged and the rest keeps working.
+
+## Kind by design
+
+How `docs/PLAY.md` sounds. `tests/audio.kind.test.ts` checks these rules.
+
+- **People** are surprised, not hurt: "oop", "whoa", a soft landing, two seconds later they pat the dust off and grumble or laugh. No screams, no thuds of fists.
+- **Cars** give up: bonnet, two coughs, steam, often a horn that sticks and sags, sometimes a wheel that rolls off and settles like a coin.
+- **Bursts** are soda: they climb and fizz. Nothing that bursts, pops or launches has a sharp start or energy below 60 Hz.
+- **Campus safety** chirps twice and waits. Siren loops are silent for more than 60% of the time and quieter than a car horn. Officers on bicycles ring a bell. The nearest car with its lights on uses a megaphone every 14 to 26 seconds while you have trouble. The fire engine rings a hand bell.
+- **Stings:** "written up" is a pen, a stamp and a shrug from a tuba. "Wiped out" is a slide whistle, a spring and cushions. A failed job gets a muted trombone. Each trouble level is a clipboard with one more tick.
+- **Quiet places** (`src/core/quiet.ts`): over the last 45 m the radio drops to 6%, the city to 8%, crowd talk to nothing. Presenters, comic voices, stuck horns, chirps, the megaphone, leaf blower, train and plane stay away. Wind, leaves, birds and the tower bells carry on.
+- **Radio text** was read line by line. Adverts and bulletins about theft, a confession and the police are gone, as are names that touched real people or offices. All music is instrumental, so there are no lyrics.
+
+Old ids still work and now mean something gentler:
+
+| Old | Now |
+|---|---|
+| `explosion`, `explosion.small` | `soda.geyser`, `soda.burst` |
+| `car.wreck` | `car.breakdown` |
+| `hit.punch`, `hit.kick` | `hit.pat`, `hit.ball` |
+| `voice.scream`, `voice.angry` | `voice.whoa`, `voice.grumble` |
+| `police.radio`, `siren.whoop`, `horn.police` | `safety.radio`, `siren.chirp`, `horn.cruiser` |
+| `gadget.firework`, `gadget.zap` | `gadget.fizz`, `gadget.buzzer` |
+| `ui.camera` | `camera.shutter` |
+
+## Sounds waiting for their owners
+
+These are played when you call them. Audio already covers the events `dodged`, `photo`, `goodwill`, `flow` and `caught`, so do not play those again.
+
+| For | Call |
+|---|---|
+| Camera zoom | `play('camera.zoom')` while the lens moves, `set({ rate })` for speed, then `stop()`. `camera.focus` when it locks. |
+| Shutter | Nothing if you send `photo`. An extra `play('ui_shutter')` within 0.7 s is dropped. |
+| Animals you can photograph | `bird.*`, `owl.*`, `deer.snort`, `squirrel` at the animal. The best subject of a photo also answers once. |
+| Frisbee | `frisbee.fly` with `pos` set to the disc's object, stop on landing. `disc.chains` for the basket, `disc.tray` for the rim, `hit.wood` for trees. Throw and catch come from the gadget events. |
+| Paraglider | `glider.open`, then `glider.wind` with `rate` from 0.7 to 1.5 by speed. `vario.up` with `rate = 1 + climb / 5` (m/s) raises pitch and pace together, `vario.down` when sinking. |
+| Kite | `kite.flutter` at the kite, `rate` by wind. |
+| Cargo | `cargo.wobble` and `cargo.slosh` as it shifts (at most four a second), `cargo.fall` when lost. |
+| Party games | `party.join`, `countdown`, `party.whistle`, `party.score`, `party.score.other`, `party.freeze`, `party.thaw`, `party.whistle.end`. |
+| Cart ball | `ball.bounce` with `volume` by speed, `crowd.sport` as a loop at the pitch, `crowd.goal` on a goal. |
+| Hands | `highfive`, `door.knock`, `note.stick`, `page.turn`, `duck.squeak`. |
+| Community service | `service.recycle`, `service.water` (loop), `service.sweep`. |
 
 ## Radio
 
@@ -61,7 +103,10 @@ The last two are plain extra keys in `Settings`; there is no menu entry for them
 | Balance inside a station | the `gain`, `reverb`, `pan` of each track at the end of `compose` in `radio/stations/<id>.ts` |
 | Instruments and drum kits | `radio/synth/patches.ts`, `radio/synth/kits.ts` |
 | Chords, rhythms, song form, tempo | the constants at the top of each station file |
-| What presenters say | `radio/scripts.ts` |
+| What presenters say | `radio/scripts.ts` (words are checked by `tests/audio.kind.test.ts`) |
+| Who reacts how to being bumped, dodging, photos, goodwill | `world/reactions.ts` |
+| Reach and depth of the quiet places | `HUSH` in `world/quiet.ts`, `hush` in `radio/player.ts`, `bedLevels` |
+| Megaphone and bell timing | `world/safety.ts` |
 | Car, phone and outside filtering | `place` in `radio/player.ts` |
 | Weather and time of day beds, birds | `bedLevels`, `birdRate` in `world/ambience.ts` |
 | Tower bells | `world/bells.ts` |
@@ -72,13 +117,15 @@ The last two are plain extra keys in `Settings`; there is no menu entry for them
 - **Double announcements.** An event and a direct `play` of the same unpositioned sound within a fraction of a second play once. For example the `missionEnd` event and `play('missionPassed')`.
 - **Footsteps** are worked out from movement until the first `footstep` event arrives, then only events are used.
 - **Lenient ids.** `play` accepts variations such as `ui_ok`, `uiClick`, `sfx/door-open`. Unknown ids are silent and logged once at debug level.
+- **Flow notes** rise one step for each drift, jump or near miss of your own vehicle, and start over after nine seconds, a scare or the `flow` event. Only the end of a run has an event, so the build-up is audio's own count.
+- **Photo scores** are read as 0 to 100: 40 gets a small chime, 75 a big one. If scores use another scale, change `photoChime` in `world/reactions.ts`.
 - **Tower bells** ring a short original phrase and one stroke per hour of game time; at night the strokes are softer and the phrase is skipped.
 
 ## Measured
 
-- Main thread: 0.26 ms per frame on average, 0.40 ms at the 95th percentile, with 20 vehicles, 16 people and the radio on, in headless Chromium on a 4-core container (budget 0.5 ms).
+- Main thread: 0.20 ms per frame on average in the full game beside Memorial Church; 0.26 ms, and 0.40 ms at the 95th percentile, in an earlier test with 20 vehicles, 16 people and the radio on. Headless Chromium on a 4-core container, budget 0.5 ms.
 - Audio thread: roughly 25 to 95 ms of CPU per second of audio for a station and 4 to 15 ms per vehicle, same machine.
-- Whole songs average between -15 and -17 LUFS on every station. The full mix with 12 engines, a siren and an explosion stays below full scale.
+- Whole songs average between -15 and -17 LUFS on every station. The full mix with 12 engines, a soda geyser, a crash, a goal and the radio stays below full scale.
 - Instruments are within 14 cents of pitch, except four that are detuned on purpose.
 - Basses land on the chord root at chord changes and melodies stay inside the chord's scale, on every seed tested.
 - The production build was served and played all six stations.
@@ -92,20 +139,22 @@ Tests: `tests/audio.*.test.ts`. `audio.browser` renders the real worklets in Chr
 - The fallbacks for a worker or worklet that fails to load are written but were not exercised in a browser.
 - `radioVoice` was not tried; the container has no voices installed. Browser speech bypasses the mixer, so it is not muffled or ducked, and is only cut off when the station changes.
 - Two players in one session hearing the same song was tested through the clock function, not with two connected clients.
+- Whether the comic sounds are funny. That needs ears.
+- The sounds in "Sounds waiting for their owners" were rendered, measured and played once each on the listening page in headless Chromium, but not inside their activities, which did not exist yet.
 - Voices are synthetic babble without words. Mission dialogue is not spoken.
 - Radios in other people's cars are silent.
 - The leaf blower, train and plane are timed on each player's own machine, so players in a session hear them at different moments.
-- Checked against the code of the other eight branches as they were at the time (typecheck and the harness, vehicle and world audio tests pass with `src/audio` dropped in). Nothing was merged.
+- The non-violent update was built on `integration` as of commit 1dbb44f.
 
 ## Contract additions
 
-None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
+None required. Uses the additions in `docs/PLAY.md`. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 
 ## Every sound id
 
 `g.audio.play(id, { pos, volume, rate, loop, bus })`. Pass an `Object3D` or a live vector to follow something. "Heard within" applies when `pos` is given. Surfaces for `step.*` match `Surface`, plus `carpet` and `tile`.
 
-200 ids.
+265 ids.
 
 **Interface**
 
@@ -124,7 +173,6 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `ui.type` | ui |  | 4 | everywhere |
 | `ui.map` | ui |  | 2 | everywhere |
 | `ui.waypoint` | ui |  | 1 | everywhere |
-| `ui.camera` | ui |  | 1 | everywhere |
 
 **Phone**
 
@@ -135,11 +183,10 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `phone.dial` | ui |  | 1 | everywhere |
 | `phone.hangup` | ui |  | 1 | everywhere |
 
-**Money, progress, stings, wanted level**
+**Money, progress, stings, trouble**
 
 | id | bus | loops | variants | heard within |
 |---|---|---|---|---|
-| `police.radio` | voice |  | 6 | 45 m |
 | `cash.gain` | ui |  | 1 | everywhere |
 | `cash.spend` | ui |  | 1 | everywhere |
 | `pickup` | ui |  | 1 | everywhere |
@@ -150,17 +197,119 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `countdown` | ui |  | 1 | everywhere |
 | `countdown.go` | ui |  | 1 | everywhere |
 | `timer.warn` | ui |  | 1 | everywhere |
-| `sting.passed` | music |  | 1 | 110 m |
-| `sting.failed` | music |  | 1 | 110 m |
+| `sting.start` | music |  | 1 | 110 m |
+| `star.clear` | ui |  | 1 | everywhere |
 | `sting.busted` | music |  | 1 | 110 m |
 | `sting.wasted` | music |  | 1 | 110 m |
-| `sting.start` | music |  | 1 | 110 m |
+| `sting.failed` | music |  | 1 | 110 m |
+| `sting.passed` | music |  | 1 | 110 m |
 | `star.1` | ui |  | 1 | everywhere |
 | `star.2` | ui |  | 1 | everywhere |
 | `star.3` | ui |  | 1 | everywhere |
 | `star.4` | ui |  | 1 | everywhere |
 | `star.5` | ui |  | 1 | everywhere |
-| `star.clear` | ui |  | 1 | everywhere |
+| `ticket.write` | ui |  | 2 | everywhere |
+| `ticket.stamp` | ui |  | 1 | everywhere |
+
+**Camera and album**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `camera.shutter` | ui |  | 1 | everywhere |
+| `camera.zoom` | ui | yes | 1 | everywhere |
+| `camera.focus` | ui |  | 1 | everywhere |
+| `photo.good` | ui |  | 1 | everywhere |
+| `photo.great` | ui |  | 1 | everywhere |
+| `page.turn` | ui |  | 3 | everywhere |
+
+**Disc golf, gliders, kites**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `frisbee.throw` | sfx |  | 3 | 110 m |
+| `frisbee.fly` | sfx | yes | 1 | 60 m |
+| `frisbee.catch` | sfx |  | 3 | 110 m |
+| `disc.chains` | sfx |  | 3 | 198 m |
+| `disc.tray` | sfx |  | 2 | 154 m |
+| `glider.open` | sfx |  | 1 | 110 m |
+| `glider.wind` | sfx | yes | 1 | 132 m |
+| `vario.up` | ui | yes | 1 | everywhere |
+| `vario.down` | ui | yes | 1 | everywhere |
+| `kite.flutter` | sfx | yes | 1 | 90 m |
+
+**Goodwill and flow**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `goodwill.up` | ui |  | 1 | everywhere |
+| `goodwill.down` | ui |  | 1 | everywhere |
+| `flow.build` | ui |  | 1 | everywhere |
+| `flow.bank` | ui |  | 1 | everywhere |
+| `flow.break` | ui |  | 1 | everywhere |
+
+**Party games**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `party.whistle` | ui |  | 1 | everywhere |
+| `party.whistle.end` | ui |  | 1 | everywhere |
+| `party.score` | ui |  | 1 | everywhere |
+| `party.score.other` | ui |  | 1 | everywhere |
+| `party.join` | ui |  | 1 | everywhere |
+| `party.freeze` | ui |  | 1 | everywhere |
+| `party.thaw` | ui |  | 1 | everywhere |
+| `ball.bounce` | sfx |  | 3 | 160 m |
+| `crowd.sport` | ambience | yes | 1 | 200 m |
+| `crowd.goal` | ambience |  | 1 | 260 m |
+
+**Cargo and community service**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `grill.sizzle` | sfx | yes | 1 | 30 m |
+| `cargo.wobble` | sfx |  | 4 | 110 m |
+| `cargo.slosh` | sfx |  | 3 | 110 m |
+| `cargo.fall` | sfx |  | 2 | 110 m |
+| `service.recycle` | sfx |  | 4 | 110 m |
+| `service.water` | sfx | yes | 1 | 30 m |
+| `service.sweep` | sfx |  | 3 | 110 m |
+
+**Hands and props**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `highfive` | sfx |  | 3 | 110 m |
+| `dustoff` | sfx |  | 3 | 110 m |
+| `door.knock` | sfx |  | 2 | 110 m |
+| `note.stick` | sfx |  | 3 | 110 m |
+| `duck.squeak` | sfx |  | 5 | 110 m |
+
+**Breakdowns and soda**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `soda.geyser` | sfx |  | 2 | 260 m |
+| `soda.burst` | sfx |  | 3 | 160 m |
+| `steam.hiss` | sfx |  | 2 | 140 m |
+| `car.breakdown` | sfx |  | 3 | 180 m |
+| `horn.stuck` | sfx |  | 3 | 160 m |
+| `wheel.roll` | sfx |  | 2 | 90 m |
+| `car.backfire` | sfx |  | 3 | 70 m |
+| `tyre.burst` | sfx |  | 2 | 154 m |
+
+**Campus safety**
+
+| id | bus | loops | variants | heard within |
+|---|---|---|---|---|
+| `bike.bell` | sfx |  | 1 | 154 m |
+| `siren.chirp` | sfx |  | 2 | 170 m |
+| `siren.wail` | sfx | yes | 1 | 200 m |
+| `siren.yelp` | sfx | yes | 1 | 200 m |
+| `siren.hilo` | sfx | yes | 1 | 200 m |
+| `siren.fire` | sfx | yes | 1 | 200 m |
+| `alarm.car` | sfx | yes | 1 | 110 m |
+| `safety.radio` | voice |  | 3 | 45 m |
+| `safety.megaphone` | voice |  | 4 | 150 m |
 
 **Vehicles**
 
@@ -175,16 +324,11 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `car.start` | sfx |  | 3 | 110 m |
 | `car.start.electric` | sfx |  | 1 | 66 m |
 | `car.stop` | sfx |  | 1 | 110 m |
-| `car.backfire` | sfx |  | 3 | 198 m |
 | `car.gear` | sfx |  | 3 | 88 m |
 | `car.brake.air` | sfx |  | 1 | 176 m |
-| `car.wreck` | sfx |  | 2 | 450 m |
 | `car.land` | sfx |  | 3 | 154 m |
 | `car.nitro` | sfx |  | 1 | 132 m |
-| `tyre.burst` | sfx |  | 2 | 198 m |
-| `bike.bell` | sfx |  | 1 | 154 m |
 | `bike.crash` | sfx |  | 3 | 132 m |
-| `alarm.car` | sfx | yes | 1 | 160 m |
 | `truck.reverse` | sfx | yes | 1 | 70 m |
 
 **Horns**
@@ -200,21 +344,11 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `horn.bus` | sfx | yes | 1 | 260 m |
 | `horn.truck` | sfx | yes | 1 | 260 m |
 | `horn.fire` | sfx | yes | 1 | 260 m |
-| `horn.police` | sfx | yes | 1 | 260 m |
+| `horn.cruiser` | sfx | yes | 1 | 260 m |
 | `horn.cart` | sfx | yes | 1 | 260 m |
 | `horn.motorcycle` | sfx | yes | 1 | 260 m |
 | `horn.scooter` | sfx | yes | 1 | 260 m |
 | `horn.train` | sfx | yes | 1 | 4000 m |
-
-**Sirens**
-
-| id | bus | loops | variants | heard within |
-|---|---|---|---|---|
-| `siren.wail` | sfx | yes | 1 | 520 m |
-| `siren.yelp` | sfx | yes | 1 | 520 m |
-| `siren.fire` | sfx | yes | 1 | 700 m |
-| `siren.hilo` | sfx | yes | 1 | 450 m |
-| `siren.whoop` | sfx |  | 1 | 300 m |
 
 **Impacts**
 
@@ -227,9 +361,9 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `glass.break` | sfx |  | 3 | 154 m |
 | `glass.crack` | sfx |  | 3 | 110 m |
 | `glass.bottle` | sfx |  | 2 | 110 m |
-| `hit.body` | sfx |  | 4 | 132 m |
-| `hit.punch` | sfx |  | 4 | 110 m |
-| `hit.kick` | sfx |  | 3 | 110 m |
+| `hit.body` | sfx |  | 4 | 110 m |
+| `hit.pat` | sfx |  | 4 | 88 m |
+| `hit.ball` | sfx |  | 3 | 132 m |
 | `hit.soft` | sfx |  | 3 | 110 m |
 | `hit.wood` | sfx |  | 3 | 132 m |
 | `hit.metal` | sfx |  | 3 | 154 m |
@@ -237,8 +371,6 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `hit.plastic` | sfx |  | 3 | 132 m |
 | `hit.foliage` | sfx |  | 3 | 110 m |
 | `hit.hydrant` | sfx |  | 1 | 198 m |
-| `explosion` | sfx |  | 2 | 700 m |
-| `explosion.small` | sfx |  | 2 | 400 m |
 | `whoosh` | sfx |  | 3 | 154 m |
 | `whoosh.fast` | sfx |  | 3 | 154 m |
 | `nearmiss` | sfx |  | 2 | 154 m |
@@ -248,52 +380,55 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 
 | id | bus | loops | variants | heard within |
 |---|---|---|---|---|
-| `voice.oof` | voice |  | 6 | 60 m |
+| `voice.oof` | voice |  | 4 | 60 m |
 | `voice.yelp` | voice |  | 6 | 60 m |
-| `voice.scream` | voice |  | 4 | 90 m |
+| `voice.whoa` | voice |  | 6 | 60 m |
 | `voice.hey` | voice |  | 6 | 60 m |
-| `voice.grunt` | voice |  | 6 | 60 m |
+| `voice.grunt` | voice |  | 4 | 60 m |
 | `voice.gasp` | voice |  | 3 | 60 m |
-| `voice.laugh` | voice |  | 6 | 60 m |
-| `voice.talk` | voice |  | 6 | 60 m |
-| `voice.ask` | voice |  | 6 | 60 m |
-| `voice.angry` | voice |  | 6 | 60 m |
+| `voice.laugh` | voice |  | 5 | 60 m |
+| `voice.giggle` | voice |  | 4 | 60 m |
+| `voice.sigh` | voice |  | 4 | 60 m |
+| `voice.talk` | voice |  | 5 | 60 m |
+| `voice.ask` | voice |  | 4 | 60 m |
+| `voice.grumble` | voice |  | 6 | 60 m |
 | `voice.cheer` | voice |  | 6 | 60 m |
 | `crowd.murmur` | ambience | yes | 1 | 80 m |
 | `crowd.cheer` | ambience |  | 2 | 250 m |
 | `crowd.gasp` | ambience |  | 2 | 264 m |
 | `crowd.applause` | ambience |  | 2 | 264 m |
+| `crowd.laugh` | ambience |  | 2 | 120 m |
 
 **Movement**
 
 | id | bus | loops | variants | heard within |
 |---|---|---|---|---|
-| `step.asphalt` | sfx |  | 5 | 28 m |
-| `step.asphalt.run` | sfx |  | 5 | 28 m |
-| `step.concrete` | sfx |  | 5 | 28 m |
-| `step.concrete.run` | sfx |  | 5 | 28 m |
-| `step.brick` | sfx |  | 5 | 28 m |
-| `step.brick.run` | sfx |  | 5 | 28 m |
-| `step.grass` | sfx |  | 5 | 28 m |
-| `step.grass.run` | sfx |  | 5 | 28 m |
-| `step.turf` | sfx |  | 5 | 28 m |
-| `step.turf.run` | sfx |  | 5 | 28 m |
-| `step.dirt` | sfx |  | 5 | 28 m |
-| `step.dirt.run` | sfx |  | 5 | 28 m |
-| `step.sand` | sfx |  | 5 | 28 m |
-| `step.sand.run` | sfx |  | 5 | 28 m |
-| `step.gravel` | sfx |  | 5 | 28 m |
-| `step.gravel.run` | sfx |  | 5 | 28 m |
-| `step.wood` | sfx |  | 5 | 28 m |
-| `step.wood.run` | sfx |  | 5 | 28 m |
-| `step.metal` | sfx |  | 5 | 28 m |
-| `step.metal.run` | sfx |  | 5 | 28 m |
-| `step.water` | sfx |  | 5 | 28 m |
-| `step.water.run` | sfx |  | 5 | 28 m |
-| `step.carpet` | sfx |  | 5 | 28 m |
-| `step.carpet.run` | sfx |  | 5 | 28 m |
-| `step.tile` | sfx |  | 5 | 28 m |
-| `step.tile.run` | sfx |  | 5 | 28 m |
+| `step.asphalt` | sfx |  | 4 | 28 m |
+| `step.asphalt.run` | sfx |  | 4 | 28 m |
+| `step.concrete` | sfx |  | 4 | 28 m |
+| `step.concrete.run` | sfx |  | 4 | 28 m |
+| `step.brick` | sfx |  | 4 | 28 m |
+| `step.brick.run` | sfx |  | 4 | 28 m |
+| `step.grass` | sfx |  | 4 | 28 m |
+| `step.grass.run` | sfx |  | 4 | 28 m |
+| `step.turf` | sfx |  | 4 | 28 m |
+| `step.turf.run` | sfx |  | 4 | 28 m |
+| `step.dirt` | sfx |  | 4 | 28 m |
+| `step.dirt.run` | sfx |  | 4 | 28 m |
+| `step.sand` | sfx |  | 4 | 28 m |
+| `step.sand.run` | sfx |  | 4 | 28 m |
+| `step.gravel` | sfx |  | 4 | 28 m |
+| `step.gravel.run` | sfx |  | 4 | 28 m |
+| `step.wood` | sfx |  | 4 | 28 m |
+| `step.wood.run` | sfx |  | 4 | 28 m |
+| `step.metal` | sfx |  | 4 | 28 m |
+| `step.metal.run` | sfx |  | 4 | 28 m |
+| `step.water` | sfx |  | 4 | 28 m |
+| `step.water.run` | sfx |  | 4 | 28 m |
+| `step.carpet` | sfx |  | 4 | 28 m |
+| `step.carpet.run` | sfx |  | 4 | 28 m |
+| `step.tile` | sfx |  | 4 | 28 m |
+| `step.tile.run` | sfx |  | 4 | 28 m |
 | `land` | sfx |  | 3 | 88 m |
 | `jump` | sfx |  | 3 | 66 m |
 | `splash` | sfx |  | 3 | 154 m |
@@ -313,9 +448,9 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `gadget.foam.hit` | sfx |  | 3 | 154 m |
 | `gadget.paint` | sfx |  | 3 | 154 m |
 | `gadget.paint.hit` | sfx |  | 4 | 154 m |
-| `gadget.firework` | sfx |  | 2 | 154 m |
+| `gadget.fizz` | sfx |  | 2 | 154 m |
 | `gadget.airhorn` | sfx |  | 1 | 154 m |
-| `gadget.zap` | sfx |  | 3 | 154 m |
+| `gadget.buzzer` | sfx |  | 3 | 154 m |
 | `gadget.bubble` | sfx |  | 3 | 154 m |
 | `gadget.sticky` | sfx |  | 3 | 154 m |
 | `gadget.pop` | sfx |  | 3 | 154 m |
@@ -326,6 +461,11 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `coffee` | sfx |  | 1 | 88 m |
 | `repair` | sfx |  | 2 | 132 m |
 | `spray` | sfx |  | 1 | 110 m |
+| `gadget.glitter` | sfx |  | 2 | 154 m |
+| `gadget.tennis` | sfx |  | 3 | 110 m |
+| `gadget.tennis.hit` | sfx |  | 3 | 110 m |
+| `gadget.slip` | sfx |  | 2 | 110 m |
+| `gadget.grapple` | sfx |  | 1 | 110 m |
 
 **Birds and animals**
 
@@ -339,6 +479,15 @@ None required. `nowPlaying`, `radioText` and `radioVoice` are optional extras.
 | `bird.crow` | ambience |  | 3 | 180 m |
 | `bird.woodpecker` | ambience |  | 3 | 160 m |
 | `bird.owl` | ambience |  | 3 | 180 m |
+| `bird.mallard` | ambience |  | 2 | 110 m |
+| `bird.heron` | ambience |  | 2 | 110 m |
+| `bird.hawk` | ambience |  | 2 | 220 m |
+| `bird.quail` | ambience |  | 2 | 110 m |
+| `bird.hummingbird` | ambience |  | 2 | 30 m |
+| `owl.barn` | ambience |  | 2 | 110 m |
+| `owl.screech` | ambience |  | 2 | 160 m |
+| `owl.burrowing` | ambience |  | 2 | 140 m |
+| `deer.snort` | sfx |  | 2 | 60 m |
 | `dog.bark` | ambience |  | 3 | 140 m |
 | `squirrel` | ambience |  | 2 | 40 m |
 

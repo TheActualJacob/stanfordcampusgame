@@ -1,0 +1,13 @@
+/**
+ * What each stage of the picture costs, at full Retina size. Run on a quiet machine (load average under about 3):
+ *   node tools/shot.mjs --timeout 280 --size 1512x860 --q "auto=1&nohud=1&envdbg=1&tod=17.8&at=880,383" --script tools/assets/env/cost.mjs --out shots/env/cost.png
+ * Each line alternates "as is" with one thing changed, so slow drift cancels out. "same" should show two equal numbers; if not, the machine is too busy to trust.
+ */
+export default async (page, { sleep, log }) => {
+  const cdp = await page.context().newCDPSession(page); await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1512, height: 860, deviceScaleFactor: 2, mobile: false }); await sleep(12000);
+  const m = (name, on, off) => page.evaluate(async ([name, on, off]) => { const g = __game, gl = g.renderer.getContext(), px = new Uint8Array(4), flush = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px), P = __env.post, one = () => { const t = performance.now(); g.render(1 / 60); flush(); return performance.now() - t; };
+    const A = [], B = []; for (let r = 0; r < 8; r++) { for (let i = 0; i < 3; i++) one(); for (let i = 0; i < 6; i++) A.push(one()); (0, eval)(on); for (let i = 0; i < 3; i++) one(); for (let i = 0; i < 6; i++) B.push(one()); (0, eval)(off); } const med = a => +a.sort((x, y) => x - y)[a.length >> 1].toFixed(1); return `${name}: base ${med(A)} -> ${med(B)} ms  ${JSON.stringify(P.size)}`; }, [name, on, off]);
+  await page.evaluate(() => { __env.pace.enabled = false; });
+  log(await m('same', '1', '1')); log(await m('no AO', '__env.post.ao.enabled=false', '__env.post.ao.enabled=true')); log(await m('AO medium mode', "__env.post.ao.setQualityMode('Medium')", "__env.post.ao.setQualityMode('Performance')")); log(await m('no shafts', '__env.post.shaftPass.enabled=false;', '__env.post.shaftPass.enabled=true')); log(await m('scene x.87', '__env.post.scale=.87', '__env.post.scale=1')); log(await m('scene x.5', '__env.post.scale=.5', '__env.post.scale=1'));
+  log(await m('no shadow redraw', '__env.shadow.enabled=false', '__env.shadow.enabled=true')); log(await m('clouds still', '__env.clouds.skip=1e9', '__env.clouds.skip=1')); log(await m('trees hidden', "__game.scene.traverse(o=>{if(/tree/i.test(o.material?.name||''))o.visible=false})", "__game.scene.traverse(o=>{if(/tree/i.test(o.material?.name||''))o.visible=true})")); log(await m('grass hidden', "__game.scene.traverse(o=>{if(/grass/i.test(o.material?.name||''))o.visible=false})", "__game.scene.traverse(o=>{if(/grass/i.test(o.material?.name||''))o.visible=true})"));
+  log(await page.evaluate(() => JSON.stringify(__game.cost))); };

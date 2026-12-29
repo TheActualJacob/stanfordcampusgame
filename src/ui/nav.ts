@@ -1,6 +1,7 @@
 import type { Game } from '../core/types';
 import { pickNext, type Box, type Dir } from './logic/focus';
 import type { LayerStack } from './logic/layers';
+import { bindings } from './logic/bindings';
 /** Keyboard and gamepad control of whatever screen is on top. Mouse and touch use the DOM directly. */
 export type NavKey = Dir | 'ok' | 'back' | 'prev' | 'next' | 'alt' | 'alt2' | `digit${number}`;
 export interface Target { el: HTMLElement; /** Close shortcut: the key that opened it. */ toggle?: string; padToggle?: number }
@@ -15,11 +16,14 @@ export class Nav {
   constructor(private g: Game, private stack: LayerStack, private top: () => Target | null, private root: HTMLElement) {
     g.input.rawKey.push(e => this.key(e));
     addEventListener('keyup', e => { this.keys.delete(e.code); if (stack.captured && e.code === 'Space' && (e.target as HTMLElement)?.tagName === 'BUTTON') e.preventDefault(); }, true);
-    addEventListener('blur', () => this.keys.clear());
-    stack.changed.on(() => { this.openedAt = this.frame; this.rep = null; if (!stack.captured) this.keys.clear(); });
+    addEventListener('blur', () => { this.keys.clear(); this.take(null); });
+    addEventListener('mousedown', e => { if (!this.grab) return; e.preventDefault(); e.stopImmediatePropagation(); const c = `Mouse${e.button}`; addEventListener('click', q => { q.preventDefault(); q.stopImmediatePropagation(); }, { capture: true, once: true }); setTimeout(() => this.take(c), 0); }, true);
+    stack.changed.on(() => { this.openedAt = this.frame; this.rep = null; if (!stack.captured) { this.keys.clear(); this.take(null); } });
   }
+  /** While set, the next key or mouse button goes here instead of moving around the screen (changing keys). Escape gives null. */ grab: ((code: string | null) => void) | null = null;
   private key(e: KeyboardEvent): boolean {
     const t = this.top(); if (!t) return false;
+    if (this.grab) { e.preventDefault(); if (!e.repeat) this.take(e.code === 'Escape' ? null : e.code); return true; }
     const a = e.target as HTMLElement, typing = !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|range)$/.test((a as HTMLInputElement).type)));
     if (e.metaKey || e.ctrlKey || e.altKey || /^F\d+$/.test(e.code)) return true;
     this.g.input.device = 'kbm';
@@ -29,7 +33,7 @@ export class Nav {
     }
     if (!e.repeat) this.keys.add(e.code);
     if (e.code === 'Tab') { e.preventDefault(); this.root.classList.add('keys'); this.cycle(e.shiftKey ? -1 : 1); return true; }
-    if (t.toggle && e.code === t.toggle && !e.repeat) { e.preventDefault(); this.stack.back(); return true; }
+    if (t.toggle && bindings.meaning(e.code) === t.toggle && !e.repeat) { e.preventDefault(); this.stack.back(); return true; }
     const d = /^(?:Digit|Numpad)(\d)$/.exec(e.code), k = d ? (`digit${+d[1]}` as NavKey) : KEY[e.code];
     if (k) { e.preventDefault(); if (!e.repeat || !/^(ok|back|digit)/.test(k)) this.press(k); }
     return true;
@@ -37,11 +41,14 @@ export class Nav {
   /** Sends a key to the focused element first (sliders, map, tabs), then falls back to moving focus. */
   press(k: NavKey) {
     const t = this.top(); if (!t) return; this.root.classList.add('keys');
-    const at = this.active(t.el), ev = new CustomEvent('uinav', { detail: k, bubbles: true, cancelable: true }); (at ?? t.el).dispatchEvent(ev); if (ev.defaultPrevented) return;
+    // Switching a tab removes the focused control: find a new one first, or the key would reach nobody.
+    let at = this.active(t.el); if (!at && !/^(up|down|left|right|ok|back)$/.test(k)) { this.first(t.el); at = this.active(t.el); }
+    const ev = new CustomEvent('uinav', { detail: k, bubbles: true, cancelable: true }); (at ?? t.el).dispatchEvent(ev); if (ev.defaultPrevented) return;
     if (k === 'back') { this.stack.back(); return; }
     if (k === 'ok') { if (at && at !== t.el) at.click(); else this.first(t.el); return; }
     if (k === 'up' || k === 'down' || k === 'left' || k === 'right') this.move(t.el, at, k);
   }
+  private take(code: string | null) { const f = this.grab; this.grab = null; f?.(code); }
   private active(el: HTMLElement): HTMLElement | null { const a = document.activeElement as HTMLElement | null; return a && a !== el && el.contains(a) ? a : null; }
   focusables(el: HTMLElement) { return [...el.querySelectorAll<HTMLElement>(SEL)].filter(e => e.tabIndex >= 0 && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'); }
   /** Focus a sensible starting point: [data-first], or the first control. */

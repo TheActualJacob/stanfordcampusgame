@@ -12,7 +12,7 @@ export class Peels {
   fixed() {
     if (!this.list.length || ++this.odd % 2) return; const now = this.g.time.now; for (let i = this.list.length - 1; i >= 0; i--) {
       const p = this.list[i], age = now - p.born; if (age > 240) { this.list.splice(i, 1); continue; } let used = false;
-      for (const c of this.g.characters.all) { if (c.vehicle || c.down || c.dead || (c === p.by && age < 1.2)) continue; const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z; if (dx * dx + dz * dz > .13 || Math.abs(c.pos.y - p.pos.y) > .5 || Math.hypot(c.vel.x, c.vel.z) < .5) continue; if (c.remote && !p.real) continue; this.react.slip(c, p.by, p.real || c === this.g.player.char); used = true; break; }
+      for (const c of this.g.characters.all) { if (c.vehicle || c.down || c.dead || (c === p.by && age < 1.2)) continue; const dx = c.pos.x - p.pos.x, dz = c.pos.z - p.pos.z; if (dx * dx + dz * dz > .13 || Math.abs(c.pos.y - p.pos.y) > .5 || Math.hypot(c.vel.x, c.vel.z) < .5) continue; if (c.remote) continue; this.react.slip(c, p.by); used = true; break; }
       if (!used) for (const v of this.g.vehicles.all) { const dx = p.pos.x - v.pos.x, dz = p.pos.z - v.pos.z; if (dx * dx + dz * dz > 40 || Math.abs(v.speed) < 2 || Math.abs(v.pos.y - p.pos.y) > 1) continue; const c = Math.cos(v.heading), s = Math.sin(v.heading), f = dx * c + dz * s, r = -dx * s + dz * c; if (Math.abs(f) > v.spec.size[0] / 2 || Math.abs(r) > v.spec.size[2] / 2) continue; if (!v.remote) this.react.skid(v, p.by); used = true; break; }
       if (used) { this.g.fx.burst('debris', p.pos, { count: 3, scale: .8, color: 0xedc02a }); this.list.splice(i, 1); }
     }

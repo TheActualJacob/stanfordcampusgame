@@ -7,7 +7,7 @@ import { DRUMS, PATCH } from '../synth/patches';
 import { chordScale, place, snap, stepScale, voice } from '../theory';
 
 const TITLES = ['Forty Minutes to the Beach', 'Lake Lagunita, Theoretically', 'Longboard in the Hallway', 'Wax Off Campus', 'Tide Table', 'Kelp Yourself', 'Hang Eleven A.M.', 'Traffic on Seventeen', 'Riptide Registrar', 'Sand in the Syllabus', 'The Lifeguard Has Tenure', 'Undertow Avenue', 'Pelican Crossing', 'Wetsuit, Tie'] as const;
-const ARTISTS = ['The Inland Surfers', 'Dry Lake Five', 'Los Bicicletas', 'The Reverberations of Reason', 'Sunblock & the Towels', 'Captain Dune'] as const;
+const ARTISTS = ['The Inland Surfers', 'Dry Lake Five', 'Las Bicicletas', 'The Reverberations of Reason', 'Sunblock & the Towels', 'Captain Dune'] as const;
 const DARK = ['0:min | 0:min | 10:maj | 10:maj | 8:maj | 8:maj | 7:maj | 7:7', '0:min | 5:min | 0:min | 7:7', '0:min | 0:min | 5:min | 5:min | 8:maj | 7:7 | 0:min | 7:7', '0:min | 10:maj | 8:maj | 7:7'] as const, DARK_B = ['3:maj | 10:maj | 0:min | 0:min | 8:maj | 3:maj | 7:7 | 7:7', '5:min | 5:min | 0:min | 0:min | 8:maj | 8:maj | 7:7 | 7:7'] as const;
 const SUN = ['0:maj | 9:min | 5:maj | 7:7', '0:maj | 0:maj | 5:maj | 5:maj | 0:maj | 7:7 | 0:maj | 7:7', '0:maj | 4:min | 5:maj | 7:7'] as const, SUN_B = ['5:maj | 5:maj | 0:maj | 0:maj | 2:7 | 2:7 | 7:7 | 7:7', '9:min | 4:min | 5:maj | 0:maj | 9:min | 4:min | 7:7 | 7:7'] as const;
 /** Two-bar tunes in eighths. */

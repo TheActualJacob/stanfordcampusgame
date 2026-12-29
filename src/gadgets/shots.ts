@@ -2,6 +2,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { G, groups, type Tag } from '../core/physics';
+import { isQuiet } from '../core/quiet';
 import type { Character, Game } from '../core/types';
 import type { Flight } from './defs';
 
@@ -24,7 +25,7 @@ export class Shots {
   private skip = (c: RAPIER.Collider) => { const t = this.g.physics.tagOf(c); if (!t) return true; const r = t.ref; return !(r && (r === this.who || r === this.who?.vehicle)); };
   step(dt: number) {
     const P = this.g.physics; for (const s of this.list) {
-      if (!s.on) continue; s.prev.copy(s.pos); s.age += dt; const f = s.f; if (f.fuse && s.age > f.fuse) { this.onEnd(s); this.end(s); continue; } if (s.age > f.life) { if (!f.fuse) this.onEnd(s); this.end(s); continue; } if (s.still) continue; this.who = s.by;
+      if (!s.on) continue; s.prev.copy(s.pos); s.age += dt; const f = s.f; if (f.fuse && s.age > f.fuse) { this.onEnd(s); this.end(s); continue; } if (s.age > f.life) { if (!f.fuse) this.onEnd(s); this.end(s); continue; } if (isQuiet(s.pos.x, s.pos.z)) { this.end(s); continue; } /* quiet places stay quiet */ if (s.still) continue; this.who = s.by;
       if (f.thrust) { const sp = s.vel.length(); d.copy(s.vel).divideScalar(sp || 1); s.vel.addScaledVector(d, Math.min(f.thrust * dt, Math.max(0, f.top! - sp))); }
       if (s.id === 'frisbee' && !s.bounces) this.glide(s, dt); s.vel.y -= f.gravity * dt; if (f.drag) s.vel.multiplyScalar(Math.exp(-f.drag * dt)); d.copy(s.vel).multiplyScalar(dt); let l = d.length(); if (l < 1e-5) continue; d.divideScalar(l);
       const h = P.world.castShape(s.pos, NOROT, d, this.ball(f.radius), 0, l, true, P.R.QueryFilterFlags.EXCLUDE_SENSORS, MASK, undefined, undefined, this.skip);

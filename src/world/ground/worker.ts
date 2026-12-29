@@ -8,7 +8,7 @@ export type Reply = { type: 'ready' } | { type: 'failed'; error: string } | { ty
 const post = (m: Reply, t: Transferable[] = []) => (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(m, t);
 let source: GroundSource | null = null; const queue: Extract<Request, { type: 'chunk' }>[] = [];
 
-function run(q: Extract<Request, { type: 'chunk' }>) { try { const geometry = generateChunk(source!, q.bounds, q.lod); post({ type: 'chunk', id: q.id, geometry }, transferables(geometry)); } catch (e) { post({ type: 'error', id: q.id, error: String((e as Error)?.stack ?? e) }); } }
+function run(q: Extract<Request, { type: 'chunk' }>) { try { const geometry = generateChunk(source!, q.bounds, q.lod); post({ type: 'chunk', id: q.id, geometry }, transferables(geometry)); } catch (e) { post({ type: 'error', id: q.id, error: `${String(e)}\n${(e as Error)?.stack ?? ''}` }); } } // Safari leaves the message out of the stack
 
 self.onmessage = (e: MessageEvent<Request>) => {
   const m = e.data; if (m.type === 'chunk') { if (source) run(m); else queue.push(m); return; }

@@ -2,8 +2,8 @@
 import type { ChunkGeometry } from '../gen/chunk';
 import type { Layer } from '../gen/layers';
 
-const FILL: Record<Layer, [number, number, number]> = { terrain: [150, 158, 112], lawn: [104, 160, 82], turf: [70, 140, 72], soil: [140, 104, 72], sand: [226, 208, 156], gravel: [158, 150, 140], asphalt: [74, 76, 82], concrete: [196, 192, 182], paver: [186, 128, 104], court: [225, 225, 225], paint: [255, 255, 255], water: [70, 140, 190], metal: [90, 100, 120], wood: [120, 86, 56] };
-const ORDER: Layer[] = ['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel', 'asphalt', 'concrete', 'paver', 'court', 'water', 'wood', 'metal', 'paint'];
+const FILL: Record<Layer, [number, number, number]> = { terrain: [150, 158, 112], lawn: [104, 160, 82], turf: [70, 140, 72], soil: [140, 104, 72], sand: [226, 208, 156], gravel: [158, 150, 140], asphalt: [74, 76, 82], concrete: [196, 192, 182], paver: [186, 128, 104], court: [225, 225, 225], paint: [255, 255, 255], water: [70, 140, 190], metal: [90, 100, 120], wood: [120, 86, 56], curb: [120, 118, 112] };
+const ORDER: Layer[] = ['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel', 'asphalt', 'concrete', 'paver', 'court', 'water', 'wood', 'metal', 'curb', 'paint'];
 
 export interface PlotOptions { x0: number; z0: number; x1: number; z1: number; px?: number; wire?: boolean }
 /** Top view. Triangles facing down are drawn red so winding errors stand out; steep faces are drawn dark. */

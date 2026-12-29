@@ -7,7 +7,7 @@ import { DRUMS, PATCH } from '../synth/patches';
 import { chordScale, place, snap, stepScale, voice } from '../theory';
 
 const TITLES = ['Problem Set, 2 a.m.', 'Overdue Since October', 'Quiet Floor', 'Someone Took My Carrel', 'Rain on the Reading Room', 'Citation Needed', 'Highlighter Dry', 'Third Coffee', 'Extension Granted', 'Soft Deadline', 'Bookmark', 'Asleep in the Annex', 'Office Hours Are Over', 'Margin Notes'] as const;
-const ARTISTS = ['carrel 14', 'Dewey & Decimal', 'soft pencil', 'nap pod', 'The Annex Trio', 'low battery'] as const;
+const ARTISTS = ['carrel 14', 'Spine & Label', 'soft pencil', 'nap pod', 'The Annex Trio', 'low battery'] as const;
 const MAJ = ['2:m9 | 7:13 | 0:maj9 | 9:m9', '5:maj9 | 4:m7 | 2:m9 | 0:maj9', '0:maj9 | 9:m9 | 2:m9 | 7:9sus4', '5:maj9 7:13 | 4:m7 9:m9 | 2:m9 7:13 | 0:maj9'] as const, MIN = ['0:m9 | 5:m9 | 10:13 | 3:maj9', '8:maj9 | 7:m7 | 0:m9 | 0:m9', '0:m9 | 8:maj9 | 5:m9 | 7:7#9', '5:m9 | 10:13 | 3:maj9 | 8:maj9'] as const;
 const TUNES = ['..x-x---x-----x-x-------........', 'x---..x-x-x-....x-----..........', '....x-x-x---x-x-x-------........', 'x-x-x-------....x-x-x-----......', '..x---x-x---....x-x---x-........'] as const;
 const KICKS = ['x.....x...x.....', 'x......x..x.....', 'x..x......x..x..', 'x.....x.x.......'] as const;

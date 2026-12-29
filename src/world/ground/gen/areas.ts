@@ -12,8 +12,13 @@ const covers = (a: Area, x: number, z: number) => a.bbox[0] < x && a.bbox[2] > x
 /** The mapped "fountain" at White Plaza is the paved star around the pool; the pool itself is the unnamed water area inside it. */
 export const isStar = (a: Area) => a.kind === 'fountain' && a.name === 'White Memorial Fountain';
 export const isStarPool = (a: Area) => a.kind === 'water' && covers(a, 28, 281) && a.bbox[2] - a.bbox[0] < 20;
+/** Other fountains modelled there: a point inside, and how far the water stands above the highest ground along the outline. Old Union, the roundabout by Computer Science, Memorial Hall. */
+const MODELLED: [x: number, z: number, level: number][] = [[-22, 268, 0.3], [-295.5, -242.1, 0.36], [261.3, -93.9, 0.45]];
+const modelled = (a: Area) => (a.kind === 'fountain' ? MODELLED.find(m => covers(a, m[0], m[1])) : undefined);
+const FOUNTAIN_LEVEL = 0.3;
+export const fountainLevel = (a: Area) => modelled(a)?.[2] ?? FOUNTAIN_LEVEL;
 /** Fountains modelled in detail by `src/world/landmarks2`. Their water still answers `waterAt`, but no water, wall or basin is drawn by the ground, which paves the spot instead. */
-export const isModelled = (a: Area) => isStar(a) || isStarPool(a) || (a.kind === 'fountain' && covers(a, -22, 268));
+export const isModelled = (a: Area) => isStar(a) || isStarPool(a) || !!modelled(a);
 export function areaStyle(a: Area): AreaStyle {
   if (a.kind === 'fountain' && isModelled(a)) return { layer: L.paver, tint: WHITE };
   const sport = a.sport ?? '', tag = layerOfTag(a.surface);

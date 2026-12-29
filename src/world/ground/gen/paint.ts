@@ -7,10 +7,12 @@
 import { WORLD, type Area, type MapData } from '../../../core/mapdata';
 import { binAreas, insideAt, rasterArea, splitByArea, type CellArea } from './areas';
 import { area2, contains, cutIntervals, inside, outside, segInside, split, subtract, type Poly, type Shape } from './convex';
+import type { CurbStretch } from './curbs';
 import { L, WHITE, type Tint } from './layers';
 import { MeshSet, NOKEY } from './mesh';
 import { CURB_H, rampFactor, type Net } from './net';
 import type { ShapeSet } from './shapes';
+import { zoneAt } from './zones';
 
 /** Widths tried for the slope from a raised surface down to the ground. */
 const APRONS = [0.6, 0.35, 0.15];
@@ -19,6 +21,7 @@ const tintKey = (t: Tint, raised: number) => (((t[0] << 16) | (t[1] << 8) | t[2]
 export class Painter {
   readonly out = new MeshSet(); readonly n: number; /** m² of plan area painted as road, raised kerbside, path, mapped area and open terrain; together they cover the chunk exactly once */ readonly cover = new Float64Array(5);
   /** cell heights at grid nodes, and smooth slopes for normals */ private H: Float64Array; private gx: Float64Array; private gz: Float64Array; private growth: Uint8Array;
+  /** road edges with something raised behind them */ readonly curbs: CurbStretch[] = [];
   private road: Shape[][]; private raised: Shape[][]; private flat: Shape[][]; areas: CellArea[][];
   // plane of the current triangle
   private y0 = 0; private sx = 0; private sz = 0; private ox = 0; private oz = 0; private nk = 0; private upper = false;
@@ -182,9 +185,10 @@ export class Painter {
     o.push(ts.length - 1); return o.map(k => ts[k]);
   }
   private sweep(x0: number, z0: number, dx: number, dz: number, ta: number, tb: number, m: number[], cx: number, cz: number, face: boolean, road: Shape[]) {
-    const ax = x0 + dx * ta, az = z0 + dz * ta, bx = x0 + dx * tb, bz = z0 + dz * tb, ea = this.curbAt(ax, az, cx, cz), eb = this.curbAt(bx, bz, cx, cz); if (ea < 0.004 && eb < 0.004) return;
-    const ya = this.heightAt(ax, az), yb = this.heightAt(bx, bz), nx = m[0] + (m[2] - m[0]) * ((ta + tb) / 2), nz = m[1] + (m[3] - m[1]) * ((ta + tb) / 2);
-    if (face) { this.wall(ax, az, bx, bz, ya - 0.04, ya + ea, yb - 0.04, yb + eb, -nx, -nz, L.concrete); return; }
+    const ax = x0 + dx * ta, az = z0 + dz * ta, bx = x0 + dx * tb, bz = z0 + dz * tb, ea = this.curbAt(ax, az, cx, cz), eb = this.curbAt(bx, bz, cx, cz), ya = this.heightAt(ax, az), yb = this.heightAt(bx, bz);
+    if (face) { const u = (t: number) => { const x = m[0] + (m[2] - m[0]) * t, z = m[1] + (m[3] - m[1]) * t, l = Math.hypot(x, z) || 1; return [x / l, z / l]; }, [max, maz] = u(ta), [mbx, mbz] = u(tb); this.curbs.push({ ax, az, bx, bz, max, maz, mbx, mbz, ya, yb, ea, eb, zone: zoneAt(this.map, this.net, (ax + bx) / 2, (az + bz) / 2) }); }
+    if (ea < 0.004 && eb < 0.004) return; const nx = m[0] + (m[2] - m[0]) * ((ta + tb) / 2), nz = m[1] + (m[3] - m[1]) * ((ta + tb) / 2);
+    if (face) { this.barrier(ax, az, bx, bz, ya - 0.04, ya + ea, yb - 0.04, yb + eb, -nx, -nz); return; }
     // the apron stops short of a road beside it; with no room at all the edge is a second curb face
     const out = (t: number, k: number, w: number) => (k ? az + (bz - az) * ((t - ta) / (tb - ta)) : ax + (bx - ax) * ((t - ta) / (tb - ta))) + (m[k] + (m[k + 2] - m[k]) * t) * w; let w = 0;
     for (const q of APRONS) if (![ta, (ta + tb) / 2, tb].some(t => { const x = out(t, 0, q), z = out(t, 1, q); return road.some(r => contains(r, x, z)); })) { w = q; break; }
@@ -211,6 +215,10 @@ export class Painter {
     const m = this.out.get(layer), l = Math.hypot(bx - ax, bz - az), X = this.x0, Z = this.z0, u0 = Math.abs(bx - ax) > Math.abs(bz - az) ? ax : az, v = (x: number, y: number, z: number, u: number) => m.vert(x - X, y, z - Z, nx, 0, nz, u0 + u, y, tint, NOKEY);
     m.quad(v(ax, a0, az, 0), v(bx, b0, bz, l), v(bx, b1, bz, l), v(ax, a1, az, 0));
     if (solid) { const c = this.out.solid; c.quad(c.vert(ax, a0, az), c.vert(bx, b0, bz), c.vert(bx, b1, bz), c.vert(ax, a1, az)); }
+  }
+  /** Collider only: the visible face comes from curbs.ts. */
+  private barrier(ax: number, az: number, bx: number, bz: number, a0: number, a1: number, b0: number, b1: number, nx: number, nz: number) {
+    const c = this.out.solid, p = c.vert(ax, a0, az), q = c.vert(bx, b0, bz), r = c.vert(bx, b1, bz), t = c.vert(ax, a1, az); if ((bx - ax) * nz - (bz - az) * nx < 0) c.quad(q, p, t, r); else c.quad(p, q, r, t);
   }
   /** Any quad given in perimeter order, oriented to face up; also a collider. */
   slope(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, layer: number, tint: Tint = WHITE, solid = true) {

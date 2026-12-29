@@ -3,6 +3,8 @@ import type { Quality } from '../../core/types';
 import { clean } from '../logic/format';
 import { readUi, setSetting, type UiSettings } from '../logic/settings';
 import { useEnv } from './host';
+import { KeySettings } from './keys';
+import { bindings } from '../logic/bindings';
 import { Btn, Choice, Field, Page, Row, Slider, stepTab, Tabs, Toggle, useNav } from './kit';
 
 const TABS = [{ id: 'display', name: 'Display' }, { id: 'audio', name: 'Audio' }, { id: 'controls', name: 'Controls' }, { id: 'access', name: 'Accessibility' }, { id: 'game', name: 'Game' }] as const;
@@ -30,6 +32,7 @@ export function Settings() {
       <Slider first label="Look sensitivity" value={s.mouseSensitivity} min={.2} max={3} step={.1} format={v => v.toFixed(1)} onChange={v => set('mouseSensitivity', v)} />
       <Toggle label="Invert vertical look" value={s.invertY} onChange={v => set('invertY', v)} />
       <Slider label="Touch button size" value={u.touchSize} min={.7} max={1.5} step={.05} format={pct} onChange={ui('touchSize')} />
+      {(g.input.device !== 'touch' || bindings.changed) && <KeySettings />}
     </>}
     {tab === 'access' && <>
       <Slider first label="Text size" value={u.textSize} min={.85} max={1.6} step={.05} format={pct} onChange={ui('textSize')} />
@@ -39,7 +42,8 @@ export function Settings() {
       <Toggle label="Dark box behind subtitles" value={u.subtitleBox} onChange={ui('subtitleBox')} />
     </>}
     {tab === 'game' && <>
-      <Field first label="Your name" desc="Shown to other players" value={s.name} max={20} placeholder="Player" onInput={v => set('name', clean(v, 20))} />
+      <Toggle first label="Calm mode" desc="No trouble and no chases. Just the campus" value={u.calm} onChange={ui('calm')} />
+      <Field label="Your name" desc="Shown to other players" value={s.name} max={20} placeholder="Player" onInput={v => set('name', clean(v, 20))} />
       <Choice label="Units" value={s.metric ? 'metric' : 'imperial'} options={[{ id: 'imperial', name: 'Miles and feet' }, { id: 'metric', name: 'Kilometres and metres' }]} onChange={v => set('metric', v === 'metric')} />
       <Row label={erase ? 'Erase everything for good?' : 'Saved game'} desc={erase ? 'Jobs, cash, vehicles and messages will be gone. Settings stay.' : 'Start again from the first day'}>{erase ? <div class="pair"><Btn onClick={() => setErase(false)}>Keep it</Btn><Btn kind="danger" onClick={() => { g.save.clear(['settings']); location.reload(); }}>Erase</Btn></div> : <Btn onClick={() => setErase(true)}>Erase save</Btn>}</Row>
     </>}

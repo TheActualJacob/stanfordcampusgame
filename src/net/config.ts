@@ -1,7 +1,7 @@
 /** Every tuning knob of the net system in one place. Times are in milliseconds unless the name says otherwise. */
 
 /** Bump on any wire-incompatible change. Peers with another number are refused with a clear message. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const MAX_PLAYERS = 12;
 
 export const LINK = {
@@ -82,6 +82,14 @@ export const OWNERSHIP = {
   /** After an owner vanished, how long the nearest player has to adopt before the others clean up. */
   orphanGrace: 2500,
   adoptRadius: 200, maxAdopted: 40, sweepRadius: 190,
+} as const;
+
+/** How players' bodies and cars give way to each other. */
+export const GENTLE = {
+  /** A bumped person moves this far aside (metres) in this time (seconds). */
+  step: .7, stepTime: .28,
+  /** Two players' cars: push per metre of overlap (m/s²), per m/s of closing speed, and at most this much. */
+  spring: 55, damping: 6, maxPush: 30,
 } as const;
 
 /** Inbound entity limits, so a hostile peer cannot fill memory. */
