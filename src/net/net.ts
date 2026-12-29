@@ -40,6 +40,7 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
     chat(text) { if (run && api.active) run.chat(String(text)); },
     link: () => (api.room ? shareLink(api.room, g.params) : null),
     people: people.api(),
+    get inParty() { return !!run && api.active && run.party.playing; },
     get games() { return run && api.active ? run.gamesApi : undefined; }, get traffic() { return run?.traffic; },
   };
   g.net = api;

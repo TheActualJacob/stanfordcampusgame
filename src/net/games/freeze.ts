@@ -1,6 +1,6 @@
 /** Freeze tag: catchers freeze runners with a touch, runners free each other the same way. Everybody gets to be a catcher. */
 import type { NetGame } from '../api';
-import type { Kit, Play } from './kit';
+import { RUN, type Kit, type Play } from './kit';
 import { fewOf, having, lineUp, rolesFor, set, type Referee, type Rules } from './rules';
 import { outside } from './fields';
 import { PerPlayer } from './stage';
@@ -8,7 +8,7 @@ import { PerPlayer } from './stage';
 export const FREEZE = { ready: 6, play: 100, rest: 7, maxRounds: 4, /** safe for so long after being freed */ safe: 2.5, /** seconds outside before a runner freezes there */ away: 5, touch: 1.7 };
 
 function round(r: Referee, g: NetGame) {
-  const ids = lineUp(r, g), chosen = rolesFor(ids, ++g.round, fewOf(ids.length)); r.memo.clear(); for (const id of ids) { g.players[id].role = chosen.has(id) ? 'catcher' : 'runner'; set(g, id, '', r.now); } r.phase(g, 'ready', FREEZE.ready);
+  const ids = lineUp(r, g), chosen = rolesFor(ids, ++g.round, fewOf(ids.length)); r.memo.clear(); for (const id of ids) { g.players[id].role = chosen.has(id) ? 'catcher' : 'runner'; set(g, id, '', r.now); } r.phase(g, 'ready', FREEZE.ready + (g.round > 1 ? 0 : 2));
 }
 function over(r: Referee, g: NetGame) {
   const all = having(g, 'runner', 'frozen').length === having(g, 'runner').length; for (const id of having(g, 'catcher')) if (all) g.players[id].score += 3; for (const id of having(g, 'runner')) if (g.players[id].state !== 'frozen') g.players[id].score += 3; r.phase(g, 'break', FREEZE.rest); r.publish(g);
@@ -44,6 +44,7 @@ export class FreezePlay implements Play {
     if (g.phase === 'ready') { void this.go(); k.g.ui.big(it ? 'You are catching' : 'Run', it ? 'Touch people to freeze them' : 'Stay away from the red arrows. Touch frozen friends to free them', 'info'); }
     else if (g.phase === 'play') k.g.audio.play('countdown.go'); else if (g.phase === 'break') k.g.ui.big(k.others(p => p.role === 'runner' && p.state !== 'frozen').length || (!it && me.state !== 'frozen') ? 'Time is up' : 'Everybody is frozen', g.round < g.rounds ? 'Next round in a moment' : undefined, 'info');
   }
+  rule() { return `${this.k.me!.role === 'catcher' ? 'Touch everybody to freeze them.' : 'Keep away from the red arrows, and touch frozen friends to free them.'} ${RUN}`; }
   private async go() { const { k } = this, f = k.field, i = k.index(), s = k.me?.role === 'catcher' ? { x: f.x + Math.cos(i * 2) * 2.5, z: f.z + Math.sin(i * 2) * 2.5 } : k.spot(i + 2); await k.travel(s.x, s.z, Math.atan2(f.z - s.z, f.x - s.x)); }
   tick() {
     const { k } = this, me = k.me, g = k.game; if (!me) return; const it = me.role === 'catcher', frozen = me.state === 'frozen'; k.onFoot();

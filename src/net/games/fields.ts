@@ -6,6 +6,8 @@ import type { NetGameField } from '../api';
 export type FieldUse = /** level and empty: wheels and a rolling ball */ 'ball' | /** grass to run on, a few trees are fine */ 'run' | /** a round zone with corners to hide behind */ 'hide';
 /** Half sizes in metres: a field may not be smaller than `min` and is cut down to `max`. */
 const SIZE = { ball: { min: [30, 17], max: [44, 27] }, run: { min: [26, 17], max: [48, 34] } } as const;
+/** Where players start and where the flags stand, seen from the ends of a field, and the middle: nothing at all may stand there. */ const BASE = { deep: 9, wide: 10, middle: 5 };
+/** Planted beds that are drawn larger than the map has them: the ring in the middle of the Oval and the one at its tip. */ const BEDS = [{ x: 20.1, z: -260.2, r: 17 }, { x: 55.4, z: -392.7, r: 13 }];
 /** Metres to keep from a quiet place, measured from the edge of the game. */ const QUIET_MARGIN = 60;
 const HIDE_RADIUS = 70, KINDS = new Set(['pitch', 'grass', 'park', 'stadium']), WHEELS = (1 << Cls.Service) * 2 - 1;
 
@@ -66,27 +68,40 @@ function usable(map: MapData, a: Area, f: NetGameField, use: 'ball' | 'run'): bo
   if (slope > (use === 'ball' ? .022 : .05) || rough > (use === 'ball' ? .45 : 1.2)) return false;
   const inside = (x: number, z: number, m: number) => { const q = toField(f, x, z); return Math.abs(q.u) < f.l + m && Math.abs(q.v) < f.w + m; }, x0 = f.x - R, x1 = f.x + R, z0 = f.z - R, z1 = f.z + R;
   for (const b of map.buildingGrid.query(x0, z0, x1, z1)) for (let i = 0; i < b.rings[0].length; i += 2) if (inside(b.rings[0][i], b.rings[0][i + 1], 2)) return false;
-  for (const w of map.areaGrid.query(x0, z0, x1, z1)) if (w.kind === 'water' || w.kind === 'pool' || w.kind === 'fountain') for (let i = 0; i < w.rings[0].length; i += 2) if (inside(w.rings[0][i], w.rings[0][i + 1], 3)) return false;
+  for (const w of map.areaGrid.query(x0, z0, x1, z1)) if (w.kind === 'water' || w.kind === 'pool' || w.kind === 'fountain' || w.kind === 'flowerbed') for (let i = 0; i < w.rings[0].length; i += 2) if (inside(w.rings[0][i], w.rings[0][i + 1], 3)) return false;
+  for (const b of BEDS) { const q = toField(f, b.x, b.z); if (Math.hypot(Math.max(0, Math.abs(q.u) - f.l), Math.max(0, Math.abs(q.v) - f.w)) < b.r) return false; }
   for (const e of map.edgeGrid.query(x0, z0, x1, z1)) if (WHEELS & (1 << e.cls)) for (let s = 0; s <= e.len; s += 4) { const p = map.along(e, s); if (inside(p.x, p.z, e.w / 2)) return false; }
-  if (use === 'ball') for (const l of map.lines) for (let i = 0; i < l.pts.length; i += 2) if (inside(l.pts[i], l.pts[i + 1], 1)) return false;
-  let trees = 0; const allowed = use === 'ball' ? 0 : 10; for (const i of treesNear(map, x0, z0, x1, z1)) if (inside(map.trees.x[i], map.trees.z[i], 1.5) && ++trees > allowed) return false;
+  // A few trees and benches make a running game better, but not walls and fences, and nothing where people start.
+  const o = obstacles(map); let few = 0; const allowed = use === 'ball' ? 0 : 10;
+  for (const i of o.near(x0, z0, x1, z1)) { const x = o.x[i], z = o.z[i]; if (!inside(x, z, 1.5)) continue; if (o.what[i] === LONG || ++few > allowed) return false; const q = toField(f, x, z); if ((Math.abs(q.u) > f.l - BASE.deep && Math.abs(q.v) < BASE.wide) || Math.hypot(q.u, q.v) < BASE.middle) return false; }
   return true;
 }
 
-const treeCells = new WeakMap<MapData, Map<number, number[]>>();
-/** Indices of trees in a box; the map has tens of thousands, so they are sorted into 64 m cells once. */
-function* treesNear(map: MapData, x0: number, z0: number, x1: number, z1: number): Generator<number> {
-  let t = treeCells.get(map); if (!t) { treeCells.set(map, (t = new Map())); for (let i = 0; i < map.trees.count; i++) { const k = cell(map.trees.x[i], map.trees.z[i]), l = t.get(k); if (l) l.push(i); else t.set(k, [i]); } }
-  for (let x = Math.floor(x0 / 64); x <= Math.floor(x1 / 64); x++) for (let z = Math.floor(z0 / 64); z <= Math.floor(z1 / 64); z++) yield* t.get((x + 512) * 1024 + z + 512) ?? [];
+/** Lying flat. */ const FLAT = new Set(['manhole', 'cattle_grid']), TREE = 0, THING = 1, LONG = 2;
+/** Everything one can run into: trees, street furniture, and walls, hedges and fences as a row of points. Sorted into 64 m cells once, because there are more than a hundred thousand. */
+class Obstacles {
+  readonly x: number[] = []; readonly z: number[] = []; readonly what: number[] = []; private cells = new Map<number, number[]>();
+  constructor(map: MapData) {
+    for (let i = 0; i < map.trees.count; i++) this.add(map.trees.x[i], map.trees.z[i], TREE); for (const p of map.props) if (!FLAT.has(p.kind)) this.add(p.x, p.z, THING);
+    for (const { pts: p, tunnel } of map.lines) if (!tunnel) for (let i = 2; i < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 1.5) || 1; for (let k = 0; k <= n; k++) this.add(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n, LONG); }
+  }
+  private add(x: number, z: number, what: number) { const k = cell(x, z), l = this.cells.get(k), i = this.x.push(x) - 1; this.z.push(z); this.what.push(what); if (l) l.push(i); else this.cells.set(k, [i]); }
+  *near(x0: number, z0: number, x1: number, z1: number): Generator<number> { for (let x = Math.floor(x0 / 64); x <= Math.floor(x1 / 64); x++) for (let z = Math.floor(z0 / 64); z <= Math.floor(z1 / 64); z++) yield* this.cells.get((x + 512) * 1024 + z + 512) ?? []; }
+  /** Is there room for a person? */ free(x: number, z: number, r = 1.3) { for (const i of this.near(x - r, z - r, x + r, z + r)) if (Math.hypot(this.x[i] - x, this.z[i] - z) < r) return false; return true; }
 }
-const cell = (x: number, z: number) => (Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512;
+const cell = (x: number, z: number) => (Math.floor(x / 64) + 512) * 1024 + Math.floor(z / 64) + 512, known = new WeakMap<MapData, Obstacles>();
+function obstacles(map: MapData) { let o = known.get(map); if (!o) known.set(map, (o = new Obstacles(map))); return o; }
+/** Can somebody stand here: outdoors, on dry ground, not in a bed, a hedge or a fountain? */
+export function standable(map: MapData, x: number, z: number): boolean {
+  return !map.buildingAt(x, z) && !BEDS.some(b => Math.hypot(b.x - x, b.z - z) < b.r) && !map.areasAt(x, z).some(w => w.kind === 'water' || w.kind === 'pool' || w.kind === 'fountain' || w.kind === 'flowerbed') && obstacles(map).free(x, z);
+}
 
 /** Round zones among campus buildings and trees, spread over the map and named after what stands there. */
 function hidingPlaces(map: MapData): Candidate[] {
   const R = HIDE_RADIUS, found: { x: number; z: number; score: number; name: string }[] = [], out: Candidate[] = [];
   for (let x = -1300; x <= 1500; x += 50) for (let z = -1100; z <= 1100; z += 50) {
     let built = 0, homes = 0, name = '', closest = R; for (const b of map.buildingGrid.query(x - R, z - R, x + R, z + R)) { const d = Math.hypot(b.cx - x, b.cz - z); if (b.part || d > R + 15) continue; if (b.use === 'house' || b.use === 'medical' || !b.campus) homes++; else if (b.area > 150) built++; if (b.name && b.use !== 'dorm' && b.name.length < 34 && !/stanford|church|memorial|police|safety|medical|hospital/i.test(b.name) && d < closest) { closest = d; name = b.name; } }
-    if (built < 3 || homes || !name || isQuiet(x, z, R + QUIET_MARGIN)) continue; let trees = 0; for (const i of treesNear(map, x - R, z - R, x + R, z + R)) if (Math.hypot(map.trees.x[i] - x, map.trees.z[i] - z) < R) trees++; if (trees < 3) continue; found.push({ x, z, score: Math.min(built, 9) + Math.min(trees, 24) / 4, name });
+    if (built < 3 || homes || !name || isQuiet(x, z, R + QUIET_MARGIN)) continue; let trees = 0; const o = obstacles(map); for (const i of o.near(x - R, z - R, x + R, z + R)) if (o.what[i] === TREE && Math.hypot(o.x[i] - x, o.z[i] - z) < R) trees++; if (trees < 3) continue; found.push({ x, z, score: Math.min(built, 9) + Math.min(trees, 24) / 4, name });
   }
   found.sort((a, b) => b.score - a.score);
   for (const { x, z, name } of found) {
@@ -100,9 +115,9 @@ function calm(map: MapData, { x, z, l: R }: NetGameField): boolean {
   for (const e of map.edgeGrid.query(x - R, z - R, x + R, z + R)) if (e.cls <= Cls.Secondary) for (let s = 0; s <= e.len; s += 8) { const p = map.along(e, s); if (Math.hypot(p.x - x, p.z - z) < R - 8) return false; }
   for (const w of map.areaGrid.query(x - R, z - R, x + R, z + R)) if (w.kind === 'water' && Math.hypot((w.bbox[0] + w.bbox[2]) / 2 - x, (w.bbox[1] + w.bbox[3]) / 2 - z) < R) return false; return true;
 }
-/** Up to n places to stand, spread over the field: outside buildings, not in water. The same on every computer. */
+/** Up to n places to stand, spread over the field. The same on every computer. */
 export function freeSpots(f: NetGameField, map: MapData, n: number): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [];
-  for (let i = 0; i < n * 6 && out.length < n; i++) { const a = i * 2.39996, r = f.l * .75 * Math.sqrt((i + .5) / (n * 1.4) % 1), p = f.w ? toWorld(f, Math.cos(a) * r, Math.sin(a) * r * (f.w / f.l)) : { x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r }; if (!map.buildingAt(p.x, p.z) && !map.areasAt(p.x, p.z).some(w => w.kind === 'water' || w.kind === 'pool' || w.kind === 'fountain')) out.push(p); }
+  for (let i = 0; i < n * 14 && out.length < n; i++) { const a = i * 2.39996, r = f.l * .75 * Math.sqrt((i + .5) / (n * 1.4) % 1), p = f.w ? toWorld(f, Math.cos(a) * r, Math.sin(a) * r * (f.w / f.l)) : { x: f.x + Math.cos(a) * r, z: f.z + Math.sin(a) * r }; if (standable(map, p.x, p.z) && !out.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 3)) out.push(p); }
   return out;
 }

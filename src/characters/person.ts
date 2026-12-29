@@ -18,7 +18,7 @@ import type { Cast } from './cast';
 export type BoneName = 'head' | 'handR' | 'handL' | 'hips' | 'spine';
 /** Bone, and its resting place for when nothing is animated. */
 const HANDLES: Record<BoneName, [number, number, number, number]> = { head: [B.head, 0, 1.6, 0], handR: [B.handR, .08, .82, .3], handL: [B.handL, .08, .82, -.3], hips: [B.pelvis, 0, .93, 0], spine: [B.chest, 0, 1.3, 0] };
-const FLAG = { down: 1, dead: 2, grounded: 4, crouch: 8, swim: 16, vault: 32, climb: 64 }, SOLID = G.GROUND | G.STATIC | G.PROP | G.VEHICLE, v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m0 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), standing = new Map<Rest, Body>();
+const FLAG = { down: 1, dead: 2, grounded: 4, crouch: 8, swim: 16, vault: 32, climb: 64 }, SOLID = G.GROUND | G.STATIC | G.PROP | G.VEHICLE, v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), m0 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), dye = new THREE.Color(), standing = new Map<Rest, Body>();
 const rigid = (r: Rest) => { let b = standing.get(r); if (!b) { b = new Body(); b.q.set(r.q); b.p.set(r.p); standing.set(r, b); } return b; };
 
 export class Person implements Character {
@@ -91,9 +91,10 @@ export class Person implements Character {
     if (s.n !== this.seq) { if (s.a === 'dive' || s.a === 'tumble') { this.action = s.a; this.anim?.stunt(s.a === 'dive' ? 'dive' : 'front'); } else if (s.a && s.a in ACTS) { this.play(s.a as CharacterAction); if (this.down) this.action = s.a as CharacterAction; } else this.stopAction(); this.seq = s.n; } this.follow();
   }
   setLook(l: string) { if (l !== this.look) { this.look = l; this.dress(l); } }
+  shirt(c: number | null) { if (c !== this.dye) { this.dye = c; this.dress(this.look); } } private dye: number | null = null;
 
   // ── inside
-  private dress(l: string) { this.model = lookOf(l); const t = traits(this.model, this.kind === 'player' || this.kind === 'npc' ? .42 : this.seed); this.tints = t.tints; this.scale = this.kind === 'player' ? 1 : t.scale; this.build = this.kind === 'player' ? 0 : t.build; this.rest = this.cast.restOf(this.model.base); this.anim?.setRest(this.rest); this.stale = 9; this.cast.dressed(this); }
+  private dress(l: string) { this.model = lookOf(l); const t = traits(this.model, this.kind === 'player' || this.kind === 'npc' ? .42 : this.seed); this.tints = t.tints; if (this.dye !== null) { dye.setHex(this.dye).toArray(t.tints, 0); t.tints[3] = 1; } this.scale = this.kind === 'player' ? 1 : t.scale; this.build = this.kind === 'player' ? 0 : t.build; this.rest = this.cast.restOf(this.model.base); this.anim?.setRest(this.rest); this.stale = 9; this.cast.dressed(this); }
   /** The near model arrived with its exact skeleton. */ refit() { const r = this.cast.restOf(this.model.base); if (r !== this.rest) { this.rest = r; this.anim?.setRest(r); } }
   follow() { this.body.setNextKinematicTranslation(this.pos); }
   landed(speed: number) { this.anim?.land(speed); }
