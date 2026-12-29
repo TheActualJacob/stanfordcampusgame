@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { Cls } from '../../core/mapdata';
 import type { Character } from '../../core/types';
-import { PEDS, SOCIAL } from '../config';
+import { HARMLESS, PEDS, SOCIAL } from '../config';
 import type { Ctx } from '../context';
 import { isDrive } from '../road/graph';
 import { Ped, type Spot } from './ped';
@@ -26,7 +26,7 @@ export class People {
     ev.on('knocked', e => this.alarm(e.char.pos.x, e.char.pos.z, 22, 0.55, e.char));
     ev.on('vehicleWrecked', e => this.alarm(e.vehicle.pos.x, e.vehicle.pos.z, 45, 1.1));
     ev.on('impact', e => { if (e.strength > 7) this.alarm(e.pos.x, e.pos.z, 20, 0.35); });
-    ev.on('gadgetFired', e => { if (e.by.kind === 'player') this.alarm(e.from.x, e.from.z, 16, 0.5, e.by); });
+    ev.on('gadgetFired', e => { if (e.by.kind === 'player' && !HARMLESS.test(e.id)) this.alarm(e.from.x, e.from.z, 16, 0.5, e.by); });
   }
 
   private alarm(x: number, z: number, r: number, scare: number, except?: Character) {
