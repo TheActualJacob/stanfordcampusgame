@@ -41,7 +41,7 @@ export class CycleSim {
     for (let q = 0; q < nSub; q++) {
       S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz), drag = rig.drive.drag * hurt.drag * vv; S.Fx -= drag * S.vx; S.Fy -= drag * S.vy; S.Fz -= drag * S.vz;
       if (on) {
-        let n = 0; for (let i = 0; i < 2; i++) { const w = W[i]; if (!w.onGround) continue; const into = -(S.vx * w.nx + S.vy * w.ny + S.vz * w.nz) - pr * w.x * .5; if (q) w.comp = Math.max(0, w.comp + into * h); const stop = rig.sag + T.bump, f = clamp(k * w.comp + damp * clamp(into, -4, 4) + (w.comp > stop ? k * 4 * (w.comp - stop) : 0), 0, m * GRAVITY * 3.5); w.load = f; n += f; }
+        let n = 0; for (let i = 0; i < 2; i++) { const w = W[i]; if (!w.onGround) continue; const into = -(S.vx * w.nx + S.vy * w.ny + S.vz * w.nz) - pr * w.x * .5; if (q) w.comp = Math.max(0, w.comp + into * h); const stop = rig.sag + T.bump, f = clamp(k * w.comp + damp * clamp(into, -4, 4) + (w.comp > stop ? k * 4 * (w.comp - stop) : 0), 0, m * GRAVITY * (w.comp > stop ? 14 : 3.5)); w.load = f; n += f; }
         S.Fx += nx * n; S.Fy += ny * n; S.Fz += nz * n;
         const px = S.vx - A.vx, py = S.vy - GRAVITY * h, pz = S.vz - A.vz, sp = px * ax + py * ay + pz * az, side = px * bx + py * by + pz * bz, cap = mu * n, stop = Math.abs(sp) * m * .8 / h;
         const fb = d.brake * T.brake * mods.brake * m * GRAVITY + (res + (d.throttle < .05 ? (board ? .006 : .012) : 0)) * n + (skidding ? .45 * cap : 0) + (d.hold ? cap * .8 : 0); let fl = force - Math.sign(sp) * Math.min(fb, stop + (force * sp > 0 ? Math.abs(force) : 0)); fl = clamp(fl, -cap, cap);

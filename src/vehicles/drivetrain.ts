@@ -42,7 +42,8 @@ export class Drivetrain {
     const v = Math.abs(speed), top = (rev ? Math.max(d.gears[0], d.reverse) : d.gears[this.gear - 1]) * over; let r = v / top;
     if (!rev && n > 1 && this.shiftT <= 0 && this.hold <= 0) {
       const up = .6 + .345 * throttle, lower = this.gear > 1 ? v / (d.gears[this.gear - 2] * over) : 9;
-      if (r > up && this.gear < n && grounded) { this.gear++; this.shiftT = d.shift; this.hold = d.shift + .35; }
+      if (r > 1.03 && this.gear < n) { while (this.gear < n && v / (d.gears[this.gear - 1] * over) > .95) this.gear++; this.shiftT = d.shift; this.hold = d.shift + .35; } // pushed past the redline: straight to the right gear
+      else if (r > up && this.gear < n && grounded) { this.gear++; this.shiftT = d.shift; this.hold = d.shift + .35; }
       else if (lower < .52 + .34 * throttle) { this.gear--; this.shiftT = d.shift * .5; this.hold = d.shift + .25; }
       r = v / (d.gears[this.gear - 1] * over);
     }

@@ -76,11 +76,11 @@ export class VehicleImpl implements Vehicle {
   fixed(dt: number) {
     const f = this.g.focus, p = this.pos; this.focusDist = Math.hypot(f.x - p.x, f.z - p.z); if (this.immune > 0) this.immune -= dt; if (this.health !== this.wasHealth) { this.wasHealth = this.health = clamp01(this.health); if (!this.health) this.damages.wreck(this.lastHitBy); else this.damages.refresh(); }
     if (this.remote) { this.net.step(dt, this.focusDist < 90); return; }
-    if (this.asleep) { if (!this.driver && !this.busy && this.body.isSleeping()) return; this.wake(); }
+    if (this.asleep) { if (!this.driver && !this.busy && !this.parts.fire && this.body.isSleeping()) return; this.wake(); }
     const driven = !!this.driver; if (driven !== this.hadDriver) { this.hadDriver = driven; this.jumpedOff = !driven; } this.checkUpgrades(); const near = this.focusDist < FAR || this.driver?.kind === 'player'; this.sim.step(dt, !near, this.g.env.wet); this.damages.step(dt); if (near) this.fx.step(dt, this.focusDist);
   }
   postFixed(dt: number) {
-    if (this.asleep) { if (this.body.isSleeping()) { if (!this.posed) { this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat); } return; } this.wake(); }
+    if (this.asleep) { if (this.body.isSleeping()) { if (!this.posed) { this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat); } return; } this.asleep = false; this.still = 0; } // struck while parked: `expected` stays zero, so the blow counts
     this.posed = false; this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat); this.readBody(); if (this.remote) { this.touch.force = 0; return; }
     this.recovery.step(dt); this.water(dt); this.score.step(dt); if (!this.driver && !this.busy) this.trySleep(dt); else this.still = 0;
   }
@@ -89,7 +89,7 @@ export class VehicleImpl implements Vehicle {
     const { x, y, z, w } = Q4, fx = 1 - 2 * (y * y + z * z), fy = 2 * (x * y + w * z), fz = 2 * (x * z - w * y); if (Math.abs(fx) + Math.abs(fz) > 1e-3) this.heading = Math.atan2(fz, fx); this.upY = 1 - 2 * (x * x + z * z); const v = this.vel; this.speed = v.x * fx + v.y * fy + v.z * fz; this.sideSpeed = -v.x * Math.sin(this.heading) + v.z * Math.cos(this.heading);
   }
   private wake() { this.asleep = false; this.still = 0; this.readBody(); this.expect(this.vel.x, this.vel.y, this.vel.z); }
-  private trySleep(dt: number) { const v = this.vel; this.still = v.x * v.x + v.y * v.y + v.z * v.z < STILL * STILL ? this.still + dt : 0; if (this.still > SETTLE && (this.fallen || this.wheels.some(w => w.onGround) || this.still > 2)) this.rest(); }
+  private trySleep(dt: number) { const v = this.vel; this.still = v.x * v.x + v.y * v.y + v.z * v.z < STILL * STILL ? this.still + dt : 0; if (this.still > SETTLE && !this.parts.fire && (this.fallen || this.wheels.some(w => w.onGround) || this.still > 2)) this.rest(); }
   /** Park: the physics engine stops simulating it until something touches it. */
   private rest() { T3.x = T3.y = T3.z = 0; this.body.setLinvel(T3, false); this.body.setAngvel(T3, false); this.body.sleep(); this.asleep = true; this.vel.set(0, 0, 0); this.speed = this.sideSpeed = this.slip = this.throttle = 0; this.braking = false; this.expect(0, 0, 0); for (const w of this.wheels) { w.slip = w.skid = w.spin = 0; } this.drive.rpm = 0; }
   private checkUpgrades() { const u = this.upgraded, k = `${u.engine ?? 0}${u.brakes ?? 0}${u.tyres ?? 0}${u.armour ?? 0}`; if (k !== this.wasUp) { this.wasUp = k; applyUpgrades(u, this.mods); } }

@@ -41,12 +41,12 @@ export class CarSim {
     // ── steering: full lock at parking speed, then just enough to reach peak grip, plus opposite lock towards the direction of travel
     const muF = T.grip * (W[0].onGround ? surfaceGrip(W[0].surface, wet, T.offroad) : 1), aLat = muF * GRAVITY * T.bite * .95 * mods.grip, limit = Math.min(rig.lock, Math.atan(rig.wheelbase * aLat / Math.max(4, speed * speed)) + Math.atan(rig.tanPeak) * T.bite * smooth(abs, 7, 24) * .45);
     const want = clamp(c.steer || 0, -1, 1), rate = (Math.abs(want) > Math.abs(this.steer) && want * this.steer >= 0 ? T.turnIn : T.turnOut) / (1 + abs / 45); this.steer += clamp(want - this.steer, -rate * dt, rate * dt);
-    const beta = speed > 3 ? Math.atan2(lateral, speed) : 0, assist = Math.abs(beta) > .06 ? (beta - Math.sign(beta) * .06) * T.counter * smooth(abs, 4, 10) : 0;
+    const beta = speed > 3 ? Math.atan2(lateral, speed) : 0, assist = Math.abs(beta) > .06 ? (beta - Math.sign(beta) * .06) * Math.min(1, T.counter * (1.5 - .5 * Math.abs(this.steer))) * smooth(abs, 4, 10) : 0; // letting go of the wheel catches the slide
     const delta = clamp(this.steer * limit + assist + hurt.pull * smooth(abs, 2, 8), -rig.lock, rig.lock); v.steerAngle = delta; v.steerLimit = limit;
 
     // ── drive and brakes
     const reverse = d.reverse, spinning = Math.max(W[0].skid * T.front, W[2].skid * (1 - T.front)), over = d.over * mods.over;
-    const drive = v.drive.force(dt, speed, d.throttle, reverse, driven > 0, d.hand ? 0 : spinning, mods.power * hurt.power * d.power, over);
+    const drive = v.drive.force(dt, speed, d.throttle, reverse, driven > 0, d.hand ? 0 : spinning, mods.power * hurt.power * Math.min(d.power, 1.12), over);
     const brake = d.brake * T.brake * mods.brake * hurt.brake * rig.mass * GRAVITY, coast = d.throttle < .05 && !reverse ? .045 * rig.mass * GRAVITY * smooth(abs, 0, 4) : 0;
     const hold = d.hold, tc = d.hand ? 0 : T.tc, most = .92 - .32 * Math.abs(this.steer) * smooth(abs, 2, 6),  sin = Math.sin(delta), cos = Math.cos(delta);
     for (let i = 0; i < 4; i++) {
@@ -58,9 +58,11 @@ export class CarSim {
     const A = this.anchor; A.update(hold, S.px, S.pz, total);
 
     // ── substeps
-    const latUp = T.flat * T.com[1], longUp = T.level * T.com[1], drag = rig.drive.drag * hurt.drag, down = T.downforce * speed * speed;
+    const latUp = T.flat * T.com[1], longUp = T.level * T.com[1], drag = rig.drive.drag * hurt.drag, down = T.downforce * speed * speed, top = v.spec.topSpeed * mods.over;
+    // boost pushes the body, not the tyres, so it works at any speed and grip
+    const thrust = d.power > 1 && driven ? T.boost * rig.mass * hurt.power * (1 - smooth(speed, top, top * 1.16)) : 0;
     for (let q = 0; q < nSub; q++) {
-      S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz); S.add(-drag * vv * S.vx - S.ux * down, -drag * vv * S.vy - S.uy * down, -drag * vv * S.vz - S.uz * down, 0, 0, 0);
+      S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz); S.add(S.fx * thrust - drag * vv * S.vx - S.ux * down, S.fy * thrust - drag * vv * S.vy - S.uy * down, S.fz * thrust - drag * vv * S.vz - S.uz * down, 0, 0, 0);
       let sumDrive = 0, sumBrake = 0;
       for (let i = 0; i < 4; i++) {
         const w = W[i]; N[i] = 0; if (!w.onGround) continue;
