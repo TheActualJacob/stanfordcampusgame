@@ -12,7 +12,7 @@ export const act1 = (P: Places): ScriptDef[] => [
         await m.meet(dot, [
           ['Dot', 'You are moving in with one box and it says "misc". You are exactly who I am looking for.'], ['you', 'Is this a club?'], ['Dot', 'It is a company. The clubs have more money.'],
           ['Dot', 'Farm Run. We carry food to people who cannot stand up. It is a real market. I have a slide.'], ['Dot', 'Dinner is going cold at Stern and my last courier graduated, which I took personally.'], ['you', 'What does it pay?'], ['Dot', 'There is the spirit. Take the bike.'],
-        ]);
+        ], 'wilbur');
         const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.help('Walk with WASD. Press F next to a vehicle to get on.'); await m.enter(bike, 'Get on the bike');
       }),
       stage('First pickup', async m => {

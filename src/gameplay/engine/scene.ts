@@ -3,16 +3,19 @@ import * as THREE from 'three';
 import type { EventBus, Events } from '../../core/events';
 import type { Blip, Character, Game, Vehicle, VehicleRole } from '../../core/types';
 import { hash } from '../../core/rng';
-import { dist, headingTo, type Places, type Spot, type XZ } from '../places';
+import { dist, headingTo, type PlaceId, type Places, type Spot, type XZ } from '../places';
 import type { State } from '../state';
 import type { Litter } from './litter';
 import type { Load } from './load';
 import { Driver, Walker, type Dest, type DriveOpts } from './driver';
+import type { Footing } from '../footing';
+import { MARKS } from './marks';
 import { Script } from './script';
+import { GOOD, type Sight, type Take } from './sight';
 import { dropThing, makeThing, type ThingKind } from './things';
 
 /** What scripts need from the rest of the gameplay system. */
-export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
 export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
 export interface Person { name: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
 /** A small object in the world, see things.ts. */
@@ -130,13 +133,29 @@ export class Scene extends Script {
   async beat(seconds: number) { let t = seconds; await this.until(dt => (t -= dt) <= 0 || this.skipping); }
   /** Camera at `from`, looking at `look`, heights above ground. */
   shot(from: XZ, look: XZ, o: { up?: number; lookUp?: number; fov?: number; blend?: number } = {}) { if (this.inScene) this.g.player.camera.shot({ pos: this.v3(from, o.up ?? 1.7), look: this.v3(look, o.lookUp ?? 1.4), fov: o.fov ?? 45, blend: o.blend ?? 0 }); }
+  private takes: { to: Take; from: Take } | null = null;
+  /**
+   * Get a conversation ready to film: passers-by and parked cars out of the way, and both speakers somewhere the camera can see them.
+   * They only move if the picture would be bad where they are, or if the scene asks for a `mark` (see marks.ts), and only a few steps.
+   */
+  private compose(other: Character, mark?: PlaceId) {
+    const { player, ai } = this.g, me = player.char, { sight } = this.kit, pair = () => ({ a: me.pos, b: other.pos, in: [me.vehicle, other.vehicle] }), at = () => ({ x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 }), here = at(); ai.clearArea(this.v3(here), 7);
+    let best = sight.pair(pair()); const free = !me.vehicle && !other.vehicle && (mark || best.score < GOOD); if (free) {
+      const near = (mark ? [MARKS[mark]] : Object.values(MARKS)).filter(q => q && dist({ x: q[0], z: q[1] }, here) < 34).sort((p, q) => dist({ x: p![0], z: p![1] }, here) - dist({ x: q![0], z: q![1] }, here)).slice(0, 2), was = [me.pos.clone(), other.pos.clone()], put = (x: number, z: number, h: number) => { const f = (d: number) => this.v3({ x: x + Math.cos(h) * d, z: z + Math.sin(h) * d }); me.teleport(f(-0.85), h); other.teleport(f(0.85), h + Math.PI); };
+      const tries: [number, number, number][] = [...near.map(q => q!), ...(mark ? [] : [3, 6].flatMap(r => [0, 2.1, 4.2].map(a => [here.x + Math.cos(a) * r, here.z + Math.sin(a) * r, a] as [number, number, number])).filter(q => this.places.open(q[0], q[1], 1.4)))]; let keep = [me.pos.clone(), other.pos.clone()];
+      for (const [k, t] of tries.entries()) { put(...t); if (Math.abs(me.pos.y - other.pos.y) > 0.4 || Math.abs(me.pos.y - was[0].y) > 3) continue; const p = sight.pair(pair()); if (p.score > best.score || (mark && k === 0)) { best = p; keep = [me.pos.clone(), other.pos.clone()]; if (mark || p.score > GOOD + 0.6) break; } }
+      me.teleport(keep[0], headingTo(keep[0], keep[1])); other.teleport(keep[1], headingTo(keep[1], keep[0])); if (dist(at(), here) > 1) ai.clearArea(this.v3(at()), 7);
+    }
+    this.takes = best;
+  }
   /** Two-shot of the player and someone else, from behind the player (1) or from behind them (-1). Always from the same side, so nobody swaps places on screen. */
   frame(other: Character, lean: 1 | -1 = 1) {
-    const a = this.g.player.char.pos, b = other.pos, h = headingTo(a, b), d = Math.max(2, dist(a, b)), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, k = 1.6 + d * 0.8;
-    this.shot({ x: mx - Math.sin(h) * k - Math.cos(h) * 1.1 * lean, z: mz + Math.cos(h) * k - Math.sin(h) * 1.1 * lean }, { x: mx + Math.cos(h) * 0.2 * lean, z: mz + Math.sin(h) * 0.2 * lean }, { up: 1.6, lookUp: 1.35, fov: 42 });
+    const h = headingTo(this.g.player.char.pos, other.pos); if (!this.takes) this.compose(other); const t = lean === 1 ? this.takes!.to : this.takes!.from; if (this.inScene) this.g.player.camera.shot({ pos: t.pos, look: t.look, fov: t.fov, blend: 0 });
     if (!other.vehicle) other.face(h + Math.PI); if (!this.g.player.vehicle) this.g.player.char.face(h);
   }
-  /** Conversation cutscene with one person. */
-  async meet(other: Character, lines: readonly Line[]) { await this.cutscene(async () => { let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.g.player.char?.face(null); other.face(null); }
+  /** Conversation cutscene with one person. `mark` says where to stand, for scenes that should look their best. */
+  async meet(other: Character, lines: readonly Line[], mark?: PlaceId) {
+    await this.cutscene(async () => { this.takes = null; this.compose(other, mark); let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.takes = null; this.g.player.char?.face(null); other.face(null);
+  }
   async choose(prompt: string, options: string[], key?: string): Promise<number> { this.hint = { kind: 'choose', prompt, options }; let i = await this.ext(this.g.ui.choice(prompt, options)); if (!(i >= 0 && i < options.length)) i = 0; if (key) { this.kit.state.d.choices[key] = i; this.kit.state.touch(); } return i; }
 }

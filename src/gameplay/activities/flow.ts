@@ -16,7 +16,7 @@ export class Flow {
   private v: Vehicle | null = null; private score = 0; private links = 0; private label = ''; private still = 0; private clean = 0; private slip = 0; private slow = 99; private last: XZ = { x: 0, z: 0 }; private edge = -1; private t = 0; private gaps = new Map<string, Gap[]>(); private threaded = new Map<Gap, number>(); private live = { score: 0, combo: 1, label: '' };
   constructor(private kit: Kit) {
     const { g } = kit, ev = g.events, mine = (v: unknown) => !!v && v === this.v;
-    ev.on('drift', e => { if (mine(e.vehicle)) this.add(Math.min(500, e.score * FLOW.drift), 'Drift'); }); ev.on('airtime', e => { if (mine(e.vehicle) && e.seconds > 0.5) this.add(Math.min(6, e.seconds) * FLOW.air, 'Air'); });
+    ev.on('drift', e => { if (mine(e.vehicle)) this.add(Math.min(500, e.score * FLOW.drift), 'Drift'); }); ev.on('airtime', e => { if (mine(e.vehicle) && e.seconds > 0.5 && kit.footing.fair(e.vehicle)) this.add(Math.min(6, e.seconds) * FLOW.air, 'Air'); });
     ev.on('nearMiss', e => { if (mine(e.vehicle) && !g.characters.nearest(e.vehicle.pos, 5, c => !c.vehicle && c !== g.player.char)) this.add(FLOW.near, 'Just past'); });
     ev.on('impact', e => { if (e.strength > FLOW.crash && (mine(e.a?.ref) || mine(e.b?.ref))) this.end('crash'); }); ev.on('vehicleDamage', e => { if (mine(e.vehicle) && e.amount > 0.015) this.end('crash'); });
     ev.on('dodged', e => { if (mine(e.vehicle)) this.end('scare'); }); ev.on('knocked', e => { if (mine(e.by)) this.end('scare'); }); ev.on('vehicleExit', e => { if (mine(e.vehicle) && e.char === g.player.char) this.end('banked'); });
