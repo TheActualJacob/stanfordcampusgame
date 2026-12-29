@@ -6,13 +6,13 @@
  *   --eval "js"      run in page after load (may be async; result printed) before the shot
  *   --script f.mjs   export default async (page, {shot, sleep, log}) => {}  for multi-step play (page.keyboard.down('KeyW') …)
  *   --perf           print frame cost after the wait
- * window.__game is the Game; window.__setCam(x,y,z,yawDeg,pitchDeg) moves the dev camera. Max 4 browsers run at once machine-wide (queue).
+ * window.__game is the Game; window.__setCam(x,y,z,yawDeg,pitchDeg) moves the dev camera. Max 3 browsers run at once machine-wide (queue).
  */
 import { chromium } from 'playwright-core'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os';
 const a = process.argv.slice(2), o = {}; for (let i = 0; i < a.length; i++) if (a[i].startsWith('--')) o[a[i].slice(2)] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
 const L = path.join(os.tmpdir(), 'farmrun-shots'); fs.mkdirSync(L, { recursive: true }); let slot; const sleep = ms => new Promise(r => setTimeout(r, ms));
 const alive = p => { try { process.kill(p, 0); return true; } catch { return false; } };
-for (let t = 0; !slot; t++) { for (let i = 0; i < 4 && !slot; i++) { const f = path.join(L, 's' + i); try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); slot = f; } catch { const p = +(fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 0); if (p && !alive(p)) fs.rmSync(f, { force: true }); } } if (!slot) { if (t === 40) console.log('(waiting for a free browser slot)'); await sleep(250); } }
+for (let t = 0; !slot; t++) { for (let i = 0; i < 3 && !slot; i++) { const f = path.join(L, 's' + i); try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); slot = f; } catch { const p = +(fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 0); if (p && !alive(p)) fs.rmSync(f, { force: true }); } } if (!slot) { if (t === 40) console.log('(waiting for a free browser slot)'); await sleep(250); } }
 const done = () => fs.rmSync(slot, { force: true }); process.on('exit', done); process.on('SIGINT', () => process.exit(1)); process.on('SIGTERM', () => process.exit(1));
 const [W, H] = String(o.size || (process.platform === 'darwin' ? '1280x720' : '640x360')).split('x').map(Number), out = String(o.out || 'shots/shot.png'); fs.mkdirSync(path.dirname(out), { recursive: true });
 const mac = process.platform === 'darwin', found = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(f => fs.existsSync(f));
