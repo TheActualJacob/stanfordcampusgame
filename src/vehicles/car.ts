@@ -3,7 +3,7 @@
  * local copy of the body, so stiff tyres stay stable at 60 Hz. Low-speed friction is solved as a stop constraint: nothing creeps or jitters.
  */
 import { Contacts, type Wheel } from './wheels';
-import { Anchor, Rigid, GRAVITY } from './rigid';
+import { Anchor, Rigid, GRAVITY, landing } from './rigid';
 import { SURFACES, gripCurve, lateralShare, loadFactor, surfaceGrip } from './tyres';
 import type { Lod, VehicleImpl } from './vehicle';
 
@@ -63,13 +63,13 @@ export class CarSim {
     const thrust = d.power > 1 && driven ? T.boost * rig.mass * hurt.power * (1 - smooth(speed, top, top * 1.16)) : 0;
     for (let q = 0; q < nSub; q++) {
       S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz); S.add(S.fx * thrust - drag * vv * S.vx - S.ux * down, S.fy * thrust - drag * vv * S.vy - S.uy * down, S.fz * thrust - drag * vv * S.vz - S.uz * down, 0, 0, 0);
-      let sumDrive = 0, sumBrake = 0;
+      let sumDrive = 0, sumBrake = 0; const floor = rig.sag + Math.min(T.bump + .05, T.clear * .85);
       for (let i = 0; i < 4; i++) {
         const w = W[i]; N[i] = 0; if (!w.onGround) continue;
         const vx = S.vx + S.wy * oz[i] - S.wz * oy[i], vy = S.vy + S.wz * ox[i] - S.wx * oz[i], vz = S.vz + S.wx * oy[i] - S.wy * ox[i], into = -(vx * w.nx + vy * w.ny + vz * w.nz); if (q) w.comp = Math.max(0, w.comp + into * h);
         const k = w.front ? rig.kF : rig.kR, rest = w.front ? rig.loadF : rig.loadR, other = W[i ^ 1], stop = rig.sag + T.bump; let f = k * w.comp + (w.front ? rig.cF : rig.cR) * clamp(into, -4, 4);
         f += k * T.arb * (w.comp - (other.onGround ? other.comp : 0)) * .5; if (w.comp > stop) f += k * 5 * (w.comp - stop);
-        N[i] = clamp(f, 0, rest * 7); sumDrive += (w.front ? T.front : 1 - T.front) * N[i]; sumBrake += (w.front ? .6 : .4) * N[i];
+        N[i] = Math.max(clamp(f, 0, rest * 7), landing(rest / GRAVITY, into, floor - w.comp, h)); sumDrive += (w.front ? T.front : 1 - T.front) * N[i]; sumBrake += (w.front ? .6 : .4) * N[i];
       }
       for (let i = 0; i < 4; i++) {
         const w = W[i], n = N[i]; if (!w.onGround) continue; if (n <= 0) { w.load = 0; continue; }

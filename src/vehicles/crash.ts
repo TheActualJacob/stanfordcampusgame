@@ -14,7 +14,7 @@ export class Crashes {
   constructor(private g: Game) { g.physics.onContactForce.push((a, b, f, ha, hb) => { if (a?.kind === 'vehicle') this.note(a, b, f, hb); if (b?.kind === 'vehicle') this.note(b, a, f, ha); }); }
   private note(a: Tag, other: Tag | undefined, force: number, handle: number) { const t = (a.ref as VehicleImpl).touch; if (t && force > t.force) { t.other = other; t.handle = handle; t.force = force; } }
   private point(v: VehicleImpl, t: Touch, out: THREE.Vector3): boolean {
-    const W = this.g.physics.world; let ok = false; try { const c: RAPIER.Collider | null = W.getCollider(t.handle); if (c?.isValid()) W.contactPair(v.collider, c, m => { if (!ok && m.numSolverContacts() && m.solverContactPoint(0, sp)) { ok = Number.isFinite(sp.x + sp.y + sp.z); if (ok) out.set(sp.x, sp.y, sp.z); } }); } catch { ok = false; } return ok && out.distanceToSquared(v.pos) < 150;
+    const W = this.g.physics.world; let ok = false; try { const c: RAPIER.Collider | null = W.getCollider(t.handle); if (c?.isValid()) for (const own of [v.collider, v.lying]) if (own && !ok) W.contactPair(own, c, m => { if (!ok && m.numSolverContacts() && m.solverContactPoint(0, sp)) { ok = Number.isFinite(sp.x + sp.y + sp.z); if (ok) out.set(sp.x, sp.y, sp.z); } }); } catch { ok = false; } return ok && out.distanceToSquared(v.pos) < 150;
   }
   /** After the step, for each awake vehicle with a touch. */
   resolve(v: VehicleImpl, dt: number) {
