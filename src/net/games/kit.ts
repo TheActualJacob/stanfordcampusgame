@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G } from '../../core/physics';
 import { isQuiet } from '../../core/quiet';
-import type { Character, Game } from '../../core/types';
+import type { Character, Game, Vehicle } from '../../core/types';
 import type { NetGame, NetGameField, NetGameScore } from '../api';
 import type { Context } from '../context';
 import { asCharacter } from '../entities';
@@ -55,6 +55,8 @@ export class Kit {
   // ───────────── our own player ─────────────
   /** Stand still (frozen, waiting for the start). */
   hold(on: boolean) { if (on === this.held) return; this.held = on; if (on) { this.g.player.lock(HOLD); if (!this.c.me?.vehicle) this.c.me?.move(0, 0); } else this.g.player.unlock(HOLD); }
+  /** The same for a vehicle of ours, every step: brakes alone let it creep on a slope. */
+  park(v: Vehicle | null | undefined) { if (!v || v.remote || !this.g.vehicles.all.has(v)) return; const l = v.body.linvel(); v.body.setLinvel({ x: 0, y: Math.min(0, l.y), z: 0 }, true); }
   spot(i: number): { x: number; z: number } { const l = freeSpots(this.field, this.g.map, 14); return l[((i % l.length) + l.length) % l.length] ?? this.field; }
   /** Bring our player to a place, with a short fade. Fields come from another computer, so look at them first. */
   async travel(x: number, z: number, h?: number): Promise<boolean> {

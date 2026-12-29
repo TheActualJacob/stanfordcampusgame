@@ -10,6 +10,7 @@ const STATUS = obj({ name: str(200), stars: int(0, 5), cash: num(-1e9, 1e9) });
 const CHAT = obj({ t: str(1000) });
 
 export class Players {
+  /** Whose chat our player does not want to read. */ silenced: (id: string) => boolean = () => false;
   private chat = new Map<string, Bucket>(); private sent = ''; private sentAt = -1e9; private ownChat: Bucket;
   constructor(private c: Context, private name: () => string, /** g.net.players; the same Map across sessions, so holding on to it is safe */ readonly map: Map<string, NetPlayer>) { this.ownChat = new Bucket(1.5, 6, c.now()); c.refresh = () => this.refresh(); }
 
@@ -47,6 +48,6 @@ export class Players {
   onChat(from: string, msg: Uint8Array) {
     const m = readJson(msg, CHAT, 4096), p = this.map.get(from); if (!m) return this.c.mesh.punish(from, 2); if (!p) return;
     let b = this.chat.get(from); if (!b) this.chat.set(from, (b = new Bucket(LIMITS.chatPer10s / 10, LIMITS.chatPer10s, this.c.now()))); if (!b.take(1, this.c.now())) return this.c.mesh.punish(from, .3);
-    const t = cleanChat(m.t); if (t) this.c.g.events.emit('chat', { from, name: p.name, text: t });
+    if (this.silenced(from)) return; const t = cleanChat(m.t); if (t) this.c.g.events.emit('chat', { from, name: p.name, text: t });
   }
 }

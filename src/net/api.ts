@@ -3,7 +3,7 @@
  * file changes. They exist whenever this system is installed; other code should still use `g.net.games?.…`.
  */
 /** Party games take over the player for a few minutes: one at a time, with a lobby, a field and a score table. */
-export type PartyKind = 'freeze' | 'hide' | 'ball' | 'flag';
+export type PartyKind = 'freeze' | 'hide' | 'ball' | 'flag' | 'relay';
 export type GameKind = 'race' | 'tag' | 'delivery' | PartyKind;
 /** A real lawn or pitch, or a round zone. Metres; `h` is the direction of the length. */
 export interface NetGameField { name: string; x: number; z: number; h: number; /** half the length, or the radius */ l: number; /** half the width, 0 = a circle */ w: number }
@@ -43,10 +43,19 @@ export interface NetGamesApi {
   /** The menu with everything one can play, join or leave. */ menu?(): void;
 }
 
+export type ReportReason = 'rude' | 'name' | 'spam' | 'cheating' | 'annoying';
+export interface NetReport { who: string; by: string; why: ReportReason; at: number }
+/** For the player list. Everything takes player ids and lasts until the page is closed. */
+export interface NetPeopleApi {
+  /** True for hidden players too. */ muted(id: string): boolean; hidden(id: string): boolean; mute(id: string, on?: boolean): void; hide(id: string, on?: boolean): void;
+  /** Tells the host, and mutes. */ report(id: string, why: ReportReason): void; /** Host only. */ remove(id: string): void; /** What the host has been told. */ reports(): readonly NetReport[]; menu(): void;
+}
+
 declare module '../core/types' {
   interface NetApi {
     /** Readable reason of the last failure, for the lobby screen. Null when all is well. */ error?: string | null;
     /** Address that brings a friend into the current room, or null when offline. */ link?(): string | null;
+    /** Mute, hide, report and remove players. */ people?: NetPeopleApi;
     /** Shared races, deliveries and party games. */ games?: NetGamesApi;
     /** Upload in payload bytes per second (average of the last seconds) and number of replicated entities. */ traffic?: { up: number; mine: number; theirs: number };
   }
