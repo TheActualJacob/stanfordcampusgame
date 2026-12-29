@@ -16,4 +16,5 @@ describe('the hills and the lake', () => {
 });
 describe('trees', () => {
   it('are walked round, not through: nobody on the ground stands in a trunk or its roots', () => { const { land, pop } = wild, T = { x: 0, y: 0, z: 0, r: 0, top: 0 }; let seen = 0; h.run(40, () => { for (const c of pop.all) { if (c.state !== 'ground' && c.state !== 'graze') continue; land.treesNear(c.S.x, c.S.z, 3, (i: number) => { if (!land.trunk(i, .07, T)) return; seen++; expect(Math.hypot(c.S.x - T.x, c.S.z - T.z), c.sp.id).toBeGreaterThan(T.r - .02); }); } }); expect(seen).toBeGreaterThan(50); }, 60000);
+  it('are climbed round the big limbs: a squirrel on the bark is almost never inside one', () => { const { land, pop } = wild, T = { x: 0, y: 0, z: 0, r: 0, top: 0 }; let on = 0, inside = 0; h.run(90, () => { for (const c of pop.all) { if (c.state !== 'trunk' || !land.trunk(c.tree, c.up, T)) continue; on++; if (land.aside(c.tree, c.a, T, .02)) inside++; } }); if (process.env.SHOW) process.stderr.write(`on bark ${on}, in a limb ${inside}\n`); expect(on).toBeGreaterThan(500); expect(inside / on).toBeLessThan(.02); }, 90000);
 });

@@ -1,6 +1,7 @@
 /** Near models: geometry, textures and materials per person, loaded on demand. */
 import * as THREE from 'three';
 import type { Game } from '../../core/types';
+import { picture, release, squeeze } from '../../core/squeeze';
 import { readPerson, type PersonData } from '../rig/pack';
 import { makeRest, type Rest } from '../rig/skeleton';
 import { dress, type Uniforms } from './shader';
@@ -13,9 +14,7 @@ export interface PersonModel { id: string; data: PersonData; rest: Rest; geo: { 
 function geometry(d: PersonData, attrs: Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute>, index: THREE.BufferAttribute, part: [number, number]) { const g = new THREE.InstancedBufferGeometry(); for (const k in attrs) g.setAttribute(k, attrs[k]); g.setIndex(index); g.setDrawRange(part[0], part[1]); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); void d; return g; }
 
 export async function image(g: Game, file: string, srgb: boolean, half: boolean): Promise<THREE.Texture> {
-  const b = await (await grab(g, file)).blob(); let i = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  if (half) { const s = i; i = await createImageBitmap(s, { resizeWidth: s.width >> 1, resizeHeight: s.height >> 1, resizeQuality: 'high', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); s.close(); }
-  const t = new THREE.Texture(i); t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = Math.min(8, g.assets.maxAniso); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; t.onUpdate = () => { t.onUpdate = null; }; return t;
+  const p = await picture(g.assets.url(DIR + file)), k = half ? 1 : 0, q = squeeze(g.renderer, p.width >> k, p.height >> k, 0, { srgb, repeat: false, aniso: Math.min(8, g.assets.maxAniso), opaque: !file.endsWith('_h.webp'), name: file }); q.put(0, p); release(p); return q.texture;
 }
 
 export async function loadPerson(g: Game, id: string, shared: Uniforms, half: boolean): Promise<PersonModel> {

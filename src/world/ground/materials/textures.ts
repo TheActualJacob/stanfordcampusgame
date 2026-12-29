@@ -2,28 +2,13 @@
 import * as THREE from 'three';
 import { WORLD } from '../../../core/mapdata';
 import type { Game } from '../../../core/types';
-import { SLOTS } from './slots';
+import { SLOTS } from './slots'; import { squeezed, stack } from '../../../core/squeeze';
 
 const DIR = 'assets/ground/';
 
 /** A missing file must not take the ground down: it is reported once and replaced by a plain colour (0..255, as stored in the file). */
 const warn = (path: string, e: unknown) => console.warn(`[ground] ${path} failed to load, using a plain colour:`, e instanceof Error ? e.message : e);
-function plainBitmap(size: number, v: number): Promise<ImageBitmap> { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d')!; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(0, 0, size, size); return createImageBitmap(c); }
 function plainTexture(rgba: number[], srgb: boolean): THREE.Texture { const t = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; }
-
-/** Uploads one WebP per slot into a texture array. Resolves when every layer and the mip chain are on the GPU. */
-async function loadArray(g: Game, suffix: string, size: number, srgb: boolean, aniso: number): Promise<THREE.DataArrayTexture> {
-  const t = new THREE.DataArrayTexture(null, size, size, SLOTS.length); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.generateMipmaps = true; t.source.dataReady = false; t.needsUpdate = true; t.name = `ground${suffix}`;
-  const images = await Promise.all(SLOTS.map(async s => {
-    const path = `${DIR}${s.id}${suffix}.webp`;
-    try { const r = await fetch(g.assets.url(path)); if (!r.ok) throw new Error(`status ${r.status}`); return await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' }); }
-    catch (e) { warn(path, e); return plainBitmap(size, srgb ? 129 : 128); } // the stored mean, or a flat normal at half height
-  }));
-  g.renderer.initTexture(t); const at = new THREE.Vector3();
-  images.forEach((image, i) => { const src = new THREE.Texture(image); src.flipY = false; t.generateMipmaps = i === images.length - 1; g.renderer.copyTextureToTexture(src, t, null, at.set(0, 0, i)); src.dispose(); image.close(); });
-  return t;
-}
 
 const random = (seed: number) => { let s = seed; return () => { s = (Math.imul(s, 1664525) + 1013904223) | 0; return (s >>> 0) / 4294967296; }; };
 const tiling = (data: Uint8Array<ArrayBuffer>, n: number, aniso: number) => { const t = new THREE.DataTexture(data, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t; };
@@ -54,19 +39,15 @@ function waveTexture(): THREE.DataTexture {
 
 /** Anisotropic filtering of colours and of normals. The road fills half the screen at a flat angle, so this is the dearest number of the whole ground: 8 instead of 4 costs about 2 ms at `high`. */
 const ANISO = { low: [2, 1], medium: [2, 1], high: [4, 2], ultra: [8, 4] } as const;
-export interface GroundTextures { albedo: THREE.DataArrayTexture; detail: THREE.DataArrayTexture; noise: THREE.Texture; waves: THREE.Texture; marks: THREE.Texture; aerial: THREE.Texture; splat: THREE.Texture; macro: THREE.Texture; foliage: THREE.Texture; height: THREE.DataTexture }
+export interface GroundTextures { albedo: THREE.Texture; detail: THREE.Texture; noise: THREE.Texture; waves: THREE.Texture; marks: THREE.Texture; aerial: THREE.Texture; splat: THREE.Texture; macro: THREE.Texture; foliage: THREE.Texture; height: THREE.DataTexture }
 export async function loadTextures(g: Game): Promise<GroundTextures> {
   const q = g.settings.quality ?? 'high', size = q === 'low' || q === 'medium' ? 512 : 1024, [colour, fine] = ANISO[q].map(a => Math.min(g.assets.maxAniso, a));
-  // straight to the GPU, first row at v = 0; the unpacked picture (64 MB for the aerial photo) is let go at once instead of staying in memory with the texture
-  const load = async (p: string, plain: number[], o: { srgb?: boolean; repeat?: boolean; aniso: number; most?: number }) => {
-    try {
-      const r = await fetch(g.assets.url(p)); if (!r.ok) throw new Error(`status ${r.status}`); const file = await r.blob(), as = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const; let image = await createImageBitmap(file, as); if (o.most && image.width > o.most) { image.close(); image = await createImageBitmap(file, { ...as, resizeWidth: o.most, resizeHeight: o.most, resizeQuality: 'high' }); }
-      const t = new THREE.Texture(image); t.flipY = false; if (o.srgb) t.colorSpace = THREE.SRGBColorSpace; if (o.repeat !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(g.assets.maxAniso, o.aniso); t.name = p; t.needsUpdate = true; g.renderer.initTexture(t); image.close(); return t;
-    } catch (e) { warn(p, e); return plainTexture(plain, !!o.srgb); }
-  };
+  // Packed on the graphics chip (src/core/squeeze.ts), first row at v = 0. Bumps lose more by that than colours, so `high` keeps them as they are; `splat` is three masks that are compared with thresholds and is never packed.
+  const exact = q === 'high' || q === 'ultra', load = async (p: string, plain: number[], o: { srgb?: boolean; repeat?: boolean; aniso: number; most?: number; raw?: boolean; opaque?: boolean }) => { try { return await squeezed(g.renderer, g.assets.url(p), { ...o, name: p }, 'plain', o.most); } catch (e) { warn(p, e); return plainTexture(plain, !!o.srgb); } };
+  const layers = (suffix: string, srgb: boolean, aniso: number) => stack(g.renderer, size, SLOTS.map(s => g.assets.url(`${DIR}${s.id}${suffix}.webp`)), { srgb, aniso, opaque: true, raw: exact && !srgb, name: `ground${suffix}` }, srgb ? [129, 129, 129, 255] : [128, 128, 128, 255], 'plain', warn); // a missing file: the stored mean, or a flat normal at half height
   // the world maps are addressed by (x - x0, z - z0) / size, north at v = 0
-  const world = (p: string, plain: number[], srgb: boolean, most?: number) => load(p, plain, { srgb, repeat: false, aniso: 4, most }), straw = [142, 127, 99, 255];
-  const [albedo, detail, marks, aerial, splat, macro, foliage] = await Promise.all([loadArray(g, '_c', size, true, colour), loadArray(g, '_n', size, false, fine), load(DIR + 'marks.webp', [0, 0, 0, 255], { aniso: colour }), world('world/ground.webp', straw, true, size === 512 ? 2048 : undefined), world(DIR + 'splat.webp', [0, 0, 0, 255], false), world(DIR + 'macro.webp', straw, true), load(DIR + 'foliage.webp', [128, 100, 70, 0], { srgb: true, repeat: false, aniso: 2 })]);
+  const world = (p: string, plain: number[], srgb: boolean, most?: number, raw?: boolean) => load(p, plain, { srgb, repeat: false, aniso: 4, most, raw, opaque: true }), straw = [142, 127, 99, 255];
+  const [albedo, detail, marks, aerial, splat, macro, foliage] = await Promise.all([layers('_c', true, colour), layers('_n', false, fine), load(DIR + 'marks.webp', [0, 0, 0, 255], { aniso: colour, raw: exact, opaque: true }), world('world/ground.webp', straw, true, size === 512 ? 2048 : undefined), world(DIR + 'splat.webp', [0, 0, 0, 255], false, undefined, true), world(DIR + 'macro.webp', straw, true), load(DIR + 'foliage.webp', [128, 100, 70, 0], { srgb: true, repeat: false, aniso: 2 })]);
   const height = new THREE.DataTexture(g.map.overGrid() as Float32Array<ArrayBuffer> /* the ground above underpasses */, WORLD.n, WORLD.n, THREE.RedFormat, THREE.FloatType); height.needsUpdate = true;
   return { albedo, detail, noise: noiseTexture(), waves: waveTexture(), marks, aerial, splat, macro, foliage, height };
 }
