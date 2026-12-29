@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry'; import { ShaderGate } from './shaders'; import { packWith } from './squeeze';
+import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry'; import { ShaderGate } from './shaders'; import { packWith } from './squeeze'; import { tighten } from './tight';
 import type { Game, GameState, System, Settings } from './types';
 
 /**
@@ -9,7 +9,8 @@ import type { Game, GameState, System, Settings } from './types';
 export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, label: string) => void): Promise<Game> {
   const params = new URLSearchParams(location.search), g = {} as Game, save = new Save(); g.params = params; g.save = save;
   g.settings = { ...DEFAULT_SETTINGS, ...save.get<Partial<Settings>>('settings', {}) } as Settings; const q = params.get('q'); if (q) g.settings.quality = q as any;
-  g.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  const only = params.get('sys')?.split(','), no = params.get('no')?.split(',') ?? [], composed = (!only || only.includes('env')) && !no.includes('env');
+  g.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: !composed /* env draws the scene into a target of its own, the canvas only gets the finished picture */ }); tighten(g.renderer);
   // `flat` varyings: on Metal the default (last vertex) makes the browser rewrite index buffers for every such draw and keep the copies. In Safari that took 5 GB.
   { const gl = g.renderer.getContext(), e: any = gl.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }
   g.renderer.setSize(innerWidth, innerHeight, false); g.renderer.shadowMap.enabled = g.settings.shadows; g.renderer.shadowMap.type = THREE.PCFSoftShadowMap; g.renderer.info.autoReset = false; g.renderer.debug.checkShaderErrors = import.meta.env.DEV && !params.has('fastgl');
@@ -20,7 +21,7 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   const frac = new Map<string, number>(); g.loading = { frac: 0, label: '', report(id, f, label) { frac.set(id, f); let s = 0; for (const v of frac.values()) s += v; this.frac = s / frac.size; if (label) this.label = label; onProgress(this.frac, this.label); } };
   g.loading.report('map', 0, 'Surveying campus'); g.map = await MapData.load(g.assets.base + 'world/', f => g.loading.report('map', f)); g.physics = new Physics(); await g.physics.init(g.map); installStubs(g);
   const at = params.get('at')?.split(',').map(Number) ?? [28, -238, 1.84]; g.focus.set(at[0], g.map.height(at[0], at[1]), at[1]);
-  const only = params.get('sys')?.split(','), no = params.get('no')?.split(',') ?? [], want = SYSTEMS.filter(s => (!only || only.includes(s.id)) && !no.includes(s.id)); for (const s of want) frac.set(s.id, 0);
+  const want = SYSTEMS.filter(s => (!only || only.includes(s.id)) && !no.includes(s.id)); for (const s of want) frac.set(s.id, 0);
   const mods = await Promise.all(want.map(s => s.load().then(m => ({ s, m }), e => { console.error(`[system ${s.id}] failed to load`, e); return null; })));
   const list: System[] = []; for (const x of mods) if (x) try { const sys = x.m.default(g); list.push(sys); g.systems.set(x.s.id, sys); } catch (e) { console.error(`[system ${x.s.id}] factory failed`, e); }
   await Promise.all(list.map(async s => { try { await s.init?.(); } catch (e) { console.error(`[system ${s.id}] init failed`, e); } g.loading.report(s.id, 1); }));

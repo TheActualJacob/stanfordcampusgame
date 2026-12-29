@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { forgetSource } from './tight';
 /**
  * Shader programs without freezes. three builds a program the first time something is drawn and then waits for the browser to finish it, one after
  * another: a fresh start froze Safari for 13 s. Here a draw whose program is still being built is left out of that frame, and the object appears a
@@ -22,7 +22,7 @@ export class ShaderGate {
     this.slow = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
     const programs = r.info.programs as any[], gate = this, push = programs.push;
     programs.push = function (...ps: any[]) {
-      for (const p of ps) { const uniforms = p.getUniforms; if (!gate.loading) gate.late.push(p.name || p.type || '?'); p.getUniforms = () => { gate.need(p); return uniforms.call(p); }; }
+      for (const p of ps) { const uniforms = p.getUniforms; if (!gate.loading) gate.late.push(p.name || p.type || '?'); let light = false; p.getUniforms = () => { gate.need(p); const u = uniforms.call(p); if (!light) { light = true; forgetSource(r.getContext(), p.program); } return u; }; }
       return push.apply(this, ps);
     };
     const draw = r.renderBufferDirect; (r as any).renderBufferDirect = function (cam: THREE.Camera, scene: THREE.Scene | null, geo: THREE.BufferGeometry, mat: THREE.Material, obj: THREE.Object3D, group: any) {

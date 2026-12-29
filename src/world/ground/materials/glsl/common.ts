@@ -65,7 +65,9 @@ void gAdd(inout GMat a, inout float sum, GMat b, float w) { w *= exp((b.h - .5) 
 float gLid = 1.; // 0 under a lid, from the vertex colour (index.ts)
 float gOpen() { return smoothstep(-3., -2., vGUp) * gLid; }
 /** R lawn, G open terrain, B raise, A wall closeness. Outside the window: zero. */
-vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); float in_ = smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w * gOpen(); return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
+/** How far the cover map can be trusted at p: 1 inside, 0 past its border about 100 m from the camera. gCoverAt gives zeros out there, which means "not known", not "no grass". */
+float gCoverIn(vec2 p) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); return smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w * gOpen(); }
+vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; float in_ = gCoverIn(p); return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
 
 /** Standing water: a noise threshold, so the share of ground covered follows the wetness. low 0..1 where it gathers, below 0 where it seeps away. */
 float gPuddle(vec2 p, float low) { if (uWet < .05 || vGN.y < .985 || vGUp > .6) return 0.; float n = gNz(p + 11., 29.).r * .7 + gNz(p, 7.7).b * .3, level = uWet * .3 + low * .22 * uWet; return smoothstep(level + .02, level - .09, n) * smoothstep(.15, .6, uWet); } // a damp rim, not a cut edge

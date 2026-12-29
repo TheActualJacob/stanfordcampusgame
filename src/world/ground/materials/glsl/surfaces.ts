@@ -31,10 +31,10 @@ void gDistance(inout GMat m, vec2 p, vec2 w, vec4 nA, float slope, float woods) 
 export const TERRAIN = /* glsl */`
   vec2 p = vG.xz, w = (p - G_X0) / G_SIZE; vec4 nA = vGA, nB = texture(gNoise, gUvB(p)), nC = texture(gNoise, gUvC(p, nB)), sp = texture(gSplat, w); vec3 mac = vGMac;
   float slope = 1. - vGN.y, near_ = smoothstep(260., 90., gDist), yard = smoothstep(.8, .98, vColor.b) * step(.5, vColor.r), bed = 0.; vec3 lay = gLand(sp, vColor.rgb, slope, nB, nC); float lawn = lay.x, litter = lay.y, bare = lay.z;
-  vec4 wide = gCoverAt(p, 2.4);
-  if (wide.g < .995 || wide.a > .004) { // something else lies near: soften the border, wear it down, mulch along walls
+  vec4 wide = gCoverAt(p, 2.4); float in_ = gCoverIn(p);
+  if (wide.g < .995 * in_ || wide.a > .004) { // something else lies near: soften the border, wear it down, mulch along walls
     vec4 cov = gCoverAt(p, 1.); lawn = max(lawn, near_ * smoothstep(.45, .85, wide.r * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9)); bed = smoothstep(.1, .3, cov.a + (nC.b - .5) * .12) * near_ * mix(.35, 1., yard); ao *= 1. - .35 * smoothstep(.75, 1., cov.a);
-    float edge = near_ * smoothstep(.0, .4, (1. - cov.r - cov.g) * 1.6 + (nC.g - .5) * .8 + (gNz(p, .61).b - .5) * .6 - .1) * step(cov.a, .02) * gCoverRect.w; bare = max(bare, edge * .95);
+    float edge = near_ * in_ * smoothstep(.0, .4, (in_ - cov.r - cov.g) * 1.6 + (nC.g - .5) * .8 + (gNz(p, .61).b - .5) * .6 - .1) * step(cov.a, .02) * gCoverRect.w; bare = max(bare, edge * .95);
   }
   float wL = lawn * (1. - bed) * (1. - bare * .6), wT = litter * (1. - wL) * (1. - bed), wB = bare * (1. - wL) * (1. - wT * .7) * (1. - bed), wD = max(0., 1. - wL - wT - wB - bed); vec4 W = max(vec4(wL, wT, wB, wD) - .07, 0.); // what hardly shows is not read
   GMat m = GMat(vec3(0.), vec2(0.), 0., 0.); float sum = 1e-4; vec3 dry = gDryTone(mac, nA, nB) / gSlotA[S_dry].rgb;
@@ -51,10 +51,10 @@ export const LAWN = /* glsl */`
   float golf = step(vColor.b, .75), near_ = smoothstep(200., 90., gDist), worn = 0., bed = 0., apron = smoothstep(.985, .97, vGN.y) * step(-.05, vGUp) * step(vGUp, .15) * (1. - golf);
   // golf outlines hold fairway and dry rough alike; the photo knows which is which
   float rough_ = golf * smoothstep(.6, .4, sp.r + (nC.b - .5) * .25 + (nB.g - .5) * .2); rough_ = max(rough_, apron * (1. - smoothstep(.36, .68, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22))); float lush = smoothstep(.6, .9, sp.r); rough_ = max(rough_, smoothstep(.72, .9, nB.r * .55 + nC.g * .5 + sp.g * .12) * (1. - golf) * .55 * (1. - .8 * lush)); rough_ = max(rough_, (1. - smoothstep(.2, .44, sp.r)) * (1. - golf)); soft = apron * .75; // sprinklers leave few dry patches, and where none run a verge is as dry as what lies beside it
-  vec4 wide = gCoverAt(p, 2.4);
-  if (near_ > .01 && (wide.r < .995 || wide.a > .004)) { // near the rim: a strip of worn soil and dead grass, mulch along walls
-    vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * gCoverRect.w * (1. - golf) * (1. - .55 * lush); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));
-    worn = rim * smoothstep(.05, .35, (.96 - covE) * 1.5 + (nC.g - .5) * .8 + (fine - .5) * .7 - .3); rough_ = max(rough_, rim * smoothstep(.0, .5, (1. - covE) * 1.8 + (nC.r - .5) * .9 + (fine - .5) * .4 - .1) * .8); bed = near_ * smoothstep(.2, .42, by + (nC.b - .5) * .1); ao *= 1. - .35 * smoothstep(.75, 1., by);
+  vec4 wide = gCoverAt(p, 2.4); float in_ = gCoverIn(p);
+  if (near_ > .01 && (wide.r < .995 * in_ || wide.a > .004)) { // near the rim: a strip of worn soil and dead grass, mulch along walls
+    vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * in_ * (1. - golf) * (1. - .55 * lush); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));
+    worn = rim * smoothstep(.05, .35, (in_ * .96 - covE) * 1.5 + (nC.g - .5) * .8 + (fine - .5) * .7 - .3); rough_ = max(rough_, rim * smoothstep(.0, .5, (in_ - covE) * 1.8 + (nC.r - .5) * .9 + (fine - .5) * .4 - .1) * .8); bed = near_ * smoothstep(.2, .42, by + (nC.b - .5) * .1); ao *= 1. - .35 * smoothstep(.75, 1., by);
   }
   GMat m = GMat(vec3(0.), vec2(0.), 0., 0.); float sum = 1e-4, wL = (1. - rough_) * (1. - worn) * (1. - bed); vec3 W = max(vec3(wL, rough_ * (1. - bed), worn * (1. - bed)) - .06, 0.);
   if (W.x > 0.) { GMat t = gTex(S_lawn, p, gDx, gDy); vec2 q = gTurn(p, ${AXIS}); float stripe = smoothstep(-.25, .25, sin(q.x * 3.1416 / 2.2)) - .5; t.c *= gLawnTone(mac, nA, nB, mix(vec3(1.), tint * 1.5, golf)) / gSlotA[S_lawn].rgb * (1. + stripe * .09 * smoothstep(1.4, .3, gFoot)); gAdd(m, sum, t, W.x); }

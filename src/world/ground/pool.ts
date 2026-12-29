@@ -9,6 +9,8 @@ interface Hand { w: Worker; load: number; /** when it last took or finished some
 const hands = () => { const n = globalThis.navigator as (Navigator & { deviceMemory?: number }) | undefined; return (n?.hardwareConcurrency ?? 4) <= 4 || (n?.deviceMemory ?? 8) <= 4 || (n?.maxTouchPoints ?? 0) > 0 ? 1 : 2; };
 /** Nothing to do for this long: all but one worker go. One keeps up with driving. */
 const IDLE = 12_000;
+/** And after this long the last one goes too: it holds the street network once more, 70 to 100 MB in Safari. A new one is ready in under half a second, long before the car reaches the next chunk. */
+const REST = 25_000;
 /** A worker silent for this long with work to do is given up. */
 const STUCK = 30_000;
 
@@ -18,21 +20,25 @@ const STUCK = 30_000;
  */
 export class GroundPool {
   private hands: (Hand | null)[] = []; private jobs = new Map<number, Job>(); private next = 1; private timer: ReturnType<typeof setInterval> | undefined;
+  /** what a new worker is given */ private map: SlimMap | null = null; private resting = false;
   /** `slim` is asked for once, when there are workers. */
   constructor(slim: () => SlimMap, private local: () => GroundSource, size = hands()) {
     if (typeof Worker === 'undefined' || typeof document === 'undefined') return;
-    for (let i = 0; i < size; i++) try {
-      const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e: MessageEvent<Reply>) => this.receive(i, e.data); w.onerror = e => { e.preventDefault?.(); this.drop(i, e.message || 'could not start'); }; this.hands[i] = { w, load: 0, at: performance.now() };
-    } catch (e) { console.warn('[ground] worker unavailable', e); }
-    const here = this.hands.filter(h => h) as Hand[]; if (!here.length) return; const map = slim();
-    here.forEach((h, i) => h.w.postMessage({ type: 'init', map } satisfies Request, i === here.length - 1 ? buffers(map) : [])); // the last one gets the arrays themselves
+    this.map = slim(); for (let i = 0; i < size; i++) this.hire(i); if (!this.alive) { this.map = null; return; }
     this.timer = setInterval(() => this.watch(), 3000);
   }
   /** Chunks worth requesting at once. */
   get width() { return Math.max(1, this.alive * 2); }
   private get alive() { let n = 0; for (const h of this.hands) if (h) n++; return n; }
 
+  private hire(i: number) {
+    try {
+      const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }); w.onmessage = (e: MessageEvent<Reply>) => { if (this.hands[i]?.w === w) this.receive(i, e.data); }; w.onerror = e => { e.preventDefault?.(); if (this.hands[i]?.w === w) this.drop(i, e.message || 'could not start'); }; this.hands[i] = { w, load: 0, at: performance.now() };
+      w.postMessage({ type: 'init', map: this.map! } satisfies Request); // copied, because the next one needs it too
+    } catch (e) { console.warn('[ground] worker unavailable', e); }
+  }
   generate(bounds: ChunkBounds, lod: Lod): Promise<ChunkGeometry> | ChunkGeometry {
+    if (this.resting) { this.resting = false; this.hire(0); }
     if (!this.alive) return this.here(bounds, lod);
     return new Promise(resolve => { const id = this.next++; this.jobs.set(id, { bounds, lod, resolve, worker: -1, tries: 0 }); this.send(id); });
   }
@@ -49,11 +55,10 @@ export class GroundPool {
   private watch() {
     const now = performance.now(); this.hands.forEach((h, i) => { if (h?.load && now - h.at > STUCK) this.drop(i, 'no answer'); });
     if (this.alive > 1 && this.hands.every(h => !h || (!h.load && now - h.at > IDLE))) for (let i = this.hands.length - 1; i >= 0 && this.alive > 1; i--) { this.hands[i]?.w.terminate(); this.hands[i] = null; }
+    if (this.alive === 1 && this.hands.every(h => !h || (!h.load && now - h.at > REST))) { this.hands.forEach(h => h?.w.terminate()); this.hands = [null]; this.resting = true; }
   }
   /** A worker died: stop using it and redo its jobs elsewhere. */
   private drop(i: number, why: string) { const h = this.hands[i]; if (!h) return; console.warn('[ground] worker stopped:', why); h.w.terminate(); this.hands[i] = null; for (const [id, j] of [...this.jobs]) if (j.worker === i) this.send(id); }
   dispose() { clearInterval(this.timer); for (const h of this.hands) h?.w.terminate(); this.hands.length = 0; }
 }
 
-/** Every buffer in a slim map, for handing over instead of copying. */
-function buffers(o: object): ArrayBuffer[] { const out = new Set<ArrayBuffer>(), walk = (v: unknown) => { if (ArrayBuffer.isView(v)) out.add(v.buffer as ArrayBuffer); else if (v && typeof v === 'object' && !Array.isArray(v)) for (const x of Object.values(v)) walk(x); }; walk(o); return [...out]; }
