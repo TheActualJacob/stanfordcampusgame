@@ -96,8 +96,8 @@ export class RoadGraph {
   /** Unit right-hand normals (relative to a→b) averaged at each vertex. */
   private vertexNormals(e: RoadEdge): Float32Array {
     let n = this.normals.get(e.i);
-    if (n) return n;
     const p = e.pts, k = p.length / 2;
+    if (n && n.length === k * 2) return n; // ground adds points to bridges when it loads
     n = new Float32Array(k * 2);
     for (let i = 0; i < k; i++) {
       let x = 0, z = 0;

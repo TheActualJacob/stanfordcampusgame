@@ -88,11 +88,30 @@ export class RoadDriver {
     this.hint = at.i; this.s = at.s; this.lateral = at.lat;
     const rate = (0.7 + Math.abs(v.speed) * 0.13) * dt;
     this.nudge += clamp(this.nudgeTo - this.nudge, -rate, rate);
-    const look = clamp(v.spec.size[0] * 0.55 + 1.1 + Math.max(0, v.speed) * 0.5, 2, 17);
-    p.sample(this.s + look, this.hint, this.nudge, spot);
-    this.pilot.aim(spot.x, spot.z, dt);
+    this.steer(dt);
     this.pilot.pedals(this.accel, this.accel < 0.05 && (this.halt || this.holdup !== 'none'), dt);
     this.idle = Math.abs(v.speed) > 0.7 ? 0 : this.idle + dt;
+  }
+
+  /**
+   * Hold the line: the path's own curvature a moment ahead, plus feedback that lets the offset e decay like a critically damped
+   * spring over the length L (e'' = -2e'/L - e/L²). Aiming at a point ahead instead would cut every tight corner.
+   */
+  private steer(dt: number) {
+    const v = this.v, p = this.path, sp = Math.max(0, v.speed), e = this.lateral - this.nudge, back = clamp(v.spec.size[0] * 0.3, 0.3, 1.8);
+    p.sample(this.s - 0.9, this.hint, 0, spot);
+    const x0 = spot.x, z0 = spot.z;
+    p.sample(this.s + 0.9, this.hint, 0, spot);
+    const here = Math.atan2(spot.z - z0, spot.x - x0);
+    // which way we are actually travelling: the middle of a turning car moves at an angle to its nose
+    const course = sp > 2 && v.grounded ? Math.atan2(v.vel.z, v.vel.x) : v.heading, off = wrap(here - course);
+    if (Math.abs(off) > 1 || Math.abs(e) > 3.5 || sp < 0.3) { // far out: head for a point on the path
+      p.sample(this.s + clamp(back * 2 + 1.1 + sp * 0.5, 2, 17), this.hint, this.nudge, spot);
+      this.pilot.aim(spot.x, spot.z, dt);
+      return;
+    }
+    const L = clamp(2 + sp * 0.5, 2.4, 13), lead = this.s + sp * 0.1, w = clamp(1.2 + sp * 0.12, 1.4, 3.5), k = clamp(wrap(p.headingNear(lead + w, this.hint) - p.headingNear(lead - w, this.hint)) / (2 * w), -0.45, 0.45);
+    this.pilot.bend(k + (2 / L) * Math.sin(off) - clamp(e, -L * 0.6, L * 0.6) / (L * L), dt);
   }
 
   // ── a few times a second: perception and decisions ──
@@ -153,7 +172,7 @@ export class RoadDriver {
       if (d > 14) return;
       if (d < 9) this.ctx.zebras.use(m.node, this, this.ctx.now + 1.2);
       m.wait += dt;
-      if (d < 5 && (this.ctx.roadClear(n.x, n.z, 1.6 + half / 2.5, this.v) || m.wait > 25)) { m.clear = true; this.ctx.zebras.use(m.node, this, this.ctx.now + 2.5 + half / 2); continue; }
+      if (d < 5 && (this.ctx.roadClear(n.x, this.v.pos.y, n.z, 1.6 + half / 2.5, this.v) || m.wait > 25)) { m.clear = true; this.ctx.zebras.use(m.node, this, this.ctx.now + 2.5 + half / 2); continue; }
       stopAt(Math.max(0, d), 'yield');
       return;
     }
@@ -197,8 +216,8 @@ export class RoadDriver {
     this.leader = null; this.gap = 1e9; this.leadSpeed = 0; this.jam = 1e9;
     const p = this.path, reach = Math.max(16, sp * 3.6 + 12), hw = this.v.spec.size[2] / 2;
     p.sample(this.s + reach / 2, this.hint, 0, spot);
-    for (const o of this.ctx.obstacles.near(spot.x, spot.z, reach / 2 + 8)) {
-      if (o.vehicle === this.v || Math.abs(o.y - this.v.pos.y) > 3.5) continue;
+    for (const o of this.ctx.obstacles.near(spot.x, spot.z, reach / 2 + 8, this.v.pos.y)) {
+      if (o.vehicle === this.v) continue;
       const h = this.overlap(o, sp, front, reach, hw, this.nudge);
       if (h < 0) continue;
       if (o.vehicle && o.speed < 1.5) this.jam = Math.min(this.jam, h + front);
@@ -291,7 +310,7 @@ export class RoadDriver {
   }
   private rearClear(): boolean {
     const v = this.v, c = Math.cos(v.heading), s = Math.sin(v.heading), hl = v.spec.size[0] / 2;
-    for (const o of this.ctx.obstacles.near(v.pos.x - c * (hl + 2.5), v.pos.z - s * (hl + 2.5), 6)) {
+    for (const o of this.ctx.obstacles.near(v.pos.x - c * (hl + 2.5), v.pos.z - s * (hl + 2.5), 6, v.pos.y)) {
       if (o.vehicle === v) continue;
       const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = -(rx * c + rz * s) - hl - o.hl, side = Math.abs(-rx * s + rz * c);
       if (along > -1 && along < 4 && side < v.spec.size[2] / 2 + o.hw + 0.3) return false;
@@ -302,9 +321,9 @@ export class RoadDriver {
   private free(off: number, hw: number, len: number, behind: boolean): boolean {
     const p = this.path, front = this.s + this.v.spec.size[0] / 2, reach = Math.max(len, off < -0.5 ? 55 : 0) + 4;
     p.sample(this.s + reach / 2, this.hint, 0, spot);
-    const list = this.ctx.obstacles.near(spot.x, spot.z, reach / 2 + 8);
+    const list = this.ctx.obstacles.near(spot.x, spot.z, reach / 2 + 8, this.v.pos.y);
     for (const o of list) {
-      if (o.vehicle === this.v || Math.abs(o.y - this.v.pos.y) > 3.5) continue;
+      if (o.vehicle === this.v) continue;
       const h = this.overlap(o, 6, front, reach, hw + 0.1, off);
       if (h >= 0 && (h < len || this.along < -1)) return false;
       if (behind && o.vehicle && Math.hypot(o.x - this.v.pos.x, o.z - this.v.pos.z) < o.hl + this.v.spec.size[0] / 2 + 0.6) return false;
@@ -368,7 +387,7 @@ export class RoadDriver {
     }
     if (g.wait > 16) return true;
     // vehicles we do not control: assume they carry on as they are
-    for (const o of this.ctx.obstacles.near(j.x, j.z, 48)) {
+    for (const o of this.ctx.obstacles.near(j.x, j.z, 48, this.v.pos.y)) {
       if (!o.vehicle || o.vehicle === this.v || o.speed < 1.5) continue;
       const d = RoadDriver.of.get(o.vehicle);
       if (d && d.style.lawful) continue;

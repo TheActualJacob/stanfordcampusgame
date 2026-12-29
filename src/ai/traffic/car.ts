@@ -61,11 +61,10 @@ export class TrafficCar {
 
   /** Pick up the road again after being shoved off it. */
   private rejoin(turn: boolean) {
-    const { ctx, v } = this, g = ctx.graph, good = g.good(this.mode), hit = ctx.g.map.nearestEdge(v.pos.x, v.pos.z, this.driver.mask(), 40, e => !!(good[e.i * 2] || good[e.i * 2 + 1]));
-    if (!hit) { this.mood = 'gone'; return; }
-    const along = Math.cos(hit.heading - v.heading) >= 0 !== turn, e = hit.edge.i * 2, fwd = good[e] && (along || !good[e + 1]), d = fwd ? e : e + 1;
-    this.driver.start(d, fwd ? hit.s : hit.edge.len - hit.s, 0);
-    if (turn) { this.driver.turning = 12; this.driver.pilot.back(1.6, 0); } else this.driver.path.legs[0].lane = this.driver.laneAt(d);
+    const to = this.ctx.join(this.v, this.mode, this.driver.mask(), 40, turn);
+    if (!to) { this.mood = 'gone'; return; }
+    this.driver.start(to.d, to.s, 0);
+    if (turn) { this.driver.turning = 12; this.driver.pilot.back(1.6, 0); } else this.driver.path.legs[0].lane = this.driver.laneAt(to.d);
   }
 
   /** Something hit the car. */

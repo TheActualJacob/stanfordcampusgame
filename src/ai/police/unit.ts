@@ -121,7 +121,7 @@ export class Unit {
     if (off > 0.6) want = Math.min(want, clamp(13 - off * 5, 4, 13));
     // do not run over bystanders or fellow officers
     const cs = Math.cos(v.heading), sn = Math.sin(v.heading);
-    for (const o of ctx.obstacles.near(v.pos.x + cs * 7, v.pos.z + sn * 7, 8)) {
+    for (const o of ctx.obstacles.near(v.pos.x + cs * 7, v.pos.z + sn * 7, 8, v.pos.y)) {
       if (o.vehicle === v || (o.vehicle && (o.vehicle === q.vehicle))) continue;
       const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * cs + rz * sn - v.spec.size[0] / 2 - o.hl, side = Math.abs(-rx * sn + rz * cs);
       if (along > -0.5 && side < v.spec.size[2] / 2 + o.hw + 0.3) want = Math.min(want, Math.max(0, along - 0.8) * 1.3 + (o.vehicle ? Math.max(0, o.vx * cs + o.vz * sn) : 0));
@@ -138,12 +138,11 @@ export class Unit {
     this.wander();
   }
   private wander() {
-    const { ctx, v } = this, mode = this.kind === 'bike' ? 'bike' as const : 'car' as const, good = ctx.graph.good(mode), hit = ctx.g.map.nearestEdge(v.pos.x, v.pos.z, this.mask, 120, e => !!(good[e.i * 2] || good[e.i * 2 + 1]));
-    if (!hit) return;
-    const e = hit.edge.i * 2, fwd = !!good[e] && (Math.cos(hit.heading - v.heading) >= 0 || !good[e + 1]), d = fwd ? e : e + 1;
+    const { ctx, v } = this, mode = this.kind === 'bike' ? 'bike' as const : 'car' as const, to = ctx.join(v, mode, this.mask, 120);
+    if (!to) return;
     this.driver.path.endAt = null;
-    this.driver.path.reset(d, 0, 0, new Wander(ctx, mode));
-    this.driver.start(d, fwd ? hit.s : hit.edge.len - hit.s, 0);
+    this.driver.path.reset(to.d, 0, 0, new Wander(ctx, mode));
+    this.driver.start(to.d, to.s, 0);
   }
   dispose() { this.driver.dispose(); }
 }

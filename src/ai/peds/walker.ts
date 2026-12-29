@@ -128,7 +128,7 @@ export class Walker {
       if (this.at > q.s0 + 1) { ctx.zebras.use(q.node, c, ctx.now + 1.5); q.go = true; before = q; continue; }
       // still in the road from the crossing before this one: no place to stand and wait for a light
       const caught: boolean = !!before && this.at < before.s1 && before.go;
-      if (q.go || (caught ? (q.wait += dt) > 2.5 || ctx.roadClear(q.x, q.z, 1) : this.mayCross(q, dt, speed))) { q.go = true; ctx.zebras.use(q.node, c, ctx.now + 2); before = q; continue; }
+      if (q.go || (caught ? (q.wait += dt) > 2.5 || ctx.roadClear(q.x, this.c.pos.y, q.z, 1) : this.mayCross(q, dt, speed))) { q.go = true; ctx.zebras.use(q.node, c, ctx.now + 2); before = q; continue; }
       this.waiting = true;
       break;
     }
@@ -146,11 +146,11 @@ export class Walker {
   private mayCross(q: Crossing, dt: number, speed: number): boolean {
     const { ctx } = this, need = (2 * q.half) / speed;
     q.wait += dt;
-    if (q.j?.plan) return ctx.junctions.walk(q.j, q.heading, ctx.g.net.now(), Math.min(need * 0.7, 5)) && ctx.roadClear(q.x, q.z, 0.8);
-    if (q.half < 3.2) return ctx.roadClear(q.x, q.z, 1.3) || q.wait > 8;
+    if (q.j?.plan) return ctx.junctions.walk(q.j, q.heading, ctx.g.net.now(), Math.min(need * 0.7, 5)) && ctx.roadClear(q.x, this.c.pos.y, q.z, 0.8);
+    if (q.half < 3.2) return ctx.roadClear(q.x, this.c.pos.y, q.z, 1.3) || q.wait > 8;
     // announce ourselves so drivers give way, then go when the road is clear or they have stopped
     if (q.wait > 0.6) ctx.zebras.use(q.node, this.c, ctx.now + 1);
-    return ctx.roadClear(q.x, q.z, need * 0.55 + 0.9) || (q.wait > 14 && ctx.roadClear(q.x, q.z, 0.9));
+    return ctx.roadClear(q.x, this.c.pos.y, q.z, need * 0.55 + 0.9) || (q.wait > 14 && ctx.roadClear(q.x, this.c.pos.y, q.z, 0.9));
   }
   private progress(dt: number, speed: number, dx: number, dz: number) {
     const { c, ctx } = this;

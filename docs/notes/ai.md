@@ -17,6 +17,8 @@
 
 Details other systems may rely on:
 
+- Drivers hold their lane with the path's own curvature plus feedback on offset and course (`RoadDriver.steer`), not by aiming at a point ahead. `Pilot.aim` remains for turning round and for police closing in.
+- Everything checks height: a car on a bridge ignores the road below it and the other way round. Bridge edges are read live, so ground may rewrite `edge.y`, `pts` and `cum` when it loads.
 - `ai.signal(node, edge)` depends only on the node, the edge and `g.net.now()`, so clients agree. It returns `'green'` for nodes without a signal.
 - The AI steers only through `vehicle.controls` and `character.move/face/play/knock` plus `characters.board/alight`. The steering learns how much curvature full lock gives per vehicle type and speed, so new vehicle physics should not need retuning.
 - Vehicles we create have `data.ai` = `traffic`, `parked` or `police`; people have `data.ai` = `ped`, `driver` or `cop`. A vehicle with role `mission` is never recycled and never counts as stolen.
@@ -41,3 +43,43 @@ Details other systems may rely on:
 ## Tuning
 
 All numbers are in `src/ai/config.ts`: `TRAFFIC` (counts, distances, density per road class, patience), `SIGNALS`, `PEDS`, `CRIME_HEAT`, `WANTED` (star thresholds, sight, evade and bust times), `DISPATCH` (units per star), `POLICE` (speeds, distances). Hour and zone curves are in `src/ai/zones.ts`. Driver temper is `CALM` and `HURRIED` in `traffic/driver.ts`. `g.ai.density` and the quality setting scale the counts.
+
+## Measured
+
+Headless in a cloud container, baseline systems unless noted.
+
+| What | Result |
+| --- | --- |
+| AI cost with 50 vehicles, 120 people and a five-star response | median 0.3 ms, 95th percentile about 0.6 ms, worst frame about 7 ms (first spawns in a new place) |
+| Loading | about 150 ms to prepare the road network |
+| Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
+| Idle player caught | about 15 to 25 s after the stars appear |
+| Player moved out of reach in one jump | cleared after about 13 s at one star, 60 s at three, 105 s at five |
+
+Lane figures leave out cars that are deliberately going round something. The vehicles branch and the ground branch were merged locally for that check only; nothing from them is on this branch.
+
+## Known gaps
+
+- Pursuit balance is untested by a human. The numbers were set with an idle player, a hidden player and a stand-in driver that is worse than a person.
+- El Camino Real is the slowest place: queues form behind people on the long crossings and clear again after a light or two.
+- Signals follow a generic two-phase plan per junction, without protected left turns or detection of waiting cars.
+- Trains, buses with stops, and dogs do not exist. Shuttles drive like large cars.
+- People use paths, sidewalks and crossings. They do not enter buildings.
+- Boxing in needs room. On narrow campus paths cruisers stay behind and officers go on foot.
+
+## Not verified
+
+- Anything visual or audible: poses, animation blending, sirens, how a crowd reads from the player's camera.
+- Frame rate in a browser.
+- Real multiplayer. Remote entities were simulated in one process.
+- The characters, player and missions systems from the other branches. Boarding that takes several seconds is handled, but was only tested with the instant baseline.
+
+## For the visual pass
+
+- Actions used: `phone`, `talk`, `laugh`, `sit`, `drink`, `idleLook`, `yell`, `point`, `scared`. `sit` is played at the bench position from the map, so a seat offset may be needed.
+- Officers use looks tagged `cop`.
+- `data.ai` tells traffic, parked and police vehicles apart, for lights and drivers.
+
+## Contract additions
+
+None. No shared file was changed.

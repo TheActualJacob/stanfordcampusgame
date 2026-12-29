@@ -3,7 +3,7 @@ import { clamp, smooth, wrap } from '../geom';
 import { isDrive, type Mode, type RoadGraph } from './graph';
 import type { Junction, Junctions } from './junctions';
 
-const CAP = 320;
+const CAP = 320, ends = { x: 0, z: 0, h: 0 };
 /** One junction ahead on the path: where to stop, which rule applies and the exact curve the vehicle will sweep. */
 export interface Gate { /** the front bumper must not pass this until cleared */ stop: number; start: number; end: number; j: Junction; approach: number; /** -1 left, 0 straight, 1 right */ turn: number; pts: Float32Array; cleared: boolean; stopped: boolean; wait: number }
 /** Marked pedestrian crossing over the carriageway. */
@@ -221,6 +221,13 @@ export class LanePath {
     }
     out.i = bi; out.s = bs; out.lat = bl;
     return out;
+  }
+  /** Direction of the path around arc length s, smoothed over the kinks of the polyline. */
+  headingNear(s: number, hint: number): number {
+    this.sample(s - 0.8, hint, 0, ends);
+    const x = ends.x, z = ends.z;
+    this.sample(s + 0.8, hint, 0, ends);
+    return Math.hypot(ends.x - x, ends.z - z) < 0.2 ? ends.h : Math.atan2(ends.z - z, ends.x - x);
   }
   /** Position at arc length s, shifted `off` to the right. */
   sample(s: number, hint: number, off: number, out: { x: number; z: number; h: number }) {

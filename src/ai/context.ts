@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Game, Vehicle } from '../core/types';
+import type { RoadEdge } from '../core/mapdata';
 import { rng, type Rng } from '../core/rng';
-import { RoadGraph } from './road/graph';
+import { RoadGraph, type Mode } from './road/graph';
 import { Junctions } from './road/junctions';
 import { Router } from './road/router';
 import { Obstacles } from './obstacles';
@@ -73,13 +74,26 @@ export class Ctx {
     return !this.g.physics.raycast({ x: ax, y: ay, z: az }, { x: dx / d, y: dy / d, z: dz / d }, d - 0.3, 3 /* ground | static */);
   }
   /** Will the carriageway around a point stay free of moving vehicles for the next `seconds`? For people and cyclists about to cross. */
-  roadClear(x: number, z: number, seconds: number, self?: Vehicle | null): boolean {
-    for (const o of this.obstacles.near(x, z, 12 + seconds * 17)) {
+  roadClear(x: number, y: number, z: number, seconds: number, self?: Vehicle | null): boolean {
+    for (const o of this.obstacles.near(x, z, 12 + seconds * 17, y)) {
       if (!o.vehicle || o.vehicle === self || o.speed < 1.2 || o.vehicle.spec.size[2] < 0.8) continue;
       const dx = x - o.x, dz = z - o.z, along = (dx * o.vx + dz * o.vz) / o.speed, side = Math.abs(dx * o.vz - dz * o.vx) / o.speed;
       if (along > -o.hl - 1 && along - o.hl < o.speed * seconds + 1.5 && side < o.hw + 4.5) return false;
     }
     return true;
+  }
+  /**
+   * Where a vehicle standing here would join the road network: the nearest usable edge on its own level (not the road under the
+   * bridge it is on, nor the bridge above it), in the direction it faces, or the opposite one with `turn`.
+   */
+  join(v: Vehicle, mode: Mode, mask: number, r: number, turn = false): { d: number; s: number } | null {
+    const { map } = this.g, good = this.graph.good(mode), { x, y, z } = v.pos, raised = y - map.height(x, z) > 3.5;
+    const usable = (e: RoadEdge) => !!(good[e.i * 2] || good[e.i * 2 + 1]);
+    const level = (e: RoadEdge) => { const deck = e.bridge ? deckNear(e, x, z) : null; return deck === null ? !raised : Math.abs(deck - y) < 3.5; };
+    const hit = map.nearestEdge(x, z, mask, r, e => usable(e) && level(e)) ?? map.nearestEdge(x, z, mask, r, usable);
+    if (!hit) return null;
+    const e = hit.edge.i * 2, along = Math.cos(hit.heading - v.heading) >= 0 !== turn, fwd = !!good[e] && (along || !good[e + 1]);
+    return { d: fwd ? e : e + 1, s: fwd ? hit.s : hit.edge.len - hit.s };
   }
   /** Scale for entity budgets. */
   get budget(): number { const q = this.g.settings.quality; return q === 'low' ? 0.6 : q === 'medium' ? 0.8 : 1; }
@@ -93,4 +107,12 @@ export class Ctx {
   }
   jitter(a: number, b: number) { return a + (b - a) * this.rnd(); }
   clampToWorld(v: number) { return clamp(v, -2600, 2500); }
+}
+
+/** Height of a bridge deck at its vertex closest to a point. */
+function deckNear(e: RoadEdge, x: number, z: number): number | null {
+  if (!e.y?.length) return null;
+  let best = Infinity, y = 0;
+  for (let i = 0; i < e.y.length; i++) { const d = (e.pts[i * 2] - x) ** 2 + (e.pts[i * 2 + 1] - z) ** 2; if (d < best) { best = d; y = e.y[i]; } }
+  return y;
 }
