@@ -108,7 +108,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - Anything visual or audible: poses, animation blending, sirens, how a crowd reads from the player's camera.
 - Frame rate in a browser.
 - Real multiplayer. Remote entities were simulated in one process.
-- The University Avenue underpass. `tests/ai.underpass.test.ts` on the integration branch fails until its map data is in `public/world`; the road is still solid there.
+- The University Avenue underpass. Three tests in `tests/ai.underpass.test.ts` on the integration branch (b7b9cc2) fail while the map data there is being worked on. A shuttle already gets through. Not looked into further.
 - The real underpasses, first hand. The session that merges the branches reports that on the corrected terrain traffic uses both levels at Palm Drive / El Camino Real and at Alma Street / Embarcadero Road without jams.
 - The characters, player and missions systems from the other branches. Boarding that takes several seconds is handled, but was only tested with the instant baseline.
 
