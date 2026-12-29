@@ -5,7 +5,7 @@ describe('map', () => {
   it('finds landmarks', () => { const m = loadMap(), h = m.poi(/Hoover Tower/)!; expect(m.buildingAt(h.x, h.z)?.h).toBeGreaterThan(80); });
 });
 describe('physics terrain', () => {
-  it('is hit by vertical rays everywhere, also exactly on grid lines and corners', async () => { const t = await headless([]), { g } = t, r = rng(5); let worst = 0, missed = 0; t.run(1 / 60); for (let i = 0; i < 3000; i++) { const s = [4, 1, .37][i % 3], x = Math.round(r.range(-2500, 2300) / s) * s, z = Math.round(r.range(-2500, 2300) / s) * s, y = g.physics.groundY(x, z); if (y === null) missed++; else worst = Math.max(worst, Math.abs(y - g.map.height(x, z))); } expect(missed).toBe(0); expect(worst).toBeLessThan(.01); });
+  it('is hit by vertical rays everywhere, also exactly on grid lines and corners', async () => { const t = await headless([]), { g } = t, r = rng(5); let worst = 0, missed = 0; t.run(1 / 60); for (let i = 0; i < 8000; i++) { const s = [4, 1, .37, 4][i % 4], near = i % 4 === 3 ? r.range(-.0015, .0015) : 0, x = Math.round(r.range(-2500, 2300) / s) * s + near, z = Math.round(r.range(-2500, 2300) / s) * s + near, y = g.physics.groundY(x, z); if (y === null) missed++; else worst = Math.max(worst, Math.abs(y - g.map.height(x, z))); } expect(missed).toBe(0); expect(worst).toBeLessThan(.01); });
 });
 describe('baseline play', () => {
   it('walks, boards a car, drives and gets out', async () => { const t = await headless([buildings, vehicles, characters, player], { at: [-62, -330, -1.3] }), { g, input } = t, a = g.player.char.pos.clone(); input.moveY = 1; t.run(2); expect(g.player.char.pos.distanceTo(a)).toBeGreaterThan(4); input.moveY = 0;

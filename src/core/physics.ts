@@ -9,6 +9,8 @@ export interface Tag { kind: 'ground' | 'static' | 'vehicle' | 'character' | 'pr
 export interface RayHit { point: THREE.Vector3; normal: THREE.Vector3; dist: number; collider: RAPIER.Collider; tag: Tag | undefined }
 
 export const FIXED_DT = 1 / 60;
+/** Offset of the physics terrain from the map grid, m. */ const OFF_X = 4.3e-4, OFF_Z = 7.1e-4;
+/** Is this coordinate within 0.6 mm of a terrain grid line? */ const onLine = (v: number) => { const f = v / WORLD.cell - Math.floor(v / WORLD.cell); return f < 1.5e-4 || f > 1 - 1.5e-4; };
 export class Physics {
   R = RAPIER; world!: RAPIER.World; queue!: RAPIER.EventQueue;
   private tags = new Map<number, Tag>();
@@ -19,8 +21,8 @@ export class Physics {
   async init(map: MapData) {
     await RAPIER.init(); this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.world.timestep = FIXED_DT; this.queue = new RAPIER.EventQueue(true);
     const n = WORLD.n, H = new Float32Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) H[i * n + j] = map.heights[j * n + i]; // column-major, rows = z
-    // Rapier misses vertical rays that run exactly along a grid line. Half a millimetre of offset keeps those lines away from round coordinates.
-    const d = RAPIER.ColliderDesc.heightfield(n - 1, n - 1, H, { x: WORLD.size, y: 1, z: WORLD.size }).setTranslation(WORLD.x0 + WORLD.size / 2 + 4.3e-4, 0, WORLD.z0 + WORLD.size / 2 + 7.1e-4).setFriction(1).setCollisionGroups(groups(G.GROUND));
+    // Rapier misses vertical rays within about 0.2 mm of a grid line, see raycast(). The offset keeps those lines away from round coordinates, where things are often placed.
+    const d = RAPIER.ColliderDesc.heightfield(n - 1, n - 1, H, { x: WORLD.size, y: 1, z: WORLD.size }).setTranslation(WORLD.x0 + WORLD.size / 2 + OFF_X, 0, WORLD.z0 + WORLD.size / 2 + OFF_Z).setFriction(1).setCollisionGroups(groups(G.GROUND));
     this.tag(this.world.createCollider(d), { kind: 'ground' });
     // invisible world border
     const c = [WORLD.x0 + WORLD.size / 2, WORLD.z0 + WORLD.size / 2], s = WORLD.size / 2 - 12; for (const [x, z, a, b] of [[s, 0, 2, s], [-s, 0, 2, s], [0, s, s, 2], [0, -s, s, 2]]) this.tag(this.world.createCollider(RAPIER.ColliderDesc.cuboid(a, 400, b).setTranslation(c[0] + x, 200, c[1] + z).setCollisionGroups(groups(G.STATIC))), { kind: 'static', name: 'border' });
@@ -38,7 +40,10 @@ export class Physics {
     this.queue.drainCollisionEvents((a, b, s) => { for (const cb of this.onSensor) cb(this.tags.get(a), this.tags.get(b), s, a, b); });
   }
   raycast(from: THREE.Vector3Like, dir: THREE.Vector3Like, max: number, filter: number = G.GROUND | G.STATIC | G.VEHICLE | G.PROP | G.CHARACTER, excludeBody?: RAPIER.RigidBody | null, solid = true): RayHit | null {
-    const h = this.world.castRayAndGetNormal(new RAPIER.Ray(from, dir), max, solid, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, filter), undefined, excludeBody ?? undefined); if (!h) return null; const t = h.timeOfImpact;
+    const cast = (o: THREE.Vector3Like) => this.world.castRayAndGetNormal(new RAPIER.Ray(o, dir), max, solid, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, filter), undefined, excludeBody ?? undefined); let h = cast(from);
+    // A steep ray along a terrain grid line can slip through the ground: cast it again 3 mm to the side and keep the nearer hit.
+    if (filter & G.GROUND && Math.abs(dir.y) > 20 * Math.hypot(dir.x, dir.z) && (onLine(from.x - WORLD.x0 - OFF_X) || onLine(from.z - WORLD.z0 - OFF_Z))) { const k = cast({ x: from.x + .0031, y: from.y, z: from.z + .0027 }); if (k && (!h || k.timeOfImpact < h.timeOfImpact - .02)) h = k; }
+    if (!h) return null; const t = h.timeOfImpact;
     return { point: new THREE.Vector3(from.x + dir.x * t, from.y + dir.y * t, from.z + dir.z * t), normal: new THREE.Vector3(h.normal.x, h.normal.y, h.normal.z), dist: t, collider: h.collider, tag: this.tags.get(h.collider.handle) };
   }
   spherecast(from: THREE.Vector3Like, dir: THREE.Vector3Like, radius: number, max: number, filter: number = G.GROUND | G.STATIC, excludeBody?: RAPIER.RigidBody | null): number | null { const h = this.world.castShape(from, { x: 0, y: 0, z: 0, w: 1 }, dir, new RAPIER.Ball(radius), 0, max, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, filter), undefined, excludeBody ?? undefined); return h ? h.time_of_impact : null; }
