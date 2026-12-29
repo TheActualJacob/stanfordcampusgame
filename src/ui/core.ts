@@ -20,7 +20,7 @@ export interface MenuSpec { title: string; subtitle?: string; items: MenuItem[] 
 export interface PhoneApp { id: string; name: string; icon: string; render(root: HTMLElement): void | (() => void) }
 /** What the browser adds on top of the logic. Absent in Node, where the API still works and never blocks a script. */
 export interface View {
-  menu(o: MenuSpec): { close(): void; refresh(): void };
+  menu(o: MenuSpec, words?: boolean): { close(): void; refresh(): void };
   choice(prompt: string, options: string[], done: (i: number) => void): void;
   fade(to: 0 | 1, ms: number): Promise<void>;
   open(screen: Screen, onClose?: () => void, arg?: string): void;
@@ -122,7 +122,7 @@ export class UiCore {
     if (this.later.length) { const due = this.later.filter(l => l.at <= this.t); if (due.length) { this.later = this.later.filter(l => l.at > this.t); for (const l of due) l.run(); } }
     if (g.state === 'boot' || g.state === 'menu') return;
     this.help.update(this.running ? dt : 0);
-    if (this.running) { this.subs.update(dt); this.cards.update(dt); this.playing += dt; this.notices.hush = this.playing < 2.5 || !!this.cards.current; this.notices.update(dt); if (this.station) this.station.age += dt; for (const c of this.chat) c.age += dt; this.cashAge += dt; this.goodAge += dt; if (this.run) this.run.age += dt; }
+    if (this.running) { this.subs.update(dt); this.cards.update(dt); this.playing += dt; this.notices.hush = this.playing < 2.5 || !!this.cards.current || this.stack.pauses || this.stack.has('multiplayer'); /* behind a full page nobody would see them */ this.notices.update(dt); if (this.station) this.station.age += dt; for (const c of this.chat) c.age += dt; this.cashAge += dt; this.goodAge += dt; if (this.run) this.run.age += dt; }
     if (this.cash.target !== g.economy.cash) this.cash.set(g.economy.cash);
     this.cash.update(dt);
     if ((this.slow -= dt) <= 0) { this.slow = .22; this.routes(); this.wanted(); this.live(); }
@@ -143,17 +143,17 @@ export class UiCore {
     const g = this.g, c = g.player.char, p = g.player.pos, v = g.player.vehicle; if (!c || !this.running) { this.hints.current = null; return; }
     const step = Math.hypot(p.x - this.from.x, p.z - this.from.z); this.from = { x: p.x, z: p.z }; if (!v && !c.data.carried && step < 3) this.walked += step; if (/^(wave|highfive)$/.test(c.action ?? '')) this.usedAt = this.t;
     if ((this.news -= dt) <= 0) { this.news = 3; this.announce(); }
-    if (!this.prefs.hints) { this.hints.current = null; return; }
+    if (!this.prefs.hints || this.party) { this.hints.current = null; return; } // a party game explains itself
     const b = this.goal(), job = g.missions.active; // during a job, only the vehicle the job wants
     const near = v || c.data.carried ? null : g.vehicles.nearest(p, 4.5, q => !q.wrecked && !q.locked && !q.driver && (!job || (!!b && Math.hypot(b.pos.x - q.pos.x, b.pos.z - q.pos.z) < 3))), who = v ? null : g.characters.nearest(p, 3.2, q => q !== c && !q.vehicle && !q.down && q.kind !== 'cop'), L = g.missions.list(), bike = (s: string) => /^(bicycle|ebike|scooter|skateboard|motorcycle)$/.test(s);
-    const air = !!g.gadgets.glider?.flight, up = air || !!g.gadgets.balloon?.riding, w: HintWorld = { onFoot: !v && !up, gliding: air, tee: g.gadgets.golf?.hole?.state === 'ready' && g.gadgets.current === 'disc', vehicle: v ? { bike: /^(bicycle|ebike)$/.test(v.spec.cls) } : null, speed: Math.hypot(c.vel.x, c.vel.z), walked: this.walked, sprinting: !v && g.input.down('sprint') && step > .5, near: near && { name: near.spec.name, bike: bike(near.spec.cls) }, person: !!who, gadget: g.gadgets.current, gadgets: Object.keys(g.gadgets.owned).length, used: this.t - this.usedAt < 1,
+    const air = !!g.gadgets.glider?.flight, up = air || !!g.gadgets.balloon?.riding, w: HintWorld = { onFoot: !v && !up, gliding: air, asked: this.help.prompt?.key === 'F', tee: g.gadgets.golf?.hole?.state === 'ready' && g.gadgets.current === 'disc', vehicle: v ? { bike: /^(bicycle|ebike)$/.test(v.spec.cls) } : null, speed: Math.hypot(c.vel.x, c.vel.z), walked: this.walked, sprinting: !v && g.input.down('sprint') && step > .5, near: near && { name: near.spec.name, bike: bike(near.spec.cls) }, person: !!who, gadget: g.gadgets.current, gadgets: Object.keys(g.gadgets.owned).length, used: this.t - this.usedAt < 1,
       target: b ? Math.hypot(b.pos.x - p.x, b.pos.z - p.z) : null, delivering: !!job && (job.kind === 'delivery' || /deliver|drop off|bring/i.test(this.objective ?? '')), cargo: [...this.counters.map.keys()].some(isCargo), trouble: g.wanted.stars, jumped: this.t - this.jumpedAt < 4, goodwill: this.goodwill !== null,
       free: !job && g.wanted.stars === 0, done: L.reduce((n, m) => n + +m.done, 0), unread: this.messages.unread, phone: this.stack.has('phone'), map: this.stack.has('map'), cool: c.health, friends: g.net.active ? g.net.players.size - 1 : 0 };
     this.hints.update(dt, w, g.state === 'playing' && this.hudOn && !this.letterbox && !this.stack.captured && !g.player.locked && !this.help.tip && !this.cards.current && !this.feeds.get('talk'));
   }
   /** A new story or favour is a text from the person who has it. One at a time, and never in the middle of a job. */
   private announce() {
-    const g = this.g; if (g.missions.active || g.wanted.stars > 0 || g.player.locked || this.letterbox || this.cards.current || !this.notices.idle) return; this.told ??= new Set(g.save.get<string[]>('ui.told', []));
+    const g = this.g; if (this.party || g.missions.active || g.wanted.stars > 0 || g.player.locked || this.letterbox || this.cards.current || !this.notices.idle) return; this.told ??= new Set(g.save.get<string[]>('ui.told', []));
     const m = g.missions.list().filter(q => q.available && !q.done && (q.kind === 'story' || q.kind === 'side') && q.giver && !NOT_PEOPLE.test(q.giver) && !this.told!.has(q.id)).sort((a, b) => +(b.kind === 'story') - +(a.kind === 'story'))[0]; if (!m) return;
     this.told.add(m.id); g.save.set('ui.told', [...this.told]); const text = `${m.name}? Come and find me, I will explain.`; this.messages.add(m.giver, text, g.env.tod, 'chat'); this.notices.push(text, { title: m.giver, icon: 'chat' }); this.sound('ui_notify'); this.news = 25;
   }
