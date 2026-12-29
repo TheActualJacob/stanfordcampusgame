@@ -1,5 +1,6 @@
 /** Small objects to carry, find, place and tidy up. Built from a few shared shapes; no physics, no textures except optional lettering on signs. */
 import * as THREE from 'three';
+import type { Game } from '../../core/types';
 
 type Shape = 'box' | 'can' | 'ball' | 'cone' | 'ring' | 'plate';
 /** shape, colour, size x y z, position x y z, rotation x y z */
@@ -52,14 +53,19 @@ const KINDS = {
   crate: [['box', WOOD, [0.45, 0.4, 0.45], [0, 0.2, 0]], ['box', CREAM, [0.46, 0.05, 0.46], [0, 0.3, 0]]],
 } satisfies Record<string, Part[]>;
 export type ThingKind = keyof typeof KINDS;
+export const THINGS = Object.keys(KINDS) as ThingKind[];
 
 const GEO: Record<Shape, THREE.BufferGeometry> = { box: new THREE.BoxGeometry(1, 1, 1), can: new THREE.CylinderGeometry(0.5, 0.5, 1, 14), ball: new THREE.SphereGeometry(0.5, 14, 10), cone: new THREE.ConeGeometry(0.5, 1, 14), ring: new THREE.TorusGeometry(0.5, 0.05, 8, 20), plate: new THREE.CylinderGeometry(0.5, 0.5, 1, 40) };
 const mats = new Map<number, THREE.MeshStandardMaterial>();
 const mat = (c: number) => { let m = mats.get(c); if (!m) mats.set(c, (m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...(c === GLOW ? { emissive: c, emissiveIntensity: 0.85 } : {}) }))); return m; };
 
 /** A new object of this kind, standing on its origin, front along +X. `tint` recolours the first part. `text` letters signs and boards. */
+let models: typeof import('./models') | null = null;
+/** Fetch the good models once the game is running. Whatever is made before that has the simple shape. */
+export async function loadModels(g: Game): Promise<void> { if (typeof document === 'undefined') return; try { const m = await import('./models'); m.prepare(g); models = m; } catch (e) { console.warn('[gameplay] no fine models', e); } }
 export function makeThing(kind: ThingKind, o: { tint?: number; text?: string } = {}): THREE.Group {
   const root = new THREE.Group(); root.name = kind;
+  const good = models?.fine(kind, o.tint); if (good) root.add(...good); else
   for (const [i, [shape, color, s, p, r]] of (KINDS[kind] as Part[]).entries()) { const m = new THREE.Mesh(GEO[shape], mat(i === 0 && o.tint !== undefined ? o.tint : color)); m.scale.set(...s); m.position.set(...p); if (r) m.rotation.set(...r); m.castShadow = s[0] * s[2] > 0.01; root.add(m); }
   const face = o.text && (kind === 'sign' || kind === 'board') ? lettering(o.text, kind === 'board' ? [1.4, 0.7] : [0.9, 0.55]) : null; if (face) { face.position.set(kind === 'board' ? 0.035 : 0.07, kind === 'board' ? 1.35 : 1.4, 0); face.rotation.y = Q; root.add(face); }
   return root;
