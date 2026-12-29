@@ -30,8 +30,10 @@ const factory: SystemFactory = (g: Game): System => {
   const run = (site: Site, visual: boolean, lod: 0 | 1) => { const b = new Builder(visual, lod, [site.x, 0, site.z], site.yaw); reseed(7919 + site.id.length * 131); return { b, it: site.build(b, g) }; };
   const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, st: State) => { const m = new THREE.Mesh(geo, mat); m.position.set(st.x, 0, st.z); m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
 
+  const warmed = new Set<string>();
   function buildFar(st: State) {
-    const { b, it } = run(st.site, true, 1); if (it) for (const _ of it); for (const k of [...b.bufs.keys()]) if (!look(g, k).far) b.bufs.delete(k);
+    const { b, it } = run(st.site, true, 1); if (it) for (const _ of it); if (page) for (const k of b.bufs.keys()) if (!warmed.has(k)) { warmed.add(k); const l = look(g, k), m = mesh(b.geometry(k, [st.x, 0, st.z], l.data), l.mat, st); m.receiveShadow = l.receive; m.castShadow = l.cast; (g as any).shaders?.warm(m); } // programs built behind the loading screen, core/shaders.ts
+    for (const k of [...b.bufs.keys()]) if (!look(g, k).far) b.bufs.delete(k);
     for (const [k, q] of b.bufs) if (look(g, k).data === 'aData') q.col.fill(1); // special data is not a colour
     const m = mesh(Builder.geometry(b.merged(k => look(g, k).far!), [st.x, 0, st.z], 'color'), farMaterial(g), st); m.castShadow = m.receiveShadow = true; m.name = `${st.site.id}:far`; st.far = m; root.add(m);
   }

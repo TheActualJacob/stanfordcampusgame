@@ -27,6 +27,9 @@ const START_RADIUS = 90;
 /** Nothing reads a chunk's arrays once the GPU has them. */
 function release(this: THREE.BufferAttribute) { (this as { array: unknown }).array = new (this.array.constructor as Uint8ArrayConstructor)(0); }
 
+/** Seen by the shadow maps only. */
+const SHADE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, transparent: true });
+
 interface Loaded { group: THREE.Group | null; colliders: import('@dimforge/rapier3d-compat').Collider[] }
 
 const factory: SystemFactory = g => {
@@ -47,6 +50,7 @@ const factory: SystemFactory = g => {
       if (m.layer === 'paint' || m.layer === 'water') { mesh.renderOrder = -2; mesh.userData.treatAsOpaque = true; }
       group.add(mesh);
     }
+    if (c.shade) { const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(c.shade, 3)); b.computeBoundingSphere(); const mesh = new THREE.Mesh(b, SHADE); mesh.castShadow = true; mesh.name = 'shade'; mesh.matrixAutoUpdate = false; mesh.userData.treatAsOpaque = true; group.add(mesh); } // the lid and walls of an underpass keep the sun out
     group.updateMatrixWorld(true); group.matrixAutoUpdate = false; root.add(group); if (c.lod === 0) looks.fields.add(group); return group;
   }
   const loader = (lod: Lod) => async (c: Chunk): Promise<Loaded> => finish(await pool!.generate(c, lod), c);
@@ -68,7 +72,7 @@ const factory: SystemFactory = g => {
   g.ground = {
     height: (x, z) => g.map.height(x, z),
     normal(x, z, out = new THREE.Vector3()) { const e = 0.5; return out.set(g.map.height(x - e, z) - g.map.height(x + e, z), 2 * e, g.map.height(x, z - e) - g.map.height(x, z + e)).normalize(); },
-    surfaceAt: (x, z) => index().surfaceAt(x, z),
+    surfaceAt: (x, z, y) => index().surfaceAt(x, z, y),
     waterAt: (x, z) => index().waterAt(x, z),
     ready: (x, z, r = 0) => !!near && near.ready(x, z, r),
   };

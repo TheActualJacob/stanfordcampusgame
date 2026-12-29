@@ -11,8 +11,9 @@ Farm Run is an open-world campus driving and delivery game. The fun comes from s
 5. **Cars break down, they do not blow up.** Steam, a popped bonnet, a stuck horn, a wheel rolling away. No fireballs. Small flames only from an engine with nobody near it, and foam puts them out.
 6. **Campus safety are people doing their job,** a bit tired and mostly right. You outrun, outwit or talk to them. You never defeat them, and slowing them down with gadgets raises trouble and pays nothing.
 7. **Quiet places:** Memorial Church, the Stanford Mausoleum, the Angel of Grief and their immediate surroundings (`src/core/quiet.ts`). No missions, races, gadgets, collectables, jokes or props to knock over. Gadgets put themselves away there. Buildings can never be damaged anywhere.
-8. **No real-world scares:** no lockdowns, evacuations, bomb threats, weapons rumours, stalking, drugs, or real staff, students and student groups. Officers never draw anything.
-9. **Names:** no university logos, seals, mascots or slogans. The place line in the HUD shows the area of campus ("The Oval", "West Campus", "Escondido Village"), not the university's name.
+8. **Nobody jumps from a building.** No launching, climbing over a railing or stepping off a tower, roof edge, bridge or window as something the game offers or rewards. The deck of Hoover Tower is enclosed, as in reality. Flights start from hills and from the hot-air balloon. Roofs that can be reached have an easy way down.
+9. **No real-world scares:** no lockdowns, evacuations, bomb threats, weapons rumours, stalking, drugs, or real staff, students and student groups. Officers never draw anything.
+10. **Names:** no university logos, seals, mascots or slogans. The place line in the HUD shows the area of campus ("The Oval", "West Campus", "Escondido Village"), not the university's name.
 
 Code may keep internal names (`wanted`, `busted`, `wasted`, `fists`, `hurt`). Only what players see and hear has to change.
 
@@ -49,7 +50,7 @@ Code may keep internal names (`wanted`, `busted`, `wasted`, `fists`, `hurt`). On
 |---|---|---|
 | Camera and album | A camera gadget with zoom. Photos are scored for subject, framing, light and luck. 80 subjects: landmarks, birds, owls, squirrels, deer at the Dish, odd vehicles, sunsets, friends in mid-air. Album in the phone, saved locally | player, gameplay, ui |
 | Disc golf | 18 holes across campus with real frisbee flight, wind, par and a scorecard | player, gameplay |
-| Paraglider | Launch from the foothills, the stadium rim or a tower ledge. Thermals, landing targets, glider deliveries | player, gameplay |
+| Paraglider | Launch from the foothills, or from a hot-air balloon that rises over the Oval. Thermals, landing targets, glider deliveries | player, gameplay |
 | Kites | Fly one on the Oval, and write trails in the evening sky | player |
 | Fountain hopping | Every fountain in one afternoon, in the right order, dripping | gameplay |
 | Harmless pranks | A checklist: rubber ducks in a fountain, a scarf for a statue, one hundred sticky notes on a cart, a garden gnome that travels. Always tidied up afterwards for a bonus | gameplay |

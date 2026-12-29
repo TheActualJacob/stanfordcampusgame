@@ -39,7 +39,9 @@ export class CycleSim {
     const skidding = d.hand && !board && !c.boost && abs > 1.2, push = this.pedalling(dt, abs, d.throttle, on > 0);
     // lowest gear, standing on the pedals or pushing with a foot: holds the slope at a crawl and fades out by 3.5 m/s
     const uphill = on && ay > 0 && !d.reverse ? Math.min(ay, T.climb) * rig.mass * GRAVITY * d.throttle * hurt.power * clamp((3.5 - speed) / 2, 0, 1) : 0;
-    const force = uphill + v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push, d.over * mods.over);
+    // quick off the line, but a steep bank stays hard work for legs and small motors
+    const steep = on && T.engine !== 'petrol' && ay > .12 ? 1 - .62 * Math.min(1, (ay - .12) / .2) : 1;
+    const force = uphill + v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push * steep, d.over * mods.over);
     const nSub = lod > 1 ? 2 : 3, h = dt / nSub, m = rig.mass, k = (rig.kF + rig.kR) * .5, damp = (rig.cF + rig.cR) * .5, vyaw = -S.wy, A = this.anchor, pr = S.wx * -sh + S.wz * ch; let slip = 0; A.update(d.hold, S.px, S.pz, Math.hypot(S.vx, S.vz));
     for (let q = 0; q < nSub; q++) {
       S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz), drag = rig.drive.drag * hurt.drag * vv; S.Fx -= drag * S.vx; S.Fy -= drag * S.vy; S.Fz -= drag * S.vz;

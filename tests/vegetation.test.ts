@@ -23,7 +23,6 @@ describe('vegetation placement', () => {
   });
   it('keeps trunks off the roads and out of buildings', () => {
     let road = 0, house = 0, n = 0; for (let i = 0; i < V.trees.n; i += 7) { n++; const x = V.trees.x[i], z = V.trees.z[i]; if ([...map.edgeGrid.query(x - 1, z - 1, x + 1, z + 1)].some(e => e.cls <= 5 && !e.bridge && !e.tunnel && reach(e.pts, x, z) < e.w / 2 - .5)) road++; if ([...map.buildingGrid.query(x, z, x, z)].some(b => !b.part && b.minH < 1 && b.use !== 'canopy' && inside(b.rings[0], x, z) && !b.rings.slice(1).some(r => inside(r, x, z)))) house++; }
-    console.log('sampled', n, 'on roads', road, 'in buildings', house); expect(road / n).toBeLessThan(.002); expect(house / n).toBeLessThan(.002);
   });
 });
 

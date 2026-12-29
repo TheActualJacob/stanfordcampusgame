@@ -19,6 +19,7 @@ const p = new THREE.Vector3(), q = new THREE.Vector3(), l = new THREE.Vector3(),
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** World point → vehicle space, and a level spot beside the vehicle → world. */
 const local = (v: Vehicle, w: THREE.Vector3, o: THREE.Vector3) => o.copy(w).sub(v.pos).applyQuaternion(iq.copy(v.quat).invert());
+/** The same seen from above: heading only, so it also holds for a bike that lies on its side. */ const flat = (v: Vehicle, w: THREE.Vector3, o: THREE.Vector3) => { const c = Math.cos(v.heading), s = Math.sin(v.heading), dx = w.x - v.pos.x, dz = w.z - v.pos.z; return o.set(dx * c + dz * s, 0, -dx * s + dz * c); };
 const world = (v: Vehicle, x: number, z: number, o: THREE.Vector3) => { const c = Math.cos(v.heading), s = Math.sin(v.heading); return o.set(v.pos.x + c * x - s * z, v.pos.y, v.pos.z + s * x + c * z); };
 const two = (v: Vehicle, seat: number) => /bike|moto|stand/.test(v.spec.seats[seat].pose), bus = (v: Vehicle) => v.spec.cls === 'bus';
 type Hinge = { at: number[]; open: number } | null; const hinge = (v: Vehicle, i: number): Hinge | undefined => (v as unknown as { model?: { asset?: { doors?: Hinge[] } } }).model?.asset?.doors?.[i];
@@ -45,7 +46,7 @@ export class Boarding {
   }
   /** Where to stand for a door: behind its edge, closer in where space is tight. */
   private spots(v: Vehicle, seat: number, side: number, door: number): Spot[] {
-    const s = v.spec.seats[seat], w = v.spec.size[2] / 2; if (bus(v)) { local(v, v.doorPoint(seat, p), l); return [[l.x, l.z]]; } if (side === 0) return [[-v.spec.size[0] / 2 - .34, 0]];
+    const s = v.spec.seats[seat], w = v.spec.size[2] / 2; if (bus(v)) { flat(v, v.doorPoint(seat, p), l); return [[l.x, l.z]]; } if (side === 0) return [[-v.spec.size[0] / 2 - .34, 0]];
     if (two(v, seat)) { const x = s.pos[0] + (s.pose === 'stand' ? -.06 : .06); return [[x, side * (w + .4)], [x, side * (w + .26)]]; } if (s.pose === 'cart') return [[s.pos[0] + .02, side * (w + .38)], [s.pos[0] + .02, side * (w + .27)]];
     const h = hinge(v, door), x = h ? h.at[0] - Math.sqrt(CLEAR * CLEAR - .36) : s.pos[0] - .2; return [[x, side * (w + .5)], [x, side * (w + .33)], [s.pos[0], side * (w + .33)]];
   }
@@ -55,15 +56,15 @@ export class Boarding {
     const list = all.map(path => { let len = 0, at = a, ok = true; for (const n of path) { if (cuts(v, at, n, m)) { ok = false; break; } len += Math.hypot(n[0] - at[0], n[1] - at[1]); at = n; } return { path, len, ok }; }).filter(r => r.ok).sort((x, y) => x.len - y.len);
     return list.find(r => { let at = a; return r.path.every(n => { const ok = this.open(v, at, n); at = n; return ok; }); }) ?? null;
   }
-  private open(v: Vehicle, a: Spot, b: Spot) { const s = q.set(a[0], .75, a[1]).applyQuaternion(v.quat).add(v.pos), d = o3.set(b[0] - a[0], 0, b[1] - a[1]).applyQuaternion(v.quat), n = d.length(); return n < .05 || this.g.physics.spherecast(s, d.divideScalar(n), .2, n, BODY, v.body) === null; }
+  private open(v: Vehicle, a: Spot, b: Spot) { const Q = v.quat, up = v.fallen ? 0 : 2 * (Q.x * Q.y + Q.w * Q.z), side = v.fallen ? 0 : 2 * (Q.y * Q.z - Q.w * Q.x), s = world(v, a[0], a[1], q), d = world(v, b[0], b[1], o3); s.y += .75 + a[0] * up + a[1] * side; d.y += .75 + b[0] * up + b[1] * side; d.sub(s); const n = d.length(); return n < .05 || this.g.physics.spherecast(s, d.divideScalar(n), .2, n, BODY, v.body) === null; }
   /** Doors and sides that lead to a seat, the usual one first. */
   private doors(c: Person | null, v: Vehicle, seat: number): { side: number; door: number; slide: boolean }[] {
-    const s = v.spec.seats[seat], own = { side: s.side as number, door: seat, slide: false }; if (bus(v)) return [own]; if (two(v, seat)) { const near = c && !c.vehicle ? (local(v, c.pos, l).z < 0 ? -1 : 1) : s.side; return [{ ...own, side: near }, { ...own, side: -near }, { ...own, side: 0 }]; }
+    const s = v.spec.seats[seat], own = { side: s.side as number, door: seat, slide: false }; if (bus(v)) return [own]; if (two(v, seat)) { const near = c && !c.vehicle ? (flat(v, c.pos, l).z < 0 ? -1 : 1) : s.side; return [{ ...own, side: near }, { ...own, side: -near }, { ...own, side: 0 }]; }
     const over = v.spec.seats.findIndex((k, i) => i !== seat && k.side !== s.side && Math.abs(k.pos[0] - s.pos[0]) < .1); return over >= 0 && !v.occupants[over] ? [own, { side: -s.side, door: over, slide: true }] : [own];
   }
   /** The quickest way into a seat from where they stand, or null when no door can be reached. */
   plan(c: Person, v: Vehicle, seat: number): Way | null {
-    local(v, c.pos, l); const a: Spot = [l.x, l.z]; let best: Way | null = null;
+    flat(v, c.pos, l); const a: Spot = [l.x, l.z]; let best: Way | null = null;
     for (const d of this.doors(c, v, seat)) for (const at of this.spots(v, seat, d.side, d.door)) {
       const near = Math.abs(a[0] - at[0]) < .7 && Math.sign(a[1]) === Math.sign(at[1]) && outside(v, a) < .95 && outside(v, a) > .05; if (!near && !this.stand(v, at[0], at[1], o3)) continue; const r = near ? { path: [Math.hypot(a[0] - at[0], a[1] - at[1]) < .5 || !this.stand(v, at[0], at[1], o3) ? a : at], len: 0 } : this.route(v, a, at); if (!r) continue;
       const cost = r.len / 4.4 + (d.slide ? .75 : 0) + (d.side ? 0 : .8); if (!best || cost < best.cost - .05) best = { side: d.side, door: d.door, at: r.path[r.path.length - 1], path: r.path, cost, slide: d.slide, wide: 1 }; break;
@@ -86,7 +87,7 @@ export class Boarding {
     if (c.vehicle) await this.alight(c, { instant: true }); const way = this.plan(c, v, seat) ?? this.anyway(c, v, seat); return new Promise(done => { c.trip = { v, seat, phase: 'walk', t: 0, force: !!o.force, done, stuck: 0, way, hold: 0, secs: this.secs(v, seat, way), tries: 0, back: false, shut: false }; });
   }
   /** No clear way: walk up to the door as well as possible. Missions and drivers must not hang on a badly placed bin. */
-  private anyway(c: Person, v: Vehicle, seat: number): Way { local(v, v.doorPoint(seat, p), l); const at: Spot = [l.x, l.z], side = two(v, seat) || Math.abs(l.z) < .2 ? Math.sign(l.z) || v.spec.seats[seat].side : v.spec.seats[seat].side; local(v, c.pos, l); return { side, door: seat, at, path: [at], cost: 9, slide: false, wide: 1 }; }
+  private anyway(c: Person, v: Vehicle, seat: number): Way { flat(v, v.doorPoint(seat, p), l); const at: Spot = [l.x, l.z], side = two(v, seat) || Math.abs(l.z) < .2 ? Math.sign(l.z) || v.spec.seats[seat].side : v.spec.seats[seat].side; flat(v, c.pos, l); return { side, door: seat, at, path: [at], cost: 9, slide: false, wide: 1 }; }
   /** Seconds for the climb itself. */
   private secs(v: Vehicle, seat: number, w: Way) { const s = v.spec.seats[seat]; return s.pose === 'stand' ? .46 : s.pose === 'bike' || s.pose === 'moto' ? .6 : s.pose === 'cart' ? (w.slide ? .85 : .68) : bus(v) ? 1.25 : (s.pos[1] > .95 ? 1.08 : .98) + (w.slide ? .3 : 0); }
   async alight(c: Person, o: { instant?: boolean; bail?: boolean } = {}): Promise<boolean> {
@@ -105,7 +106,7 @@ export class Boarding {
   private seated(c: Person) { this.g.events.emit('vehicleEnter', { vehicle: c.vehicle!, char: c, seat: c.seat }); }
   /** `stepped`: they have just climbed out to `c.door`; otherwise find a place. */
   private leave(c: Person, bail: boolean, silent: boolean, stepped = false) {
-    const v = c.vehicle!, seat = c.seat, at = new THREE.Vector3(); let h = v.heading; if (stepped) { at.copy(c.door).applyQuaternion(v.quat).add(v.pos); h = wrap(v.heading + c.turn); const y = this.g.physics.groundY(at.x, at.z, at.y + .3, .5); if (y !== null && Math.abs(y - at.y) < .6) at.y = y + .01; } else { this.exit(v, seat, at); if (!bail && !two(v, seat)) { const r = local(v, at, l).z; h = wrap(h + Math.sign(r) * 1.2); } }
+    const v = c.vehicle!, seat = c.seat, at = new THREE.Vector3(); let h = v.heading; if (stepped) { at.copy(c.door).applyQuaternion(v.quat).add(v.pos); h = wrap(v.heading + c.turn); const y = this.g.physics.groundY(at.x, at.z, at.y + .3, .5); if (y !== null && Math.abs(y - at.y) < .6) at.y = y + .01; } else { this.exit(v, seat, at); if (!bail && !two(v, seat)) { const r = flat(v, at, l).z; h = wrap(h + Math.sign(r) * 1.2); } }
     if (v.occupants[seat] === c) v.occupants[seat] = null; c.vehicle = null; c.enter = 1; this.g.scene.add(c.object); c.object.quaternion.identity(); c.object.scale.setScalar(1); c.col.setEnabled(true); c.teleport(at, h); if (stepped) c.anim?.stepOut(); if (bail) { c.vel.set(0, 0, 0); c.knock(v.vel.clone(), 2); } if (!silent) this.g.events.emit('vehicleExit', { vehicle: v, char: c, seat });
   }
 
@@ -126,10 +127,10 @@ export class Boarding {
     if (!w) { this.finish(c, t); this.leave(c, false, false); t.done(true); return; } t.way = w; t.secs = this.secs(v, t.seat, w); this.stand(v, w.at[0], w.at[1], o3); local(v, o3, c.door); c.turn = w.side ? w.side * (two(v, t.seat) ? .45 : 1.2) : 0; t.phase = 'out'; t.t = 0; t.hold = two(v, t.seat) ? 0 : .08; v.setDoor?.(w.door, w.wide); c.enter = 1;
   }
   private walk(c: Person, t: Trip, dt: number) {
-    const { v, way } = t, m = c.m, sp = Math.hypot(v.vel.x, v.vel.z), path = way.path; if (c.kind === 'player') v.data.hail = this.g.time.now + .6; /* its driver waits */ local(v, c.pos, l); let g = path[0]; while (path.length > 1 && Math.hypot(g[0] - l.x, g[1] - l.z) < .4) { path.shift(); g = path[0]; }
+    const { v, way } = t, m = c.m, sp = Math.hypot(v.vel.x, v.vel.z), path = way.path; if (c.kind === 'player') v.data.hail = this.g.time.now + .6; /* its driver waits */ flat(v, c.pos, l); let g = path[0]; while (path.length > 1 && Math.hypot(g[0] - l.x, g[1] - l.z) < .4) { path.shift(); g = path[0]; }
     const dx = g[0] - l.x, dz = g[1] - l.z, e = Math.hypot(dx, dz), last = path.length === 1; let left = e; for (let i = 1; i < path.length; i++) left += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
     if (left > 18 || t.t > 7 || (sp > 5 && t.t > 1)) { if (left < 1.8 && sp < 5) this.arrive(c, t); else this.cancel(c); return; } if (last && (e < .2 || (e < .5 && t.stuck > .15))) { this.arrive(c, t); return; }
-    const speed = Math.min(c.kind === 'player' ? 5 : c.kind === 'cop' ? 3.8 : 2.2, 1.2 + left * 2.8), w = q.set(dx, 0, dz).applyQuaternion(v.quat), n = Math.hypot(w.x, w.z) || 1; m.wx = w.x / n * speed + v.vel.x; m.wz = w.z / n * speed + v.vel.z;
+    const speed = Math.min(c.kind === 'player' ? 5 : c.kind === 'cop' ? 3.8 : 2.2, 1.2 + left * 2.8), w = world(v, dx, dz, q).sub(v.pos), n = Math.hypot(w.x, w.z) || 1; m.wx = w.x / n * speed + v.vel.x; m.wz = w.z / n * speed + v.vel.z;
     // the last steps: turn to the door, hand out, and it is on its way before they stop
     if (last && e < .8) { m.face = wrap(v.heading + (way.side ? -way.side * (two(v, t.seat) ? .7 : 1.25) : 0)); if (!two(v, t.seat) && !t.hold && l.x < way.at[0] + .2) { t.hold = 1; v.setDoor?.(way.door, way.wide); } } else m.face = null;
     t.stuck = Math.hypot(m.rx - v.vel.x, m.rz - v.vel.z) < .4 ? t.stuck + dt : 0; if (t.stuck < .35) return; t.stuck = 0; if (++t.tries > 3) { if (left < 1.8) this.arrive(c, t); else this.cancel(c); return; } const again = this.plan(c, v, t.seat); if (again) { if (t.hold) { v.setDoor?.(way.door, 0); t.hold = 0; } t.way = again; t.secs = this.secs(v, t.seat, again); } else if (left < 1.8) this.arrive(c, t);
@@ -143,7 +144,7 @@ export class Boarding {
   /** Whoever sits there gets out on the other side at the same moment, or is simply put down beside the car if that side is blocked. Nobody is dragged or thrown. */
   private makeRoom(old: Person, v: Vehicle, seat: number, from: number) {
     if (old.trip) this.cancel(old); if (old.vehicle !== v) { v.occupants[seat] = null; return; } v.occupants[seat] = null; const s = v.spec.seats[seat], over = v.spec.seats.findIndex((k, i) => i !== seat && k.side !== s.side && Math.abs(k.pos[0] - s.pos[0]) < .1), side = two(v, seat) ? -from || 1 : from === s.side ? -s.side : s.side, door = two(v, seat) || side === s.side ? seat : over >= 0 && !v.occupants[over] ? over : -1;
-    if (!old.remote && !bus(v) && door >= 0) for (const at of this.spots(v, seat, side, door)) { if (!this.stand(v, at[0], at[1], o3)) continue; const way: Way = { side, door, at, path: [], cost: 0, slide: door !== seat, wide: 1 }; way.wide = two(v, seat) ? 1 : this.wide(v, way); local(v, o3, old.door); old.turn = side * 1.2; old.enter = 1; old.trip = { v, seat, phase: 'out', t: 0, force: false, done() {}, stuck: 0, way, hold: 0, secs: this.secs(v, seat, way) * .85, tries: 0, back: false, shut: false }; if (!two(v, seat)) v.setDoor?.(door, way.wide); return; }
+    if (!old.remote && !bus(v) && door >= 0) for (const at of this.spots(v, seat, side, door)) { if (!this.stand(v, at[0], at[1], o3)) continue; const way: Way = { side, door, at, path: [], cost: 0, slide: door !== seat, wide: 1 }; local(v, o3, old.door); way.wide = two(v, seat) ? 1 : this.wide(v, way); old.turn = side * 1.2; old.enter = 1; old.trip = { v, seat, phase: 'out', t: 0, force: false, done() {}, stuck: 0, way, hold: 0, secs: this.secs(v, seat, way) * .85, tries: 0, back: false, shut: false }; if (!two(v, seat)) v.setDoor?.(door, way.wide); return; }
     this.leave(old, false, false); old.play('annoyed');
   }
 }

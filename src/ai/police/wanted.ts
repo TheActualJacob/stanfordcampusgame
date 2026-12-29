@@ -1,11 +1,12 @@
 import type * as THREE from 'three';
 import { Vector3 } from 'three';
 import type { Crime, Vehicle, WantedApi } from '../../core/types';
-import { CRIME_HEAT, WANTED } from '../config';
+import { CRIME_HEAT, GOODWILL, HIDING, WANTED } from '../config';
 import type { Ctx } from '../context';
 import { clamp } from '../geom';
 import type { Ped } from '../peds/ped';
 import type { People } from '../peds/people';
+import { Hiding } from './hiding';
 import type { Traffic } from '../traffic/traffic';
 
 /** The same offence reported by two systems within this many seconds counts once. */
@@ -26,9 +27,11 @@ export class Wanted implements WantedApi {
   force: Force | null = null;
   /** How fast the search runs cold; below 1 while units are still on their way. */
   pace = 1;
-  private seenVehicle: Vehicle | null = null; private seenColor = 0; private lastSeen = -1e9; private lastReport = -1e9; private safe = 0; private recent = new Map<Crime, number>(); private calls = new Map<Ped, { heat: number }>(); private delayed: { at: number; heat: number; pos: THREE.Vector3 }[] = [];
+  readonly hiding: Hiding;
+  private seenVehicle: Vehicle | null = null; private seenColor = 0; private seenLook = ''; private lastSeen = -1e9; private lastReport = -1e9; private safe = 0; private recent = new Map<Crime, number>(); private calls = new Map<Ped, { heat: number }>(); private delayed: { at: number; heat: number; pos: THREE.Vector3 }[] = [];
 
   constructor(private ctx: Ctx, private people: People, private traffic: Traffic) {
+    this.hiding = new Hiding(ctx, people);
     const ev = ctx.g.events;
     ev.on('respawn', () => this.clear());
     ev.on('wasted', () => this.clear());
@@ -49,6 +52,9 @@ export class Wanted implements WantedApi {
   private callIn(heat: number, pos: THREE.Vector3): boolean {
     const { ctx } = this, eye = pos.y + 1.2;
     let looked = 0;
+    // people who like the player think twice, the others reach for the phone
+    if (ctx.rnd() < clamp((ctx.liked - GOODWILL.liked) / (100 - GOODWILL.liked), 0, 1) * GOODWILL.forgiving) return false;
+    const haste = 0.7 + ctx.liked * 0.006;
     for (const p of this.people.around(pos, WANTED.witnessRange)) {
       const busy = this.calls.get(p);
       if (busy && p.state === 'call') { busy.heat += heat; return true; }
@@ -56,7 +62,7 @@ export class Wanted implements WantedApi {
       const c = p.c.pos;
       if (p.state === 'dive' || Math.hypot(c.x - pos.x, c.z - pos.z) < 1.5 || !ctx.clearSight(c.x, c.y + 1.6, c.z, pos.x, eye, pos.z)) continue;
       const call = { heat };
-      if (!p.call(pos.x, pos.z, ctx.jitter(WANTED.callSeconds[0], WANTED.callSeconds[1]), () => { this.calls.delete(p); this.apply(call.heat, pos); })) continue;
+      if (!p.call(pos.x, pos.z, ctx.jitter(WANTED.callSeconds[0], WANTED.callSeconds[1]) * haste, () => { this.calls.delete(p); this.apply(call.heat, pos); })) continue;
       this.calls.set(p, call);
       return true;
     }
@@ -83,7 +89,7 @@ export class Wanted implements WantedApi {
     this.setStars(Math.max(n, this.stars));
   }
   private setStars(n: number) { const prev = this.stars; if (n === prev) return; this.stars = n; this.ctx.g.events.emit('wanted', { stars: n, prev }); }
-  private remember() { const v = this.ctx.g.player.vehicle; this.seenVehicle = v; this.seenColor = v?.color ?? 0; this.disguised = false; }
+  private remember() { const v = this.ctx.g.player.vehicle; this.seenVehicle = v; this.seenColor = v?.color ?? 0; this.seenLook = this.ctx.g.player.char?.look ?? ''; this.disguised = false; }
 
   set(stars: number) {
     const n = clamp(Math.round(stars), 0, 5);
@@ -105,26 +111,28 @@ export class Wanted implements WantedApi {
   sighted() {
     const { g, now } = this.ctx, p = g.player;
     this.lastSeen = now;
+    this.hiding.spotted();
     this.known.copy(p.pos);
     this.knownVel.copy(p.vehicle ? p.vehicle.vel : p.char.vel);
     this.remember();
     if (this.state === 'search') { this.state = 'pursuit'; this.evade = 0; }
   }
   /** Multiplier on officers' sight, given what they are looking for. */
-  get visibility() { return (this.disguised ? WANTED.disguised : 1) * (1 - 0.25 * this.ctx.g.env.night); }
+  get visibility() { return Math.min(this.disguised ? WANTED.disguised : 1, this.hiding.factor) * (1 - 0.25 * this.ctx.g.env.night); }
   get unseenFor() { return this.ctx.now - this.lastSeen; }
 
   update(dt: number) {
     const { ctx } = this;
     if (this.safe > 0) this.safe -= dt;
+    this.hiding.update(dt, this.state === 'none' ? 99 : this.unseenFor, this.state === 'search' && ctx.g.player.char?.look !== this.seenLook);
     for (let i = this.delayed.length - 1; i >= 0; i--) if (ctx.now >= this.delayed[i].at) { const d = this.delayed.splice(i, 1)[0]; this.apply(d.heat, d.pos); }
     for (const [p] of this.calls) if (p.state !== 'call') this.calls.delete(p); // interrupted
     if (this.state === 'none') { this.heat = Math.max(0, this.heat - WANTED.heatDecay * dt); return; }
     const p = ctx.g.player;
     if (this.state === 'pursuit') { if (this.unseenFor > WANTED.loseSight[this.stars] && ctx.now - this.lastReport > 1.5) this.state = 'search'; return; }
-    // searching: a different vehicle, a new coat of paint or slipping off on foot throws them off
-    if (p.vehicle !== this.seenVehicle || (p.vehicle && p.vehicle.color !== this.seenColor)) this.disguised = true;
-    if (ctx.now - this.lastReport > 6) this.evade += dt / WANTED.evadeSeconds[this.stars] * (this.disguised ? 1.35 : 1) * this.pace;
+    // searching: a different vehicle, a new coat of paint, other clothes or slipping off on foot throws them off
+    if (p.char.look !== this.seenLook || p.vehicle !== this.seenVehicle || (p.vehicle && p.vehicle.color !== this.seenColor)) this.disguised = true;
+    if (ctx.now - this.lastReport > 6) this.evade += dt / WANTED.evadeSeconds[this.stars] * (this.disguised ? 1.35 : 1) * (this.hiding.cover ? HIDING.calm : 1) * this.pace;
     if (this.evade >= 1) { this.clear(); this.immune(1.5); }
   }
   /** Officers have hold of the player (count), or nobody does. */

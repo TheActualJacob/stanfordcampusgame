@@ -8,6 +8,7 @@ export interface Result { title?: string; sub?: string; reward?: number; medal?:
 export interface ScriptDef {
   id: string; name: string; giver: string; kind: MissionInfo['kind']; /** One line for lists. */ blurb: string; act?: number;
   /** Where it starts. */ at(): XZ; /** Scripts that must be done first. */ needs?: string[]; /** Extra condition. */ when?(): boolean;
+  /** Marker on the map, if not the usual one for its kind. */ icon?: string; /** Phone section, if not the usual one for its kind. */ group?: string;
   reward?: number; /** Seconds for a gold medal. */ gold?: number; stages: StageDef[];
   /** Called once per finished run, before the card. */ onPass?(m: Mission): void;
   /** Called when it fails or is cancelled. */ onFail?(m: Mission): void;

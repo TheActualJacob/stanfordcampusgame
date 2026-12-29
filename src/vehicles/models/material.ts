@@ -73,10 +73,12 @@ if ( vDent > .02 ) { vec3 fl = normalize( cross( dFdx( vViewPosition ), dFdy( vV
 			coatN = normal;
 		#endif
 	}
+	float px = length( fwidth( vCar ) ); // metres per pixel: grain finer than that turns into rings
+	#define GRAIN( f ) ( vnoise( vCar * f ) * clamp( 1.7 - 2.6 * px * f, 0., 1. ) )
 	if ( near > 0. ) { float h = 0.;
 		if ( det == 1. || det == 12. ) { float gx = vTx.y * ( det == 1. ? 26. : 13. ), z = vTx.x * ( det == 1. ? 30. : 15. ); h = - .004 * ( 1. - stripe( gx, .22, fwidth( gx ) ) ) - .003 * ( 1. - stripe( z + abs( gx ) * .7, .25, fwidth( z ) + fwidth( gx ) ) ) * step( .6, abs( gx ) ); }
 		else if ( det == 8. ) { float r = vTx.y * 210.; h = .0004 * sin( r * 2. ) * step( fwidth( r ), 1.5 ); float s = vTx.x * 5.; vec2 g = vec2( fract( s * 14. ), fract( vTx.y * 24. ) ); if ( fract( s ) < .42 && abs( vTx.y - .058 ) < .012 ) h += .0011 * step( .3, vh1( floor( vec3( s * 14., vTx.y * 160., 3. ) ) ) ) * step( .2, g.x ); }
-		else if ( det == 3. ) h = .0006 * vnoise( vCar * 420. ) + .0004 * vnoise( vCar * 900. ); else if ( det == 4. ) { vec3 q = vCar * 520.; h = .0004 * ( sin( q.x + q.y ) * sin( q.y - q.z ) + sin( q.z + q.x ) ); } else if ( det == 11. ) h = .003 * vnoise( vCar * 600. );
+		else if ( det == 3. ) h = .0007 * GRAIN( 190. ) + .0005 * GRAIN( 420. ) + .0003 * GRAIN( 900. ); else if ( det == 4. ) h = .0006 * GRAIN( 300. ) + .0004 * GRAIN( 700. ); else if ( det == 11. ) h = .0015 * GRAIN( 260. ) + .002 * GRAIN( 600. );
 		else if ( det == 9. ) { float a = vTx.x; h = .0; } else if ( det == 14. ) h = .0011 * ( stripe( vCar.x * 160., .5, .2 ) + stripe( vCar.z * 160., .5, .2 ) ); else if ( det == 6. ) { h = 0.; }
 		if ( h != 0. ) normal = normalize( mix( normal, bump( normal, - vViewPosition, h, faceDirection ), near ) );
 		if ( det == 9. || det == 10. ) { vec3 q = vCar * ( det == 9. ? vec3( 34., 34., 34. ) : vec3( 70. ) ); float w = clamp( 1.4 - fwidth( q.z + q.y ), 0., 1. ) * near; vec3 t = ( viewMatrix * vec4( 0., sin( q.y * 6.283 ), sin( q.z * 6.283 + q.x * 3. ), 0. ) ).xyz; normal = normalize( normal + t * .16 * w ); }

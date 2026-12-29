@@ -106,7 +106,7 @@ export class Grass {
       const i0 = Math.max(0, Math.floor((x - far - at[0]) / TILE)), i1 = Math.min(COARSE - 1, Math.floor((x + far - at[0]) / TILE)), j0 = Math.max(0, Math.floor((z - far - at[1]) / TILE)), j1 = Math.min(COARSE - 1, Math.floor((z + far - at[1]) / TILE));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const o = j * COARSE + i, x0 = at[0] + i * TILE, z0 = at[1] + j * TILE, dx = Math.max(x0 - x, 0, x - x0 - TILE), dz = Math.max(z0 - z, 0, z - z0 - TILE), flat = Math.hypot(dx, dz); if (flat > far) continue;
-        const c = this.ball.center.set(x0 + TILE / 2, map.height(x0 + TILE / 2, z0 + TILE / 2), z0 + TILE / 2); if (!this.frustum.intersectsSphere(this.ball)) continue; const d = Math.hypot(flat, Math.max(0, Math.abs(y - c.y) - 1.5)), wi = Math.round(x0 / TILE), wj = Math.round(z0 / TILE), seed = ((wi * 73856093) ^ (wj * 19349663)) >>> 0;
+        const c = this.ball.center.set(x0 + TILE / 2, map.over(x0 + TILE / 2, z0 + TILE / 2), z0 + TILE / 2); if (!this.frustum.intersectsSphere(this.ball)) continue; const d = Math.hypot(flat, Math.max(0, Math.abs(y - c.y) - 1.5)), wi = Math.round(x0 / TILE), wj = Math.round(z0 / TILE), seed = ((wi * 73856093) ^ (wj * 19349663)) >>> 0;
         this.seen.push({ d, x: x0, z: z0, o, seed: (seed >>> 5) & 7 });
       }
       this.seen.sort((a, b) => b.d - a.d);

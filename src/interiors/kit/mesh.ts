@@ -23,7 +23,7 @@ export const steps = (a: number, b: number, cell: number) => { const n = Math.ma
 
 export class Mesh {
   P: number[] = []; N: number[] = []; U: number[] = []; /** r, g, b (sRGB 0..255), roughness */ C: number[] = []; /** surface, parameter, seed, 0 */ A: number[] = []; I: number[] = []; parts: Part[] = []; solids: Solid[] = [];
-  mat: Mat = { s: 'paint', c: 0xffffff, r: .8, p: 0, seed: 0 }; private M = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []; private uo = 0; private flipped = false; private seq = 1; private rs = 1;
+  mat: Mat = { s: 'paint', c: 0xffffff, r: .8, p: 0, seed: 0 }; private M = new THREE.Matrix4(); private stack: THREE.Matrix4[] = []; private uo = 0; /** 1 on sheets that are drawn from both sides (two copies back to back) */ private twin = 0; private seq = 1; private rs = 1;
   /** Longest edge of faces that receive baked light. */ cell = .22;
   constructor(seed = 1) { this.rs = seed; }
   /** Same numbers on every machine. */ rnd(a = 0, b = 1) { this.rs = (Math.imul(this.rs, 1664525) + 1013904223) | 0; return a + (b - a) * hash(this.rs); }
@@ -59,7 +59,7 @@ export class Mesh {
   // ── vertices
   v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number): number {
     const i = this.verts, m = this.mat; _v.set(x, y, z).applyMatrix4(this.M); this.P.push(_v.x, _v.y, _v.z); _n.set(nx, ny, nz).transformDirection(this.M); this.N.push(_n.x, _n.y, _n.z); this.U.push(u + this.uo, v + this.uo * .37);
-    this.C.push((m.c >> 16) & 255, (m.c >> 8) & 255, m.c & 255, Math.round(m.r * 255)); this.A.push(SURF[m.s], Math.round(m.p * 255), m.seed, 0); return i;
+    this.C.push((m.c >> 16) & 255, (m.c >> 8) & 255, m.c & 255, Math.round(m.r * 255)); this.A.push(SURF[m.s], Math.round(m.p * 255), m.seed, this.twin); return i;
   }
   tri(a: number, b: number, c: number) { this.I.push(a, b, c); }
   quad(a: number, b: number, c: number, d: number) { this.I.push(a, b, c, a, c, d); }
@@ -112,7 +112,7 @@ export class Mesh {
   /** Any smooth surface: f(u, v) with u, v in 0..1 gives the point; normals are worked out. `size` in metres sets the pattern scale. */
   surf(nu: number, nv: number, f: (u: number, v: number) => V3, o: { size?: [number, number]; uv?: [number, number, number, number]; both?: boolean; flip?: boolean } = {}): this {
     this.offset(!!o.uv); const e = 1e-3, [sw, sh] = o.size ?? [1, 1], side = (flip: boolean) => this.net(nu, nv, (i, j) => { const u = i / nu, v = j / nv, p = f(u, v), u0 = Math.max(0, u - e), u1 = Math.min(1, u + e), v0 = Math.max(0, v - e), v1 = Math.min(1, v + e), a = f(u0, v), b = f(u1, v), c = f(u, v0), d = f(u, v1), A = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], B = [d[0] - c[0], d[1] - c[1], d[2] - c[2]]; let n: V3 = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]]; const l = Math.hypot(...n); if (l < 1e-14) { const k = f(.5, .5), q = f(Math.abs(u - .02), Math.abs(v - .02)); void k; void q; n = [0, 1, 0]; } else n = [n[0] / l, n[1] / l, n[2] / l]; const sg = flip ? -1 : 1; return this.v(p[0], p[1], p[2], n[0] * sg, n[1] * sg, n[2] * sg, o.uv ? o.uv[0] + (o.uv[2] - o.uv[0]) * u : u * sw, o.uv ? o.uv[1] + (o.uv[3] - o.uv[1]) * v : v * sh); }, flip);
-    side(!!o.flip); if (o.both) side(!o.flip); return this;
+    this.twin = o.both ? 1 : 0; side(!!o.flip); if (o.both) side(!o.flip); this.twin = 0; return this;
   }
   /** Flat shape (counter-clockwise, x/y) pushed out along z by d, with a small bevel. */
   slab(pts: [number, number][], d: number, bevel = 0, o: { back?: boolean } = {}): this {

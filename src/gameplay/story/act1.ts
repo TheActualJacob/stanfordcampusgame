@@ -63,9 +63,9 @@ export const act1 = (P: Places): ScriptDef[] => [
       stage('The yard', async m => { const ride = m.car('ride', 'compact', m.kerb); m.vital(ride, "Juno's car broke down. Juno saw it coming"); await m.goTo(P.road('yard'), 'Drive to the impound yard', { by: ride, r: 14 }); await m.leave('Get out. Go quietly from here'); }),
       stage('Extraction', async m => {
         m.dismiss('dot'); const y = P.road('yard'), at = (a: number, d: number) => P.nearFoot(y.x + Math.cos(a) * d, y.z + Math.sin(a) * d), lot = at(y.heading, 46), spot = P.nearRoad(lot.x, lot.z), cart = m.car('cart', 'golfcart', spot); let loud = false;
-        const calm = m.sentries([{ key: 'pell', who: CAST.pell, beat: [at(y.heading + 0.5, 34), at(y.heading - 0.6, 60)] }, { key: 'dunn', who: CAST.dunn, beat: [at(y.heading + 0.2, 72), at(y.heading + 1.1, 44)] }], 'Spotted', () => { loud = true; m.banter([['Officer Pell', 'Hey. Hey! That cart is evidence!']]); m.g.wanted.set(Math.max(1, m.g.wanted.stars)); });
+        const calm = m.sentries([{ key: 'pell', who: CAST.pell, beat: [at(y.heading + 0.5, 34), at(y.heading - 0.6, 60)] }, { key: 'dunn', who: CAST.dunn, beat: [at(y.heading + 0.2, 72), at(y.heading + 1.1, 44)] }], 'Spotted', () => { loud = true; m.banter([['Officer Pell', 'Hey. Hey! That cart is evidence!']]); if (!m.calm) m.g.wanted.set(Math.max(1, m.g.wanted.stars)); });
         m.vital(cart, 'The evidence broke down'); await m.enter(cart, 'Sneak to the golf cart and take it'); calm(); m.dismiss('pell'); m.dismiss('dunn'); m.data.loud = loud;
-        m.banter(loud ? [['Dot', 'I can hear whistles. Are those your whistles?']] : [['Officer Dunn', 'Did we have a cart?'], ['Officer Pell', 'We have never had a cart.']]); await m.loseHeat(loud ? 2 : 1, 'Lose campus safety');
+        m.banter(loud ? [['Dot', 'I can hear whistles. Are those your whistles?']] : [['Officer Dunn', 'Did we have a cart?'], ['Officer Pell', 'We have never had a cart.']]); await m.loseHeat(loud ? 2 : 1, 'Lose campus safety', { text: 'Be at PLACE before the form is stamped', reason: 'The form was stamped. In three colours' });
       }),
       stage('Home', async m => {
         const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart, 'The evidence broke down'); await m.enter(cart, 'Get back in the cart'); await m.goTo(P.road('hq'), 'Bring the cart back to the co-op', { by: cart, r: 10, stop: true }); if (!m.data.loud) { m.g.economy.add(150, 'Quiet bonus'); m.g.ui.notify('Nobody saw a thing. Quiet bonus paid', { icon: 'cash' }); }
@@ -97,7 +97,7 @@ export const act1 = (P: Places): ScriptDef[] => [
     id: 's05', act: 1, name: 'Market research', giver: 'Juno', kind: 'story', needs: ['s03'], reward: 1000, gold: 380, blurb: 'Tripp leaves the business school in a van every day at the same time. Nobody there owns a van.', at: () => P.foot('hq'),
     stages: [
       stage('The plan', async m => {
-        const h = P.foot('hq'), juno = m.person('juno', CAST.juno, { x: h.x + 1.5, z: h.z }); await m.meet(juno, [['Juno', 'Hastily has forty couriers and no kitchen. I dislike a number that does not go anywhere.'], ['Juno', 'Every afternoon Tripp drives a van west and comes back without the van. Follow him.'], ['Juno', 'Not close. He checks his mirrors, mostly for himself, but still.']]);
+        const h = P.foot('hq'), juno = m.person('juno', CAST.juno, { x: h.x + 1.5, z: h.z }); await m.meet(juno, [['Juno', 'Hastily has forty couriers and no kitchen. I dislike a number that does not go anywhere.'], ['Juno', 'Every afternoon Tripp drives a company van west and comes back without the van. Follow the van.'], ['Juno', 'Not close. He checks his mirrors, mostly for himself, but still.']]);
         await m.enter(m.car('ride', 'compact', P.road('hq')), "Take Juno's car");
       }),
       stage('In position', async m => { const ride = m.car('ride', 'compact', m.kerb); m.vital(ride, "Juno's car broke down, again"); await m.goTo(P.road('gsb'), 'Drive to the business school', { by: ride, r: 16 }); }),

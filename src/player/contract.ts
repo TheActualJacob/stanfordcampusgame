@@ -17,6 +17,7 @@ declare module '../core/types' {
     /** Turn to where the camera looks for a moment (a gadget used from the hip). */ square?(seconds?: number): void;
     /** Move the camera pivot kick: recoil in radians. */ kick?(pitch: number, yaw?: number): void;
     crouched?: boolean; /** Climbing or vaulting right now. */ climbing?: boolean;
+    /** Keep moving on foot in a direction, m/s. */ coast?(heading: number, speed: number): void; /** Over in a roll; `hard` ends in the dizzy sit. */ tumble?(heading: number, hard: boolean): void;
   }
   interface GadgetsApi {
     /** Something to pick up, tidy away or put down here, if any. */ within?(c: Character, yaw: number): Offer | null;

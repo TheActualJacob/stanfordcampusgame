@@ -62,3 +62,10 @@ describe('flow', () => {
   }, 30000);
 });
 void THREE;
+describe('rooms', () => {
+  it('attach prompts to named points once a room exists, and street doors lead inside', async () => {
+    const built = new Set<string>(), t = await rig({ save: { v: 1, cash: 1000, seenIntro: true, done: { s01: { n: 1 }, s02: { n: 1 } } } }), I = t.g.interiors as any, V = t.gp.inside, names: string[] = []; I.spot = (room: string, name: string) => (built.has(room) ? { x: 10, y: -500, z: 10 + name.length } : null); I.enter = async (id: string) => { I.current = id; }; I.exit = async () => { I.current = null; }; const add = t.g.interact.add; (t.g.interact as any).add = (o: any) => { if (o.pos.y < -400) names.push(typeof o.label === 'string' ? o.label : o.label()); return add(o); };
+    const clothes = t.gp.sites.get('shop:clothes')!, L = (s: any) => (typeof s.label === 'string' ? s.label : s.label()); expect(L(clothes)).not.toContain('go in'); expect(t.gp.sites.get('door:tower')!.enabled!()).toBe(false); for (const r of V.rooms) built.add(r.id); expect(L(clothes)).toContain('go in'); expect(t.gp.sites.get('door:tower')!.enabled!()).toBe(true); clothes.use(); expect(I.current).toBe('shop-clothes'); await t.play(0.2); expect(names).toEqual(['Clothes', 'Try things on']); I.current = 'library'; names.length = 0; await t.play(0.2); expect(names).toEqual(['Read for a while', 'Lost and found']); I.current = null; await t.play(0.2);
+    const doors = V.rooms.map(r => ({ id: r.id, p: r.door() })); for (const [i, a] of doors.entries()) { for (const b of doors.slice(0, i)) expect(dist(a.p, b.p), `${a.id} / ${b.id}`).toBeGreaterThan(6); expect(t.g.map.buildingAt(a.p.x, a.p.z), a.id).toBeFalsy(); }
+  });
+});

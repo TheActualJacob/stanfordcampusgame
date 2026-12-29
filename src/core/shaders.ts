@@ -41,8 +41,10 @@ export class ShaderGate {
   }
   /** Builds the materials of something that is not in the scene yet, as they will be drawn in the main pass. Call it from init(). */
   warm(o: THREE.Object3D, scene: THREE.Scene = this.scene) { this.queue.push({ o, scene }); }
+  /** Hands over everything that is in the scene but not in view yet: hidden pools, other levels of detail, things behind the camera. */
+  warmScene() { const seen = new Set<THREE.Material>(), P = (this.r as any).properties; this.scene.traverse(o => { const m = (o as THREE.Mesh).material; if (!m || !((o as any).isMesh || (o as any).isPoints || (o as any).isLine || (o as any).isSprite)) return; for (const q of Array.isArray(m) ? m : [m]) { if (seen.has(q)) continue; seen.add(q); if (P.get(q).currentProgram === undefined) { this.warm(o); break; } } }); }
   /** Starts building everything handed over so far. `target` is what the main scene is drawn into, because the output format is part of a program. */
-  start(camera: THREE.Camera, target: THREE.WebGLRenderTarget | null) { const old = this.r.getRenderTarget(); this.r.setRenderTarget(target); for (const { o, scene } of this.queue.splice(0, this.slow ? 2 : 64)) try { this.r.compile(o, camera, scene); } catch (e) { console.warn('[shaders] warm', o.name, e); } this.r.setRenderTarget(old); }
+  start(camera: THREE.Camera, target: THREE.WebGLRenderTarget | null) { const old = this.r.getRenderTarget(); this.r.setRenderTarget(target); for (const { o, scene } of this.queue.splice(0, this.slow ? 2 : 64)) try { const kids = o.children; if ((o as any).isMesh) o.children = []; try { this.r.compile(o, camera, scene); } finally { o.children = kids; } } catch (e) { console.warn('[shaders] warm', o.name, e); } this.r.setRenderTarget(old); }
   /** Programs that were started but not asked about yet. */
   get open() { let n = 0; for (const p of this.r.info.programs as any[]) if (!p.__go) n++; return n; }
   /** Finishes warmed programs within the budget. Returns how many are left. */

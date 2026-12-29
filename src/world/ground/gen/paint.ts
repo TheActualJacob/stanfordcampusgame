@@ -18,19 +18,25 @@ import { zoneAt } from './zones';
 const APRONS = [0.6, 0.35, 0.15];
 const tintKey = (t: Tint, raised: number) => (((t[0] << 16) | (t[1] << 8) | t[2]) << 2) | raised;
 
+/** Where an underpass runs through the chunk the ground has two levels. The main pass paints the lower one, with `low` in place of the usual shapes; a second pass (`up`) adds the ground above it, left open where the ramps are, and makes it solid. */
+export interface Levels { up: boolean; low?: ShapeSet; open?: Shape[]; /** share of the sky in view, 0..1, at a point of the lower level */ sky?: (x: number, z: number) => number }
+
 export class Painter {
-  readonly out = new MeshSet(); readonly n: number; /** m² of plan area painted as road, raised kerbside, path, mapped area and open terrain; together they cover the chunk exactly once */ readonly cover = new Float64Array(5);
+  readonly out: MeshSet; readonly n: number; /** m² of plan area painted as road, raised kerbside, path, mapped area and open terrain; together they cover the chunk exactly once */ readonly cover = new Float64Array(5);
   /** cell heights at grid nodes, and smooth slopes for normals */ private H: Float64Array; private gx: Float64Array; private gz: Float64Array; private growth: Uint8Array;
   /** road edges with something raised behind them */ readonly curbs: CurbStretch[] = [];
   private road: Shape[][]; private raised: Shape[][]; private flat: Shape[][]; areas: CellArea[][];
   // plane of the current triangle
   private y0 = 0; private sx = 0; private sz = 0; private ox = 0; private oz = 0; private nk = 0; private upper = false;
   /** curb-height samples (5×5) of the current cell, or null when constant */ private E: Float64Array | null = null;
+  /** grid points that were lowered for an underpass */ private dug: Uint8Array | null = null; private low: Shape[][] = []; private isLow = false; /** `drape` works on: 0 everything, 1 only outside underpasses, 2 only inside */ within: 0 | 1 | 2 = 0;
 
-  constructor(private map: MapData, private net: Net, shapes: ShapeSet, readonly x0: number, readonly z0: number, readonly cs: number, size: number, readonly detail: boolean) {
+  constructor(private map: MapData, private net: Net, shapes: ShapeSet, readonly x0: number, readonly z0: number, readonly cs: number, size: number, readonly detail: boolean, private levels?: Levels, /** another painter's meshes to add to */ out?: MeshSet) {
+    this.out = out ?? new MeshSet();
     const n = (this.n = Math.round(size / cs)), m = n + 1; this.H = new Float64Array(m * m); this.gx = new Float64Array(m * m); this.gz = new Float64Array(m * m);
-    const W = WORLD.n, src = map.heights, st = cs / WORLD.cell, i0 = Math.round((x0 - WORLD.x0) / WORLD.cell), j0 = Math.round((z0 - WORLD.z0) / WORLD.cell), h = (i: number, j: number) => src[Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
+    const W = WORLD.n, src = map.heights, over = !detail || levels?.up, /* coarse chunks show no underpass */ st = cs / WORLD.cell, i0 = Math.round((x0 - WORLD.x0) / WORLD.cell), j0 = Math.round((z0 - WORLD.z0) / WORLD.cell), h = (i: number, j: number) => { const k = Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i)); return over ? map.nodeOver(k) : src[k]; };
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = i0 + i * st, b = j0 + j * st, k = j * m + i; this.H[k] = h(a, b); this.gx[k] = (h(a + st, b) - h(a - st, b)) / (2 * cs); this.gz[k] = (h(a, b + st) - h(a, b - st)) / (2 * cs); }
+    if (levels) { this.dug = new Uint8Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const k = (j0 + j) * W + i0 + i; if (j0 + j < W && i0 + i < W && map.nodeOver(k) - src[k] > 0.004) this.dug[j * m + i] = 1; } if (levels.low) this.low = this.bin(levels.low.road); }
     this.road = this.bin(shapes.road); this.raised = this.bin(shapes.raised); this.flat = this.bin(shapes.flat);
     const near = map.areaGrid.query(x0, z0, x0 + size, z0 + size); this.areas = binAreas(map, near, x0, z0, cs, n); this.growth = this.growthMap(near);
   }
@@ -55,7 +61,9 @@ export class Painter {
     return cells;
   }
 
-  run() { for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) this.cell(i, j); this.underlay(); this.skirts(); return this.out; }
+  run() { for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) this.cell(i, j); if (!this.levels?.up) { this.underlay(); this.skirts(); } return this.out; }
+  /** Does the current triangle lie over an underpass? */
+  private inCut() { const D = this.dug; if (!D) return false; const m = this.n + 1, k = this.nk; return !!(D[k + 1] || D[k + m] || (this.upper ? D[k + m + 1] : D[k])); }
 
   /** Coarse sheet strictly below the surface: hides hairline rounding gaps between fragments. */
   private underlay() {
@@ -82,8 +90,11 @@ export class Painter {
   private cell(i: number, j: number) {
     const { n, cs } = this, k = j * n + i, ax = this.x0 + i * cs, az = this.z0 + j * cs, bx = ax + cs, bz = az + cs, road = this.road[k], raised = this.raised[k], flat = this.flat[k], areas = this.areas[k];
     this.E = raised ? this.curbSamples(ax, az) : null;
+    const D = this.dug, m = n + 1, q = j * m + i, two = !!D && !!(D[q] || D[q + 1] || D[q + m] || D[q + m + 1]), up = !!this.levels?.up; if (up && !two) return;
     for (const upper of [false, true]) {
       this.setTriangle(i, j, upper); let rem: Poly[] = [upper ? [bx, az, bx, bz, ax, bz] : [ax, az, bx, az, ax, bz]];
+      if (two && this.inCut() !== up) { if (up) continue; this.isLow = true; for (const s of this.low[k] ?? NOSHAPES) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 0); if (!rem.length) break; } this.emitAll(rem, L.concrete, WHITE, 4); this.isLow = false; continue; }
+      if (up) for (const s of this.levels!.open!) { rem = subtract(rem, s, []); if (!rem.length) break; }
       if (road) for (const s of road) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 0); if (!rem.length) break; }
       if (raised && rem.length) for (const s of raised) {
         let hit: Poly[] = []; rem = subtract(rem, s, hit);
@@ -94,7 +105,7 @@ export class Painter {
       if (areas && rem.length) for (const c of areas) { const hit: Poly[] = [], miss: Poly[] = []; for (const p of rem) splitByArea(p, c, ax, az, hit, miss); rem = miss; this.emitAll(hit, this.detail && c.style.layer === L.water ? -1 : c.style.layer, c.style.tint, 3); if (!rem.length) break; }
       this.emitAll(rem, L.terrain, null, 4);
     }
-    if (this.detail && (road || raised)) this.edges(i, j, road ?? NOSHAPES, raised);
+    if (this.detail && (road || raised) && two === up) this.edges(i, j, road ?? NOSHAPES, raised);
   }
 
   // ───────────── flat output ─────────────
@@ -103,15 +114,16 @@ export class Painter {
   private emitAll(list: Poly[], layer: number, tint: Tint | null, kind: number) { for (const p of list) { this.cover[kind] += Math.abs(area2(p)) / 2; if (layer >= 0) this.emit(p, layer, tint, 0); } }
   /** Convex polygon in the current triangle's plane, plus `lift` (a constant or the curb field when negative). */
   private emit(p: Poly, layer: number, tint: Tint | null, raised: 0 | 1, e0 = 0, ex = 0, ez = 0) {
-    const mesh = this.out.get(layer), n = p.length / 2, ids: number[] = []; let key = tint ? tintKey(tint, raised) : 0;
+    const mesh = this.out.get(layer), n = p.length / 2, ids: number[] = []; let key = tint ? tintKey(tint, raised) : 0; const up = this.levels?.up, solid = raised || (up && !this.within); if (up || this.isLow) key = NOKEY;
     for (let q = 0; q < n; q++) {
       const x = p[q * 2], z = p[q * 2 + 1], lx = x - this.x0, lz = z - this.z0; let y = this.planeY(lx, lz); if (raised) y += e0 + ex * x + ez * z; else y += e0; let t = tint; if (!t) t = COVER_TINT[Math.round(this.lerp(this.growth, lx, lz) * 4)] ?? WHITE;
-      ids.push(mesh.vert(lx, y, lz, -this.lerp(this.gx, lx, lz), 1, -this.lerp(this.gz, lx, lz), x, z, t, key));
-      if (raised) SOLID[q] = this.out.solid.vert(x, y, z);
+      ids.push(mesh.vert(lx, y, lz, -this.lerp(this.gx, lx, lz), 1, -this.lerp(this.gz, lx, lz), x, z, t, key, this.isLow ? Math.round(255 * this.levels!.sky!(x, z)) : 255));
+      if (solid) SOLID[q] = this.out.solid.vert(x, y, z);
     }
-    for (let q = 1; q < n - 1; q++) { if (Math.abs((p[q * 2] - p[0]) * (p[q * 2 + 3] - p[1]) - (p[q * 2 + 1] - p[1]) * (p[q * 2 + 2] - p[0])) < 1e-7) continue; mesh.tri(ids[0], ids[q + 1], ids[q]); if (raised) this.out.solid.tri(SOLID[0], SOLID[q + 1], SOLID[q]); }
+    for (let q = 1; q < n - 1; q++) { if (Math.abs((p[q * 2] - p[0]) * (p[q * 2 + 3] - p[1]) - (p[q * 2 + 1] - p[1]) * (p[q * 2 + 2] - p[0])) < 1e-7) continue; mesh.tri(ids[0], ids[q + 1], ids[q]); if (solid) this.out.solid.tri(SOLID[0], SOLID[q + 1], SOLID[q]); }
   }
 
+  private takes() { const w = this.within, c = this.inCut(); this.isLow = c && !this.levels!.up; return !w || (w === 2) === c; }
   /** Lays a flat convex polygon on the surface, `lift` metres above it, cut along the terrain triangles. */
   drape(p: Poly, lift: number, layer: number, tint: Tint) {
     const { cs, n, x0, z0 } = this; let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (let i = 0; i < p.length; i += 2) { ax = Math.min(ax, p[i]); bx = Math.max(bx, p[i]); az = Math.min(az, p[i + 1]); bz = Math.max(bz, p[i + 1]); }
@@ -121,7 +133,7 @@ export class Painter {
       for (let j = j0; j <= j1; j++) {
         const cz = z0 + j * cs; let c: Poly | null = col; if (az < cz) { split(c, 0, 1, -cz); c = inside; } if (c && bz > cz + cs) { split(c, 0, -1, cz + cs); c = inside; } if (!c) continue;
         split(c, -Math.SQRT1_2, -Math.SQRT1_2, (cx + cz + cs) * Math.SQRT1_2); const lo = inside, hi = outside;
-        if (lo) { this.setTriangle(i, j, false); this.emit(lo, layer, tint, 0, lift); } if (hi) { this.setTriangle(i, j, true); this.emit(hi, layer, tint, 0, lift); }
+        if (lo) { this.setTriangle(i, j, false); if (this.takes()) this.emit(lo, layer, tint, 0, lift); } if (hi) { this.setTriangle(i, j, true); if (this.takes()) this.emit(hi, layer, tint, 0, lift); }
       }
     }
   }
