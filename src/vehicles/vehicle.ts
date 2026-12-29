@@ -132,7 +132,7 @@ export class VehicleImpl implements Vehicle {
   // ── per frame
   update(dt: number, alpha: number) {
     const o = this.object, near = this.focusDist < 240; if (this.lift > 0) { this.lift = Math.max(0, this.lift - dt / .36); this.posed = false; } if (!this.posed) { if (this.asleep) { o.position.copy(this.pos); o.quaternion.copy(this.quat); this.posed = true; } else { o.position.lerpVectors(this.prevPos, this.pos, alpha); o.quaternion.slerpQuaternions(this.prevQuat, this.quat, alpha); } if (this.lift > 0) { const k = this.lift * this.lift * (3 - 2 * this.lift); o.position.lerp(this.liftP, k); o.quaternion.slerp(this.liftQ, k); } }
-    this.breakdown.update(this.focusDist); if (!near) { if (this.parts.smoke || this.fx.busy) this.fx.update(this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(this.focusDist); if (this.focusDist < 80) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
+    this.breakdown.update(this.focusDist); if (!near) { if (this.parts.smoke || this.fx.busy) this.fx.update(this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(this.focusDist); if (this.focusDist < thrift(this.g).models) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
   }
 
   // ── contract: actions

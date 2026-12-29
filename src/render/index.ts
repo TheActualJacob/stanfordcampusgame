@@ -38,7 +38,7 @@ const factory: SystemFactory = g => {
   };
   let lastEnv = -9, fast = 0; const seen = new THREE.Vector3(1e9, 0, 0);
   const relight = () => {
-    light.atm.update(light.sun.y, jump ? 64 : 8, jump); const dry = 1 - weather.now.grey; duskOf(env.day, tod, eve); light.solve(weather.now, base, storm(), 1 + (eve.haze - 1) * dry); const u = sky.uniforms;
+    if (jump || g.time.frame % thrift(g).sky === 0) light.atm.update(light.sun.y, jump ? 64 : 8, jump); const dry = 1 - weather.now.grey; duskOf(env.day, tod, eve); light.solve(weather.now, base, storm(), 1 + (eve.haze - 1) * dry); const u = sky.uniforms;
     sun.position.copy(light.dir); sun.color.copy(light.color); sun.intensity = interior ? 0 : light.intensity; shadow.dir.copy(light.dir); shadow.intensity = g.settings.shadows ? 1 - tune.moonShade * light.night * (1 - weather.now.grey) : 0;
     u.uEV.value = light.ev / 256; u.uNight.value = light.night; u.uGrey.value = weather.now.grey; u.uGreyCol.value.fromArray(light.grey).divideScalar(Math.PI); u.uGround.value.fromArray(light.bounce); const sd = 420 * weather.now.sun; u.uSunDisc.value.set(light.disc[0] * sd, light.disc[1] * sd, light.disc[2] * sd); u.uSunReal.value.copy(light.sun); u.uDisc.value.set(.0072 + .0036 * light.mood, 1 - .95 * light.mood); u.uMoonDir.value.copy(light.moon); u.uMoonCol.value.set(1.5, 1.45, 1.35); const n = light.night; u.uNightTop.value.set(.0045 * n, .0085 * n, .021 * n); u.uNightLow.value.set(.011 * n, .015 * n, .026 * n); u.uGlow.value.set(.05 * n, .034 * n, .021 * n);
     stars.makeRotationAxis(poleAxis, starAngle(tod)); u.uStars.value.setFromMatrix4(stars);
