@@ -65,4 +65,4 @@ export function gather(sc, alb, E, p, n, rays, out, at) {
   return back / rays;
 }
 /** Average reflectance per vertex: rgb and luminance. Pictures and patterned surfaces use their mean. */
-export function albedo(mesh) { const n = mesh.P.length / 3, a = new Float32Array(n * 4), mean = { 10: .55, 21: .1, 11: .8, 2: .85, 1: .9, 4: .9 }; for (let i = 0; i < n; i++) { const k = mean[mesh.A[i * 4]] ?? 1; let l = 0; for (let c = 0; c < 3; c++) { const v = Math.min(.86, lin(mesh.C[i * 4 + c]) * k); a[i * 4 + c] = v; l += v * [.2126, .7152, .0722][c]; } a[i * 4 + 3] = l; } return a; }
+export function albedo(mesh) { const n = mesh.P.length / 3, a = new Float32Array(n * 4), mean = { 10: .55, 21: .1, 11: .8, 2: .85, 1: .9, 4: .9 }; for (let i = 0; i < n; i++) { const k = mean[mesh.A[i * 4]] ?? 1; let l = 0; for (let c = 0; c < 3; c++) { const v = Math.min(.86, lin(mesh.C[i * 4 + c]) * k); a[i * 4 + c] = v; l += v * [.2126, .7152, .0722][c]; } /* strong colours bounce less strongly than they look, and nothing is pitch black */ for (let c = 0; c < 3; c++) a[i * 4 + c] = Math.max(.05, a[i * 4 + c] * .62 + l * .38); a[i * 4 + 3] = Math.max(.05, l); } return a; }

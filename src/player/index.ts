@@ -37,7 +37,7 @@ const factory: SystemFactory = g => {
       if (on && i.pressed('camera')) rig.cycle(!!v);
       if (wasIn !== !!v) { wasIn = !!v; if (!v) { walk.reset(c.heading); walk.speed = Math.min(2, Math.hypot(c.vel.x, c.vel.z)); } crouch = false; }
       const air = !!g.gadgets.keys?.body, cur = g.gadgets.current, load = g.gadgets.carrying ?? null, armed = (!!cur && cur !== 'fists') || !!load; able = hands.offer(c, rig.yaw, on && (!armed || !!load) && !aim && !board.busy && !walk.climb.active); if (able) reach.copy(able.pos);
-      let used = prompts.update(playing && !dev && !c.dead && !c.down && !board.busy && !rig.shot && !air, on && !i.blocked); if (!used && on && load && !prompts.current && i.pressed('interact')) { g.gadgets.putDown?.(); used = true; } if (used) drive.hush();
+      let used = prompts.update(playing && !dev && !c.dead && !c.down && !board.busy && !rig.shot && (!air || !!g.gadgets.ride), on && !i.blocked); if (!used && on && load && !prompts.current && i.pressed('interact')) { g.gadgets.putDown?.(); used = true; } if (used) drive.hush();
       board.update(c, rig.yaw, on && !used && !air, dt);
       if (v) { aim = false; if (c.vehicle && !board.busy) drive.update(c, c.vehicle, on, board.stopping, dt); }
       else if (air) { aim = on && cur === 'camera' && i.down('aim'); walk.speed = 0; if (c.action === 'photo' && !g.gadgets.finder?.on) c.stopAction(); else if (g.gadgets.finder?.on && c.action !== 'photo') c.play('photo', { hold: true }); }

@@ -1,9 +1,9 @@
-import * as THREE from 'three'; import { EffectComposer, MipmapBlurPass, Pass, RenderPass } from 'postprocessing'; import { N8AOPostPass } from 'n8ao'; import type { Tier } from './quality'; import { TemporalPass, type Mover } from './temporal'; import { Shafts } from './shafts'; import { Adaptation } from './adapt'; import { CUT, E, ENV } from './chunks'; import { CUTS } from './pace'; import type { RainPass } from './rain';
+import * as THREE from 'three'; import { EffectComposer, MipmapBlurPass, Pass, RenderPass } from 'postprocessing'; import { N8AOPostPass } from 'n8ao'; import type { Tier } from './quality'; import { TemporalPass, type Mover } from './temporal'; import { Shafts } from './shafts'; import { Adaptation } from './adapt'; import { CUT, E, ENV } from './chunks'; import { CUTS } from './pace'; import type { RainPass } from './rain'; import { done as batchesDone } from './batches';
 const TRI = /* glsl */`varying vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4( position.xy, 1., 1. ); }`;
 
 /** Everything that turns scene light into a picture, in one full-screen draw: bloom, exposure, AgX with a warm film look, grade, vignette, grain. */
 const FINISH = /* glsl */`
-varying vec2 vUv; uniform sampler2D tScene, tBloom, tShafts, tVel, tRain, tAdapt; uniform float uRain; uniform vec3 uShaftCol; uniform float uShutter; uniform vec2 uPx; uniform vec4 uMilk; uniform float uExposure, uBloom, uTime, uSharp, uSat, uContrast, uVignette, uGrain, uFlash, uFade, uSpeed, uMono; uniform vec3 uTint, uLift, uGain; uniform vec4 uLook;
+varying vec2 vUv; uniform sampler2D tScene, tBloom, tShafts, tVel, tRain, tAdapt; uniform float uRain; uniform vec3 uShaftCol; uniform float uShutter; uniform vec2 uPx; uniform vec4 uMilk; uniform float uPop; uniform float uExposure, uBloom, uTime, uSharp, uSat, uContrast, uVignette, uGrain, uFlash, uFade, uSpeed, uMono; uniform vec3 uTint, uLift, uGain; uniform vec4 uLook;
 const mat3 IN = mat3( .856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859 );
 const mat3 OUT = mat3( 1.1271005818144368, -.1413297634984383, -.14132976349843826, -.11060664309660323, 1.157823702216272, -.11060664309660294, -.016493938717834573, -.016493938717834257, 1.2519364065950405 );
 const mat3 TO2020 = mat3( .6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956 );
@@ -31,6 +31,8 @@ void main() {
 	float l = luma( c ); c = mix( c, vec3( l ), uMono ); c = mix( c, c * uLook.rgb + uLook.rgb * l * .25, uLook.a ); c *= 1. - uFade;
 	if ( uMilk.a > 0. ) c = 1. - ( 1. - c ) * ( 1. - uMilk.rgb * uMilk.a * mix( .15, 1., smoothstep( .04, .5, dot( q, q ) * 1.25 ) ) ); // pale veil, denser towards the edges
 	c = mix( c * 12.92, 1.055 * pow( max( c, 1e-6 ), vec3( 1. / 2.4 ) ) - .055, step( .0031308, c ) );
+	// Midday sun: lift what is brighter than mid grey, so white clouds and concrete in the sun are white. Shadows and middle tones stay.
+	if ( uPop > 0. ) { float v = luma( c ), t = clamp( ( v - .4 ) / .6, 0., 1. ), up = .4 + .6 * ( 1. - pow( 1. - t, 1. + uPop ) ); c = min( c * mix( 1., up / max( v, .01 ), smoothstep( .4, .5, v ) ), vec3( 1. ) ); }
 	c += ( hash( gl_FragCoord.xy + fract( uTime ) * 91.7 ) + hash( gl_FragCoord.yx + fract( uTime * 1.3 ) * 47.1 ) - 1. ) * ( uGrain * ( 1. - l * .7 ) + 1. / 255. );
 	gl_FragColor = vec4( c, 1. );
 }`;
@@ -39,7 +41,7 @@ export class FinishPass extends Pass {
   mat: THREE.ShaderMaterial; blur = new MipmapBlurPass(); adapt = new Adaptation(); dt = 0; /** read from here instead of the composer buffer */ source: (() => THREE.WebGLRenderTarget) | null = null;
   constructor() {
     super('FinishPass'); const u = (v: unknown) => ({ value: v }); this.blur.levels = 7; this.blur.radius = .8;
-    this.mat = new THREE.ShaderMaterial({ vertexShader: TRI, fragmentShader: FINISH, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tScene: u(null), tBloom: u(null), tShafts: u(null), tVel: u(null), tRain: u(null), tAdapt: u(null), uRain: u(0), uShaftCol: u(new THREE.Vector3()), uShutter: u(0), uPx: u(new THREE.Vector2()), uExposure: u(1.5), uBloom: u(.05), uTime: u(0), uSharp: u(0), uSat: u(1.3), uContrast: u(1.24), uVignette: u(.32), uGrain: u(.012), uFlash: u(0), uFade: u(0), uSpeed: u(0), uMono: u(0), uTint: u(new THREE.Vector3(1, 1, 1)), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)), uLook: u(new THREE.Vector4(1, 1, 1, 0)), uMilk: u(new THREE.Vector4(1, 1, 1, 0)) } }); this.fullscreenMaterial = this.mat;
+    this.mat = new THREE.ShaderMaterial({ vertexShader: TRI, fragmentShader: FINISH, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { tScene: u(null), tBloom: u(null), tShafts: u(null), tVel: u(null), tRain: u(null), tAdapt: u(null), uRain: u(0), uShaftCol: u(new THREE.Vector3()), uShutter: u(0), uPx: u(new THREE.Vector2()), uExposure: u(1.5), uBloom: u(.05), uTime: u(0), uSharp: u(0), uSat: u(1.3), uContrast: u(1.24), uVignette: u(.32), uGrain: u(.012), uFlash: u(0), uPop: u(0), uFade: u(0), uSpeed: u(0), uMono: u(0), uTint: u(new THREE.Vector3(1, 1, 1)), uLift: u(new THREE.Vector3()), uGain: u(new THREE.Vector3(1, 1, 1)), uLook: u(new THREE.Vector4(1, 1, 1, 0)), uMilk: u(new THREE.Vector4(1, 1, 1, 0)) } }); this.fullscreenMaterial = this.mat;
   }
   initialize(r: THREE.WebGLRenderer, alpha: boolean, type: number) {
     this.blur.initialize(r, alpha, type); if (!r.extensions.has('EXT_color_buffer_float')) return; const b = this.blur as any; // blurred light has no alpha and hides coarse steps, so half the bytes do
@@ -68,10 +70,10 @@ const LOOKS: Record<string, Look> = {
   phone: { ...PLAIN, mono: .12, tint: [.95, .98, 1.05, .4], vignette: .62, speed: 0, sat: 1.15, fade: .16, contrast: 1.16 }, boost: { ...PLAIN, tint: [1.05, 1, .97, .3], vignette: .48, speed: 1.1, sat: 1.42, fade: 0, contrast: 1.28 },
 };
 export class Post {
-  composer: EffectComposer; ao: any; finish = new FinishPass(); taa: TemporalPass; shaftPass: ShaftPass; private render_: RenderPass; private key = ''; private cut = 0; /** canvas and scene size in pixels */ size = { w: 1, h: 1, sw: 1, sh: 1 }; private tier: Tier; scale = 1; look: string | null = null; private cur: Look = structuredClone(PLAIN); /** strength of the sunset look, set by the hour */ mood = 0; movers: Mover[] = []; rain: RainPass | null = null;
+  composer: EffectComposer; ao: any; finish = new FinishPass(); taa: TemporalPass; shaftPass: ShaftPass; private render_: RenderPass; private key = ''; private cut = 0; /** canvas and scene size in pixels */ size = { w: 1, h: 1, sw: 1, sh: 1 }; private tier: Tier; scale = 1; look: string | null = null; private cur: Look = structuredClone(PLAIN); /** strength of the sunset look, set by the hour */ mood = 0; /** lift of the lights at midday */ pop = 0; movers: Mover[] = []; rain: RainPass | null = null;
   constructor(private r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, tier: Tier) {
     this.tier = tier; r.toneMapping = THREE.NoToneMapping; this.composer = new EffectComposer(r, { frameBufferType: THREE.HalfFloatType, multisampling: 0 }); const c = this.composer, s = r.getDrawingBufferSize(new THREE.Vector2());
-    this.render_ = new RenderPass(scene, camera); c.addPass(this.render_); this.ao = new N8AOPostPass(scene, camera, s.x, s.y); c.addPass(this.ao); this.taa = new TemporalPass(camera); c.addPass(this.taa); this.shaftPass = new ShaftPass(camera, this.finish); c.addPass(this.shaftPass); c.addPass(this.finish); this.finish.source = this.shaftPass.source = () => this.taa.target; this.finish.renderToScreen = true; this.finish.mat.uniforms.uSharp.value = .17; this.share(); this.apply(tier);
+    this.render_ = new RenderPass(scene, camera); c.addPass(this.render_); this.ao = new N8AOPostPass(scene, camera, s.x, s.y); this.ao.autoDetectTransparency = false; /* or it draws everything transparent twice more */ c.addPass(this.ao); this.taa = new TemporalPass(camera); c.addPass(this.taa); this.shaftPass = new ShaftPass(camera, this.finish); c.addPass(this.shaftPass); c.addPass(this.finish); this.finish.source = this.shaftPass.source = () => this.taa.target; this.finish.renderToScreen = true; this.finish.mat.uniforms.uSharp.value = .17; this.share(); this.apply(tier);
   }
   /**
    * Fewer full-scene buffers than the libraries make by default. The composer copies depth every frame in case a pass draws into the buffer whose depth it
@@ -107,7 +109,7 @@ export class Post {
   render(dt: number, now: number) {
     this.fit();
     const L = this.look ? LOOKS[this.look] ?? PLAIN : PLAIN, k = 1 - Math.exp(-dt * 5), c = this.cur, u = this.finish.mat.uniforms; for (const q of ['mono', 'vignette', 'speed', 'sat', 'fade', 'contrast', 'glow'] as const) c[q] += (L[q] - c[q]) * k; for (let i = 0; i < 4; i++) { c.tint[i] += (L.tint[i] - c.tint[i]) * k; c.milk[i] += (L.milk[i] - c.milk[i]) * k; }
-    u.uMono.value = c.mono; u.uVignette.value = c.vignette; u.uSpeed.value = c.speed; u.uSat.value = c.sat + .03 * this.mood; u.uFade.value = c.fade; u.uContrast.value = c.contrast; u.uLook.value.fromArray(c.tint); u.uBloom.value = c.glow + .035 * this.mood; u.uMilk.value.fromArray(c.milk); if (c.milk[3] < .002) u.uMilk.value.w = 0; u.uTime.value = now; this.finish.dt = dt;
-    u.uShutter.value = Math.min(1.2, .38 * (1 / 60) / Math.max(dt, .004)); this.taa.before(); this.taa.aim(this.movers); u.uRain.value = this.rain?.enabled ? 1 : 0; this.composer.render(dt); this.taa.after();
+    u.uMono.value = c.mono; u.uVignette.value = c.vignette; u.uSpeed.value = c.speed; u.uSat.value = c.sat + .03 * this.mood; u.uFade.value = c.fade; u.uContrast.value = c.contrast; u.uLook.value.fromArray(c.tint); u.uPop.value = this.pop; u.uBloom.value = c.glow + .035 * this.mood; u.uMilk.value.fromArray(c.milk); if (c.milk[3] < .002) u.uMilk.value.w = 0; u.uTime.value = now; this.finish.dt = dt;
+    u.uShutter.value = Math.min(1.2, .38 * (1 / 60) / Math.max(dt, .004)); this.taa.before(); this.taa.aim(this.movers); u.uRain.value = this.rain?.enabled ? 1 : 0; this.composer.render(dt); batchesDone(); this.taa.after();
   }
 }

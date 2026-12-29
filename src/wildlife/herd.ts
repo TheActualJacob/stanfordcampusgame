@@ -21,6 +21,8 @@ export class Herd {
     const mesh = new THREE.Mesh(g, shade ? this.none : this.material), b: Batch = { mesh, geo: g, a, n: 0, tris: range[1] / 3, max }; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = shade; mesh.receiveShadow = !shade; mesh.name = 'wildlife'; if (shade) { mesh.customDepthMaterial = this.depth; mesh.onBeforeRender = () => { g.instanceCount = 0; }; } this.group.add(mesh); return b;
   }
   private put(b: Batch, row: number, shell: number, seed: number, grain: number) { if (b.n >= b.max) return; const a = b.a.array as Float32Array, i = b.n++ * 4; a[i] = row; a[i + 1] = shell; a[i + 2] = seed; a[i + 3] = grain; }
+  /** One of each program, for shaders.warm(): bodies and hair share theirs. */
+  sample() { const b = this.batch(this.models.list[0].lods[0], 1, false), o = new THREE.Group(); this.group.remove(b.mesh); b.mesh.visible = true; b.geo.instanceCount = 1; o.add(b.mesh); o.name = 'wildlife'; return o; }
   begin(o: THREE.Vector3) { this.origin.copy(o); this.group.position.copy(o); this.group.updateMatrix(); this.group.matrixWorldNeedsUpdate = true; for (const b of this.batches.values()) b.n = 0; for (const s of this.shades.values()) for (const b of s) b.n = 0; }
   /** Show one animal. `hair` = number of hair layers, 0 for none. */
   add(m: AnimalModel, lod: number, row: number, seed: number, hair: number) {

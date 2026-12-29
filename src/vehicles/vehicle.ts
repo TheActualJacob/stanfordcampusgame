@@ -4,6 +4,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { G, type Tag } from '../core/physics';
 import type { Character, Game, Vehicle, VehicleControls, VehicleNetState, VehicleRole, VehicleSpec } from '../core/types';
 import { makeBody } from './body';
+import { Breakdown } from './breakdown';
 import { CarSim } from './car';
 import type { Indicator, VehicleLights } from './contract';
 import type { Touch } from './crash';
@@ -23,6 +24,7 @@ import { Wheel, type Contacts } from './wheels';
 
 /** Distances from the focus: beyond MID wheels re-use each ground plane for a second step; beyond FAR also fewer substeps and no effects. */ export const MID = 55, FAR = 120;
 /** Simulation detail: 0 full, 1 mid, 2 far. */ export type Lod = 0 | 1 | 2;
+/** Seconds on the ground after coming off a bike or being nudged aside: up again within two (docs/PLAY.md). */ export const ROLL = 1.6;
 const STILL = .12, SETTLE = .45, BOOST_DRAIN = 1 / 4.5, BOOST_FILL = 1 / 13, INDICATORS: Indicator[] = ['auto', 'left', 'right', 'hazard'];
 const T3 = { x: 0, y: 0, z: 0 }, Q4 = { x: 0, y: 0, z: 0, w: 1 }, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tq = new THREE.Quaternion(), clamp01 = (x: number) => (x > 0 ? (x < 1 ? x : 1) : 0);
 /** Pedal feel: the first half does more than half the work, full is full. */ const pedal = (x: number) => 1 - Math.pow(1 - clamp01(x), 1.45);
@@ -41,15 +43,15 @@ export class VehicleImpl implements Vehicle {
   indicator: Indicator = 'auto'; lean = 0; steerAngle = 0; steerLimit = .6; boostCharge = 1; stride = 0; removed = false; alarm = 0;
   // simulation state shared with the modules around it
   readonly mods: Mods = { power: 1, over: 1, brake: 1, grip: 1, armour: 1 }; readonly handicap: Handicap = { power: 1, brake: 1, drag: 1, pull: 0 }; readonly expected = { x: 0, y: 0, z: 0 }; readonly crash = new THREE.Vector3(); readonly preCrash = new THREE.Vector3(); readonly touch: Touch = { other: undefined, handle: -1, force: 0 };
-  drive: Drivetrain; damages: Damage; score: Score; asleep = false; misfire = 0; immune = 0; crashPaid = 0; sinceHit = 9; lastImpact = -9; lastHitBy: unknown; focusDist = 0; /** seconds since the rider left and nobody else took the controls; 0 = not abandoned */ abandoned = 0; private hadDriver = false; readonly isTwo: boolean;
+  drive: Drivetrain; damages: Damage; breakdown: Breakdown; score: Score; readonly sway = { x: 0, y: 0, z: 0 }; private swayV = { x: 0, y: 0, z: 0 }; private ccd = false; private bed: RAPIER.Collider[] = []; private bedOn = true; private kept = false; /** time of the last crash that shook people */ shaken = -9; asleep = false; misfire = 0; immune = 0; crashPaid = 0; sinceHit = 9; lastImpact = -9; lastHitBy: unknown; focusDist = 0; /** seconds since the rider left and nobody else took the controls; 0 = not abandoned */ abandoned = 0; private hadDriver = false; readonly isTwo: boolean;
   private sim: CarSim | CycleSim; private net: RemoteSim; private lighting: Lighting; private fx: Effects; private recovery: Recovery; private still = 0; private posed = false; private wasHealth = 1; private wasUp = ''; private rev = false; private revT = 0; private ped: Pedals = { throttle: 0, brake: 0, hand: false, reverse: false, hold: false, over: 1, power: 1 }; private wetT = 0; private wade = 0;
   private readonly g: Game;
 
   constructor(private s: Shared, readonly id: number, readonly spec: VehicleSpec, public netId: string, public color: number, public role: VehicleRole, locked: boolean, at: THREE.Vector3, rot: THREE.Quaternion, heading: number) {
     const g = (this.g = s.g), rig = (this.rig = RIGS[spec.id]), T = rig.tune; this.isTwo = T.kind !== 'car'; this.locked = locked; this.occupants = spec.seats.map(() => null); this.heading = heading;
-    const { body, col, lying } = makeBody(g, spec, rig, at, rot); this.body = body; this.collider = col; this.lying = lying; this.tag = { kind: 'vehicle', ref: this, name: spec.id }; g.physics.tag(col, this.tag); if (lying) g.physics.tag(lying, this.tag);
+    const { body, col, lying, bed } = makeBody(g, spec, rig, at, rot); this.body = body; this.collider = col; this.lying = lying; this.tag = { kind: 'vehicle', ref: this, name: spec.id }; g.physics.tag(col, this.tag); if (lying) g.physics.tag(lying, this.tag); this.bed = bed; for (const c of bed) g.physics.tag(c, this.tag);
     this.wheels = this.isTwo ? T.axle.map((x, i) => new Wheel(x, 0, T.radius, i === 0, `v${id}w${i}`)) : [0, 1, 2, 3].map(i => new Wheel(T.axle[i >> 1], i & 1 ? T.track : -T.track, T.radius, i < 2, `v${id}w${i}`)); this.wheelbase = rig.wheelbase; this.parts = freshParts(this.wheels.length);
-    this.drive = new Drivetrain(rig.drive); this.damages = new Damage(g, this); this.score = new Score(g, this); this.lighting = new Lighting(this); this.fx = new Effects(g, this); this.sim = this.isTwo ? new CycleSim(this, s.contacts) : new CarSim(this, s.contacts); this.net = new RemoteSim(this, s.contacts);
+    this.drive = new Drivetrain(rig.drive); this.damages = new Damage(g, this); this.breakdown = new Breakdown(g, this); this.score = new Score(g, this); this.lighting = new Lighting(this); this.fx = new Effects(g, this); this.sim = this.isTwo ? new CycleSim(this, s.contacts) : new CarSim(this, s.contacts); this.net = new RemoteSim(this, s.contacts);
     this.model = buildModel(spec, rig, color); this.object = this.model.root; this.object.name = `vehicle:${spec.id}`; this.pos.copy(at); this.quat.copy(rot); this.prevPos.copy(at); this.prevQuat.copy(rot); this.recovery = new Recovery(g, this); this.object.position.copy(at); this.object.quaternion.copy(rot); g.scene.add(this.object);
   }
 
@@ -80,9 +82,20 @@ export class VehicleImpl implements Vehicle {
 
   fixed(dt: number) {
     const f = this.g.focus, p = this.pos; this.focusDist = Math.hypot(f.x - p.x, f.z - p.z); if (this.immune > 0) this.immune -= dt; if (this.health !== this.wasHealth) { this.wasHealth = this.health = clamp01(this.health); if (!this.health) this.damages.wreck(this.lastHitBy); else this.damages.refresh(); }
-    if (this.remote) { this.net.step(dt, this.focusDist < 90); return; }
+    if (this.bed.length) this.openBed(); this.breakdown.fixed(dt); if (this.removed) return; this.settleSway(dt); if (this.remote) { this.net.step(dt, this.focusDist < 90); return; }
     if (this.asleep) { if (!this.driver && !this.busy && !this.parts.fire && this.body.isSleeping()) return; this.wake(); }
-    this.whoDrives(dt); this.checkUpgrades(); const lod: Lod = this.focusDist < MID || this.driver?.kind === 'player' ? 0 : this.focusDist < FAR ? 1 : 2; this.sim.step(dt, lod, this.g.env.wet); this.damages.step(dt); if (lod < 2) this.fx.step(dt, this.focusDist);
+    this.whoDrives(dt); this.checkUpgrades(); if (this.spec.load) this.guardAgainstTunnels(); const lod: Lod = this.focusDist < MID || this.driver?.kind === 'player' ? 0 : this.focusDist < FAR ? 1 : 2; this.sim.step(dt, lod, this.g.env.wet); this.damages.step(dt); if (lod < 2) this.fx.step(dt, this.focusDist);
+  }
+  /** Load areas are solid near the player, and always on vehicles that players or missions use: their cargo has to stay put while nobody looks. */
+  private openBed() {
+    this.kept ||= this.role === 'player' || this.role === 'mission' || this.driver?.kind === 'player' || !!this.data.cargo; const on = this.kept || this.focusDist < (this.bedOn ? 75 : 60); if (on === this.bedOn) return; this.bedOn = on; for (const c of this.bed) c.setEnabled(on);
+  }
+  /**
+   * Continuous collision detection holds a body back at its first contact of a step. With cargo touching a thin bed wall it would freeze the vehicle while the
+   * cargo flies on, so carriers use it only where they could really jump through something: fast for their length, with an obstacle close ahead.
+   */
+  private guardAgainstTunnels() {
+    const v = this.vel, sp = Math.hypot(v.x, v.z), fast = sp / 60 > this.spec.size[0] * .22, on = fast && !!this.g.physics.raycast(tmp.set(this.pos.x, this.pos.y + .7, this.pos.z), tmp2.set(v.x / sp, 0, v.z / sp), this.spec.size[0] / 2 + sp * .06 + .5, G.STATIC | G.VEHICLE, this.body); if (on !== this.ccd) this.body.enableCcd((this.ccd = on));
   }
   /** Nobody keeps their foot on the pedal after leaving. AI may drive on without a body (distant traffic): then its next inputs show that. */
   private whoDrives(dt: number) {
@@ -107,13 +120,18 @@ export class VehicleImpl implements Vehicle {
     if ((this.wetT -= dt) <= 0) { this.wetT = .15 + (this.id % 7) * .01; const w = this.g.ground.waterAt(this.pos.x, this.pos.z), was = this.wade; this.wade = w && w.depth > .1 && this.pos.y < w.y ? w.y - this.pos.y : 0; if (this.wade > .15 && !was && this.vel.length() > 3) this.g.fx.burst('splash', this.pos, { count: 20, scale: Math.min(2, this.spec.size[0] / 3) }); }
     if (this.wade <= .1) return; const h = this.spec.size[1], deep = Math.min(1, this.wade / h), k = Math.exp(-deep * 2.6 * dt); this.body.linvel(T3); T3.x *= k; T3.z *= k; this.body.setLinvel(T3, true); if (this.wade > h * .75 && !this.isTwo && !this.wrecked) this.damages.lose(dt * .09, undefined, undefined, false); if (this.isTwo && this.wade > .7 && this.driver) this.throwRiders(this.vel);
   }
+  /** A blow of `d` m/s (world): the people inside swing the other way. */
+  throwAbout(d: THREE.Vector3) { const l = tmp.copy(d).applyQuaternion(tq.copy(this.quat).invert()), s = this.swayV; s.x = Math.max(-4, Math.min(4, s.x - l.x)); s.y = Math.max(-1.5, Math.min(1.5, s.y - l.y * .5)); s.z = Math.max(-4, Math.min(4, s.z - l.z)); }
+  private settleSway(dt: number) { const p = this.sway, s = this.swayV; if (!p.x && !p.y && !p.z && !s.x && !s.y && !s.z) return; let e = 0; for (const k of ['x', 'y', 'z'] as const) { s[k] += (-196 * p[k] - 9 * s[k]) * dt; p[k] += s[k] * dt; e += Math.abs(p[k]) + Math.abs(s[k]) * .05; } if (e < .002) p.x = p.y = p.z = s.x = s.y = s.z = 0; }
+  /** Change the planar speed without it counting as a crash: braking for people. `turn` scales the yaw rate. */
+  giveWay(x: number, z: number, turn = 1) { if (this.asleep || this.remote) return; this.body.linvel(T3); T3.x = x; T3.z = z; this.body.setLinvel(T3, true); this.expect(T3.x, T3.y, T3.z); if (turn < 1) { this.body.angvel(T3); T3.y *= turn; this.body.setAngvel(T3, true); } }
   /** Lose a fraction of momentum (hitting something light). */
   slowBy(k: number) { if (this.asleep || this.remote) return; this.body.linvel(T3); T3.x *= k; T3.z *= k; this.body.setLinvel(T3, true); this.vel.set(T3.x, T3.y, T3.z); this.expect(T3.x, T3.y, T3.z); }
 
   // ── per frame
   update(dt: number, alpha: number) {
     const o = this.object, near = this.focusDist < 240; if (this.lift > 0) { this.lift = Math.max(0, this.lift - dt / .36); this.posed = false; } if (!this.posed) { if (this.asleep) { o.position.copy(this.pos); o.quaternion.copy(this.quat); this.posed = true; } else { o.position.lerpVectors(this.prevPos, this.pos, alpha); o.quaternion.slerpQuaternions(this.prevQuat, this.quat, alpha); } if (this.lift > 0) { const k = this.lift * this.lift * (3 - 2 * this.lift); o.position.lerp(this.liftP, k); o.quaternion.slerp(this.liftQ, k); } }
-    if (!near) { if (this.parts.smoke) this.fx.update(dt, this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(dt, this.focusDist); if (this.focusDist < 80) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
+    this.breakdown.update(this.focusDist); if (!near) { if (this.parts.smoke || this.fx.busy) this.fx.update(this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(this.focusDist); if (this.focusDist < 80) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
   }
 
   // ── contract: actions
@@ -156,9 +174,10 @@ export class VehicleImpl implements Vehicle {
   // ── two-wheelers
   /** Tip over and tumble freely. */
   topple() { if (!this.isTwo || this.fallen || this.removed || this.remote) return; this.fallen = true; if (this.asleep) this.wake(); this.body.angvel(T3); const s = this.lean >= 0 ? 1 : -1; T3.x += Math.cos(this.heading) * 2.2 * s; T3.z += Math.sin(this.heading) * 2.2 * s; this.body.setAngvel(T3, true); }
-  /** Riders fly off with the speed they had before the crash. */
+  /** Riders come off and roll away with part of the speed they had before the crash. Nobody is injured. */
   throwRiders(vel: THREE.Vector3) {
-    const keep = tmp.copy(this.vel), out = new THREE.Vector3(vel.x * .8, Math.min(5, Math.max(0, vel.y) + 1.4 + vel.length() * .11), vel.z * .8); for (const c of [...this.occupants]) { if (!c || c.remote) continue; this.vel.copy(out); void this.g.characters.alight(c, { instant: true, bail: true }).then(() => { if (!c.down && !c.vehicle && !c.dead && this.g.characters.all.has(c)) c.knock(out.clone(), 2.6); }); if (out.length() > 6) c.hurt(Math.min(45, (out.length() - 5) * 3), null); } this.vel.copy(keep); this.topple();
+    const flat = Math.hypot(vel.x, vel.z), k = Math.min(.7, 8 / Math.max(.1, flat)), out = new THREE.Vector3(vel.x * k, Math.min(2.4, Math.max(0, vel.y) + .9 + flat * .06), vel.z * k);
+    for (const c of [...this.occupants]) { if (!c || c.remote) continue; void this.g.characters.alight(c, { instant: true }).then(() => { if (c.vehicle || c.dead || !this.g.characters.all.has(c)) return; c.knock(out.clone(), ROLL); }); } this.topple();
   }
   /** Back on its wheels (somebody got on). */
   standUp() { if (!this.fallen) return; const p = new THREE.Vector3(), q = new THREE.Quaternion(); this.liftQ.copy(this.object.quaternion); this.liftP.copy(this.object.position); this.lift = 1; restPose(this.g, this.rig, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); if (!isClear(this.g, this, p, q)) findSpot(this.g, this, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); this.place(p, q); }
@@ -170,5 +189,5 @@ export class VehicleImpl implements Vehicle {
   /** Approximate gap between two outlines, from corners and side midpoints both ways. */
   gapTo(o: Vehicle): number { const f = (a: VehicleImpl | Vehicle, b: VehicleImpl) => { const c = Math.cos(a.heading), s = Math.sin(a.heading), l = a.spec.size[0] / 2, w = a.spec.size[2] / 2; let m = 99; for (const i of [-1, 0, 1]) for (const j of [-1, 1]) m = Math.min(m, b.distanceTo(a.pos.x + c * l * i - s * w * j, a.pos.z + s * l * i + c * w * j)); return m; }; return Math.min(f(o, this), f(this, o as VehicleImpl)); }
 
-  dispose() { this.fx.stop(); this.removed = true; this.g.scene.remove(this.object); this.model.dispose(); this.g.physics.removeBody(this.body); this.s.onRemoved(this); }
+  dispose() { this.fx.stop(); this.breakdown.stop(); this.removed = true; this.g.scene.remove(this.object); this.model.dispose(); this.g.physics.removeBody(this.body); this.s.onRemoved(this); }
 }

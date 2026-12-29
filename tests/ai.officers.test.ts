@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Character } from '../src/core/types';
 import { boot, live, PLACES, police, seatPlayer } from './ai.util';
 import { push } from './ai.dodge.util';
 
@@ -32,11 +33,25 @@ describe('campus safety keeps its hands to itself', () => {
     await live(t, 45, () => { p.move(Math.cos(h + g.time.now * 0.5) * 4.5, Math.sin(h + g.time.now * 0.5) * 4.5); return said.length > 0; });
     expect(said.length).toBeGreaterThan(0);
     expect(knocked).toBe(false);
-    // straight at one of them
-    const o = [...t.ai.dispatch.officers.values()].find(q => q.state === 'foot' && q.able)!, c = o.c, car = g.vehicles.spawn('sedan', { x: c.pos.x - 28, z: c.pos.z }, 0, { role: 'mission' });
-    let dodged = false, down = false;
-    await live(t, 3, () => { car.heading = 0; push(car, 13); dodged ||= t.ai.evade.busy(c); down ||= c.down; return false; });
-    expect(dodged || Math.abs(c.pos.z - car.pos.z) > 1.4).toBe(true);
+    // straight at one of them, from wherever nothing is in between
+    let c = null as Character | null, h0 = 0;
+    const free = (q: Character, a: number) => [-1.1, 0, 1.1].every(k => !g.physics.raycast({ x: q.pos.x - Math.cos(a) * 1.2 - Math.sin(a) * k, y: q.pos.y + 0.8, z: q.pos.z - Math.sin(a) * 1.2 + Math.cos(a) * k }, { x: -Math.cos(a), y: 0, z: -Math.sin(a) }, 30, 2 | 4 | 16));
+    await live(t, 40, () => {
+      for (const o of t.ai.dispatch.officers.values()) if (o.state === 'foot' && o.able && !t.ai.evade.busy(o.c)) for (let k = 0; k < 16; k++) if (free(o.c, k * 0.39)) { c = o.c; h0 = k * 0.39; o.state = 'moving'; o.c.move(0, 0); return true; } // busy for a moment: stands still
+      return false;
+    });
+    expect(c).not.toBeNull();
+    const who = c!, car = g.vehicles.spawn('sedan', { x: who.pos.x - Math.cos(h0) * 27, z: who.pos.z - Math.sin(h0) * 27 }, h0, { role: 'mission' });
+    let dodged = false, down = false, touched = false;
+    await live(t, 3, () => {
+      const dx = who.pos.x - car.pos.x, dz = who.pos.z - car.pos.z, c1 = Math.cos(car.heading), s1 = Math.sin(car.heading);
+      push(car, 13);
+      dodged ||= t.ai.evade.busy(who); down ||= who.down;
+      touched ||= Math.abs(dx * c1 + dz * s1) < car.spec.size[0] / 2 + 0.1 && Math.abs(dz * c1 - dx * s1) < car.spec.size[2] / 2 + 0.1;
+      return false;
+    });
+    expect(dodged).toBe(true);
+    expect(touched).toBe(false);
     expect(down).toBe(false);
     expect(t.errors).toEqual([]);
   }, 90000);

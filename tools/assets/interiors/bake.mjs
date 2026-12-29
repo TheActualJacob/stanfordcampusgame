@@ -1,6 +1,6 @@
 /**
  * Bakes the light of the interiors into public/assets/interiors/<room>.bin.
- *   node tools/assets/interiors/bake.mjs dorm office …   (no names = all)     env RAYS=384 (rays per vertex and bounce), THREADS=6
+ *   node tools/assets/interiors/bake.mjs dorm office …   (no names = all)     env STALE=1 (only rooms whose geometry changed), RAYS=384 (rays per vertex and bounce), THREADS=6
  * Run it after every change to a room file: the light is stored per vertex, in the order the room code creates them. The game notices a stale file and
  * falls back to flat light with a warning.
  */
@@ -22,7 +22,7 @@ if (!isMainThread) {
 } else {
   const file = await bundle(), { ROOMS, SUN_HOURS } = await load(file), want = process.argv.slice(2), rays = +(process.env.RAYS || 256), T = +(process.env.THREADS || 7), OUT = process.env.OUT || 'public/assets/interiors'; fs.mkdirSync(OUT, { recursive: true });
   for (const r of ROOMS) {
-    if (want.length && !want.includes(r.id)) continue; const t0 = Date.now(), plan = await build(file, r.id), M = plan.mesh, nv = M.verts, pr = probes(plan), total = nv + pr.P.length * 6, sh = n => new SharedArrayBuffer(n), sab = { E: sh(total * CH * 4), D: sh(total * CH * 4), X: sh(total * CH * 4), bad: sh(total) }, E = new Float32Array(sab.E), D = new Float32Array(sab.D), X = new Float32Array(sab.X), bad = new Uint8Array(sab.bad);
+    if (want.length && !want.includes(r.id)) continue; const t0 = Date.now(), plan = await build(file, r.id), M = plan.mesh, nv = M.verts; if (process.env.STALE) try { const b = zlib.gunzipSync(fs.readFileSync(`${OUT}/${r.id}.bin`)), h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); if (h.verts === nv && h.sum === check(M)) { console.log(r.id, 'is up to date'); continue; } } catch { /* not baked yet */ } const pr = probes(plan), total = nv + pr.P.length * 6, sh = n => new SharedArrayBuffer(n), sab = { E: sh(total * CH * 4), D: sh(total * CH * 4), X: sh(total * CH * 4), bad: sh(total) }, E = new Float32Array(sab.E), D = new Float32Array(sab.D), X = new Float32Array(sab.X), bad = new Uint8Array(sab.bad);
     const pool = Array.from({ length: T }, () => new Worker(SELF, { workerData: { file, id: r.id, sab, rays, hours: [...SUN_HOURS] } })), run = (job, last = false) => new Promise((ok, no) => { let at = 0, busy = 0; const chunk = 400, feed = w => { if (at >= total) { if (!busy) ok(); return; } busy++; w.postMessage({ job, from: at, to: at + chunk, last }); at += chunk; }; for (const w of pool) { w.removeAllListeners('message'); w.removeAllListeners('error'); w.on('error', no); w.on('message', () => { busy--; feed(w); }); feed(w); } });
     await run('direct'); E.set(D); for (let b = 0; b < BOUNCES; b++) { const last = b === BOUNCES - 1; await run('gather', last); for (let i = 0; i < E.length; i++) E[i] = X[i] + D[i]; } for (const w of pool) w.postMessage('end');
     // The game adds the sun itself, with real shadows: keep only what bounced.
@@ -35,7 +35,7 @@ if (!isMainThread) {
     const groups = [[0, 1, 2], [3, 4, 5], [6], [7, 8, 9, 10, 11, 12, 13, 14]], range = groups.map(g => { const v = []; for (let i = 0; i < nv; i += 3) for (const c of g) v.push(E[i * CH + c]); v.sort((a, b) => a - b); return Math.max(1e-4, v[Math.floor(v.length * .9985)] * 1.15); }), byte = (v, g) => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, v) / range[g]) * 255))), planes = new Uint8Array(total * 15), put = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
     for (let i = 0; i < total; i++) put.forEach((c, k) => { planes[k * total + i] = byte(E[i * CH + c], c < 3 ? 0 : c < 6 ? 1 : c < 7 ? 2 : 3); });
     // red and blue as differences from green: rooms are mostly grey, so these planes are almost empty
-    for (const k of [0, 3]) for (let i = 0; i < total; i++) { const g = planes[(k + 1) * total + i]; for (const q of [k, k + 2]) planes[q * total + i] = (Math.round((planes[q * total + i] - g) / 4) * 4) & 255; }
+    for (const k of [0, 3]) for (let i = 0; i < total; i++) { const g = planes[(k + 1) * total + i]; for (const q of [k, k + 2]) { let d = Math.round((planes[q * total + i] - g) / 4) * 4; while (g + d > 255) d -= 4; while (g + d < 0) d += 4; planes[q * total + i] = d & 255; } }
     for (let k = 7; k < 15; k++) for (let i = 0; i < total; i++) planes[k * total + i] = Math.min(252, Math.round(planes[k * total + i] / 4) * 4);
     const delta = new Uint8Array(planes.length); for (let k = 0; k < 15; k++) { let last = 0; for (let i = 0; i < total; i++) { const v = planes[k * total + i]; delta[k * total + i] = v - last; last = v; } }
     const head = Buffer.from(JSON.stringify({ v: 1, verts: nv, tris: M.tris, sum: check(M), range, grid: pr.n })), len = Buffer.alloc(4); len.writeUInt32LE(head.length); const bin = zlib.gzipSync(Buffer.concat([len, head, Buffer.from(delta.buffer)]), { level: 9 }); fs.writeFileSync(`${OUT}/${r.id}.bin`, bin);

@@ -99,7 +99,7 @@ export class Walker {
     const { graph, rnd } = this.ctx, list = graph.successors(last, FOOT_MASK, this.buf), from = graph.edge(last);
     const d = this.ctx.pick(list, d => {
       const e = graph.edge(d), a = Math.abs(wrap(graph.headStart[d] - graph.headEnd[last]));
-      if (graph.blocked(e.i) || e.tunnel || (e.private && e.cls !== Cls.Sidewalk)) return 0;
+      if (graph.blocked(e.i) || (e.tunnel && !e.low) || (e.private && e.cls !== Cls.Sidewalk)) return 0;
       let k = a < 0.6 ? 3 : a < 1.9 ? 1.2 : 0.25;
       if (isDrive(e.cls)) { if (e.cls === Cls.Residential) k *= isDrive(from.cls) ? 0.8 : e.sidewalk && e.sidewalk !== 'no' && e.sidewalk !== 'separate' ? 0.5 : 0.12; else k *= isDrive(from.cls) ? 0.15 : 0.03; }
       else if (isDrive(from.cls)) k *= 4;

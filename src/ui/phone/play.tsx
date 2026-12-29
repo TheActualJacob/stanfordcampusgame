@@ -1,9 +1,9 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PartyGame } from '../api';
 import type { Best } from '../logic/album';
 import { clean, clock, distance } from '../logic/format';
-import { count, golfTotals, partyFromNet, toPar } from '../logic/play';
+import { count, golfTotals, notFree, partyFromNet, toPar } from '../logic/play';
 import { useEnv, useSignal, useTick } from '../menus/host';
 import { Btn, Icon, Rows, Tabs } from '../menus/kit';
 import { Empty } from './apps';
@@ -18,8 +18,13 @@ function Picture({ id, alt }: { id: number; alt: string }) {
   return url ? <img src={url} alt={alt} draggable={false} /> : <i class="nopic"><Icon n="picture" /></i>;
 }
 
+type Subject = { id: string; name: string; hint?: string; kind?: string };
+const KINDS: Record<string, string> = { landmark: 'Places', vehicle: 'Vehicles', animal: 'Animals', sky: 'Sky', person: 'People', friend: 'Friends', thing: 'Odds and ends' };
+/** Missing subjects under a heading per kind, when the camera tells the kinds apart. */
+function byKind(l: Subject[]): [string, Subject[]][] { const m = new Map<string, Subject[]>(); for (const s of l) { const k = s.kind ? KINDS[s.kind] ?? KINDS.thing : ''; m.get(k)?.push(s) ?? m.set(k, [s]); } return [...m]; }
+
 export function AlbumApp() {
-  const { core } = useEnv(), a = core.album, all = core.feeds.get('album')?.subjects ?? [], [tab, setTab] = useState<'best' | 'missing' | 'all'>(Object.keys(a.best).length || all.length ? 'best' : 'all'), [open, setOpen] = useState<number | null>(null); useTick(2000); useSignal(core.changed);
+  const { g, core } = useEnv(), a = core.album, known = useMemo(() => g.gadgets.photo?.list() ?? [], []), all = core.feeds.get('album')?.subjects ?? known, [tab, setTab] = useState<'best' | 'missing' | 'all'>(Object.keys(a.best).length || all.length ? 'best' : 'all'), [open, setOpen] = useState<number | null>(null); useTick(2000); useSignal(core.changed);
   const best = Object.entries(a.best).sort((x, y) => y[1].score - x[1].score) as [string, Best][], missing = a.missing(all), shot = open === null ? null : a.shots.find(s => s.id === open);
   if (shot) {
     const save = async () => { const b = await Pictures.blob(shot.id); if (!b) return; const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = `farm-run-${shot.id}.jpg`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }, prized = best.some(([, b]) => b.shot === shot.id);
@@ -30,7 +35,7 @@ export function AlbumApp() {
   const tile = (key: string | number, id: number, name: string, score?: number) => <button type="button" class="photo-tile" key={key} aria-label={`${name}${score === undefined ? '' : `, ${Math.round(score)} points`}`} onClick={() => a.shots.some(s => s.id === id) && setOpen(id)}><Picture id={id} alt="" /><span>{name}</span>{score !== undefined && <b class="num">{Math.round(score)}</b>}</button>;
   return <div class="scroll album">{(all.length > 0 || best.length > 0) && <Head n={best.length} of={all.length || undefined}>subjects found</Head>}{tabs.length > 1 && <Tabs<'best' | 'missing' | 'all'> list={tabs} value={tab} onChange={v => setTab(v)} />}
     {tab === 'best' && (best.length ? <Rows of="div" cls="photos" per={4}>{best.map(([k, b]) => tile(k, b.shot, b.name, b.score))}</Rows> : <Empty icon="camera">Nothing yet. Point the camera at something worth keeping.</Empty>)}
-    {tab === 'missing' && (missing.length ? <Rows cls="ticks">{missing.map(s => <li key={s.id}><i /><div><strong>{clean(s.name, 60)}</strong>{s.hint && <small>{clean(s.hint, 120)}</small>}</div></li>)}</Rows> : <Empty icon="trophy">You have photographed everything. Go outside, or stay in, you have earned it.</Empty>)}
+    {tab === 'missing' && (missing.length ? <Rows cls="ticks">{byKind(missing).flatMap(([k, l]) => [...(k ? [<li class="head" key={'h' + k}><h3>{k}</h3></li>] : []), ...l.map(s => <li key={s.id}><i /><div><strong>{clean(s.name, 60)}</strong>{s.hint && <small>{clean(s.hint, 120)}</small>}</div></li>)])}</Rows> : <Empty icon="trophy">You have photographed everything. Go outside, or stay in, you have earned it.</Empty>)}
     {tab === 'all' && (a.shots.length ? <Rows of="div" cls="photos" per={4}>{a.shots.map(s => tile(s.id, s.id, s.names[0] ?? clock(s.tod), s.score))}</Rows> : <Empty icon="camera">No photos yet.</Empty>)}</div>;
 }
 
@@ -54,11 +59,14 @@ export function CollectionsApp() {
   return <div class="scroll">{sets.map((q, i) => <Btn key={q.id} first={i === 0} kind="row" icon={q.icon ?? 'grid'} right={<span class="num">{count(q)} of {q.items.length}</span>} onClick={() => setOpen(q.id)}>{clean(q.name, 40)}</Btn>)}</div>;
 }
 
-export function PartyApp({ toLobby }: { toLobby(): void }) {
+export function PartyApp({ toLobby, close }: { toLobby(): void; close(): void }) {
   const { g, core } = useEnv(), n = g.net, feed = core.feeds.get('party'); useTick(500);
-  const old = partyFromNet(n, id => clean(n.players.get(id)?.name, 20) || 'Player'), games: PartyGame[] = [...(feed?.games ?? []), ...old.games], live = games.filter(q => q.state !== 'idle'), idle = games.filter(q => q.state === 'idle'), here = Math.max(1, n.players.size), mine = (q: PartyGame) => (old.games.includes(q) ? old : feed!);
-  if (!n.active) return <div class="scroll"><div class="emptybox"><Icon n="party" /><p>Party games are for two or more. Open a session and send a friend the code.</p><Btn first kind="primary" onClick={toLobby}>Play with friends</Btn></div>{games.length > 0 && <ul class="party">{idle.map(q => <li key={q.id}><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong>{q.desc && <small>{clean(q.desc, 140)}</small>}</div></li>)}</ul>}</div>;
-  const row = (q: PartyGame) => { const short = Math.max(0, (q.min ?? 2) - here); return <li key={q.id}><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong><small>{q.state === 'idle' ? (short ? `Needs ${short} more` : clean(q.desc, 140)) : `${q.state === 'lobby' ? 'Starting soon' : 'Playing now'}${q.players?.length ? `: ${q.players.map(p => clean(p, 16)).slice(0, 6).join(', ')}` : ''}`}</small></div>
-    {q.state === 'idle' ? <Btn disabled={short > 0} onClick={() => mine(q).start(q.id)}>Start</Btn> : q.joined ? <Btn onClick={() => mine(q).leave(q.id)}>Leave</Btn> : <Btn kind="primary" onClick={() => mine(q).join(q.id)}>Join</Btn>}</li>; };
-  return <div class="scroll">{live.length > 0 && <section><h3>Going on now</h3><ul class="party">{live.map(row)}</ul></section>}<section><h3>Start a game</h3><ul class="party">{idle.map(row)}</ul></section><p class="muted pad">{here === 1 ? 'You are the only one here so far.' : `${here} of you are here.`} Everybody joins by choice.</p></div>;
+  const own = partyFromNet(n, id => clean(n.players.get(id)?.name, 20) || 'Player'), games: PartyGame[] = [...(feed?.games ?? []), ...own.games], live = games.filter(q => q.state !== 'idle'), idle = games.filter(q => q.state === 'idle'), here = Math.max(1, n.players.size), from = (q: PartyGame) => (own.games.includes(q) ? own : feed!), why = notFree(g);
+  // The game takes over the player when it begins: put the phone away.
+  const playing = live.some(q => q.party && q.joined && q.state === 'running'), was = useRef(playing); useEffect(() => { if (playing && !was.current) close(); was.current = playing; }, [playing]);
+  if (!n.active) return <div class="scroll"><div class="emptybox"><Icon n="party" /><p>Party games are for two or more. Open a session and send a friend the code.</p><Btn first kind="primary" onClick={toLobby}>Play with friends</Btn></div>{idle.length > 0 && <ul class="party">{idle.map(q => <li key={q.id}><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong>{q.desc && <small>{clean(q.desc, 140)}</small>}</div></li>)}</ul>}</div>;
+  const now = (q: PartyGame) => <li key={q.id} class="live"><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong><small>{q.state === 'lobby' ? (q.startsIn !== undefined ? `Starts in ${q.startsIn} s` : 'Starting soon') : 'Playing now'}{q.players?.length ? `. ${q.players.map(p => clean(p, 16)).slice(0, 6).join(', ')}${q.players.length > 6 ? ` and ${q.players.length - 6} more` : ''}` : ''}</small>
+    <div class="pair">{q.joined ? <Btn onClick={() => from(q).leave(q.id)}>Leave</Btn> : <Btn kind="primary" disabled={!!q.party && !!why} onClick={() => from(q).join(q.id)}>Join</Btn>}{q.boss && q.state === 'lobby' && (q.players?.length ?? 0) > 1 && from(q).go && <Btn kind="primary" onClick={() => from(q).go!(q.id)}>Start now</Btn>}{q.boss && from(q).cancel && <Btn onClick={() => from(q).cancel!(q.id)}>Call it off</Btn>}</div></div></li>;
+  const later = (q: PartyGame) => { const short = Math.max(0, (q.min ?? 2) - here), no = short ? `Needs ${short} more` : q.party && why ? why : ''; return <li key={q.id}><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong><small>{no || clean(q.desc, 140)}</small></div><Btn disabled={!!no} onClick={() => from(q).start(q.id)}>Open</Btn></li>; };
+  return <div class="scroll">{live.length > 0 && <section><h3>Going on now</h3><ul class="party">{live.map(now)}</ul></section>}{idle.length > 0 && <section><h3>Open a game</h3><ul class="party">{idle.map(later)}</ul></section>}<p class="muted pad">{here === 1 ? 'You are the only one here so far.' : `${here} of you are here.`} Everybody joins by choice.</p></div>;
 }

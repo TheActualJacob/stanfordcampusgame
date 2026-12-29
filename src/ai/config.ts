@@ -2,16 +2,16 @@
 export const TRAFFIC = {
   /** Most AI-driven cars this client keeps alive at density 1, high quality. */
   maxCars: 26,
-  maxBikes: 9,
+  maxBikes: 14,
   maxParked: 26,
   maxParkedBikes: 10,
   spawnMin: 90,
   spawnMax: 240,
   /** Bikes and carts are small, so they may appear a bit closer. */
   bikeSpawnMin: 60,
-  bikeSpawnMax: 150,
+  bikeSpawnMax: 135,
   keep: 285,
-  keepBike: 190,
+  keepBike: 172,
   parkedSpawn: 135,
   parkedKeep: 165,
   /** Nothing appears inside the camera frustum closer than this unless a building hides it. */

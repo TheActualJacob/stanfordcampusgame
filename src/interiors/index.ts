@@ -5,12 +5,16 @@
 import * as THREE from 'three';
 import type { Game, InteriorDef, InteriorsApi, SystemFactory } from '../core/types';
 import './api';
+import { ARRIVE, Deck } from './deck';
 import { ENTRIES } from './doors';
 import { RoomLight } from './light';
 import { loadLight, Place, type Baked } from './place';
 import type { Own, Plan, RoomFile } from './plan';
 import { ROOM, roomMaterial } from './surface';
+import { material as library } from '../materials/index';
+import { Mirrors } from './mirror';
 import { Views } from './view';
+import { Fleet } from './fleet';
 import { Links } from './links';
 import { Deeds } from './deeds';
 
@@ -18,9 +22,12 @@ const TOP = -220, STOREY = 44, tick = () => new Promise<void>(r => setTimeout(r,
 interface Item { id: string; name: string; door: { x: number; z: number; heading: number }; room?: string; def?: InteriorDef; origin: THREE.Vector3 }
 
 const factory: SystemFactory = (g: Game) => {
-  const gpu = typeof (g.renderer as any)?.getContext === 'function', items = new Map<string, Item>(), root = new THREE.Group(), light = new RoomLight(g, root), views = new Views(g), links = new Links(g); root.name = 'interiors'; root.visible = false;
-  let rooms: Promise<{ ROOMS: RoomFile[] }> | null = null, mat: THREE.Material | null = null, art: Promise<THREE.Texture> | null = null, now: { item: Item; place: Place; plan: Plan; custom?: Awaited<ReturnType<InteriorDef['build']>> } | null = null, busy = false, slow = 0, warmed = false; const prompts: (() => void)[] = [], bakes = new Map<string, Promise<Baked | null>>();
-  const deeds = new Deeds(g, links, light, () => api.exit());
+  const gpu = typeof (g.renderer as any)?.getContext === 'function', items = new Map<string, Item>(), root = new THREE.Group(), light = new RoomLight(g, root), views = new Views(g), mirrors = new Mirrors(g), links = new Links(g), fleet = new Fleet(g); root.name = 'interiors'; root.visible = false;
+  let rooms: Promise<{ ROOMS: RoomFile[] }> | null = null, mat: THREE.Material | null = null, art: Promise<THREE.Texture> | null = null, now: { item: Item; place: Place; plan: Plan; custom?: Awaited<ReturnType<InteriorDef['build']>> } | null = null, busy = false, slow = 0, warmed = false; const prompts: (() => void)[] = [], bakes = new Map<string, Promise<Baked | null>>(), faded = new Set<{ fade?: number }>();
+  let arrive: string | null = null; /* the spot where the player appears instead of the door */
+  const deck = new Deck(g, async () => { arrive = 'lift'; await api.enter('tower'); }), deeds = new Deeds(g, links, light, () => api.exit(), () => lift());
+  /** Up: the bronze doors slide open, then dark, then daylight. */
+  async function lift() { const l = now?.place.moving.get('liftA'), r = now?.place.moving.get('liftB'), c = g.player.char; if (!now || busy) return; g.player.lock('interiors:lift'); try { c.face(Math.PI / 2); g.audio.play('notify', { volume: .5 }); if (l && r) { const x0 = l.position.x, x1 = r.position.x, t0 = performance.now(); for (let k = 0; k < 1;) { k = Math.min(1, (performance.now() - t0) / 1100); const s = k * k * (3 - 2 * k) * .92; l.position.x = x0 + s; r.position.x = x1 - s; await new Promise<void>(q => requestAnimationFrame(() => q())); } } } finally { g.player.unlock('interiors:lift'); } await api.leaveTo!(ARRIVE.x, ARRIVE.y, ARRIVE.z, ARRIVE.heading); }
 
   /** Rooms are stacked by id, so every player finds the same one in the same place. */
   const slot = (id: string) => { const l = [...Object.keys(ENTRIES)]; let i = l.indexOf(id); if (i < 0) { i = l.length; for (const k of items.keys()) { if (k === id) break; if (!ENTRIES[k]) i++; } } return i; };
@@ -33,13 +40,13 @@ const factory: SystemFactory = (g: Game) => {
     async enter(id) {
       const item = items.get(id), c = g.player.char; if (!item || busy || api.current === id || !c || c.dead || g.missions.active && links.blocks(id)) return; busy = true; g.player.lock('interiors'); const from = now;
       try {
-        const make = plan(item); if (c.vehicle) await g.characters.alight(c, { instant: true }); await g.ui.fade(1, 380); c.move(0, 0); if (from) shut(); const { plan: p, custom, baked } = await make; const place = new Place(g, p, item.origin, gpu ? mat : null); await tick(); if (gpu) { place.build(baked); await tick(); } if (custom) place.root.add(custom.object);
-        if (gpu && p.view) { views.build(p, place.root, item.origin); await views.shoot(p, g.map.height(p.view.x, p.view.z)); } place.solids(); root.add(place.root); root.visible = true; now = { item, place, plan: p, custom }; place.show(links.own()); g.env.setInterior(true); if (gpu) { light.enter(p, item.origin); views.tick(); light.setMean(place.sample(ROOM.uInEye.value)); }
-        const at = new THREE.Vector3(...p.spawn).add(item.origin); at.y += .02; api.current = id; stand(at, p.heading); custom?.onEnter?.(); deeds.open(p, item.origin, place); g.events.emit('interior', { id }); await ready();
-      } catch (e) { console.error('[interiors] enter', id, e); if (now) await leave(false); } finally { await g.ui.fade(0, 480); g.player.unlock('interiors'); busy = false; }
+        const make = plan(item); if (c.vehicle) await g.characters.alight(c, { instant: true }); await g.ui.fade(1, 380); c.move(0, 0); if (from) shut(true); const { plan: p, custom, baked } = await make; const place = new Place(g, p, item.origin, gpu ? mat : null); await tick(); if (gpu) { place.build(baked); place.glass(library(g, 'glass_clear', { weather: 0 })); await tick(); } if (custom) place.root.add(custom.object);
+        if (gpu && p.view) { views.build(p, place.root, item.origin); await views.shoot(p); } if (gpu) mirrors.build(p, place.root, item.origin); place.solids(); root.add(place.root); root.visible = true; now = { item, place, plan: p, custom }; place.show(links.own()); if (p.bays) fleet.open(place.root, item.origin, p.bays, links.own()); g.env.setInterior(true); if (gpu) { light.enter(p, item.origin); views.tick(); light.setMean(place.sample(ROOM.uInEye.value)); }
+        const from2 = arrive ? p.spots.find(s => s.id === arrive) : undefined; arrive = null; const at = new THREE.Vector3(...(from2?.stand ?? p.spawn)).add(item.origin); at.y += .02; api.current = id; stand(at, from2?.heading ?? p.heading); custom?.onEnter?.(); deeds.open(p, item.origin, place); g.events.emit('interior', { id }); await ready();
+      } catch (e) { console.error('[interiors] enter', id, e); if (now) await leave(true); else if (api.current) { api.current = null; g.events.emit('interior', { id: null }); await g.player.teleport(item.door.x + Math.cos(item.door.heading), item.door.z + Math.sin(item.door.heading), item.door.heading); } } finally { await g.ui.fade(0, 480); g.player.unlock('interiors'); busy = false; }
     },
     async exit() { if (busy || !now) return; busy = true; g.player.lock('interiors'); try { await g.ui.fade(1, 320); await leave(true); } catch (e) { console.error('[interiors] exit', e); } finally { await g.ui.fade(0, 480); g.player.unlock('interiors'); busy = false; } },
-    /** Where the player is, for other systems and tests. */ get room() { return now ? { id: now.item.id, origin: now.item.origin, plan: now.plan } : null; }, list: () => [...items.values()].map(i => ({ id: i.id, name: i.name, door: i.door })), light: k => { if (k !== undefined) light.lampsOn = k; return light.level > .5; },
+    /** Where the player is, for other systems and tests. */ get room() { return now ? { id: now.item.id, origin: now.item.origin, plan: now.plan } : null; }, list: () => [...items.values()].map(i => ({ id: i.id, name: i.name, door: i.door })), refresh: () => { if (now && gpu) views.refresh(light, true); }, light: k => { if (k !== undefined) light.lampsOn = k; return light.level > .5; },
     /** The room opens on another side: used by the lift. */ async leaveTo(x, y, z, heading) { if (!now || busy) return; busy = true; g.player.lock('interiors'); try { await g.ui.fade(1, 420); shut(); stand(new THREE.Vector3(x, y + .03, z), heading); await settle(x, z); } finally { await g.ui.fade(0, 700); g.player.unlock('interiors'); busy = false; } },
   };
   g.interiors = api;
@@ -57,23 +64,26 @@ const factory: SystemFactory = (g: Game) => {
   /** Dark until every program and picture of the room is there, at most three seconds. */
   async function ready() { if (!gpu) return tick(); const gate = (g as any).shaders, t0 = performance.now(); let clean = 0; while (performance.now() - t0 < 3000 && clean < 3) { await new Promise<void>(r => requestAnimationFrame(() => r())); clean = !gate || gate.skipped === 0 ? clean + 1 : 0; } }
   async function settle(x: number, z: number) { const t0 = performance.now(); while (!g.ground.ready(x, z, 40) && performance.now() - t0 < 8000) await new Promise(r => setTimeout(r, 40)); for (let i = 0; i < (gpu ? 4 : 1); i++) await new Promise<void>(r => (gpu ? requestAnimationFrame(() => r()) : setTimeout(r, 0))); }
-  /** Takes the room away without moving anybody. */
-  function shut() { if (!now) return; const n = now; deeds.close(); n.custom?.onExit?.(); g.player.camera.shot(null); views.dispose(); light.leave(); n.place.dispose(); root.visible = false; now = null; api.current = null; g.env.setInterior(false); g.events.emit('interior', { id: null }); }
+  /** Takes the room away without moving anybody. `next`: straight into another room, so the player stays indoors for everybody else. */
+  function shut(next = false) { if (!now) return; const n = now; deeds.close(); n.custom?.onExit?.(); g.player.camera.shot(null); for (const q of faded) q.fade = 1; faded.clear(); views.close(); mirrors.close(); fleet.clear(); light.leave(); n.place.dispose(); root.visible = false; now = null; g.env.setInterior(false); if (!next) { api.current = null; g.events.emit('interior', { id: null }); } }
   async function leave(move: boolean) { const i = now!.item, d = i.door; shut(); if (move) { await g.player.teleport(d.x + Math.cos(d.heading) * .9, d.z + Math.sin(d.heading) * .9, d.heading); g.player.camera.yaw = d.heading; await settle(d.x, d.z); } }
 
   return {
     id: 'interiors',
     init() { if (gpu) { mat = roomMaterial(g); } },
     start() {
-      if (gpu) { g.scene.add(root); light.install(); } for (const [id, e] of Object.entries(ENTRIES)) { const it = add(id, e.name, e.door, { room: e.room }); if (!e.quiet) prompts.push(g.interact.add({ pos: spot(it), r: 1.9, priority: 3, label: () => (busy || api.current ? null : links.label(id, e)), use: () => void links.use(id, e, () => api.enter(id)) })); } links.start(api);
+      if (gpu) { g.scene.add(root); light.install(); } const linked = links.start(api); for (const [id, e] of Object.entries(ENTRIES)) { const it = add(id, e.name, e.door, { room: e.room }); if (!linked.has(id)) prompts.push(g.interact.add({ pos: spot(it), r: 1.9, priority: 3, label: () => (busy || api.current ? null : links.label(id, e)), use: () => void links.use(id, e, () => api.enter(id)) })); } deck.start(); if (g.params.has('full')) Object.assign(api, { __deck: deck });
       const dev = g.params.get('inside'); if (dev) void (async () => { while (g.state !== 'playing' || !g.player.char) await new Promise(r => setTimeout(r, 50)); const it = items.get(dev); if (it) await g.player.teleport(it.door.x + Math.cos(it.door.heading), it.door.z + Math.sin(it.door.heading), it.door.heading); await api.enter(dev); (globalThis as any).__room = { ready: true, api, light, shot: (p: number[], l: number[], fov = 60) => g.player.camera.shot({ pos: new THREE.Vector3(...p as [number, number, number]).add(now!.item.origin), look: new THREE.Vector3(...l as [number, number, number]).add(now!.item.origin), fov }) }; })();
     },
     update(dt) {
-      if (!now) { near(dt); return; } const c = g.player.char; if (!busy && c && c.pos.distanceTo(now.item.origin) > 60) { shut(); return; } // somebody else moved the player: a mission, a race, a respawn
-      deeds.update(dt); now.custom?.update?.(dt); if (gpu) { light.tick(dt); views.tick(); if ((slow -= dt) <= 0) { slow = .25; const e = ROOM.uInEye.value, mean = now.place.sample(e), here = c ? now.place.sample(c.pos.clone().setY(c.pos.y + 1.1)) : mean; light.setMean(mean); const want = Math.max(.35, Math.min(2, here / Math.max(mean, .02))); light.local += (want - light.local) * .35; now.place.show(links.own()); } }
+      deck.update(dt); if (!now) { near(dt); return; } const c = g.player.char; if (!busy && c && c.pos.distanceTo(now.item.origin) > 60) { shut(); return; } // somebody else moved the player: a mission, a race, a respawn
+      deeds.update(dt); now.custom?.update?.(dt); if (gpu) { light.tick(dt); views.tick(); if ((slow -= dt) <= 0) { slow = .25; const e = ROOM.uInEye.value, mean = now.place.sample(e), here = c ? now.place.sample(c.pos.clone().setY(c.pos.y + 1.1)) : mean; light.setMean(mean); const want = Math.max(.35, Math.min(2, here / Math.max(mean, .02))); light.local += (want - light.local) * .35; const own = links.own(); now.place.show(own); if (now.plan.bays) fleet.open(now.place.root, now.item.origin, now.plan.bays, own); } }
     },
-    dispose() { shut(); for (const f of prompts) f(); light.dispose(); links.dispose(); (mat as THREE.Material | null)?.dispose(); },
+    late() { if (!now || !gpu) return; if (!busy) { if (deeds.window) views.live(light); else views.refresh(light); } close(); mirrors.draw(); },
+    dispose() { shut(); views.dispose(); for (const f of prompts) f(); light.dispose(); links.dispose(); deck.dispose(); (mat as THREE.Material | null)?.dispose(); },
   };
+  /** In a small room the camera ends up inside people. They dissolve before it gets there, the player too, except in first person. */
+  function close() { const cam = g.camera.position, me = g.player.char, first = g.player.camera.mode === 'first'; for (const c of g.characters.all) { const p = c.object.position, dx = cam.x - p.x, dz = cam.z - p.z, y = Math.max(p.y + .3, Math.min(p.y + 1.68, cam.y)), d = Math.hypot(dx, cam.y - y, dz), q = c as { fade?: number }; if (q.fade === undefined) continue; if (d < .85 && !(first && c === me)) { const t = Math.max(0, (d - .42) / .43); q.fade = t * t * (3 - 2 * t); faded.add(q); } else if (faded.delete(q)) q.fade = 1; } }
   /** Builds the two programs of the rooms ahead of time, without holding up a frame. */
   function warm() { if (warmed || !mat) return; warmed = true; const q = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), mat); q.castShadow = q.receiveShadow = true; q.name = 'interior'; (g as any).shaders?.warm?.(q); }
   /** Fetches the light of a room while the player is still walking up to its door. */

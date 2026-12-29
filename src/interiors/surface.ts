@@ -43,7 +43,10 @@ FrS in_cork(vec2 uv, vec2 dx, vec2 dy, float fw, float seed){ FrS s = in_flat();
 FrS in_tile(vec2 uv, vec2 dx, vec2 dy, float fw, float seed, float size, float row){ vec2 z = vec2(size, size * row), q = uv / z; q.x += row < 1. ? .5 * mod(floor(q.y), 2.) : 0.; vec2 i = floor(q), f = q - i, e = min(f, 1. - f) * z; vec3 h = fr_h3(ivec2(i), seed); float m = min(e.x, e.y), gap = fr_line(m, .0016, fw), so = exp(-max(m - .0016, 0.) / .002) * min(1., .003 / fw); vec2 sg = sign(.5 - f) * vec2(e.x < e.y ? 1. : 0., e.x < e.y ? 0. : 1.); FrS s = in_flat(); s.n = -sg * so * .5 + (h.xy - .5) * .02; s.c = vec3(.92 + .16 * h.z) * mix(vec3(1.), vec3(.55, .53, .5), gap); s.r = gap * .5; s.a = 1. - gap * .35; return s; }
 FrS in_leaf(vec2 uv, float par){ FrS s = in_flat(); float mid = abs(uv.y - .5), v = abs(fract(uv.x * 7. - mid * 5.) - .5); s.c = vec3(1. + .28 * (1. - smoothstep(.0, .05, mid)) + .1 * (1. - smoothstep(.02, .14, v))) * (.86 + .2 * uv.x); s.n = vec2((smoothstep(.0, .2, v) - .5) * .12, 0.); return s; }
 FrS in_leather(vec2 uv, vec2 dx, vec2 dy, float fw, float seed){ FrS s = in_flat(); vec2 p = uv / .003; float k = 1. - smoothstep(.3, 1., fw / .003), n = in_n(p), m = in_n(p + vec2(.5, 0.)); vec4 g = fr_g(uv + seed, dx, dy, .6); s.n = vec2(n - m, in_n(p + vec2(0., .5)) - n) * .4 * k; s.c = vec3(1. + (g.y - .5) * .3 - .15 * k * (.5 - n)); s.r = (g.z - .5) * .3; return s; }
-FrS in_denim(vec2 uv, vec2 dx, vec2 dy, float fw, float seed){ FrS s = in_flat(); const float T = .0016; float k = 1. - smoothstep(.3, 1., fw / T), w = sin((uv.x + uv.y) / T * 6.283); vec4 g = fr_g(uv + seed, dx, dy, .5); s.c = vec3(1. + .22 * w * k) * mix(vec3(1.), vec3(1.5, 1.45, 1.35), smoothstep(.5, .9, g.y) * .35); s.n = vec2(w, w) * .12 * k; return s; }
+FrS in_denim(vec2 uv, vec2 dx, vec2 dy, float fw, float seed){ FrS s = in_flat(); const float T = .0016; float k = 1. - smoothstep(.3, 1., fw / T), w = sin((uv.x + uv.y) / T * 6.283); vec4 g = fr_g(uv + seed, dx, dy, .5); s.c = vec3(1. + .22 * w * k) * mix(vec3(1.), vec3(1.5, 1.45, 1.35), smoothstep(.5, .9, g.y) * .35); s.n = vec2(w, w) * .12 * k; return s; }`;
+
+/** Goes in after three's own environment code. */
+const MIRROR = /* glsl */`
 /** The room seen in a surface: the cube was taken from one point, so shift it by where the reflected ray meets the walls. */
 vec3 in_mirror(vec3 N, vec3 V, float rough, vec3 wp){
   vec3 r = reflect(-V, N); r = normalize(mix(r, N, rough * rough * rough * rough)); vec3 iv = 1. / (r + vec3(1e-5)), a = (uInMax - wp) * iv, b = (uInMin - wp) * iv, m = max(a, b); float d = clamp(min(min(m.x, m.y), m.z), .05, 60.); vec3 q = wp + r * d - uInEye;
@@ -61,8 +64,9 @@ const CODE = /* glsl */`{
   else if (S == 8) { mtS = in_flat(); vec4 g = fr_g(mtUv + mtSeed, mtDx, mtDy, .3); mtS.n = (g.yz - .5) * .05; } else if (S == 9) mtS = in_card(mtUv, mtDx, mtDy, mtFw, mtSeed); else if (S == 10 || S == 21) { mtS = in_flat(); diffuseColor.rgb *= texture2D(uInArt, mtUv, uEnv[12].z).rgb; if (P > .5 && S == 10) { vec2 q = mtUv * vec2(90., 128.) * 8.; float k = 1. - smoothstep(.3, 1.2, length(fwidth(q))); mtS.n = vec2(sin(q.x * 6.283), sin(q.y * 6.283)) * .3 * k; mtS.c = vec3(1. - .16 * k * (.5 + .5 * sin(q.x * 6.283) * sin(q.y * 6.283))); } if (S == 21) { mtEmit = diffuseColor.rgb * P * uInGlow.y; diffuseColor.rgb = vec3(.02); } }
   else if (S == 11) mtS = in_leaf(mtUv, P); else if (S == 12) mtS = in_tile(mtUv, mtDx, mtDy, mtFw, mtSeed, .05 + .35 * floor(P * 16.) / 16., fract(P * 16.) > .5 ? .5 : 1.); else if (S == 13) { mtS = fr_concrete(mtUv, mtDx, mtDy, mtFw, mtSeed, vec2(0.)); mtS.n *= .5; base = .86; } else if (S == 14) { mtS = fr_terrazzo(mtUv, mtDx, mtDy, mtFw, mtSeed); base = .26; } else if (S == 15) { mtS = fr_marble(mtUv, mtDx, mtDy, mtFw, mtSeed); base = .22; }
   else if (S == 16) { mtS = fr_brick(mtUv, mtDx, mtDy, mtFw, mtSeed, vec2(.2125, .0765)); base = .88; } else if (S == 17) mtS = in_cork(mtUv, mtDx, mtDy, mtFw, mtSeed); else if (S == 18) { mtS = in_flat(); mtEmit = vInC.rgb * P * uInGlow.x; } else if (S == 19) { mtS = in_flat(); float l = fract(mtUv.x / .0012), k = 1. - smoothstep(.3, 1., mtFw / .0012); mtS.c = vec3(1. - .25 * k * step(.7, l)); } else if (S == 20) mtS = in_leather(mtUv, mtDx, mtDy, mtFw, mtSeed);
-  else if (S == 22) { mtS = fr_ashlar(mtUv, mtDx, mtDy, mtFw, mtSeed, vec2(.62, .30), .5); base = .9; } else if (S == 23) mtS = in_parquet(mtUv, mtDx, mtDy, mtFw, mtSeed); else if (S == 24) mtS = in_denim(mtUv, mtDx, mtDy, mtFw, mtSeed); else mtS = in_flat();
+  else if (S == 22) { if (P > .5) mtS = fr_ashlar(mtUv, mtDx, mtDy, mtFw, mtSeed, vec2(.62, .30), .5); else { mtS = fr_dressed(mtUv, mtDx, mtDy, mtFw, mtSeed, .22); mtS.c = mix(vec3(1.), mtS.c, .7); } base = .9; } else if (S == 23) mtS = in_parquet(mtUv, mtDx, mtDy, mtFw, mtSeed); else if (S == 24) mtS = in_denim(mtUv, mtDx, mtDy, mtFw, mtSeed); else mtS = in_flat();
   mtS.r = clamp(vInC.a + (mtS.r - base), .05, 1.);
+  mtShade = smoothstep(.0, .07, dot(mtWn, uEnv[0].xyz)); mtGloss = mtShade; /* light that only grazes a wall turns into glitter */
 }`;
 
 const strip = (src: string) => { const a = src.indexOf('#if ( NUM_POINT_LIGHTS > 0 )'), b = src.indexOf('#if ( NUM_SUN_LIGHTS'), c = src.indexOf('#if ( NUM_DIR_LIGHTS'); const e = b > 0 ? b : c; return a > 0 && e > a ? src.slice(0, a) + src.slice(e) : src; };
@@ -77,23 +81,24 @@ attribute vec4 aCol; attribute vec4 aMat; attribute vec4 aSky; attribute vec4 aL
       .replace('#include <fog_vertex>', `#include <fog_vertex>
 { vec3 c = aCol.rgb; vInC = vec4(c * (c * (c * .305306011 + .682171111) + .012522878), aCol.a); vInM = aMat.xyz; vec3 k = aSky.rgb, l = aLamp.rgb; vec4 a = aSunA * aSunA, b = aSunB * aSunB; vInE = k * k * uInRange.x * uInSky + l * l * uInRange.y * uInLamp + aSky.a * aSky.a * uInRange.z * uInAcc + (dot(a, uInHour[ 0 ]) + dot(b, uInHour[ 1 ])) * uInRange.w * uInSun; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', () => strip(THREE.ShaderChunk.lights_fragment_begin))
+      .replace('#include <lights_physical_pars_fragment>', () => `#include <lights_physical_pars_fragment>\n${MIRROR}`)
       .replace('#include <lights_fragment_maps>', /* glsl */`
 #if defined( RE_IndirectDiffuse )
 irradiance += vInE;
 #endif
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
-{ vec3 N = normalize((vec4(normal, 0.) * viewMatrix).xyz), V = normalize(cameraPosition - vMtWp); float lit = dot(vInE, vec3(.2126, .7152, .0722)) / max(uInMean, 1e-4); radiance += in_mirror(N, V, material.roughness, vMtWp) * mix(1., clamp(lit * 1.2, .12, 1.), .35 + .65 * material.roughness); }
+{ vec3 N = normalize((vec4(normal, 0.) * viewMatrix).xyz), V = normalize(cameraPosition - vMtWp); float lit = dot(vInE, vec3(.2126, .7152, .0722)) / max(uInMean, 1e-4); float open = clamp(lit * 1.2, .12, 1.); open = mix(open, sqrt(open), metalnessFactor); radiance += in_mirror(N, V, material.roughness, vMtWp) * mix(1., open, .35 + .65 * material.roughness) + vInE * (.12 * metalnessFactor); }
 #endif`);
   };
   return applySurface(g, m, { id: 'interior', blocks: `${MASONRY}\n${TIMBER}\n${METALS}\n${FINISHES}\n${INDOOR}`, code: CODE, uniforms: { uWet: NIL } }, { seed: '0.', weather: 0, porous: 0 });
 }
 
-/** Window panes: the real view outside (view.ts), shifted for where you stand, with the room mirrored faintly in the glass. */
+/** Window panes show the real view outside (view.ts), shifted for where you stand. Beyond the edge of the picture it dissolves instead of smearing. Mirrors use the same program (mirror.ts). */
 export function paneMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
-    name: 'interior window', uniforms: { tView: { value: null }, uMat: { value: new THREE.Matrix4() }, uMid: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uFar: { value: 28 } },
+    name: 'interior window', uniforms: { tView: { value: null }, uMat: { value: new THREE.Matrix4() }, uMid: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uFar: { value: 28 }, uSoft: { value: 0 }, uDirt: { value: 1 } },
     vertexShader: `varying vec3 vP; varying vec3 vN; void main(){ vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `varying vec3 vP; varying vec3 vN; uniform sampler2D tView; uniform mat4 uMat; uniform vec3 uMid; uniform vec3 uGain; uniform float uFar;
-void main(){ vec3 d = normalize(vP - cameraPosition); vec3 p = vP - uMid + d * uFar; vec4 q = uMat * vec4(p, 1.); vec2 uv = clamp(q.xy / max(q.w, .01) * .5 + .5, .002, .998); if (q.w <= 0.) uv = vec2(.5); vec3 c = texture2D(tView, uv, -.5).rgb * uGain; float f = pow(1. - abs(dot(d, vN)), 5.); gl_FragColor = vec4(c * (.9 - .5 * f), 1.); }`,
+    fragmentShader: `varying vec3 vP; varying vec3 vN; uniform sampler2D tView; uniform mat4 uMat; uniform vec3 uMid; uniform vec3 uGain; uniform float uFar; uniform float uSoft; uniform float uDirt;
+void main(){ vec3 d = normalize(vP - cameraPosition); vec3 p = vP - uMid + d * uFar; vec4 q = uMat * vec4(p, 1.); vec2 n = q.xy / max(q.w, .01); float over = max(max(abs(n.x), abs(n.y)) - .985, q.w <= .02 ? 2. : 0.); vec2 uv = clamp(n * .5 + .5, .004, .996); if (q.w <= .02) uv = vec2(.5, .7); vec3 c = textureLod(tView, uv, over > 0. ? min(7., 2.5 + over * 9.) : uSoft).rgb * uGain; float f = pow(1. - abs(dot(d, vN)), 5.); gl_FragColor = vec4(c * (.93 - .5 * f * uDirt), 1.); }`,
   });
 }

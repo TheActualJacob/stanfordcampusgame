@@ -1,12 +1,16 @@
-/** The observation deck of Hoover Tower is the real one: this checks that people can stand and walk on it. */
-import { expect, it } from 'vitest'; import { headless } from './harness'; import landmarks from '../src/world/landmarks/index'; import { loc, wor } from '../src/world/landmarks/frame';
-it('has a floor, a wall round it and room to walk', async () => {
-  const t = await headless([landmarks], { at: [246, -36, 0] }), ph = t.g.physics, C = [276.35, -88.8]; t.run(.1);
-  for (const [name, du, dv] of [['west', -1, 0], ['north', 0, -1], ['east', 1, 0], ['south', 0, 1]] as const) {
-    const [x, z] = wor(C[0] + du * 8.3, C[1] + dv * 8.3), floor = ph.groundY(x, z, 92.5, 0)!, [ox, oz] = wor(C[0] + du * 20, C[1] + dv * 20), d = { x: (ox - x) / 11.7, y: 0, z: (oz - z) / 11.7 }, back = { x: -d.x, y: 0, z: -d.z };
-    let top = 0; for (let h = .1; h < 3; h += .02) if (ph.raycast({ x, y: floor + h, z }, d, 2)) top = h; const behind = ph.raycast({ x, y: floor + .9, z }, back, 8)?.dist ?? 9, wall = ph.raycast({ x, y: floor + .5, z }, d, 3)?.dist ?? 9;
-    if (process.env.SHOW) console.log(name, 'floor', floor.toFixed(3), 'parapet', top.toFixed(2), 'to wall', wall.toFixed(2), 'behind', behind.toFixed(2), 'heading', Math.atan2(d.z, d.x).toFixed(4), x.toFixed(2), z.toFixed(2));
-    expect(Math.abs(floor - 90.77)).toBeLessThan(.05); expect(top).toBeGreaterThan(.9); expect(top).toBeLessThan(1.2); expect(behind).toBeGreaterThan(.8);
-  }
-  expect(loc(...wor(1, 2))[0]).toBeCloseTo(1);
-}, 60000);
+/** The observation deck is a viewpoint and nothing else (docs/PLAY.md, rule 8): people can walk about up there, and there is no way out but the lift. */
+import * as THREE from 'three'; import { beforeAll, describe, expect, it } from 'vitest'; import { headless, type Headless } from './harness';
+import landmarks from '../src/world/landmarks/index'; import vehicles from '../src/vehicles/index'; import characters from '../src/characters/index'; import player from '../src/player/index'; import interiors from '../src/interiors/index'; import { ARRIVE, toWorld } from '../src/interiors/deck'; import { G } from '../src/core/physics';
+describe('observation deck', () => {
+  let t: Headless; const floor = ARRIVE.y; beforeAll(async () => { t = await headless([landmarks, vehicles, characters, player, interiors], { at: [246, -36, 0] }); t.run(.3); await t.flush(); });
+  const put = (u: number, v: number) => { const [x, z] = toWorld(u, v), c = t.g.player.char; c.teleport(new THREE.Vector3(x, floor + .05, z), 0); t.g.focus.copy(c.pos); t.run(.2); }, inside = () => { const p = t.g.player.char.pos, [cx, cz] = toWorld(0, 0); return { r: Math.hypot(p.x - cx, p.z - cz), y: p.y }; };
+  it('has a floor to stand on where the lift opens', () => { put(-2.55, 0); t.run(1); const q = inside(); expect(Math.abs(q.y - floor)).toBeLessThan(.12); expect(q.r).toBeLessThan(3); });
+  it('keeps everybody in, walking, sprinting, jumping and climbing, at all sixteen sides', () => {
+    for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; put(Math.cos(a) * 4.6, Math.sin(a) * 4.6); t.g.player.camera.yaw = a + .2611; t.input.moveY = 1; t.input.hold('sprint'); for (let j = 0; j < 7; j++) { t.input.tap('jump'); t.run(.55); } t.input.moveY = 0; t.input.hold('sprint', false); t.run(.6); const q = inside(); expect(q.r, `side ${k}`).toBeLessThan(6.35); expect(q.y, `side ${k}`).toBeLessThan(floor + .6); expect(q.y, `side ${k}`).toBeGreaterThan(floor - .1); }
+  });
+  it('has no opening a body fits through, from the floor to the top of the arches', () => {
+    const P = t.g.physics; for (let k = 0; k < 64; k++) { const a = k * Math.PI / 32; for (let y = .4; y < 7.2; y += .4) { const [x, z] = toWorld(Math.cos(a) * 4.2, Math.sin(a) * 4.2), [ox, oz] = toWorld(Math.cos(a) * 14, Math.sin(a) * 14), l = Math.hypot(ox - x, oz - z), h = P.spherecast({ x, y: floor + y, z }, { x: (ox - x) / l, y: 0, z: (oz - z) / l }, .22, 6, G.STATIC | G.PROP); expect(h, `${k} ${y.toFixed(1)}`).not.toBeNull(); expect(h!).toBeLessThan(2.9); } }
+  });
+  it('leaves nobody on the terrace outside', () => { const P = t.g.physics; for (const [u, v] of [[8.3, 0], [-8.3, 0], [0, 8.3], [0, -8.3], [7.9, 4], [-7.9, -4]]) { const [x, z] = toWorld(u, v), top = P.raycast({ x, y: 130, z }, { x: 0, y: -1, z: 0 }, 60, G.STATIC | G.PROP); expect(top).not.toBeNull(); expect(top!.point.y, `${u},${v}`).toBeGreaterThan(94); } });
+  it('lets the camera see out', () => { let open = 0; const P = t.g.physics; for (let k = 0; k < 40; k++) { const a = k * Math.PI / 20 + .05, [x, z] = toWorld(Math.cos(a) * 5, Math.sin(a) * 5), [ox, oz] = toWorld(Math.cos(a) * 40, Math.sin(a) * 40), l = Math.hypot(ox - x, oz - z); if (!P.raycast({ x, y: floor + 2, z }, { x: (ox - x) / l, y: .02, z: (oz - z) / l }, 60, G.STATIC | G.GROUND)) open++; } expect(open).toBeGreaterThan(11); });
+}, 90000);

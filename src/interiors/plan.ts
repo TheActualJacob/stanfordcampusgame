@@ -19,11 +19,14 @@ export interface Plan {
   /** Photographic gain of the daylight that comes in. Deep rooms with small windows need more. */ gain?: number; /** and of the lamps */ lampGain?: number;
   /** Clear glass panes (own draw call). */ glass?: Mesh;
   /** Shows and hides parts for what the player owns. */ state?: (own: Own) => Record<string, boolean>;
-  /** Where the camera that films the view outside stands: world metres, height above the ground. */ view?: { x: number; y: number; z: number };
+  /** Where the camera that films the view outside stands: world metres, height above the ground. */ view?: ViewPoint; /** other places per side of the room, by where the window looks: n, e, s, w, u(p) */ views?: Partial<Record<'n' | 'e' | 's' | 'w' | 'u', ViewPoint>>;
+  /** Real mirrors: centre, half width, half height, normal into the room. Drawn while the player is near. */ mirrors?: Portal[];
+  /** Parking places for the player's vehicles: middle and heading. */ bays?: { x: number; z: number; h: number }[];
   /** Colour of light that bounces off the floor. */ warm?: V3;
 }
 /** What the player has done, as far as rooms show it. */
 export interface Own { looks: string[]; acorns: number; photos: number; fountains: number; medals: number; missions: string[]; goodwill: number; vehicles: { spec: string; color: number }[]; cash: number; stats: Record<string, number> }
+/** World metres, y above the ground; h = look this way instead of the window's own direction (radians) */ export interface ViewPoint { x: number; y: number; z: number; h?: number }
 export interface RoomFile { id: string; name: string; build(): Plan }
 /** Hours for which the bounce of the sun is baked. Between them it is mixed. */
 export const SUN_HOURS = [7.2, 8.4, 9.8, 11.4, 13.2, 15, 16.6, 17.9] as const;

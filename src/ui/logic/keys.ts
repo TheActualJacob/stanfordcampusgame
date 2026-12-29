@@ -33,7 +33,7 @@ export const MOVE_KEYS = { foot: { label: 'Walk', key: 'W A S D', pad: 'Left sti
 
 /** On touch a key becomes the icon on the matching button, or words when there is no button. */
 const TOUCH: Record<string, string> = { E: 'hand', F: 'car', Space: 'jump', M: 'map', P: 'phone', V: 'eye', Q: 'radio', R: 'wrench', T: 'chat', Esc: 'pause' };
-const TOUCH_WORDS: Record<string, string> = { Shift: 'the stick all the way', Mouse: 'the right side of the screen' };
+const TOUCH_WORDS: Record<string, string> = { Shift: 'the stick all the way', Mouse: 'the right side of the screen', Look: 'the right side of the screen', Move: 'the left side of the screen' };
 export function touchKey(key: string, vehicle = false): { icon: string } | { text: string } {
   const up = title(norm(key)); if (/^(left )?click$/i.test(up)) return { icon: 'wave' }; if (/^right click$/i.test(up)) return { icon: 'throw' };
   if (vehicle && up === 'Space') return { icon: 'brake' }; if (vehicle && up === 'E') return { icon: 'horn' }; if (vehicle && up === 'F') return { icon: 'door' }; if (vehicle && up === 'Shift') return { icon: 'bolt' };
@@ -41,7 +41,7 @@ export function touchKey(key: string, vehicle = false): { icon: string } | { tex
 }
 const title = (k: string) => k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1).toLowerCase();
 const norm = (k: string) => k.trim().replace(/^escape$/i, 'Esc').replace(/^control$/i, 'Ctrl').replace(/^spacebar$/i, 'Space').replace(/^enter$/i, 'Enter');
-const KNOWN = new Set([...BINDS.map(b => b.key.toLowerCase()), 'enter', 'w', 'a', 's', 'd', 'g', 'x', 'z', 'l', 'n', 'k', 'j', 'click', 'mouse']);
+const KNOWN = new Set([...BINDS.map(b => b.key.toLowerCase()), 'enter', 'w', 'a', 's', 'd', 'g', 'x', 'z', 'l', 'n', 'k', 'j', 'click', 'mouse', 'move', 'look']);
 const isKey = (k: string) => KNOWN.has(norm(k).toLowerCase());
 
 /** Key name as written in prompts → the physical key the game reads. */
@@ -58,6 +58,11 @@ export function glyph(key: string, device: Device, vehicle = false): string {
   return k.toLowerCase() === 'enter' ? 'A' : b?.pad || up;
 }
 
+/** Movement and looking are several keys, or none: what to show for [Move] and [Look]. Null for ordinary keys. */
+export function manyKeys(key: string, device: Device): { keys: string[] } | { text: string } | null {
+  const k = key.toLowerCase(); if (k !== 'move' && k !== 'look') return null; if (device === 'touch') return { text: TOUCH_WORDS[k === 'move' ? 'Move' : 'Look'] };
+  if (device === 'pad') return { keys: [k === 'move' ? 'Left stick' : 'Right stick'] }; return k === 'look' ? { text: 'the mouse' } : { keys: ['W', 'A', 'S', 'D'].map(q => glyph(q, 'kbm')) };
+}
 export interface Prompt { key: string | null; text: string }
 /** "E: Order a latte", "E — Order a latte", "[E] Order a latte" → key + label. */
 export function parsePrompt(s: string): Prompt {
@@ -65,6 +70,11 @@ export function parsePrompt(s: string): Prompt {
   if (m && isKey(m[1] ?? m[2])) return { key: norm(m[1] ?? m[2]), text: m[3] };
   return { key: null, text: s };
 }
+/**
+ * Texts from other systems name keys in plain words ("Walk with WASD. Press F ..."). Turns those into [F] tokens, so they show the
+ * player's own key, button or thumb control. Leaves everything else alone.
+ */
+export const markKeys = (s: string) => s.replace(/(?<!\[)\bWASD\b(?!\])/g, '[Move]').replace(/\b([Pp]ress(?:ing)?|[Hh]old(?:ing)?|[Tt]ap|[Uu]se) (interact|[A-Z]|Space|Shift|Ctrl|Tab)(?=[\s.,;:!?)]|$)/g, (all, w: string, k: string) => (k === 'interact' ? `${w} [E]` : isKey(k) ? `${w} [${k}]` : all));
 export type Seg = { key: string } | { text: string };
 /** Splits "[Shift] to sprint, [Space] to jump" into key caps and text. */
 export function segments(s: string): Seg[] {

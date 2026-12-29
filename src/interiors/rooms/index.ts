@@ -1,5 +1,12 @@
 import type { RoomFile } from '../plan';
 import { dorm } from './dorm';
 import { office } from './office';
+import { cafe } from './cafe';
+import { library } from './library';
+import { gear } from './gear';
+import { outfit } from './outfit';
+import { tower } from './tower';
+import { flat } from './flat';
+import { garage } from './garage';
 export { SUN_HOURS } from '../plan';
-export const ROOMS: RoomFile[] = [dorm, office];
+export const ROOMS: RoomFile[] = [dorm, office, cafe, gear, outfit, library, tower, flat, garage];

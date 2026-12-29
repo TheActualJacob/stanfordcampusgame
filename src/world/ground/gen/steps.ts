@@ -9,7 +9,7 @@ const RISER = 0.16, MIN_RISE = 0.35, CHEEK = 0.12;
 
 export function stepParts(net: Net, map: MapData, b: Builder): void {
   const seen = new Set<number>();
-  for (const id of net.segGrid.query(b.x0 - 4, b.z0 - 4, b.x1 + 4, b.z1 + 4)) { const c = net.chains[net.segChain[id]]; if (c.cls !== Cls.Steps || seen.has(c.id)) continue; seen.add(c.id); flight(map, c, b); }
+  for (const id of net.segGrid.query(b.x0 - 4, b.z0 - 4, b.x1 + 4, b.z1 + 4)) { const c = net.chains[net.segChain[id]]; if (c.cls !== Cls.Steps || c.low || seen.has(c.id)) continue; seen.add(c.id); flight(map, c, b); }
 }
 
 function flight(map: MapData, c: Chain, b: Builder): void {

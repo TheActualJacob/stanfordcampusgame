@@ -2,6 +2,7 @@
 import type { Area, MapData } from '../../../core/mapdata';
 import { split, inside, outside, type Poly } from './convex';
 import { courtArea } from './court';
+import { pavedAreas } from './fixes';
 import { infields } from './pitches';
 import { AREA_LAYER, AREA_ORDER, L, TINT, WHITE, layerOfTag, type Tint } from './layers';
 
@@ -61,6 +62,7 @@ export function binAreas(map: MapData, areas: Iterable<Area>, x0: number, z0: nu
   const list = [...areas].filter(a => AREA_LAYER[a.kind] !== undefined && near(a)).map(a => ({ a, prio: AREA_ORDER.indexOf(a.kind), style: areaStyle(a) }));
   let f = extra.get(map); if (!f) extra.set(map, (f = infields(map))); const P = AREA_ORDER.indexOf('pitch'); for (const a of f.grass) if (near(a)) list.push({ a, prio: -2, style: { layer: L.turf, tint: WHITE } }); for (const a of f.dirt) if (near(a)) list.push({ a, prio: P - 0.1, style: { layer: L.soil, tint: WHITE } });
   const court = courtArea(map); if (near(court)) list.push({ a: court, prio: -3, style: { layer: L.paver, tint: WHITE } });
+  for (const p of pavedAreas(map)) if (near(p.area)) list.push({ a: p.area, prio: 99, style: { layer: p.layer, tint: WHITE } });
   list.sort((p, q) => p.prio - q.prio || size(p.a) - size(q.a));
   for (const { a, prio, style } of list) { rasterArea(a.rings, x0, z0, cs, n, (k, edges, ref) => { const c = (cells[k] ??= []); if (c.length && !c[c.length - 1].edges) return; c.push({ area: a, style, prio, edges, ref }); }); }
   return cells;

@@ -32,11 +32,11 @@ const factory: SystemFactory = g => {
   const animate = (p: Person) => { if (!bank || p.anim || !crowd) return; p.anim = new Animator(p.rest, bank, p.seed); if (p.action) p.anim.play(p.action, undefined, 1); p.slot = free.pop() ?? -1; p.stale = 9; cast.dressed(p); };
 
   /** Somebody who does not look like anybody close by: there are only twenty faces, and two of the same next to each other are noticed at once. */
-  const unlike = (kind: string, x: number, z: number) => { let best = randomLook(kind), far = -1; for (let i = 0; i < 12 && far < 22; i++) { const l = randomLook(kind), b = lookOf(l).base; let d = 30; for (const p of people) if (p.model.base === b) d = Math.min(d, Math.hypot(p.pos.x - x, p.pos.z - z)); if (d > far) { far = d; best = l; } } return best; };
+  const unlike = (kind: string, x: number, z: number) => { let best = randomLook(kind), far = -1; for (let i = 0; i < 12 && far < 22; i++) { const l = randomLook(kind), b = lookOf(l).base; let d = 30; for (const p of people) if (p.model.base === b) d = p.kind === 'player' ? 0 : Math.min(d, Math.hypot(p.pos.x - x, p.pos.z - z)); if (d > far) { far = d; best = l; } } return best; };
   const api: CharactersApi = {
     all: people as unknown as Set<Character>, looks: LOOKS.map(l => ({ id: l.id, name: l.name, tags: l.tags, price: l.price })),
     spawn(o) {
-      const y = o.pos.y ?? g.physics.groundY(o.pos.x, o.pos.z) ?? g.map.height(o.pos.x, o.pos.z), p = new Person(cast, ++ids, { kind: o.kind, x: o.pos.x, y, z: o.pos.z, heading: o.heading ?? 0, look: o.look ?? unlike(o.kind, o.pos.x, o.pos.z), name: o.name ?? '', netId: o.netId ?? `${g.net.selfId}:c${ids}` });
+      const h = g.map.height(o.pos.x, o.pos.z), y = o.pos.y ?? g.physics.groundY(o.pos.x, o.pos.z, h + .7, .6) ?? h, /* the floor, not the eaves above it */ p = new Person(cast, ++ids, { kind: o.kind, x: o.pos.x, y, z: o.pos.z, heading: o.heading ?? 0, look: o.look ?? unlike(o.kind, o.pos.x, o.pos.z), name: o.name ?? '', netId: o.netId ?? `${g.net.selfId}:c${ids}` });
       g.scene.add(p.object); people.add(p); byNet.set(p.netId, p); p.object.position.copy(p.pos); p.object.rotation.set(0, -p.heading, 0); animate(p); if (o.remote) p.setRemote(true); g.events.emit('characterSpawn', p); return p;
     },
     remove(c) { const p = c as Person; if (!people.delete(p)) return; if (byNet.get(p.netId) === p) byNet.delete(p.netId); if (p.trip) boarding.cancel(p); if (p.vehicle && p.vehicle.occupants[p.seat] === p) p.vehicle.occupants[p.seat] = null; g.events.emit('characterRemove', p); p.dispose(); if (p.slot >= 0) free.push(p.slot); p.slot = -1; },

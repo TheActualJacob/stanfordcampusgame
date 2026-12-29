@@ -17,8 +17,8 @@ export const GADGETS: Gadget[] = [
   { id: 'frisbee', name: 'Frisbee', icon: 'expand', desc: 'Comes back, usually', price: 30, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .5, use: 'throw', starter: 0, flight: { model: 'frisbee', speed: 19, gravity: 0, drag: .1, radius: .12, bounce: .5, life: 6 } },
   { id: 'disc', name: 'Golf discs', icon: 'disc', desc: 'Driver, midrange, putter. Hold to charge, let go to throw', price: 45, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .4, use: 'golf' },
   { id: 'kite', name: 'Kite', icon: 'kite', desc: 'Best on the Oval, about an hour before sunset', price: 35, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .5, use: 'string' },
-  { id: 'glider', name: 'Paraglider', icon: 'glider', desc: 'Run off something high. Circle where the hawks do', price: 1200, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .5, use: 'fly' },
-  { id: 'grapple', name: 'Plunger line', icon: 'link', desc: 'Sticks to anything. Up is a direction too', price: 1500, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .7, use: 'line', kick: .02 },
+  { id: 'glider', name: 'Paraglider', icon: 'glider', desc: 'For open slopes in the hills. Circle where the hawks do', price: 1200, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .5, use: 'fly' },
+  { id: 'grapple', name: 'Plunger line', icon: 'link', desc: 'Up onto low roofs, and gently down again', price: 1500, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .7, use: 'line', kick: .02 },
 ];
 export const REACT = {
   /** Starting speed of the little push people get, m/s. It dies out within a third of a metre. */ push: { balloon: .9, shirt: .8, ball: .4, frisbee: .3, glitter: .7, fizz: 1.6, horn: .9, }, /** a slip on something wet or yellow slides further */ slide: 3.4,
@@ -27,10 +27,16 @@ export const REACT = {
 };
 /** The camera. Degrees at 1x, seconds to raise it, to focus, and between photos; zoom per wheel step and per button. `least`: marks below which a subject does not count. */
 export const FINDER = { fov: 46, raise: .16, focus: .4, gap: .6, max: 10, wheel: 1.22, step: 1.6, least: 22 };
-/** Paraglider, m/s and radians: airspeed hands off, what the bar adds and the brakes take away, least sink, drop while stalled, deepest turn; seconds of full brake before it stalls. `soft`: landings slower than this downwards stay on their feet. */
-export const WING = { trim: 10.6, bar: 5, brake: 3.6, sink: .92, drop: 7.5, bank: .74, patience: 1.3, soft: 3.4 };
+/** Paraglider, m/s and radians: airspeed hands off, what the bar adds and the brakes take away, least sink, drop while stalled, deepest turn, what a spiral adds to it and to the sinking; seconds of full brake before it stalls. `soft`: landings slower than this downwards stay on their feet. */
+export const WING = { trim: 10.6, bar: 5, brake: 3.6, sink: .92, drop: 7.5, bank: .74, spiral: .3, dive: 3.6, patience: 1.3, soft: 3.4 };
+/** The balloon: its place on the Oval, the side of the gate (towards the Quad), metres it rises and drifts, m/s, seconds it stays up by itself, height of the basket floor, and how high it must be before the gate opens for gliders. */
+export const BALLOON = { at: { x: 42, z: -206 }, gate: 1.84, top: 150, drift: 36, rise: 3.4, stay: 150, floor: .2, glide: 70 };
+/** Gliders start by themselves only on open slopes: at least this high above sea level, falling at least this much per metre and never more than `cliff`, with no building within `room` metres. */
+export const HILL = { above: 42, fall: .1, cliff: .95, room: 28 };
+/** The plunger line: metres above the ground it still holds, m/s on the way down. */
+export const LINE = { high: 24, down: 2.6 };
 /** Kite. Metres of line (shortest, usual, longest), m/s it runs out; m/s of wind it can count on, speed across the sky per m/s of wind, radians a second it turns; the tail in metres; points, seconds and brightness of the line of light. */
-export const KITE = { short: 12, line: 26, long: 60, pay: 7, least: 3.4, gain: 3.1, turn: 2.7, tail: 2.6, marks: 150, stay: 11, glow: 5 };
+export const KITE = { short: 12, line: 26, long: 60, pay: 7, least: 3.4, gain: 3.1, turn: 2.7, tail: 2.6, marks: 300, stay: 11, glow: 5 };
 /** Disc golf. Seconds to full power, most tilt (radians), wind in m/s per unit of weather wind, share of the flight the line shows and the power it assumes before charging, metres: how close to the lie to throw, how far before a ride is offered. */
 export const GOLF = { charge: 1.15, bank: .75, wind: 2.3, hint: .62, guess: .8, reach: 2.6, walk: 9 };
 /** Carrying and throwing by hand: metres, kg, m/s. `light`: part of the speed left for the heaviest thing. `lob`: upward share of an easy throw. */
