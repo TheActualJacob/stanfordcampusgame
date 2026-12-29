@@ -3,6 +3,7 @@ import { isQuiet } from '../../core/quiet';
 import { TOURS } from '../config';
 import { act } from '../contract';
 import type { Ctx } from '../context';
+import type { Route } from '../road/router';
 import { clamp } from '../geom';
 import type { Ped } from './ped';
 import { FOOT_MASK, footCost, steer } from './walker';
@@ -27,7 +28,7 @@ export class Tours {
 
   /** Start one on a footpath the player is not looking at. */
   spawn(x: number, z: number, heading: number): boolean {
-    if (this.list.length >= TOURS.max || this.ctx.now < this.next || !this.sight(x, z, new Set())) return false;
+    if (this.list.length >= TOURS.max || this.ctx.now < this.next || !this.around(x, z, new Set()).length) return false;
     this.next = this.ctx.now + TOURS.every;
     const guide = this.recruit(x, z, heading), t: Tour = { guide, visitors: [], trail: [{ x, z }], stop: null, talk: 0, seen: new Set(), lost: 0, shut: new Set() };
     guide.lead = dt => this.guide(t, dt);
@@ -63,8 +64,10 @@ export class Tours {
     }
     if (!t.stop || w.stuck > 3) {
       if (t.stop) for (const m of [1, 4, 8]) { const a = w.ahead(m), e = ctx.g.map.nearestEdge(a.x, a.z, FOOT_MASK, 5); if (e) t.shut.add(e.edge.i); }
-      const q = this.sight(c.pos.x, c.pos.z, t.seen), r = q && ctx.passages.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 6000, avoid: t.shut });
-      if (!q || !r || t.lost++ > 6) { t.guide.lead = null; t.visitors.length = 0; t.guide.rejoin(); return; }
+      const next = this.choose(t);
+      if (next === undefined || t.lost++ > 9) { t.guide.lead = null; t.visitors.length = 0; t.guide.rejoin(); return; }
+      if (!next) { c.move(0, 0); return; } // no way to any of those: look further in a moment
+      const { q, r } = next;
       t.stop = q; c.stopAction(); c.face(null);
       w.follow(r, q);
     }
@@ -74,7 +77,7 @@ export class Tours {
   }
   private follow(t: Tour, v: Ped, i: number, dt: number) {
     const { ctx } = this, { c } = v, g = t.guide.c.pos;
-    if (Math.hypot(g.x - c.pos.x, g.z - c.pos.z) > 30) { v.lead = null; v.rejoin(); return; } // lost them
+    if (Math.hypot(g.x - c.pos.x, g.z - c.pos.z) > 20) { v.lead = null; v.rejoin(); return; } // lost them
     let x: number, z: number;
     if (ctx.now < t.talk) { // a half circle in front of the guide
       const a = t.guide.c.heading + ((i + 0.5) / t.visitors.length - 0.5) * 2.4, r = 2.3 + (i % 2) * 0.8;
@@ -91,14 +94,24 @@ export class Tours {
     c.move(u.x, u.z);
     void dt;
   }
-  /** The next thing worth seeing: near, not seen yet, and not one of the quiet places. */
-  private sight(x: number, z: number, seen: Set<number>): { x: number; z: number } | null {
+  /** The next thing worth seeing, by the way there and not as the crow flies. Null if none of the nearest can be reached, undefined if there are no more. */
+  private choose(t: Tour): { q: { x: number; z: number }; r: Route } | null | undefined {
+    const { ctx } = this, p = t.guide.c.pos, list = this.around(p.x, p.z, t.seen).slice(0, 4);
+    if (!list.length) return undefined;
+    let best: { i: number; q: { x: number; z: number }; r: Route } | null = null;
+    for (const i of list) {
+      const q = this.sights![i], r = ctx.passages.route(p, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 6000, avoid: t.shut });
+      if (!r) t.seen.add(i); else if (!best || r.len < best.r.len) best = { i, q, r };
+    }
+    if (best) t.seen.add(best.i);
+    return best;
+  }
+  /** Things worth seeing around here, nearest first: not seen yet, and not one of the quiet places. */
+  private around(x: number, z: number, seen: Set<number>): number[] {
     const { map } = this.ctx.g;
     this.sights ??= [...map.props.filter(p => /artwork|fountain/.test(p.kind)), ...map.pois.filter(p => /monument|attraction|gallery|theatre|library|museum|building/.test(p.kind))].filter(p => !isQuiet(p.x, p.z, 15)).map(p => { const e = map.nearestEdge(p.x, p.z, FOOT_MASK, 40); return e && { x: e.x, z: e.z }; }).filter(p => !!p) as { x: number; z: number }[];
-    let best = -1, bd = 1e9;
-    for (let i = 0; i < this.sights.length; i++) { const d = Math.hypot(this.sights[i].x - x, this.sights[i].z - z); if (!seen.has(i) && d > 25 && d < 190 && d < bd) { bd = d; best = i; } }
-    if (best < 0) return null;
-    seen.add(best);
-    return this.sights[best];
+    const out: { i: number; d: number }[] = [];
+    for (let i = 0; i < this.sights.length; i++) { const d = Math.hypot(this.sights[i].x - x, this.sights[i].z - z); if (d > 25 && d < 190 && !seen.has(i)) out.push({ i, d }); }
+    return out.sort((a, b) => a.d - b.d).map(q => q.i);
   }
 }
