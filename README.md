@@ -16,6 +16,10 @@ npm run dev
 
 Then open http://localhost:5199.
 
+## Contributing
+
+Read `docs/ARCHITECTURE.md`, then the brief for the system you want to work on in `docs/briefs/`. `npm test` plays the real game headless in Node.
+
 ## Layout
 
 - `src/core/types.ts`: the contracts between systems. Start here.

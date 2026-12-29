@@ -1,0 +1,7 @@
+// Core sanity checks (run via tools/shot.mjs --script tools/check-core.mjs): physics vs map height, pathfinding, spatial queries.
+export default async (page, { log }) => log(JSON.stringify(await page.evaluate(() => {
+  const g = __game, m = g.map; let worst = 0; for (let i = 0; i < 3000; i++) { const x = -2500 + Math.random() * 4800, z = -2450 + Math.random() * 4800, h = g.physics.raycast({ x, y: 500, z }, { x: 0, y: -1, z: 0 }, 1000, 1); worst = Math.max(worst, h ? Math.abs(h.point.y - m.height(x, z)) : 999); }
+  const t = performance.now(), p = m.findPath({ x: -60, z: -330 }, { x: -900, z: 2000 }), t1 = performance.now(), f = m.findPath({ x: 0, z: 0 }, { x: 400, z: 300 }, 0x1fc00, { oneway: false }), t2 = performance.now();
+  let ok = 0; for (let i = 0; i < 60; i++) { const a = m.nodes[Math.random() * m.nodes.length | 0], b = m.nodes[Math.random() * m.nodes.length | 0]; if (m.findPath(a, b)) ok++; }
+  return { worstHeightError: +worst.toFixed(4), drive: p && { len: p.len | 0, edges: p.edges.length, ms: +(t1 - t).toFixed(1) }, foot: f && { len: f.len | 0, ms: +(t2 - t1).toFixed(1) }, randomPathsFound: ok + '/60', hoover: m.poi(/Hoover Tower/), at: m.buildingAt(m.poi(/Hoover Tower/).x, m.poi(/Hoover Tower/).z)?.name, spawn: m.nearestEdge(-62, -330)?.edge.name, renderer: (() => { const gl = g.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(e.UNMASKED_RENDERER_WEBGL); })() };
+}), null, 1));
