@@ -105,6 +105,8 @@ export class Ctx {
   evading: (c: Character) => boolean = () => false;
   /** People on foot who make room for the stream of bicycles between classes. */
   riding = 0;
+  /** The player drives a car where only people and bicycles belong. */
+  trespassing = false;
   /** 0 to 100; 50 while nobody keeps count. */
   get liked(): number { return this.g.economy?.goodwill ?? 50; }
   goodwill(amount: number, reason: string) { this.g.economy?.addGoodwill?.(amount, reason); }

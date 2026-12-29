@@ -89,7 +89,7 @@ export class Tasks {
       t.done = false;
       if (ctx.now > t.next && (shifted > 12 || t.driver.lost || end || t.driver.path.n < 2)) {
         t.next = ctx.now + 0.8;
-        const r = ctx.router.route(p, g, { mask: t.driver.mode === 'bike' ? BIKE_MASK : MASK.drive, oneway: t.driver.style.lawful, heading: t.v.heading, maxNodes: 30000, radius: 250, avoid: t.avoid });
+        const r = ctx.router.route(p, g, { mask: t.driver.mode === 'bike' ? BIKE_MASK : MASK.drive, oneway: t.driver.style.lawful, ...(!t.driver.style.lawful && { mall: 1.3 }) /* in a hurry even over the Mall */, heading: t.v.heading, maxNodes: 30000, radius: 250, avoid: t.avoid });
         if (r) { t.tries = 0; t.driver.follow(r); t.last = { x: g.x, z: g.z }; } else if (t.tries++ > 5) { this.endDrive(t.v); continue; }
       }
       if (t.driver.path.n > 1) { t.driver.think(0.08); this.unstick(t); }

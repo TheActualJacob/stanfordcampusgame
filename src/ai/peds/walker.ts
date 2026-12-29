@@ -69,6 +69,7 @@ export class Walker {
   }
   private offset(d: number): number {
     const e = this.ctx.graph.edge(d);
+    if (this.ctx.graph.mall[e.i]) return this.side * Math.max(1, e.w / 2 - 0.8); // on it, along the edge: the middle belongs to the bicycles
     return isDrive(e.cls) ? this.side * (e.w / 2 + (e.cls === Cls.Residential ? 0.95 : 0.7)) : this.ctx.passages.offset(d, Math.min(1.3, e.w * this.bias));
   }
   private lay(d: number, s0: number, s1: number) {
@@ -142,6 +143,7 @@ export class Walker {
       if (isDrive(e.cls)) { if (e.cls === Cls.Residential) k *= isDrive(from.cls) ? 0.8 : e.sidewalk && e.sidewalk !== 'no' && e.sidewalk !== 'separate' ? 0.5 : 0.12; else k *= isDrive(from.cls) ? 0.15 : 0.03; }
       else if (isDrive(from.cls)) k *= 4;
       if (e.cls === Cls.Cycleway) k *= 0.5;
+      if (graph.mall[e.i]) k *= 6;
       if (e.cls === Cls.Steps) k *= 0.5;
       if (e.cls === Cls.Pedestrian) k *= 1.6;
       return k;

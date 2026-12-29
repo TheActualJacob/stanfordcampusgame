@@ -14,6 +14,8 @@ export const TRAFFIC = {
   keepBike: 172,
   parkedSpawn: 135,
   parkedKeep: 165,
+  /** Cars along the outer side of the ring around the Oval: how full by day and at night, and most of them at a time. It is open ground, so they may appear in view beyond `seen`. */
+  ring: { day: 0.65, night: 0.12, most: 40, spawn: 170, keep: 200, seen: 125 },
   /** Nothing appears inside the camera frustum closer than this unless a building hides it. */
   visibleRange: 230,
   /** Cars get a seated driver character inside this range (hysteresis below). */
@@ -58,6 +60,8 @@ export const EVADE = {
   /** Seconds before contact at which people move: for reckless drivers, and for ones who will stop anyway. */
   lead: 1.55,
   leadLawful: 0.55,
+  /** Where no car should be, they jump sooner. */
+  leadMall: 1.75,
   /** For the case that a turning car straightens up. */
   leadAlt: 1.05,
   /** Riders of two-wheelers swerve first, and hop off when there is less time than this. */
@@ -78,6 +82,8 @@ export const EVADE = {
 /** What people think of the player (0 to 100, kept by the economy). */
 export const GOODWILL = {
   step: 0.3, dive: 1.5, touch: 6, crossing: 1.5,
+  /** Driving on a mall for people and bicycles: scares cost this much more, and every few seconds somebody tells you off. */
+  mall: 1.5, toldOff: 0.4, every: [2.6, 4.5],
   /** Above this, bystanders start to look the other way; at 100 this share of them does. */
   liked: 55, forgiving: 0.8,
 } as const;

@@ -37,7 +37,7 @@ export class LanePath {
   /** Metres to the right of the centreline for a lane of directed edge d. */
   offset(d: number, k: number): number {
     const o = this.graph.offset(d, k, this.mode), e = this.graph.edge(d);
-    return this.aside && e.cls >= Cls.Cycleway ? clamp(o + this.aside, 0.4, Math.max(o, e.w / 2 - 0.6)) : o;
+    return this.aside && (e.cls >= Cls.Cycleway || this.graph.mall[e.i]) ? clamp(o + this.aside, 0.4, Math.max(o, e.w / 2 - 0.6)) : o;
   }
   constructor(private graph: RoadGraph, private junctions: Junctions, readonly mode: Mode, private route: RouteSource) {}
 

@@ -7,7 +7,7 @@ export interface Route { /** directed edges in order */ d: number[]; /** arc len
 export interface Wall { lo: number; hi: number }
 /** Is there a wall between two points of a path? */
 export const crosses = (w: Wall[] | null | undefined, a: number, b: number) => !!w?.some(q => q.hi > Math.min(a, b) + 0.3 && q.lo < Math.max(a, b) - 0.3);
-export interface RouteOptions { /** paths with a wall across them, see passages.ts */ walls?: (edge: number) => Wall[] | null; mask: number; oneway: boolean; /** heading of the traveller: starting the other way costs extra */ heading?: number; maxNodes?: number; /** cost of going up a one-way street when that is allowed: meeting everybody head-on is only worth it for a short cut */ wrongWay?: number; /** edges found impassable: only used if there is no other way */ avoid?: ReadonlySet<number>; /** metres-equivalent multiplier per edge class */ cost?: (cls: number) => number; radius?: number }
+export interface RouteOptions { /** cost of streets that are for walking and cycling: normally cars avoid them if there is another way, and cyclists like them */ mall?: number; /** paths with a wall across them, see passages.ts */ walls?: (edge: number) => Wall[] | null; mask: number; oneway: boolean; /** heading of the traveller: starting the other way costs extra */ heading?: number; maxNodes?: number; /** cost of going up a one-way street when that is allowed: meeting everybody head-on is only worth it for a short cut */ wrongWay?: number; /** edges found impassable: only used if there is no other way */ avoid?: ReadonlySet<number>; /** metres-equivalent multiplier per edge class */ cost?: (cls: number) => number; radius?: number }
 
 /** A* over road nodes with typed arrays reused between calls: about ten times cheaper than the general map.findPath. */
 export class Router {
@@ -39,6 +39,8 @@ export class Router {
     const map = this.graph.map, comp = map.components(o.mask), r = o.radius ?? 160, main = (e: { a: number }) => comp.of[e.a] === comp.main;
     let A = map.nearestEdge(from.x, from.z, o.mask, r), B = map.nearestEdge(to.x, to.z, o.mask, r);
     if (!A || !B) return null;
+    // a car stops in the street next to a mall, not on it
+    if (!(o.mask & (1 << Cls.Footway | 1 << Cls.Cycleway)) && (o.mall ?? 4) > 2 && this.graph.mall[B.edge.i]) B = map.nearestEdge(to.x, to.z, o.mask, 42, e => !this.graph.mall[e.i]) ?? B;
     if (comp.of[A.edge.a] !== comp.of[B.edge.a]) { A = map.nearestEdge(from.x, from.z, o.mask, 400, main); B = map.nearestEdge(to.x, to.z, o.mask, 400, main); }
     if (!A || !B) return null;
     return this.between(A, B, o) ?? (o.oneway ? this.between(A, B, { ...o, oneway: false }) : null);
@@ -61,6 +63,7 @@ export class Router {
   }
   between(A: EdgeHit, B: EdgeHit, o: RouteOptions): Route | null {
     const { map } = this.graph, N = map.nodes, cost = o.cost ?? this.defaultCost, ea = A.edge, eb = B.edge, legal = (e: typeof ea, fwd: boolean) => e.oneway === 0 || (e.oneway === 1) === fwd, ok = (e: typeof ea, fwd: boolean) => !o.oneway || legal(e, fwd);
+    const mall = o.mall ?? (o.mask & (1 << Cls.Footway) ? 1 : o.mask & (1 << Cls.Cycleway) ? 0.7 : 4), closed = this.graph.mall;
     const drive = !(o.mask & (1 << Cls.Footway)); // roads drawn through a building are walls to a car, but often an arcade to people
     const wrong = (e: typeof ea, fwd: boolean) => (drive && !legal(e, fwd) ? o.wrongWay ?? 4 : 1);
     const against = (h: number) => (o.heading === undefined ? 0 : Math.abs(wrap(h - o.heading)) > 1.9 ? 45 : 0);
@@ -95,7 +98,7 @@ export class Router {
         if (o.walls?.(k)) continue;
         const fwd = e.a === i;
         if (!ok(e, fwd)) continue;
-        const j = fwd ? e.b : e.a, ng = g + e.len * cost(e.cls) * (e.private ? 1.6 : 1) * (o.avoid?.has(k) ? 40 : 1) * (drive && this.graph.blocked(k) ? 6 : 1) * wrong(e, fwd);
+        const j = fwd ? e.b : e.a, ng = g + e.len * cost(e.cls) * (e.private ? 1.6 : 1) * (o.avoid?.has(k) ? 40 : 1) * (drive && this.graph.blocked(k) ? 6 : 1) * (closed[k] ? mall : 1) * wrong(e, fwd);
         if (this.stamp[j] !== run || ng < this.gScore[j]) { this.stamp[j] = run; this.gScore[j] = ng; this.came[j] = directed(k, fwd); this.push(ng + h(j), j); }
       }
     }

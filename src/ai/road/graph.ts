@@ -13,7 +13,14 @@ export const BIKE_MASK = (1 << Cls.Tertiary) | (1 << Cls.Residential) | (1 << Cl
 export const maskOf = (m: Mode): number => (m === 'car' ? MASK.drive : BIKE_MASK);
 export const isDrive = (cls: number) => (MASK.drive & (1 << cls)) !== 0;
 
+/** Streets on the map that are for walking and cycling only: no cars, apart from a campus cart now and then. */
+const MALLS = /^Lasuen Mall$/;
+/** The ring road around the Oval, where cars stand along the outer side: by name, class and place, because edge numbers change when the map is baked again. */
+const RING = { name: 'Palm Drive', cls: Cls.Service, x0: -60, x1: 140, z0: -470, z1: -170, /** metres the lane keeps to the inside */ inside: 0.8 };
+
 export class RoadGraph {
+  /** 1 for edges closed to cars, see MALLS, and for the ring around the Oval. */
+  readonly mall: Uint8Array; readonly ring: Uint8Array; readonly malls: number[] = [];
   /** Average heading over the first / last few metres of each directed edge. */
   readonly headStart: Float32Array;
   readonly headEnd: Float32Array;
@@ -29,8 +36,13 @@ export class RoadGraph {
     this.headStart = new Float32Array(n * 2);
     this.headEnd = new Float32Array(n * 2);
     this.driveDegree = new Uint8Array(map.nodes.length);
+    this.mall = new Uint8Array(n); this.ring = new Uint8Array(n);
     const p = { x: 0, z: 0, heading: 0 };
     for (const e of map.edges) {
+      if (e.name && isDrive(e.cls)) {
+        if (MALLS.test(e.name)) { this.mall[e.i] = 1; this.malls.push(e.i); }
+        if (e.name === RING.name && e.cls === RING.cls && [0, e.pts.length - 2].every(i => e.pts[i] > RING.x0 && e.pts[i] < RING.x1 && e.pts[i + 1] > RING.z0 && e.pts[i + 1] < RING.z1)) this.ring[e.i] = 1;
+      }
       const k = e.pts.length, r = Math.min(7, e.len);
       map.along(e, r, p);
       const h0 = Math.atan2(p.z - e.pts[1], p.x - e.pts[0]);
@@ -69,6 +81,7 @@ export class RoadGraph {
       return Math.max(0.5, half - 0.75);
     }
     const n = this.lanes(d);
+    if (this.ring[e.i]) return e.oneway === (d & 1 ? -1 : 1) ? -RING.inside : RING.inside;
     if (e.oneway) { const w = Math.min(3.5, e.w / n); return (k - (n - 1) / 2) * w; }
     if (n === 1) return clamp(half - 1.15, 0.9, e.cls === Cls.Residential ? 1.5 : 1.75);
     return (k + 0.5) * Math.min(3.5, half / n);
@@ -115,6 +128,9 @@ export class RoadGraph {
     this.normals.set(e.i, n);
     return n;
   }
+
+  /** Is this spot on a street that is closed to cars? */
+  mallAt(x: number, z: number): boolean { const h = this.map.onEdge(x, z, 0b11_1111, 0.5); return !!h && this.mall[h.edge.i] === 1; }
 
   /** Edges that OSM draws through a building (garages, arcades): fine on paper, a wall in the game. */
   blocked(edge: number): boolean {
@@ -163,7 +179,7 @@ export class RoadGraph {
     const count = new Uint8Array(n), work: number[] = [], buf: number[] = [];
     for (const e of m.edges) {
       if (!(mask & (1 << e.cls)) || main.of[e.a] !== main.main || e.a === e.b) continue;
-      if ((e.private && e.cls >= Cls.Service) || this.blocked(e.i)) continue;
+      if ((e.private && e.cls >= Cls.Service) || this.blocked(e.i) || (mode === 'car' && this.mall[e.i])) continue;
       for (const d of [e.i * 2, e.i * 2 + 1]) if (this.legal(d)) g[d] = 1;
     }
     for (let d = 0; d < n; d++) if (g[d]) { let k = 0; for (const s of this.successors(d, mask, buf)) if (g[s]) k++; count[d] = k; if (!k) work.push(d); }

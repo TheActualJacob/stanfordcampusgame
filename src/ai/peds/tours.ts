@@ -109,7 +109,7 @@ export class Tours {
   /** Things worth seeing around here, nearest first: not seen yet, and not one of the quiet places. */
   private around(x: number, z: number, seen: Set<number>): number[] {
     const { map } = this.ctx.g;
-    this.sights ??= [...map.props.filter(p => /artwork|fountain/.test(p.kind)), ...map.pois.filter(p => /monument|attraction|gallery|theatre|library|museum|building/.test(p.kind))].filter(p => !isQuiet(p.x, p.z, 15)).map(p => { const e = map.nearestEdge(p.x, p.z, FOOT_MASK, 40); return e && { x: e.x, z: e.z }; }).filter(p => !!p) as { x: number; z: number }[];
+    this.sights ??= [...map.props.filter(p => /artwork|fountain/.test(p.kind)), ...map.pois.filter(p => /monument|attraction|gallery|theatre|library|museum|building/.test(p.kind))].filter(p => !isQuiet(p.x, p.z, 15)).map(p => { const e = map.nearestEdge(p.x, p.z, FOOT_MASK, 40); return e && !map.buildingAt(e.x, e.z) && { x: e.x, z: e.z }; }).filter(p => !!p) as { x: number; z: number }[];
     const out: { i: number; d: number }[] = [];
     for (let i = 0; i < this.sights.length; i++) { const d = Math.hypot(this.sights[i].x - x, this.sights[i].z - z); if (d > 25 && d < 190 && !seen.has(i)) out.push({ i, d }); }
     return out.sort((a, b) => a.d - b.d).map(q => q.i);
