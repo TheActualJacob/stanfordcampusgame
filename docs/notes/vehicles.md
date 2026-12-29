@@ -10,12 +10,12 @@ Replaces the baseline and installs `g.vehicles`. All 18 spec ids, prices, masses
 | Four wheels | `car.ts`, `wheels.ts`, `tyres.ts`, `drivetrain.ts` | Own raycast suspension, weight transfer, slip curves, combined braking and cornering, surface and rain grip, gears, traction, ABS and stability aids, handbrake slides, air control |
 | Bikes, scooters, boards | `cycle.ts` | Lean model, pedal strokes, hops, wheelies, falling over |
 | Damage | `damage.ts`, `crash.ts` | Health from the velocity change of each crash, part states, smoke, 9 s of overheating, then a breakdown. Worn vehicles are slower and pull to one side. |
-| Breaking down | `breakdown.ts` | Steam, bonnet, stuck horn, a wheel that rolls away, everyone climbs out |
+| Breaking down | `breakdown.ts` | Steam, a wheel that rolls away, coasting to a stop, everyone climbs out. The model opens the bonnet, audio does the noise. |
 | People | `people.ts` | Vehicles give way: people go sideways, the vehicle slows or stops, nobody is touched or hurt |
 | Cargo | `load` in `specs.ts`, `body.ts` | Solid load areas on pickup, vans, carts and bikes |
 | Behaviour | `vehicle.ts`, `lights.ts`, `upgrades.ts`, `recovery.ts`, `score.ts`, `effects.ts` | Pedals and parking, lamps, alarm, upgrades, getting unstuck, airtime, drift and near miss events, marks and smoke |
 | Multiplayer | `remote.ts` | Follows snapshots, blends errors out, coasts to a stop when they end |
-| Looks | `model.ts` | Placeholder meshes behind the `VehicleModel` interface |
+| Looks | `model.ts`, `models/` | See `vehicles-visual.md` |
 
 The suspension is custom instead of Rapier's vehicle controller. It holds vehicles still on slopes without creeping and gives each wheel its own surface.
 
@@ -113,30 +113,27 @@ Four quirks of the physics engine shaped this code. `tests/vehicles.terrain.test
 - A remote vehicle is kinematic: a local car bounces off it, and it moves only when its owner's next snapshot says so.
 
 **characters**
-- For somebody in the way, `dodge(dir, 'step' | 'dive')` is called once, with a sideways direction. If it returns false or does not exist: `knock(velocity, 1.6)` and `play('tumble')`, with 2 to 3 m/s sideways and nothing upwards, and `move()` sideways until they are clear. Below 2.4 m/s it is only `move()`.
+- For somebody in the way, `dodge(dir, 'step' | 'dive')` is called once, with a sideways direction, about a third of a second ahead (half a second at speed). If it returns false: `knock(velocity, 1.6)` with 2 to 3 m/s sideways and nothing upwards, and `move()` sideways until they are clear. Below 2.4 m/s it is a step or `move()` only.
 - The vehicle watches where they really are. If they do not move, it stops in front of them.
-- `vehicle.sway` is how far a crash throws the people inside, in metres, for seated poses.
+- `vehicle.sway` is how far a crash throws the people inside, in metres, for seated poses. Nobody reads it yet.
 
 **audio, fx**
-- **`car.wreck` is still the sound of an explosion**, and it plays on `vehicleWrecked`. The breakdown plays its own hiss (`car.brake.air`, slowed down) and horn, so that sound should become a clank or go.
-- `hit.body` on `knocked` sounds harsh for somebody rolling aside.
-- `impact.strength` is a velocity change in m/s. Hits on people have `b.kind === 'character'`.
+- `impact.strength` is a velocity change in m/s. Contact with people has `b.kind === 'character'` and is rare now: only when somebody steps out right in front.
+- The horn sticks and the wheel is heard rolling only in some of the breakdowns, because audio decides that by chance. The wheel itself always rolls away, except on skateboards and when there is a wall on both sides.
 
 ## For the visual pass
 
-- Replace `buildModel` in `model.ts`; nothing else touches meshes. Models face +X, right is +Z, origin on the ground.
+- `buildModel` in `model.ts` is the only door to the meshes, see `vehicles-visual.md`. Models face +X, right is +Z, origin on the ground.
 - `update` receives the wheels (travel, steer, roll), lamp states with blinking applied, and part damage. `parts.version` changes only when something visible did.
-- A broken-down vehicle is not burnt: `update` always gets `wrecked: false`. Draw `parts.hood` (0 shut, 1 open). A model with a property `hood` gets no stand-in bonnet from `breakdown.ts`.
-- `wheels[i].hub` is hidden when that wheel rolls away, and cloned for the loose one.
-- Beds should match `load` in `specs.ts`: the pickup's floor is at 0.78 m with walls of about 0.4 m. The placeholder has a flat deck at 1.17 m, so boxes sink into it.
+- `parts.wheels[i].lost` marks the wheel that rolled away. The loose one is a simple mesh from `breakdown.ts`, because the wheels of the real models are baked into the fleet's buffer.
+- `load` in `specs.ts` was measured on the models by casting rays into their geometry. If a bed changes, measure again. The utility cart's bed is full of cones and a toolbox that cargo passes through; an empty version would help.
 - `beam.ts` holds the one real headlight, for the player's vehicle. Its brightness is a guess.
 - The shuttle has no door mesh yet. Its boarding point is `DOOR_X` in `specs.ts`.
 
 ## Not verified
 
 - **Feel.** The numbers match their targets, but nobody has driven this with a keyboard or gamepad at 60 fps. Expect to adjust `turnIn`, `counter` and `bite` first.
-- **Looks.** Breakdowns and cargo were looked at in a software-rendered browser with the placeholder models. Lamps, dents, skid marks and doors were checked as state only.
-- **Real characters.** People were tested with the baseline characters and a stand-in for `dodge`.
+- **Looks.** Breakdowns and cargo were looked at in a software-rendered browser. How people jump clear and roll off bikes was tested in simulation only.
 - **Real network.** Tested with simulated delay and loss only.
 - **Speed on a Mac.** All timings come from a cloud container.
 

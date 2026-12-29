@@ -8,7 +8,7 @@ import type { VehicleImpl } from './vehicle';
 /** Impacts below this (m/s) leave no mark. */ export const SAFE_DV = 2.4;
 /** An engine below this health overheats, and stops for good after this many seconds. */ const FIRE_AT = .1, FIRE_SECONDS = 9;
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x), loc = new THREE.Vector3(), dirL = new THREE.Vector3(), qi = new THREE.Quaternion();
-export const freshParts = (wheels: number): VehicleParts => ({ panels: { front: 0, rear: 0, left: 0, right: 0, top: 0 }, glass: { front: 0, rear: 0, left: 0, right: 0 }, lamps: { fl: false, fr: false, rl: false, rr: false }, wheels: Array.from({ length: wheels }, () => ({ bent: 0, flat: false })), smoke: 0, fire: false, fireTime: 0, flame: false, hood: 0, lost: -1, horn: false, steam: 0, version: 0 });
+export const freshParts = (wheels: number): VehicleParts => ({ panels: { front: 0, rear: 0, left: 0, right: 0, top: 0 }, glass: { front: 0, rear: 0, left: 0, right: 0 }, lamps: { fl: false, fr: false, rl: false, rr: false }, wheels: Array.from({ length: wheels }, () => ({ bent: 0, flat: false, lost: false })), smoke: 0, fire: false, fireTime: 0, flame: false, version: 0 });
 /** Fraction of health lost by a family car for a velocity change: 8 m/s ≈ 13%, 13 ≈ 28%, 20 ≈ 54%, 30 ≈ 95%. */
 export const impactDamage = (dv: number) => (dv <= SAFE_DV ? 0 : Math.pow((dv - SAFE_DV) / 28.5, 1.28));
 

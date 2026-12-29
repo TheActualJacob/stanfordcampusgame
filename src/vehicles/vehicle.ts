@@ -13,7 +13,7 @@ import { Damage, freshParts, type Handicap } from './damage';
 import { Drivetrain } from './drivetrain';
 import { Effects } from './effects';
 import { Lighting } from './lights';
-import { buildModel, type ModelInput, type VehicleModel } from './model';
+import { buildModel, type VehicleModel } from './model';
 import { Recovery, findSpot, floorAt, isClear, restPose } from './recovery';
 import { RemoteSim, validState } from './remote';
 import { Score } from './score';
@@ -45,14 +45,13 @@ export class VehicleImpl implements Vehicle {
   readonly mods: Mods = { power: 1, over: 1, brake: 1, grip: 1, armour: 1 }; readonly handicap: Handicap = { power: 1, brake: 1, drag: 1, pull: 0 }; readonly expected = { x: 0, y: 0, z: 0 }; readonly crash = new THREE.Vector3(); readonly preCrash = new THREE.Vector3(); readonly touch: Touch = { other: undefined, handle: -1, force: 0 };
   drive: Drivetrain; damages: Damage; breakdown: Breakdown; score: Score; readonly sway = { x: 0, y: 0, z: 0 }; private swayV = { x: 0, y: 0, z: 0 }; private ccd = false; private bed: RAPIER.Collider[] = []; private bedOn = true; private kept = false; /** time of the last crash that shook people */ shaken = -9; asleep = false; misfire = 0; immune = 0; crashPaid = 0; sinceHit = 9; lastImpact = -9; lastHitBy: unknown; focusDist = 0; /** seconds since the rider left and nobody else took the controls; 0 = not abandoned */ abandoned = 0; private hadDriver = false; readonly isTwo: boolean;
   private sim: CarSim | CycleSim; private net: RemoteSim; private lighting: Lighting; private fx: Effects; private recovery: Recovery; private still = 0; private posed = false; private wasHealth = 1; private wasUp = ''; private rev = false; private revT = 0; private ped: Pedals = { throttle: 0, brake: 0, hand: false, reverse: false, hold: false, over: 1, power: 1 }; private wetT = 0; private wade = 0;
-  private readonly g: Game; private readonly view: ModelInput;
+  private readonly g: Game;
 
   constructor(private s: Shared, readonly id: number, readonly spec: VehicleSpec, public netId: string, public color: number, public role: VehicleRole, locked: boolean, at: THREE.Vector3, rot: THREE.Quaternion, heading: number) {
     const g = (this.g = s.g), rig = (this.rig = RIGS[spec.id]), T = rig.tune; this.isTwo = T.kind !== 'car'; this.locked = locked; this.occupants = spec.seats.map(() => null); this.heading = heading;
     const { body, col, lying, bed } = makeBody(g, spec, rig, at, rot); this.body = body; this.collider = col; this.lying = lying; this.tag = { kind: 'vehicle', ref: this, name: spec.id }; g.physics.tag(col, this.tag); if (lying) g.physics.tag(lying, this.tag); this.bed = bed; for (const c of bed) g.physics.tag(c, this.tag);
     this.wheels = this.isTwo ? T.axle.map((x, i) => new Wheel(x, 0, T.radius, i === 0, `v${id}w${i}`)) : [0, 1, 2, 3].map(i => new Wheel(T.axle[i >> 1], i & 1 ? T.track : -T.track, T.radius, i < 2, `v${id}w${i}`)); this.wheelbase = rig.wheelbase; this.parts = freshParts(this.wheels.length);
     this.drive = new Drivetrain(rig.drive); this.damages = new Damage(g, this); this.breakdown = new Breakdown(g, this); this.score = new Score(g, this); this.lighting = new Lighting(this); this.fx = new Effects(g, this); this.sim = this.isTwo ? new CycleSim(this, s.contacts) : new CarSim(this, s.contacts); this.net = new RemoteSim(this, s.contacts);
-    this.view = { wheels: this.wheels, lights: this.lights, parts: this.parts, wrecked: false, steerAngle: 0, focusDist: 0 };
     this.model = buildModel(spec, rig, color); this.object = this.model.root; this.object.name = `vehicle:${spec.id}`; this.pos.copy(at); this.quat.copy(rot); this.prevPos.copy(at); this.prevQuat.copy(rot); this.recovery = new Recovery(g, this); this.object.position.copy(at); this.object.quaternion.copy(rot); g.scene.add(this.object);
   }
 
@@ -132,11 +131,8 @@ export class VehicleImpl implements Vehicle {
   // ── per frame
   update(dt: number, alpha: number) {
     const o = this.object, near = this.focusDist < 240; if (!this.posed) { if (this.asleep) { o.position.copy(this.pos); o.quaternion.copy(this.quat); this.posed = true; } else { o.position.lerpVectors(this.prevPos, this.pos, alpha); o.quaternion.slerpQuaternions(this.prevQuat, this.quat, alpha); } }
-    this.breakdown.update(this.focusDist); if (!near) { if (this.parts.smoke || this.fx.busy) this.fx.update(this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(this.focusDist); if (this.focusDist < 80) this.model.update(this.look(), dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this.look(), dt * 3);
+    this.breakdown.update(this.focusDist); if (!near) { if (this.parts.smoke || this.fx.busy) this.fx.update(this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(this.focusDist); if (this.focusDist < 80) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
   }
-
-  /** What the model gets to see. A broken-down vehicle is dirty and dented, not burnt out, so it never looks `wrecked`. */
-  private look(): ModelInput { const l = this.view; l.steerAngle = this.steerAngle; l.focusDist = this.focusDist; return l; }
 
   // ── contract: actions
   setRemote(r: boolean) {
@@ -181,7 +177,7 @@ export class VehicleImpl implements Vehicle {
   /** Riders come off and roll away with part of the speed they had before the crash. Nobody is injured. */
   throwRiders(vel: THREE.Vector3) {
     const flat = Math.hypot(vel.x, vel.z), k = Math.min(.7, 8 / Math.max(.1, flat)), out = new THREE.Vector3(vel.x * k, Math.min(2.4, Math.max(0, vel.y) + .9 + flat * .06), vel.z * k);
-    for (const c of [...this.occupants]) { if (!c || c.remote) continue; void this.g.characters.alight(c, { instant: true }).then(() => { if (c.vehicle || c.dead || !this.g.characters.all.has(c)) return; c.knock(out.clone(), ROLL); c.play('tumble'); }); } this.topple();
+    for (const c of [...this.occupants]) { if (!c || c.remote) continue; void this.g.characters.alight(c, { instant: true }).then(() => { if (c.vehicle || c.dead || !this.g.characters.all.has(c)) return; c.knock(out.clone(), ROLL); }); } this.topple();
   }
   /** Back on its wheels (somebody got on). */
   standUp() { if (!this.fallen) return; const p = new THREE.Vector3(), q = new THREE.Quaternion(); restPose(this.g, this.rig, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); if (!isClear(this.g, this, p, q)) findSpot(this.g, this, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); this.place(p, q); }

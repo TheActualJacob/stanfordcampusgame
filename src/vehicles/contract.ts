@@ -15,15 +15,11 @@ export interface VehicleParts {
   panels: Record<PanelId, number>;
   glass: Record<GlassId, number>;
   lamps: Record<LampId, boolean>;
-  /** One per wheel, same order as `wheels`: bent rim 0..1 and punctured tyre. */
-  wheels: { bent: number; flat: boolean }[];
+  /** One per wheel, same order as `wheels`: bent rim 0..1, punctured tyre, rolled away after a breakdown. */
+  wheels: { bent: number; flat: boolean; lost: boolean }[];
   /** 0 clean → 1 thick smoke. */ smoke: number;
   /** The engine is overheating: it breaks down when `fireTime` (s) runs out, unless foam cools it. Says nothing about visible flames. */ fire: boolean; fireTime: number;
   /** Small flames show right now. Only while nobody is near, and never in rain. */ flame: boolean;
-  /** Broken down (`wrecked`): bonnet, 0 shut → 1 wide open. */ hood: number;
-  /** Index of the wheel that rolled away, -1 = none. Its hub is hidden. */ lost: number;
-  /** The horn is stuck. */ horn: boolean;
-  /** 0 none → 1 a cloud of steam. */ steam: number;
   /** Bumped on every visible change, so models can update lazily. */ version: number;
 }
 /** What is lit right now (blinking already applied). */

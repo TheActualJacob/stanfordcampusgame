@@ -67,7 +67,7 @@ export class People {
     const speed = ASIDE.min + (ASIDE.max - ASIDE.min) * smooth((closing - 3) / 12), a: Aside = { v, dx: -sh * side, dz: ch * side, speed, t: 0, jumped: false, gap: 9, walking: closing < GENTLE, most: closing * NUDGE }; dir.set(a.dx, 0, a.dz);
     if (touching && closing >= GENTLE) { g.events.emit('impact', { a: v.tag, b: { kind: 'character', ref: c }, pos: new THREE.Vector3(c.pos.x, c.pos.y + .9, c.pos.z), strength: closing }); if (!g.characters.all.has(c) || v.removed) return false; } // a listener may have cleared either of them away
     if (!touching || a.walking) a.jumped = c.dodge?.(dir.clone(), closing > 6 ? 'dive' : 'step') ?? false;
-    if (!a.jumped && !a.walking) { c.knock(new THREE.Vector3(a.dx * speed, 0, a.dz * speed), ROLL); c.play('tumble'); }
+    if (!a.jumped && !a.walking) { c.knock(new THREE.Vector3(a.dx * speed, 0, a.dz * speed), ROLL); }
     if (!g.characters.all.has(c)) return false; this.moving.set(c, a); if (!a.jumped) c.move(a.dx * speed, a.dz * speed);
     if (touching && !v.remote && v.isTwo && closing > v.rig.tune.throwAt * 1.5 && v.driver) v.throwRiders(v.vel.clone()); return true;
   }

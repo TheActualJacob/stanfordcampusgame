@@ -26,7 +26,7 @@ export class CarSim {
     const max = rig.top + rig.sag + .02; let onGround = 0, driven = 0, gx = 0, gy = 0, gz = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i]; this.contacts.cast(w, S.px + S.fx * w.x + S.ux * rig.top + S.rx * w.z, S.py + S.fy * w.x + S.uy * rig.top + S.ry * w.z, S.pz + S.fz * w.x + S.uz * rig.top + S.rz * w.z, -S.ux, -S.uy, -S.uz, max, 1 << lod, v.id + i);
-      const gone = v.parts.lost === i, flat = v.parts.wheels[i].flat || gone, k = w.nx * S.ux + w.ny * S.uy + w.nz * S.uz; let on = w.has && k > .3;
+      const gone = v.parts.wheels[i].lost, flat = v.parts.wheels[i].flat || gone, k = w.nx * S.ux + w.ny * S.uy + w.nz * S.uz; let on = w.has && k > .3;
       if (on) {
         const s = SURFACES[w.surface]; let bump = 0; if (s.rough && abs > 1) bump = s.rough * (Math.sin(w.px * 2.1 + w.pz * 1.3) + Math.sin(w.pz * 3.7 - w.px * 1.9)) * Math.min(1, abs / 6);
         w.comp = rig.sag + rig.top - w.d + bump - (gone ? Math.min(T.radius * .5, T.clear * .55) : flat ? .05 : 0); on = w.comp > 0; // without a wheel that corner sinks, but not onto the hull
