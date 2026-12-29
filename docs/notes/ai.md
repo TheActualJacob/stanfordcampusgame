@@ -83,7 +83,7 @@ Headless in a cloud container, baseline systems unless noted.
 | AI cost with 50 vehicles, 120 people and a five-star response | median 0.3 ms, 95th percentile about 0.6 ms, worst frame about 7 ms (first spawns in a new place) |
 | Loading | about 0.35 s to prepare the road network, measured while other tests were running |
 | Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
-| Chase of a stand-in driver, share of the time | before heading off: nobody within 25 m, all 100 to 230 m behind. Now somebody within 25 m 41 to 63 %, somebody ahead 41 to 60 %, stopped after 14 to 26 s in five runs at three to five stars. The stand-in stops politely for a blocked lane, so a person will last longer |
+| Chase of a stand-in driver, share of the time | in the merged game, four runs at three to five stars: somebody within 25 m 41 to 63 %, somebody ahead 43 to 60 %, stopped after 14 to 26 s. Before heading off, in one traced run, all units were 70 to 260 m away. The stand-in stops politely for a blocked lane, so a person will last longer |
 | Idle player caught | 11 to 36 s after the stars appear, over 16 runs |
 | Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems. With the finished characters, vehicles, player and social code merged locally: 1 in 226, a cyclist knocked off his bike |
 | The same with a driver who keeps steering at them until 4 to 8 m away | 1 contact in 75, measured with the baseline systems before the last improvements |
@@ -108,6 +108,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - Anything visual or audible: poses, animation blending, sirens, how a crowd reads from the player's camera.
 - Frame rate in a browser.
 - Real multiplayer. Remote entities were simulated in one process.
+- The University Avenue underpass. Three tests in `tests/ai.underpass.test.ts` on the integration branch (b7b9cc2) fail while the map data there is being worked on. A shuttle already gets through. Not looked into further.
 - The real underpasses, first hand. The session that merges the branches reports that on the corrected terrain traffic uses both levels at Palm Drive / El Camino Real and at Alma Street / Embarcadero Road without jams.
 - The characters, player and missions systems from the other branches. Boarding that takes several seconds is handled, but was only tested with the instant baseline.
 
