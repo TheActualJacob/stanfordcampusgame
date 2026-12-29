@@ -13,7 +13,7 @@ export interface WildlifeApi {
   /** A dog without its owner. */ lostDog(o: { x: number; z: number; name?: string; breed?: string }): LostDog;
   /** Something loud: animals within r leave. */ startle(x: number, z: number, r: number): void;
   /** Animals on the move near the camera, as boxes for the anti-aliasing filter: `object.matrixWorld` at the feet, length, height and width in metres. */ readonly movers: { object: THREE.Object3D; l: number; h: number; w: number }[];
-  readonly stats: { alive: number; drawn: number; draws: number; tris: number; ms: number };
+  readonly stats: { alive: number; drawn: number; draws: number; tris: number; ms: number; lost: number };
 }
 declare module '../core/types' { interface Game { wildlife?: WildlifeApi } }
 declare module '../core/events' { interface Events { /** the player had a good look at an animal; `first` = never before in this save */ sighting: { kind: string; name: string; id: number; first: boolean; pos: THREE.Vector3 }; /** a dog was petted or let itself be greeted */ dogGreeted: { name: string; breed: string; lost: boolean; pos: THREE.Vector3 } } }

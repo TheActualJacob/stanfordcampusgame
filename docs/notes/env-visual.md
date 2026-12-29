@@ -24,6 +24,8 @@ One `Float32Array` (`ENV` in `chunks.ts`), shared by reference with every materi
 | 10, 11 | drifting cloud shadows |
 | 12 | shadow noise offset, time, texture mip bias (log2), shadow taps |
 | 13 | true sun direction, amount of green taken out of low sun |
+| 14 | sunset colours: strength, the same whatever the weather, share of a full-night lamp that shows on the ground, ground air in shadow |
+| 15 | frame number 0 to 63, for noise |
 
 ## One frame
 
@@ -31,7 +33,7 @@ Sky tables (`atmosphere.ts`, `solar.ts`) -> light (`light.ts`, weather from `wea
 
 ## Protecting 60 fps (`pace.ts`)
 
-The canvas never shrinks. Under load it gives up, in order: (1) AO quality, far shadow updates; (2) sun shafts, half the cloud updates; (3) shadow taps; then scene resolution down to `minScale`; last of all AO entirely. Loading, teleports and quality changes are ignored for a few seconds. It works from frame times only, because Safari has no GPU timers. Automated browsers have it off unless the URL has `dres=1`.
+The canvas never shrinks. Under load it gives up, in order: (1) AO quality, far shadow updates; (2) sun shafts, half the cloud updates; (3) shadow taps; then scene resolution down to `minScale`; last of all AO entirely. On `medium` and `low` the near shadows are redrawn every other frame while the camera moves slowly. Loading, teleports and quality changes are ignored for a few seconds. It works from frame times only, because Safari has no GPU timers. Automated browsers have it off unless the URL has `dres=1`.
 
 ## Automatic quality (`autoquality.ts`)
 
@@ -43,12 +45,30 @@ Works until the player picks a quality in the settings; after that it never chan
 
 Phones and integrated graphics never get more than `medium`; `ultra` is never automatic. The record is in `settings.graphics`. Automated browsers have it off unless the URL has `autoq=1`; `q=` in the URL overrides it.
 
+## Batches (`batches.ts`)
+
+Fills and uploads all lists of visible parts before a pass begins, and gives every view textures of its own. The rule and the reason are in docs/VISUALS.md. `__env.feed(false)` switches it off for measuring.
+
 ## Render targets
 
-At `high` on a 3024x1720 canvas (scene 2372x1349): two colour histories 83 MB, motion 21 MB, two scene buffers 51 MB, one scene depth 13 MB, shadow atlas 67 + 17 MB, clouds 47 MB, bloom 9 MB.
+At `high` on a 3024x1720 canvas (scene 2372x1349): two colour histories 83 MB, motion 21 MB, two scene buffers 51 MB, one scene depth 13 MB, shadow atlas 34 MB (16 bit, no colour), clouds 47 MB, bloom 9 MB.
 
 - `Post.share()` removes three buffers the libraries make by default. It relies on no pass drawing into the buffer whose depth it reads: a new pass must draw into a target of its own, and get its depth from `composer.inputBuffer.depthTexture` instead of setting `needsDepthTexture`.
 - The colour histories and scene buffers stay half float. The 4-byte format without alpha has steps of 1.6% (3% in blue): blends of 4% per frame would get stuck in the history, and plain blue sky would show bands.
+
+## Sunrise and sunset
+
+- `SunAndSky.mood` (0 to 1, from the sun's height) drives everything special. It is 0 from about 11 degrees up, so midday is untouched.
+- Colours: `frMood()` in `chunks.ts`, used by the sky and by the haze, so both always match: orange towards the sun, rose opposite, violet overhead. Bright parts are held back so they keep their colour.
+- After sunset `frAirLight()` darkens the air near the ground, so hills and low clouds become dark shapes in front of the glow.
+- Clouds are lit from slightly below (`low` in `light.ts`). The mid-level deck is `alto()` in `clouds.ts`.
+- Shadows lean to blue in the environment map (`ENVCAP` in `sky.ts`), and by a small lift and gain in the grade (`index.ts`).
+- `evening.ts` holds five kinds of evening, chosen by `env.day`. Look at one with `?day=0` to `?day=4`; day 0 has the burning clouds.
+- Lamps and windows follow `light.lamps`, which starts a little before `light.night`. `env.night` is `lamps`.
+
+## Time of day (`clock.ts`)
+
+Time runs unevenly: sunrise 4 minutes (5:18 to 7:24), day 25, golden hour and sunset 7 (17:24 to 18:57), blue hour 3, night 9 (from 19:45). `dayLength` still scales the whole day. `env.advance(tod, seconds)` returns the later hour and depends on nothing else but `dayLength`; `env.day` counts midnights. `tod + seconds / dayLength * 24` is wrong now.
 
 ## Start-up and clouds
 
@@ -69,6 +89,7 @@ At `high` on a 3024x1720 canvas (scene 2372x1349): two colour histories 83 MB, m
 | haze | `light.ts` `E.rayleigh`, `E.haze` | |
 | weather moods | `weather.ts` `MOODS` | |
 | contrast, saturation, vignette, special looks | `post.ts` `PLAIN`, `LOOKS` | |
+| lift of bright parts at midday | `index.ts` `tune.pop` | .95 |
 | "Written up", "Wiped out" looks | `post.ts` `LOOKS.busted`, `LOOKS.wasted`: `milk` is the pale veil, `glow` the bloom | |
 | pixels per tier | `quality.ts` `mp`, `out`, `minScale` | high 3.2 / 6 / .87 |
 
@@ -80,4 +101,5 @@ Fill, AO and exposure are what every other material was tuned under. Tell the ma
 - `tools/assets/env/cost.mjs` measures each stage at Retina size; run it on a quiet machine. Command in its header.
 - `?envcut=shade,fog,ao,shafts` (any of them) leaves a stage out, for measuring.
 - `tools/webkit/wk.swift` runs the page in Safari's engine.
-- Tests: `env.pace` (giving things up and taking them back), `env.quality` (automatic choice), `env.sky` (time jumps), `env.lights` (dark lights are skipped).
+- Tests: `env.pace` (giving things up and taking them back), `env.quality` (automatic choice), `env.sky` (time jumps), `env.lights` (dark lights are skipped), `env.clock` (uneven time, evenings), `env.shadow` (which shadows are redrawn), `env.batches` (a list per view).
+- `tools/check-picture.mjs` looks for black or blown-out pictures. Run it after every change to the sky or the post chain.

@@ -1,7 +1,7 @@
 /** Birds of lawns, plazas, trees and roofs: they feed on the ground, sit about, talk, and leave together when something comes. */
 import { Critter, angle, birdOf, clamp, type Ctx, type Group, TAU } from './critter';
 import type { BirdAnim } from './bird'; import { Flight } from './flight'; import type { Perch } from './land'; import { BIRD } from './postures'; import type { Species } from './species';
-export interface Nest { perches: Perch[]; /** open ground to feed on */ spots: [number, number][] }
+export interface Nest { perches: Perch[]; /** open ground to feed on */ spots: [number, number][]; /** what is needed to find the rest of the perches once somebody moves in */ lazy?: { x: number; z: number; tall: string[]; seed: number }; done?: boolean; flowers?: [number, number][] }
 const o2 = { x: 0, z: 0 };
 export class Bird extends Critter {
   declare readonly anim: BirdAnim; readonly fly: Flight; perch: Perch | null = null; private act = 'look'; private left = 0; private yaw = 0; private tick = 0; private stay = 0; private turnTo: number | null = null; pecks = 0; private bumped = 0;

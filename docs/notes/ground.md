@@ -36,7 +36,7 @@ The generator is pure: `generateChunk(makeSource(map), chunkAt(i, j), lod)` give
 - Carriageways never go below the physics terrain; paint sits 12 mm above it; raised surfaces 13 cm.
 - Chunk borders: 2 m out of 195 km differ, by 8 mm, on verge slopes.
 - Painted road is 0.97 × mapped length × width; the rest is junction overlap counted once.
-- Busiest 3×3 block (downtown Palo Alto, by the station): 391k triangles. Typical blocks: 150k to 250k.
+- Busiest 3×3 block (downtown Palo Alto, by the station): 408k triangles, 8k of them for the underpass and the foot tunnel. The limit in `violations()` is 410k. Typical blocks: 150k to 250k.
 - `surfaceAt`: about 0.1 µs once a tile exists; the first query in a 64 m tile builds it (about 1 ms).
 - `makeSource`: 0.5 to 0.8 s, once per thread. On the main thread it runs behind the loading screen.
 
