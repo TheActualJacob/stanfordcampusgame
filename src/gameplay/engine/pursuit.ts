@@ -29,7 +29,7 @@ export class Mission extends Steps {
     const run = this.circuit(v, o.route, o.speed, { loop: true, aggressive: true }), bumped = (n: number) => { if (bump <= 0) { got += n; bump = 0.8; } };
     const evs = [this.on('impact', e => { const r = [e.a?.ref, e.b?.ref]; if (r.includes(v) && (r.includes(this.ride) || r.includes(this.g.player.char))) bumped(0.3); }), this.on('gadgetHit', e => { if ((e.target === v || e.target === v.driver || e.target?.ref === v) && e.by === this.g.player.char) bumped(0.35); }), this.on('knocked', e => { if (e.char === v.driver) got = 1; })];
     const lost = this.guard('lost', o.reason ?? 'They got away', dt => { away = dist(this.me, v.pos) > lose ? away + dt : 0; return away > 7; }, v); this.hint = { kind: 'chase', target: v, near };
-    await this.until(dt => { age += dt; bump -= dt; const d = dist(this.me, v.pos) - v.spec.size[0] / 2; got = clamp01(got + (d < near ? dt / (o.hold ?? 5) : -dt * 0.04)); bar.set(`${Math.round(got * 100)}%`, got, d > lose * 0.6); const tired = Math.max(0.55, 1 - Math.max(0, age - 50) * 0.006); run.pace(o.speed * tired * (d > 110 ? 0.68 : d < 22 ? 1.08 : 1)); return got >= 1 || v.wrecked; });
+    await this.until(dt => { age += dt; bump -= dt; const d = dist(this.me, v.pos) - v.spec.size[0] / 2; got = clamp01(got + (d < near ? dt / (o.hold ?? 5) : -dt * 0.04)); bar.set(`${Math.round(got * 100)}%`, got, d > lose * 0.6); const tired = Math.max(0.24, 1 - Math.max(0, age - 45) * 0.0062); run.pace(o.speed * tired * (d > 110 ? 0.68 : d < 22 ? 1.08 : 1)); return got >= 1 || v.wrecked; });
     lost(); off(); bar.done(); for (const f of evs) f(); run.d.stop();
   }
 

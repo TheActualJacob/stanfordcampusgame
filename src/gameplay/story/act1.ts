@@ -74,7 +74,7 @@ export const act1 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's04', act: 1, name: 'Cold case, warm bike', giver: 'Sgt. Ruddock', kind: 'story', needs: ['s03'], reward: 700, gold: 180, blurb: 'Forty bicycles a week go missing. The sergeant would like it to be thirty-nine.', at: () => P.foot('safety'),
+    id: 's04', act: 1, name: 'Cold case, warm bike', giver: 'Sgt. Ruddock', kind: 'story', needs: ['s03'], reward: 700, gold: 220, blurb: 'Forty bicycles a week go missing. The sergeant would like it to be thirty-nine.', at: () => P.foot('safety'),
     stages: [
       stage('The sergeant', async m => {
         const h = P.foot('safety'), r = m.person('ruddock', CAST.ruddock, { x: h.x + 1.5, z: h.z }, { cop: true }); await m.meet(r, [['Sgt. Ruddock', 'You are the golf cart. Sit down. You are not in trouble. Trouble has paperwork.'], ['Sgt. Ruddock', 'I retire in eleven months. I have been retiring in eleven months for nine years.'], ['Sgt. Ruddock', 'Forty bikes a week. One thief. He has a system. I have a budget for a bait bike or a chair, and I chose the chair.'], ['you', 'So I am the bait bike.'], ['Sgt. Ruddock', 'You are the person near the bait bike. Take the e-bike. Bring it back, or I will have to buy a second chair.']]);

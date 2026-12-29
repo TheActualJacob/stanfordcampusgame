@@ -8,3 +8,8 @@ it.each(['s03', 's07', 's08', 's10', 's13', 't-lake'])('%s can be finished by dr
 it('keeps the car still while the grid counts down', async () => {
   const t = await open('r-lawn'), { step } = driverBot(t); let low = 0, seen = 0; await t.play(60, () => { step(); const v = t.g.player.vehicle; if (t.g.player.locked && v) { seen++; if (seen > 20) low = Math.min(low, v.speed); } return t.gp.engine.run?.m.hint?.kind === 'race'; }); expect(seen).toBeGreaterThan(20); expect(low).toBeGreaterThan(-1);
 }, 60000);
+it('offers the right bike when another one stands closer', async () => {
+  const t = await open('theft'); await t.play(0.5); const h = t.gp.engine.run!.m.hint as any, right = h.vehicle; expect(h.kind).toBe('enter');
+  t.tp({ x: right.pos.x + 2.6, z: right.pos.z }); const decoy = t.g.vehicles.spawn('ebike', { x: right.pos.x + 3.4, z: right.pos.z }, right.heading); await t.play(0.5); expect(t.g.vehicles.nearest(t.g.player.pos, 6)).toBe(decoy);
+  t.input.tap('interact'); await t.play(3); expect(t.g.player.vehicle).toBe(right);
+}, 60000);

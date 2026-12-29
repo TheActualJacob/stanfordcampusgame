@@ -67,7 +67,7 @@ export const act3 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's14', act: 3, name: 'Last mile', giver: 'Dot', kind: 'story', needs: ['s13'], reward: 30000, gold: 210, blurb: 'Tripp has the covenant and a fast car. You have everybody else.', at: () => P.foot('memhall'),
+    id: 's14', act: 3, name: 'Last mile', giver: 'Dot', kind: 'story', needs: ['s13'], reward: 30000, gold: 240, blurb: 'Tripp has the covenant and a fast car. You have everybody else.', at: () => P.foot('memhall'),
     stages: [
       stage('Everybody else', async m => {
         const h = P.foot('memhall'), dot = m.person('dot', CAST.dot, { x: h.x + 1.5, z: h.z }), juno = m.person('juno', CAST.juno, { x: h.x + 2, z: h.z + 1.6 }); void juno; await m.meet(dot, [['Dot', 'He is driving. He has never driven himself anywhere. He is doing laps.'], ['Juno', 'He is waiting for a helicopter he has not booked. We have ten minutes.'], ['Fen', 'If that paper is read out from the tower at noon, it stands for another hundred years. Those are the terms. My predecessor liked theatre.'], ['Dot', 'Then this is a delivery. One item. One address.']]);

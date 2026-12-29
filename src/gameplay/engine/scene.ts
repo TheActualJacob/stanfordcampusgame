@@ -115,13 +115,13 @@ export class Scene extends Script {
   async beat(seconds: number) { let t = seconds; await this.until(dt => (t -= dt) <= 0 || this.skipping); }
   /** Camera at `from`, looking at `look`, heights above ground. */
   shot(from: XZ, look: XZ, o: { up?: number; lookUp?: number; fov?: number; blend?: number } = {}) { if (this.inScene) this.g.player.camera.shot({ pos: this.v3(from, o.up ?? 1.7), look: this.v3(look, o.lookUp ?? 1.4), fov: o.fov ?? 45, blend: o.blend ?? 0 }); }
-  /** Over-the-shoulder two-shot of the player and someone else. */
-  frame(other: Character, side: 1 | -1 = 1) {
+  /** Two-shot of the player and someone else, from behind the player (1) or from behind them (-1). Always from the same side, so nobody swaps places on screen. */
+  frame(other: Character, lean: 1 | -1 = 1) {
     const a = this.g.player.char.pos, b = other.pos, h = headingTo(a, b), d = Math.max(2, dist(a, b)), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, k = 1.6 + d * 0.8;
-    this.shot({ x: mx - Math.sin(h) * k * side - Math.cos(h) * 0.8, z: mz + Math.cos(h) * k * side - Math.sin(h) * 0.8 }, { x: mx, z: mz }, { up: 1.6, lookUp: 1.35, fov: 42 });
+    this.shot({ x: mx - Math.sin(h) * k - Math.cos(h) * 1.1 * lean, z: mz + Math.cos(h) * k - Math.sin(h) * 1.1 * lean }, { x: mx + Math.cos(h) * 0.2 * lean, z: mz + Math.sin(h) * 0.2 * lean }, { up: 1.6, lookUp: 1.35, fov: 42 });
     if (!other.vehicle) other.face(h + Math.PI); if (!this.g.player.vehicle) this.g.player.char.face(h);
   }
   /** Conversation cutscene with one person. */
-  async meet(other: Character, lines: readonly Line[]) { await this.cutscene(async () => { let side: 1 | -1 = 1; this.frame(other, side); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (side = -side as 1 | -1)); await this.say(l[0], l[1]); } }); this.g.player.char?.face(null); other.face(null); }
+  async meet(other: Character, lines: readonly Line[]) { await this.cutscene(async () => { let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.g.player.char?.face(null); other.face(null); }
   async choose(prompt: string, options: string[], key?: string): Promise<number> { this.hint = { kind: 'choose', prompt, options }; let i = await this.ext(this.g.ui.choice(prompt, options)); if (!(i >= 0 && i < options.length)) i = 0; if (key) { this.kit.state.d.choices[key] = i; this.kit.state.touch(); } return i; }
 }

@@ -58,7 +58,10 @@ export class Steps extends Scene {
   /** Get in a vehicle. */
   async enter(v: Vehicle, text: string, seat?: number): Promise<void> {
     if (this.ride === v && (seat === undefined || this.g.player.char.seat === seat)) return; this.objective(text); this.hint = { kind: 'enter', vehicle: v }; const off = this.blip(v, { icon: 'vehicle', color: '#8fb8d4', route: true });
-    await this.until(() => this.ride === v); off();
+    // The enter key takes the nearest vehicle, which may be the one the player just got off. When it would, this button takes the right one.
+    const { player, vehicles, characters } = this.g, at = v.pos.clone(), move = this.every(() => void at.copy(v.pos)), wrong = () => { const n = vehicles.nearest(player.pos, 6, q => !q.wrecked); return !!n && n !== v; };
+    const ask = this.prompt(at, 3 + v.spec.size[0] / 2, () => (wrong() ? text : null), () => void characters.board(player.char, v, seat ?? 0, { force: true }));
+    await this.until(() => this.ride === v); off(); move(); ask();
   }
   /** Get in anything that fits. */
   async enterAny(text: string, ok: (v: Vehicle) => boolean = () => true): Promise<Vehicle> { this.objective(text); this.hint = { kind: 'enterAny', ok }; await this.until(() => this.ride && ok(this.ride)); return this.ride!; }
