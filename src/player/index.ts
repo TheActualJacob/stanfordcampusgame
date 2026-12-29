@@ -21,7 +21,7 @@ const factory: SystemFactory = g => {
     get char() { return char; }, set char(c) { char = c; }, pos: g.focus, get vehicle() { return char?.vehicle ?? null; }, lock(k) { locks.add(k); }, unlock(k) { locks.delete(k); }, get locked() { return locks.size > 0; }, camera, aim: aiming.aim, get view() { return rig.view; }, get crouched() { return walk.crouched; }, get climbing() { return !!walk.climb.active; }, square(s = .5) { square = Math.max(square, s); }, kick(p, y) { rig.kick(p, y); },
     respawn(at) { const p = at ?? HOME; char.health = 100; char.stamina = 1; char.dead = char.down = false; char.stopAction(); void api.teleport(p.x, p.z, p.heading); g.events.emit('respawn', { x: p.x, z: p.z }); }, teleport: (x, z, h) => spawn.teleport(char, x, z, h),
   };
-  g.player = api; g.interact = prompts; prompts.add({ pos: reach, r: 4, priority: -1, label: () => able?.label ?? null, use: () => able?.use() }); /* what empty hands can do gives way to everything else */ spawn.moved = h => { walk.reset(h); rig.snap(h); };
+  g.player = api; g.interact = prompts; prompts.vehicle = () => board.label; prompts.add({ pos: reach, r: 4, priority: -1, label: () => able?.label ?? null, use: () => able?.use() }); /* what empty hands can do gives way to everything else */ spawn.moved = h => { walk.reset(h); rig.snap(h); };
   walk.landed = v => { rig.land(v); if (v > 4) { g.fx.shake(clamp((v - 3) * .035, 0, .5)); g.input.rumble(clamp(v / 14, 0, 1), .3, 90 + v * 10); } if (v > 5) g.fx.burst('dust', char.pos, { count: Math.min(6, v * .5), scale: .4 }); };
 
   return {

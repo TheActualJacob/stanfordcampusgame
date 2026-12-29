@@ -18,7 +18,7 @@ export class Motor {
   init() { const k = (this.kcc = this.g.physics.world.createCharacterController(SKIN)); k.enableAutostep(.42, .18, true); k.enableSnapToGround(.4); k.setMaxSlopeClimbAngle(.95); k.setMinSlopeSlideAngle(1.05); k.setApplyImpulsesToDynamicBodies(true); k.setCharacterMass(55); k.setSlideEnabled(true); }
 
   step(c: Person, dt: number, near: boolean) {
-    const m = c.m; if (c.evade) { if (!c.swimming) this.water(c, true); if (c.swimming || !advance(this.g, c, c.evade, dt)) c.recovered(); else { this.full++; this.controller(c, dt); this.guard(c); c.follow(); return; } }
+    const m = c.m; if (c.evade) { if (!c.swimming) this.water(c, true); if (c.swimming || (c.data.dizzy && !c.down && c.evade.t > .6) || !advance(this.g, c, c.evade, dt)) c.recovered(); else { this.full++; this.controller(c, dt); this.guard(c); c.follow(); return; } }
     // wanted velocity, limited by what the person can do right now
     let wx = m.wx, wz = m.wz, max = c.crouching ? 1.6 : 9; if (c.swimming) max = 2.4; if (c.anim?.risingNow) max = 0; const l = Math.hypot(wx, wz); if (l > max) { wx *= max / l; wz *= max / l; }
     const grip = c.grounded ? (l > .1 ? 26 : 34) : c.swimming ? 5 : 5.5, dx = wx - m.vx, dz = wz - m.vz, d = Math.hypot(dx, dz), k = d > 0 ? Math.min(1, grip * dt / d) : 0; m.vx += dx * k; m.vz += dz * k; if (!c.swimming) this.water(c, near); else this.swim(c, dt);
@@ -29,8 +29,10 @@ export class Motor {
   }
 
   /** Swimming starts where the water is too deep to stand; the body floats with its feet SWIM_DEPTH below the surface. */
-  private water(c: Person, near: boolean) { if (!near && c.m.rest > 5) return; if ((c.id + this.g.time.frame) % 6) return; const w = this.g.ground.waterAt(c.pos.x, c.pos.z); c.m.water = w ? w.y : NaN; if (w && w.depth > SWIM_DEPTH + .1 && c.pos.y < w.y - SWIM_DEPTH + .05) { c.swimming = true; if (c.m.vy < -3) this.g.fx.burst('splash', new THREE.Vector3(c.pos.x, w.y, c.pos.z), { scale: Math.min(2, -c.m.vy * .15) }); } }
-  private swim(c: Person, dt: number) { const w = this.g.ground.waterAt(c.pos.x, c.pos.z), m = c.m; if (!w || w.depth < SWIM_DEPTH - .08) { c.swimming = false; return; } m.water = w.y; m.vy += ((w.y - SWIM_DEPTH - c.pos.y) * 16 - m.vy * 5) * dt; }
+  private water(c: Person, near: boolean) { if (!near && c.m.rest > 5) return; if ((c.id + this.g.time.frame) % 6) return; const w = this.g.ground.waterAt(c.pos.x, c.pos.z); c.m.water = w ? w.y : NaN; if (w && w.depth > SWIM_DEPTH + .1 && c.pos.y < w.y + (this.pool(c, w.y) ? .1 : .05 - SWIM_DEPTH)) { c.swimming = true; c.m.pool = this.pool(c, w.y); if (c.m.vy < -3) this.g.fx.burst('splash', new THREE.Vector3(c.pos.x, w.y, c.pos.z), { scale: Math.min(2, -c.m.vy * .15) }); } }
+  /** The terrain has no hole under a swimming pool: there the body stays on the ground and only the drawn person floats at the surface (see Person.place). */
+  pool(c: Person, y: number) { return y - this.g.map.height(c.pos.x, c.pos.z) < SWIM_DEPTH - .1; }
+  private swim(c: Person, dt: number) { const w = this.g.ground.waterAt(c.pos.x, c.pos.z), m = c.m; if (!w || w.depth < SWIM_DEPTH - .08) { c.swimming = m.pool = false; return; } m.water = w.y; if (m.pool) m.vy = -1.2; else m.vy += ((w.y - SWIM_DEPTH - c.pos.y) * 16 - m.vy * 5) * dt; }
 
   private controller(c: Person, dt: number) {
     const g = this.g, m = c.m, w = g.physics.world, k = this.kcc, was = c.grounded, fall = m.vy; const up = m.lift > 0; if (up) { m.lift -= dt; k.disableSnapToGround(); m.vy = 0; } else if (!c.swimming) m.vy = c.grounded && m.vy <= 0 ? -1.2 : m.vy - GRAVITY * dt; if (m.vy < -45) m.vy = -45;

@@ -33,8 +33,8 @@ export class Walk {
   /** True while the roll or the dizziness has the body. */
   private tumbling(c: Character, i: WalkInput, dt: number): boolean {
     const u = this.tumble; if (!u) return false; const end = () => { this.tumble = null; c.data.dizzy = false; this.dir = c.heading; this.wasGround = c.grounded; this.fall = 0; return false; }; if (c.down || c.dead || c.vehicle || c.swimming) return end(); u.t += dt;
-    if (!u.rolled) { if (u.t > .25 && c.action !== 'dive' && c.action !== 'tumble' || u.t > 1.7) { if (!u.hard) return end(); u.rolled = true; u.t = 0; c.data.dizzy = true; c.move(0, 0); this.next = 0; } return true; }
-    c.move(0, 0); if (u.t > this.next) { this.next = u.t + .42; this.g.fx.burst('stars', new THREE.Vector3(c.pos.x, c.pos.y + 1.05, c.pos.z), { count: 3, scale: .4 }); } return u.t > MOVE.dizzy || (u.t > .7 && i.on && (i.jump || Math.hypot(i.x, i.y) > .3)) ? end() : true;
+    if (!u.rolled) { if (u.hard && u.t > .7) c.data.dizzy = true; if (u.t > .25 && c.action !== 'dive' && c.action !== 'tumble' || u.t > 1.7) { if (!u.hard) return end(); u.rolled = true; u.t = 0; c.data.dizzy = true; c.move(0, 0); this.next = 0; } return true; }
+    c.move(0, 0); if (u.t > this.next) { this.next = u.t + .42; this.g.fx.burst('stars', new THREE.Vector3(c.pos.x, c.pos.y + .98, c.pos.z), { count: 4, scale: .75 }); } return u.t > MOVE.dizzy || (u.t > .7 && i.on && (i.jump || Math.hypot(i.x, i.y) > .3)) ? end() : true;
   }
   private next = 0;
   /** Someone else decides where the body faces (gadgets used from the hip, high fives). */ facing = false;

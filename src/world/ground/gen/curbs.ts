@@ -71,7 +71,7 @@ export function buildCurbs(raw: CurbStretch[], x0: number, z0: number): { lines:
         for (const [x, z, mx, mz, y, e, at] of [[c.ax, c.az, c.max, c.maz, c.ya, c.ea, s], [c.bx, c.bz, c.mbx, c.mbz, c.yb, c.eb, s1]]) for (let r = 0; r < R; r++) {
           const [d, drop, na, nu] = PROFILE[r];
           const k = Math.min(1, e / CURB_H), h = drop === null ? -FOOT : e - drop * k, out = d * (drop === null ? 1 : k);
-          position.set([x - mx * out - x0, y + h, z - mz * out - z0], v * 3); normal.set([-mx * na * 32767, nu * 32767, -mz * na * 32767, 0], v * 4); uv.set([at, DOWN[r]], v * 2); color[v * 4] = c.zone * 80; color[v * 4 + 3] = Math.round(k * 255); v++;
+          position.set([x - mx * out - x0, y + h, z - mz * out - z0], v * 3); normal.set([-mx * na * 32767, nu * 32767, -mz * na * 32767, 0], v * 4); uv.set([at, DOWN[r]], v * 2); color[v * 4] = c.zone * 80; color[v * 4 + 2] = 255; /* sky in view */ color[v * 4 + 3] = Math.round(k * 255); v++;
         }
         for (let k = 0; k < R - 1; k++) { const a = base + k, b = base + R + k; index.push(a, b, a + 1, b, b + 1, a + 1); }
       }
