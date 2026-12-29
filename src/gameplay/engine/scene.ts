@@ -76,6 +76,7 @@ export class Scene extends Script {
   /** Everybody whose key starts like this. */ cast(prefix: string): Character[] { return [...this.people].filter(([k]) => k.startsWith(prefix)).map(([, c]) => c); }
   dismissAll(prefix: string) { for (const k of [...this.people.keys()]) if (k.startsWith(prefix)) this.dismiss(k); }
   /** A vehicle the story no longer needs drives on as ordinary traffic. */ letGo(key: string) { const v = this.cars.get(key); if (!v) return; this.cars.delete(key); this.kit.litter.vehicle(v); }
+  /** Somebody fetches a vehicle: it is gone once the player is a little way off and looks elsewhere. */ fetched(key: string) { const off = this.every(() => { const v = this.cars.get(key); if (!v) return off(); const { player } = this.g; if (player.vehicle !== v && dist(v.pos, player.pos) > 18 && Math.cos(headingTo(player.pos, v.pos) - player.camera.yaw) < 0.2) { off(); this.dropCar(key); } }); }
   async unseat(c: Character): Promise<void> { if (c.vehicle) await this.ext(this.g.characters.alight(c, { instant: true })); }
   async seat(c: Character, v: Vehicle, seat: number, instant = true): Promise<void> { const ok = await this.ext(this.g.characters.board(c, v, seat, { instant, force: true })); if (!ok && !instant) await this.ext(this.g.characters.board(c, v, seat, { instant: true, force: true })); }
   /** Terrain or steps at a spot, never a roof above it. */

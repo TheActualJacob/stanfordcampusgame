@@ -8,7 +8,7 @@ export const CAST = {
   tripp: { name: 'Tripp', look: 'tan-suit', tags: ['business', 'student'], seed: 'tripp-ellery' }, // founder of Hastily, "the logistics layer for wanting things"
   kip: { name: 'Kip', look: 'grey-hoodie', tags: ['student'], seed: 'kip' },                 // Hastily's head of growth, on a scooter
   moss: { name: 'Moss', look: 'blue-windbreaker', tags: ['student'], seed: 'moss' },              // bike thief with a system
-  lorraine: { name: 'Lorraine', look: 'builder-orange', tags: ['worker', 'staff', 'old'], seed: 'lorraine' }, // shuttle dispatcher
+  lorraine: { name: 'Lorraine', look: 'navy-suit', tags: ['staff', 'old'], seed: 'lorraine' }, // shuttle dispatcher
   provost: { name: 'Vice Provost Dahl', look: 'wine-blazer', tags: ['business', 'old'], seed: 'dahl' }, // Movement and Adjacent Affairs
   courier: { name: 'Hastily courier', tags: ['student'], seed: 'hastily' },
   pell: { name: 'Officer Pell', look: 'safety-officer', tags: ['cop'], seed: 'pell' }, dunn: { name: 'Officer Dunn', look: 'safety-patrol', tags: ['cop'], seed: 'dunn' },

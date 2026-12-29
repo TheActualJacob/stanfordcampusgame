@@ -1,5 +1,5 @@
 /** The far west: the long hole, first light, the night at the Dish and the dirt race. */
-import { describe, expect, it } from 'vitest'; import { bot, leaks, rig, type Rig } from './gameplay.bot'; import { fakeGolf } from './gameplay.golf'; import { DAWN, LONG, NIGHT } from '../src/gameplay/activities/west'; import { RACES, courseFor } from '../src/gameplay/activities/races'; import { dist } from '../src/gameplay/places'; import { MASK } from '../src/core/mapdata'; import wildlife from '../src/wildlife/index';
+import { describe, expect, it } from 'vitest'; import { bot, leaks, rig, type Rig } from './gameplay.bot'; import { fakeGolf } from './gameplay.golf'; import { DAWN, LONG, NIGHT } from '../src/gameplay/activities/west'; import { RACES, courseFor } from '../src/gameplay/activities/races'; import { dist } from '../src/gameplay/places'; import { MASK } from '../src/core/mapdata'; import wildlife from '../src/wildlife/index'; import fx from '../src/fx/index'; import gadgets from '../src/gadgets/index';
 const DONE = Object.fromEntries(['s01', 's02', 's03', 's04', 's05'].map(k => [k, { n: 1 }])), open = async (systems: any[] = [], tod = 12) => { const t = await rig({ save: { v: 1, cash: 100, seenIntro: true, done: DONE }, systems }); t.g.env.setTod(tod); return t; };
 const go = async (t: Rig, id: string) => { const d = t.gp.engine.defs.get(id)!; expect(t.gp.engine.unlocked(d), id).toBe(true); t.tp(d.at()); await t.play(0.8); t.g.missions.start(id); }, ended = (t: Rig) => !!t.log.missionEnd?.length;
 
@@ -7,6 +7,12 @@ describe('the long hole', () => {
   const play = async (reach: number) => { const t = await open(), f = fakeGolf(t, reach, 16); await go(t, 'longhole'); const b = bot(t); await t.play(500, () => { b(); f.tick(); return ended(t); }); return t; };
   it('starts by the lake and ends at the golf shop, on free ground', async () => { const t = await open(), P = t.gp.kit.places; expect(dist(LONG.tee, LONG.basket)).toBeGreaterThan(300); expect(dist(LONG.basket, P.foot('golf'))).toBeLessThan(80); for (const q of [LONG.tee, LONG.basket]) expect(P.open(q.x, q.z, 3)).toBe(true); });
   it('a good arm is there before Dev, and he pays', async () => { const t = await play(90); expect(t.log.missionEnd![0].passed).toBe(true); expect(t.ui.big.at(-1)).toContain('There first'); expect(t.gp.kit.state.d.done.longhole.medal).toBe(3); expect(await leaks(t)).toEqual([]); }, 60000);
+  it('with the real discs, long throws and running beat Dev, but not by much', async () => {
+    const t = await open([fx, gadgets]); await go(t, 'longhole'); const b = bot(t); let hold = 0, walk = 0, time = 0; const hands = t.input as any;
+    await t.play(300, () => { time += 0.05; const h = t.gp.engine.run?.m.hint as any, H = t.g.gadgets.golf!.hole; if (ended(t)) return true; if (h?.kind !== 'disc' || !H) { hands.hold('attack', false); b(); return; } if (H.state !== 'ready') { hold = 0; return; }
+      const p = t.g.player.pos, far = dist(p, H.lie); if (far > 1.5) { walk += 0.05; if (walk * 5.5 > far) { t.tp(H.lie); walk = 0; } return; } walk = 0; hands.hold('aim'); const q = H.spec.basket, f = t.g.player.aim!.dir, w = Math.atan2(q.z - p.z, q.x - p.x) - Math.atan2(f.z, f.x); hands.look(Math.atan2(Math.sin(w), Math.cos(w)) / 0.62, -((H.left > 40 ? 0.14 : 0.06) - Math.asin(f.y)) / 0.62); hold += 0.05; hands.hold('attack', hold > 1 && hold < 1.2 + Math.min(1, H.left / 90)); if (hold > 2.6) hold = 0; });
+    expect(t.ui.big.at(-1)).toContain('There first'); expect(time).toBeGreaterThan(70); expect(time).toBeLessThan(LONG.dev + 12); expect(t.errors).toEqual([]);
+  }, 60000);
   it('a weak one finds him waiting with a sandwich', async () => { const t = await play(24); expect(t.log.missionEnd![0].passed).toBe(true); expect(t.ui.notes.join()).toMatch(/sandwich/); expect(t.gp.kit.state.d.done.longhole.medal).toBeLessThan(2); expect((t.gp.regulars as any).busy.size).toBe(0); }, 60000);
 });
 describe('first light', () => {

@@ -40,16 +40,17 @@ A new game opens with mission 1. A saved game starts in front of the last home.
 
 Act 1 driven by the bot from an empty save, reading time not included:
 
-| | Before | Now |
-|---|---|---|
-| Mission 2, soup round | 8:43, longest step 6:07 | 5:21, longest step 2:45 |
-| Mission 4, the chase | 4:22 | 1:35 to 3:46 in four runs |
-| Mission 5, and the way to it | 10:20 + 3:31 | 6:48 + 1:44 |
-| Whole act | 43:51 | 32:38 and 34:41 in two runs |
-| New jobs per mission | 5, 11, 5, 5, 2 | 4, 4, 5, 5, 6 |
-| Money at the end | $3,412 | $3,206 |
+| | At first | After the pacing pass | With missions 3 and 5 rebuilt |
+|---|---|---|---|
+| Mission 2, soup round | 8:43, longest step 6:07 | 5:21, longest step 2:45 | 5:23, longest step 2:46 |
+| Mission 3, the yard | not timed | not timed | 5:44, longest step 2:39 |
+| Mission 4, the chase | 4:22 | 1:35 to 3:46 in four runs | 3:32 |
+| Mission 5 | 3:31, longest step the tail | 1:44 | 6:18, longest step 0:56 |
+| Whole act | 43:51 | 32:38 and 34:41 | 33:40 |
+| New jobs per mission | 5, 11, 5, 5, 2 | 4, 4, 5, 5, 6 | 5, 4, 5, 6, 6 |
+| Money at the end | $3,412 | $3,206 | $3,234 |
 
-These numbers are from before missions 3 and 5 were rebuilt.
+Mission 5 is longer than before, but the objective changes more than a dozen times on the way.
 
 What still feels thin:
 
@@ -137,7 +138,7 @@ Being noticed brings two stars, never an end. In calm mode it brings nothing.
 
 ## The far west
 
-- **The long hole** (`longhole`, by day): 350 m of disc golf from the lake to the golf shop against Dev, who takes the path by bike. The line was searched against every planted tree.
+- **The long hole** (`longhole`, by day): 350 m of disc golf from the lake to the golf shop against Dev, who takes the path by bike. The line was searched against every planted tree. With the real discs the test bot throws 95 m, needs six on a par 6 and 1:53, about 14 s less than Dev.
 - **First light** (`dawn`, 5:06 to 7:48): Fen names a bird that is really there (`g.wildlife.near`), rarest first. Running startles them.
 - **A night at the Dish** (`dishnight`, 20:30 to 4:30): under the real dish at (-890, 2116). No road leads there, only paths, so a bike is best. The view is the aerial: clicks run together near a voice.
 - **Dust to Dust** (`r-dust`): 1.4 km round the lake, 60% of it dirt, against three bikes.
