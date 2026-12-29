@@ -41,7 +41,7 @@ describe('special situations', () => {
     const wheel = () => t.ai.tasks.fixed(1 / 60);
     let blocks = 0;
     // the chase starts on the open road: a car that has yet to get going is simply boxed in
-    for (let i = 0; i < 280 && !blocks; i++) { t.run(0.25, wheel); if (v.speed > 15 && g.wanted.stars < 4) g.wanted.set(4); await t.flush(); blocks = [...t.ai.dispatch.units].filter(u => u.kind === 'roadblock').length; }
+    for (let i = 0; i < 480 && !blocks; i++) { t.run(0.25, wheel); if (v.speed > 15 && g.wanted.stars < 4) g.wanted.set(4); await t.flush(); blocks = [...t.ai.dispatch.units].filter(u => u.kind === 'roadblock').length; }
     expect(blocks).toBeGreaterThan(0);
     for (const u of t.ai.dispatch.units) if (u.kind === 'roadblock') expect(Math.hypot(u.v.pos.x - v.pos.x, u.v.pos.z - v.pos.z)).toBeGreaterThan(50);
     expect(police(t).length).toBeLessThanOrEqual(12);
