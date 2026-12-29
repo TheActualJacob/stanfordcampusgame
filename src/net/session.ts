@@ -87,6 +87,7 @@ export class Session {
 
   // ───────────── messages ─────────────
   receive(l: Link, type: Msg, data: Uint8Array) {
+    if (this.state === 'idle') return;
     if (type === Msg.Reject) { const r = readJson(data, REJECT); if (r && this.state === 'connecting') this.fail('That game is full.'); return; }
     const r = readJson(data, ROSTER); if (!r) return this.mesh.punish(l.id, 3);
     if (r.host !== l.id || !r.members.some(m => m.id === this.selfId) || !r.members.some(m => m.id === l.id)) return;
