@@ -28,7 +28,7 @@ export class Contact {
   /** Same moment as the lamp lists: once per frame, after the matrices are final. */
   update() {
     let n = 0; const [m0, m1, m2, box, tyre] = this.A.map(a => a.array as Float32Array);
-    for (const m of this.f.models) { if (n >= MAX) break; const k = m.grounded; if (m.dist > REACH || k < .02) continue; const e = m.root.matrixWorld.elements, o = n++ * 4, t = m.foot; for (let i = 0; i < 4; i++) { m0[o + i] = e[i * 4]; m1[o + i] = e[i * 4 + 1]; m2[o + i] = e[i * 4 + 2]; } const two = t[2] < .05; box[o] = m.half.x - .1; box[o + 1] = two ? .16 : m.half.z - .06; box[o + 2] = (two ? 34 : 74) + Math.min(.95, t[4]); box[o + 3] = k; tyre[o] = t[0]; tyre[o + 1] = t[1]; tyre[o + 2] = t[2]; tyre[o + 3] = t[3]; }
+    for (const m of this.f.models) { if (n >= MAX) break; const k = m.grounded; if (m.dist > REACH || k < .02) continue; const e = m.root.matrixWorld.elements, o = n++ * 4, t = m.foot; for (let i = 0; i < 4; i++) { m0[o + i] = e[i * 4]; m1[o + i] = e[i * 4 + 1]; m2[o + i] = e[i * 4 + 2]; } const two = t[2] < .05; box[o] = m.half.x - .1; box[o + 1] = two ? .22 : m.half.z - .06; box[o + 2] = (two ? 56 : 74) + Math.min(.95, t[4]); box[o + 3] = k; tyre[o] = t[0]; tyre[o + 1] = t[1]; tyre[o + 2] = t[2]; tyre[o + 3] = t[3]; }
     this.mesh.geometry.instanceCount = n; this.mesh.visible = n > 0; if (n) for (const a of this.A) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
   }
   dispose() { this.mesh.geometry.dispose(); this.mesh.material.dispose(); }

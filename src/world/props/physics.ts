@@ -3,7 +3,7 @@ import * as THREE from 'three'; import RAPIER from '@dimforge/rapier3d-compat'; 
  * Solid when still, dynamic when hit. Props near the player get fixed colliders; a vehicle about to touch one that can move swaps it for a
  * dynamic body just before contact, so light things fly instead of stopping a car dead.
  */
-export interface Prop { id: number; k: Kind; x: number; y: number; z: number; h: number; roll: number; sx: number; sy: number; sz: number; kids: { id: number; m: THREE.Matrix4 }[]; /** fixed height, no settling */ raw: boolean; settled: boolean; dy: number; cols: RAPIER.Collider[] | null; body: RAPIER.RigidBody | null; home: THREE.Matrix4 | null; rest: number; age: number; gone: boolean; lamp: LampAt | null; again: number; dead: boolean; tint?: number }
+export interface Prop { id: number; k: Kind; x: number; y: number; z: number; h: number; roll: number; sx: number; sy: number; sz: number; kids: { id: number; m: THREE.Matrix4 }[]; /** fixed height, no settling */ raw: boolean; settled: boolean; dy: number; cols: RAPIER.Collider[] | null; body: RAPIER.RigidBody | null; home: THREE.Matrix4 | null; rest: number; age: number; gone: boolean; lamp: LampAt | null; again: number; dead: boolean; tint?: number; /** somebody rides it as a real vehicle: stays away until give() */ taken?: boolean }
 const REACH = 95, CELL = 8, MAX = 70, _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler(), _k = new THREE.Matrix4();
 export const quatOf = (h: number, roll: number, out: THREE.Quaternion) => out.setFromEuler(_e.set(roll, -h, 0, 'YXZ'));
 interface Live { p: Prop; a: THREE.Vector3; b: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; K: THREE.Matrix4; water?: { stop(): void; rate: number }; t: number }
@@ -24,7 +24,7 @@ export class PropPhysics {
   forget(p: Prop) { p.dead = true; this.soften(p); const l = this.live.get(p); if (l) { this.g.physics.removeBody(p.body!); p.body = null; this.live.delete(p); } this.near.delete(p); }
   private refresh() {
     const f = this.g.focus; this.last.copy(f); this.grid.clear(); this.queue.length = 0; for (const p of this.near) if (Math.hypot(p.x - f.x, p.z - f.z) > REACH + 14) { this.soften(p); this.near.delete(p); }
-    const R2 = REACH * REACH, add: { p: Prop; d: number }[] = []; for (const list of this.all()) for (const p of list) { const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2; if (p.gone && d > 150 * 150) this.restore(p); if (d > R2 || p.dead) continue; if (!this.near.has(p)) add.push({ p, d }); }
+    const R2 = REACH * REACH, add: { p: Prop; d: number }[] = []; for (const list of this.all()) for (const p of list) { const d = (p.x - f.x) ** 2 + (p.z - f.z) ** 2; if (p.gone && !p.taken && d > 150 * 150) this.restore(p); if (d > R2 || p.dead) continue; if (!this.near.has(p)) add.push({ p, d }); }
     add.sort((a, b) => b.d - a.d); for (const q of add) this.queue.push(q.p); for (const p of this.near) this.index(p);
   }
   private index(p: Prop) { const k = this.key(p.x, p.z), a = this.grid.get(k); a ? a.push(p) : this.grid.set(k, [p]); }
@@ -48,7 +48,8 @@ export class PropPhysics {
   /** Props of some kinds close to a point, still or knocked about. Only within the ring that has colliders. */
   around(x: number, z: number, r: number, ok: (id: string) => boolean): { p: Prop; x: number; y: number; z: number }[] { const out: { p: Prop; x: number; y: number; z: number }[] = [], see = (p: Prop, X: number, y: number, Z: number) => { if (!p.gone && !p.dead && ok(p.k.id) && (X - x) ** 2 + (Z - z) ** 2 < r * r) out.push({ p, x: X, y, z: Z }); }; for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const p of this.grid.get((i + 1000) * 4096 + j + 1000) ?? []) if (!p.body) see(p, p.x, p.y, p.z); for (const l of this.live.values()) see(l.p, l.b.x, l.b.y, l.b.z); return out; }
   /** Somebody rides off on it: gone from here, back in its place once the player is far away. Returns where and how it lay. */
-  take(p: Prop): { pos: THREE.Vector3; quat: THREE.Quaternion } { const l = this.live.get(p), at = { pos: l ? l.b.clone() : new THREE.Vector3(p.x, p.y, p.z), quat: l ? l.qb.clone() : quatOf(p.h, p.roll, new THREE.Quaternion()) }; if (!p.home) p.home = this.batch.getMatrix(p.id, new THREE.Matrix4()); if (l) this.retire(l); else { this.soften(p); p.gone = true; this.show(p, false); } return at; }
+  take(p: Prop): { pos: THREE.Vector3; quat: THREE.Quaternion } { const l = this.live.get(p), at = { pos: l ? l.b.clone() : new THREE.Vector3(p.x, p.y, p.z), quat: l ? l.qb.clone() : quatOf(p.h, p.roll, new THREE.Quaternion()) }; if (!p.home) p.home = this.batch.getMatrix(p.id, new THREE.Matrix4()); if (l) this.retire(l); else { this.soften(p); p.gone = true; this.show(p, false); } p.taken = true; return at; }
+  /** The vehicle is gone again: this may come back once the player is far enough away. */ give(p: Prop) { p.taken = false; this.dirty(); }
   private retire(l: Live) { const p = l.p; this.g.physics.removeBody(p.body!); p.body = null; p.gone = true; this.live.delete(p); this.show(p, false); }
 
   /** 2D box against box. */

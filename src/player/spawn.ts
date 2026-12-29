@@ -20,7 +20,7 @@ export class Spawn {
   /** Remembers safe ground and pulls the player out of holes. */
   update(c: Character, dt: number) {
     const g = this.g; if (this.waiting || g.interiors.current) return; const v = c.vehicle, P = v ? v.pos : c.pos, bad = !Number.isFinite(P.x + P.y + P.z), h = bad ? 0 : g.map.height(P.x, P.z);
-    if (bad || P.y < h - 5.5) { const s = this.safe.pop() ?? { x: -62, y: 0, z: -330, h: 1.57 }; console.warn('[player] rescued from', bad ? 'nowhere' : P.toArray().map(n => n.toFixed(1)).join(',')); if (v && !bad) v.teleport(p.set(s.x, this.floor(s.x, s.z) + .4, s.z), s.h); else void this.teleport(c, s.x, s.z, s.h); return; }
+    if (bad || P.y < h - 5.5) { const s = this.safe.pop() ?? { x: 28, y: 0, z: -238, h: 1.84 }; console.warn('[player] rescued from', bad ? 'nowhere' : P.toArray().map(n => n.toFixed(1)).join(',')); if (v && !bad) v.teleport(p.set(s.x, this.floor(s.x, s.z) + .4, s.z), s.h); else void this.teleport(c, s.x, s.z, s.h); return; }
     if ((this.tick -= dt) > 0 || c.down || c.swimming || !(v ? v.grounded : c.grounded)) return; this.tick = 1; const l = this.safe[this.safe.length - 1]; if (!l || Math.hypot(l.x - P.x, l.z - P.z) > 3) { this.safe.push({ x: P.x, y: P.y, z: P.z, h: v ? v.heading : c.heading }); if (this.safe.length > 8) this.safe.shift(); }
   }
 }

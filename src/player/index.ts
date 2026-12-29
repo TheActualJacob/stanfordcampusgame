@@ -12,7 +12,7 @@ import { Rig, type Shot } from './rig';
 import { Spawn } from './spawn';
 import { Walk } from './walk';
 
-const HOME = { x: -62, z: -330, heading: 1.57 }, EMOTES = ['wave', 'cheer', 'clap', 'dance', 'laugh', 'point'] as const;
+const HOME = { x: 28, z: -238, heading: 1.84 } /* on the Oval, facing the Quad and the church */, EMOTES = ['wave', 'cheer', 'clap', 'dance', 'laugh', 'point'] as const;
 const factory: SystemFactory = g => {
   const locks = new Set<string>(), prompts = new Prompts(g), rig = new Rig(g), walk = new Walk(g), hands = new Gestures(g), board = new Board(g), drive = new Drive(g), spawn = new Spawn(g), aiming = new Aiming(g), dev = g.params.has('cam') || g.params.has('fly'), off: (() => void)[] = [];
   let char = null as unknown as Character, crouch = false, crouchAt = 0, square = 0, aim = false, emote = 0, wasIn = false; const reach = new THREE.Vector3(); let able: ReturnType<Gestures['offer']> = null;

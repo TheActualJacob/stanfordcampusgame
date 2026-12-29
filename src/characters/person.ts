@@ -115,6 +115,8 @@ export class Person implements Character {
   /** Before physics. */
   step(dt: number, near: boolean) {
     if (this.data.climb) { this.edge ??= this.ledge(this.heading); this.m.rest = 0; this.follow(); return; } this.edge = null; this.prev.copy(this.pos); this.headingPrev = this.heading; this.cast.boarding.step(this, dt); if (this.action && (this.actT -= dt) <= 0 && !this.remote) { this.action = null; this.seq = (this.seq + 1) & 255; }
+    // somebody else moves this person for a while (paraglider): they write pos, heading and vel after us in the same step
+    if (this.data.carried && !this.vehicle && !this.doll && !this.down && !this.remote) { const m = this.m; this.evade = null; this.swimming = this.grounded = m.pool = false; m.ride = null; m.vy = m.lift = m.rest = m.slope = 0; m.air += dt; m.vx = m.rx = this.vel.x; m.vz = m.rz = this.vel.z; m.yaw = 0; this.follow(); return; }
     const v = this.vehicle; if (v) { this.evade = null; this.pos.copy(v.pos); this.heading = v.heading; this.vel.copy(v.vel); this.follow(); return; }
     // someone outside decided this person is fine again (respawn, missions)
     if (!this.down && (this.doll || this.anim?.lying) && !this.riseT) { this.getUp(); this.riseT = .3; } if (this.remote) { if (this.riseT) this.riseT = Math.max(0, this.riseT - dt); if (this.dead && this.doll && this.doll.still > .2) this.getUp(); return; }

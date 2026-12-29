@@ -25,6 +25,8 @@ export const REACT = {
 };
 /** The camera. Degrees at 1x, seconds to raise it, to focus, and between photos; zoom per wheel step and per button. `least`: marks below which a subject does not count. */
 export const FINDER = { fov: 46, raise: .16, focus: .4, gap: .6, max: 10, wheel: 1.22, step: 1.6, least: 22 };
+/** Paraglider, m/s and radians: airspeed hands off, what the bar adds and the brakes take away, least sink, drop while stalled, deepest turn; seconds of full brake before it stalls. `soft`: landings slower than this downwards stay on their feet. */
+export const WING = { trim: 10.6, bar: 5, brake: 3.6, sink: .92, drop: 7.5, bank: .74, patience: 1.3, soft: 3.4 };
 /** Disc golf. Seconds to full power, most tilt (radians), wind in m/s per unit of weather wind, share of the flight the line shows and the power it assumes before charging, metres: how close to the lie to throw, how far before a ride is offered. */
 export const GOLF = { charge: 1.15, bank: .75, wind: 2.3, hint: .62, guess: .8, reach: 2.6, walk: 9 };
 /** Carrying and throwing by hand: metres, kg, m/s. `light`: part of the speed left for the heaviest thing. `lob`: upward share of an easy throw. */

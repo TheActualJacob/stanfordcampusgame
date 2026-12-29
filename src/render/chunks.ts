@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const ENV_N = 16;
 export const ENV = new Float32Array(ENV_N * 4);
 /** Slots in ENV (vec4 each). */
-export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13 } as const;
+export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14 } as const;
 export const setEnv = (slot: number, x: number, y: number, z: number, w: number) => { const i = slot * 4; ENV[i] = x; ENV[i + 1] = y; ENV[i + 2] = z; ENV[i + 3] = w; };
 
 export const ENV_GLSL = /* glsl */`
@@ -23,11 +23,18 @@ float frHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * .1031 ); q += dot( q, q
 float frNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( frHash( i ), frHash( i + vec2( 1, 0 ) ), f.x ), mix( frHash( i + vec2( 0, 1 ) ), frHash( i + 1. ), f.x ), f.y ); }
 float frHazePhase( float c ) { const float g = .78, g2 = g * g; return .85 * ( 1. - g2 ) / ( 12.566371 * pow( max( 1e-4, 1. + g2 - 2. * g * c ), 1.5 ) ) + .15 / 12.566371; }
 // Low sun: yellow haze over blue air averages to olive on screen, where the eye (and film) sees rose. Pull surplus green out.
-vec3 frRose( vec3 c ) { c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); return c; }
+// Then the colours of a good sunset: orange towards the sun, rose opposite it, violet overhead, and bright parts held back so they keep their colour.
+// up: height above the horizon 0..1, near: -1 away from the sun .. 1 towards it
+vec3 frMood( vec3 c, float up, float near ) {
+	c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); float k = uEnv[14].x; if ( k <= 0. ) return c;
+	float l = dot( c, vec3( .2126, .7152, .0722 ) ), n = .5 + .5 * near; c = max( mix( vec3( l ), c, 1. + .5 * k ), 0. );
+	vec3 t = mix( mix( vec3( 1.06, .84, 1.02 ), vec3( 1.2, .86, .58 ), n * n ), vec3( .94, .84, 1.22 ), smoothstep( .0, .5, up ) );
+	return c * mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l );
+}
 vec3 frHorizon( vec3 dir ) {
 	vec2 s = uEnv[13].xz / max( 1e-4, length( uEnv[13].xz ) ), d = dir.xz / max( 1e-4, length( dir.xz ) ); float c = dot( s, d );
 	vec3 fd = vec3( d.x, 0., d.y ); float cosT = dot( normalize( mix( dir, fd, .5 ) ), uEnv[13].xyz );
-	return frRose( mix( uEnv[3].rgb, c > 0. ? uEnv[4].rgb : uEnv[5].rgb, c * c ) + max( vec3( 0. ), uEnv[6].rgb + uEnv[7].rgb * c ) * frHazePhase( cosT ) );
+	return frMood( mix( uEnv[3].rgb, c > 0. ? uEnv[4].rgb : uEnv[5].rgb, c * c ) + max( vec3( 0. ), uEnv[6].rgb + uEnv[7].rgb * c ) * frHazePhase( cosT ), max( 0., dir.y ), c );
 }
 // Mean density along a ray for an exponential layer: base density at the eye times the integral.
 float frLayer( float y, float dy, float d, float invH ) { float k = dy * d * invH; return exp( - max( -20., y * invH ) ) * ( abs( k ) < 1e-3 ? 1. - k * .5 : ( 1. - exp( - clamp( k, -30., 30. ) ) ) / k ) * d; }
