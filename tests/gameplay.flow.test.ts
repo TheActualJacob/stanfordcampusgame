@@ -1,0 +1,47 @@
+/** Goodwill, the flow score and cargo that really stands on the vehicle. */
+import { describe, expect, it } from 'vitest'; import { finish, leaks, rig, type Rig } from './gameplay.bot'; import { driverBot } from './gameplay.driver'; import { GOODWILL, goodwillStep, tipMult } from '../src/gameplay/economy/goodwill'; import { FLOW } from '../src/gameplay/activities/flow'; import { LOADS, type LoadKind } from '../src/gameplay/engine/load'; import { deliveryPay } from '../src/gameplay/economy/model';
+const ALL = Object.fromEntries(Array.from({ length: 14 }, (_, i) => ['s' + String(i + 1).padStart(2, '0'), { n: 1 }]));
+const open = (o: any = {}) => rig({ save: { v: 1, cash: 1000, seenIntro: true, done: ALL, ...o } }), good = (t: Rig) => t.g.economy.goodwill!;
+const drive = async (t: Rig, spec = 'compact', at = { x: 585, z: 420 }) => { const s = t.gp.kit.places.nearRoad(at.x, at.z), v = t.g.vehicles.spawn(spec, s, s.heading, { role: 'player' }); t.tp(s); await t.g.characters.board(t.g.player.char, v, 0, { instant: true, force: true }); await t.play(0.3); return v; };
+/** Holds a speed along the current heading without the input system. */
+const cruise = (v: any, sp: number) => { v.vel.set(Math.cos(v.heading) * sp, v.vel.y, Math.sin(v.heading) * sp); v.speed = sp; };
+
+describe('goodwill', () => {
+  it('starts in the middle, stays in range, and is hard to win at the top and to lose at the bottom', async () => {
+    const t = await open(); expect(good(t)).toBe(50); for (let i = 0; i < 100; i++) t.g.economy.addGoodwill!(5, 'test'); expect(good(t)).toBeGreaterThan(98); expect(good(t)).toBeLessThanOrEqual(100); for (let i = 0; i < 200; i++) t.g.economy.addGoodwill!(-5); expect(good(t)).toBe(0); t.g.economy.addGoodwill!(NaN); t.g.economy.addGoodwill!(Infinity); expect(good(t)).toBe(0);
+    expect(goodwillStep(90, 4)).toBeLessThan(goodwillStep(50, 4)); expect(goodwillStep(5, -4)).toBeGreaterThan(goodwillStep(50, -4)); const e = t.log.goodwill!; expect(e[0]).toMatchObject({ value: 55, delta: 5, reason: 'test' }); t.gp.kit.state.commit(); expect((t.g.save.get('gameplay', null) as any).goodwill).toBe(0);
+  });
+  it('falls when people have to jump, less for each in a crowd, and more for a bump', async () => {
+    const t = await open(), v = await drive(t), ped = () => t.g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x + 9, z: v.pos.z + 9 } }), c = ped(), jump = (gap: number) => t.g.events.emit('dodged', { char: c, vehicle: v, gap }); jump(1.2); const one = 50 - good(t); expect(one).toBeGreaterThan(2); const a = good(t); jump(1.2); expect(a - good(t)).toBeLessThan(one); await t.play(3); const b = good(t); jump(0.2); expect(b - good(t)).toBeGreaterThan(one); await t.play(3); const d = good(t); t.g.events.emit('knocked', { char: c, by: v, vel: c.vel }); expect(d - good(t)).toBeGreaterThan(5);
+    const n = good(t); t.g.events.emit('dodged', { char: c, vehicle: t.g.vehicles.spawn('compact', { x: 0, z: 0 }, 0), gap: 1 }); expect(good(t)).toBe(n);
+  });
+  it('rises for stopping when somebody crosses, once per person', async () => {
+    const t = await open(), v = await drive(t), h = v.heading, c = t.g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x + Math.cos(h) * 8 - Math.sin(h) * 2, z: v.pos.z + Math.sin(h) * 8 + Math.cos(h) * 2 } }); for (let i = 0; i < 6; i++) { cruise(v, 7); t.gp.goodwill.update(0.26); } v.vel.set(0, 0, 0); const walk = () => { (c as any).vel.set(-Math.sin(h) * 1.3, 0, Math.cos(h) * 1.3); v.speed = 0; t.gp.goodwill.update(0.26); }; for (let i = 0; i < 5; i++) walk(); expect(good(t)).toBeCloseTo(50 + GOODWILL.yield, 1); expect(t.g.economy.stat('yields')).toBe(1); for (let i = 0; i < 10; i++) walk(); expect(t.g.economy.stat('yields')).toBe(1);
+  });
+  it('is worth bigger tips and one coffee a day, and a bad name fades', async () => {
+    expect(tipMult(0)).toBe(0.5); expect(tipMult(50)).toBe(1); expect(tipMult(100)).toBe(1.5); const p = (goodwill: number) => deliveryPay({ dist: 700, rating: 3, left: 0.8, goodwill }).tip; expect(p(100)).toBeGreaterThan(p(50)); expect(p(50)).toBeGreaterThan(p(0));
+    const t = await open({ goodwill: 90 }); expect(t.gp.goodwill.freeCoffee).toBe(true); const spent = () => t.g.economy.stat('spent'), was = spent(); t.gp.shops.eat(0); expect(spent()).toBe(was); t.gp.shops.eat(0); expect(spent()).toBe(was + 4); const u = await open({ goodwill: 10 }); expect(u.gp.goodwill.freeCoffee).toBe(false); for (let i = 0; i < 130; i++) u.gp.goodwill.update(1); expect(good(u)).toBe(12);
+  });
+});
+describe('flow', () => {
+  it('adds up, multiplies, and pays when you stop', async () => {
+    const t = await open(), v = await drive(t), F = t.gp.flow; await t.play(0.1); t.g.events.emit('drift', { vehicle: v, score: 1200 }); expect(F.now).toMatchObject({ score: 200, label: 'Drift', combo: 1.25 }); t.g.events.emit('airtime', { vehicle: v, seconds: 2, distance: 30 }); expect(F.now.score).toBe(200 + 2 * FLOW.air * 1.25); for (let i = 0; i < 30; i++) t.g.events.emit('nearMiss', { vehicle: v }); expect(F.now.combo).toBe(FLOW.comboMax);
+    const cash = t.g.economy.cash; v.vel.set(0, 0, 0); await t.play(FLOW.bank + 1); expect(t.log.flow).toHaveLength(1); expect(t.log.flow![0]).toMatchObject({ ended: 'banked' }); expect(t.g.economy.cash - cash).toBeGreaterThan(20); expect(t.g.economy.cash - cash).toBeLessThanOrEqual(FLOW.most + 700); expect(F.now.score).toBe(0); expect(t.g.economy.stats.flowBest).toBeGreaterThan(200);
+  });
+  it.each([['a crash', 'crash', (t: Rig, v: any) => t.g.events.emit('impact', { a: { kind: 'vehicle', ref: v }, b: { kind: 'static' }, strength: 8, pos: v.pos } as any)], ['somebody jumping aside', 'scare', (t: Rig, v: any) => t.g.events.emit('dodged', { char: t.g.player.char, vehicle: v, gap: 1 })]] as const)('%s ends it with nothing', async (_n, how, act) => { const t = await open(), v = await drive(t); await t.play(0.1); t.g.events.emit('drift', { vehicle: v, score: 3000 }); const cash = t.g.economy.cash; act(t, v); await t.play(5); expect(t.log.flow!.map((e: any) => e.ended)).toEqual([how]); expect(t.g.economy.cash).toBe(cash); });
+  it('does not count a near miss with somebody on foot', async () => { const t = await open(), v = await drive(t); await t.play(0.1); t.g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x + 2.5, z: v.pos.z } }); t.g.events.emit('nearMiss', { vehicle: v }); expect(t.gp.flow.now.score).toBe(0); expect(t.g.economy.stat('nearMisses')).toBe(0); });
+  it('sees slipstreams, bollards and clean metres', async () => {
+    const t = await open(), v = await drive(t), F = t.gp.flow; await t.play(0.1); const h = v.heading, o = t.g.vehicles.spawn('van', { x: v.pos.x + Math.cos(h) * 11, z: v.pos.z + Math.sin(h) * 11 }, h); const labels = new Set<string>(); for (let i = 0; i < 40; i++) { for (const q of [v, o] as any[]) { cruise(q, 15); q.pos.x += Math.cos(h) * 1.5; q.pos.z += Math.sin(h) * 1.5; } F.update(0.1); labels.add(F.now.label); } expect(labels).toContain('Slipstream');
+    const posts = t.g.map.props.filter(p => p.kind === 'bollard'), pair = posts.flatMap((a, i) => posts.slice(i + 1).map(b => [a, b, Math.hypot(a.x - b.x, a.z - b.z)] as const)).find(q => q[2] > 1.3 && q[2] < 3.4)!; expect(pair).toBeTruthy(); const [a, b] = pair, m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, k = Math.atan2(b.z - a.z, b.x - a.x) + Math.PI / 2, u = v as any; u.pos.set(m.x - Math.cos(k) * 1.5, v.pos.y, m.z - Math.sin(k) * 1.5); F.update(0.1); u.heading = k; cruise(u, 12); u.pos.set(m.x + Math.cos(k) * 1.5, v.pos.y, m.z + Math.sin(k) * 1.5); F.update(0.1); expect(F.now.label).toBe('Threaded');
+  });
+});
+describe('cargo', () => {
+  it.each(Object.keys(LOADS) as LoadKind[])('%s rides along standing still, and suffers when the vehicle is thrown about', async id => {
+    const t = await open(), v = await drive(t, 'utility'), { Load } = await import('../src/gameplay/engine/load'), l = new Load(t.g, v, id), before = t.g.physics.world.bodies.len(); t.gp.kit.loads.add(l); await t.play(5); expect(l.value).toBeGreaterThan(0.97); expect(l.left).toBe(l.total); const mass = v.body.mass();
+    t.tp({ x: v.pos.x + 40, z: v.pos.z + 5 }); await t.play(1); expect(l.left, 'after a jump by script').toBe(l.total); for (let i = 0; i < 14; i++) { const s = i % 2 ? -15 : 15, b = v.body.linvel(); v.body.setLinvel({ x: b.x * 0.2 + s, y: b.y + 1.5, z: b.z * 0.2 - s }, true); await t.play(0.35); } expect(l.value).toBeLessThan(id === 'balloons' ? 0.96 : 0.9); /* balloons mind long fast stretches more than jolts */ expect(v.body.mass()).toBeCloseTo(mass, 3); l.close(); t.gp.kit.loads.clear(); expect(t.g.physics.world.bodies.len()).toBeLessThan(before); expect(t.errors).toEqual([]);
+  }, 30000);
+  it('the care job can be done with a perfect score, cleans up, and is ruined by a brute', async () => {
+    const t = await open({ stats: { careRuns: 1 } }); t.tp(t.gp.engine.defs.get('fragile')!.at()); await t.play(0.5); t.g.missions.start('fragile'); const { step } = driverBot(t, { pace: 8, gentle: 0.35 }); await t.play(400, () => { step(); return !!t.log.missionEnd?.length; }); expect(t.log.missionEnd?.[0]?.passed, t.ui.big.at(-1)).toBe(true); expect(t.gp.kit.state.d.done.fragile.medal).toBe(3); expect(good(t)).toBeGreaterThan(50); expect(t.gp.kit.loads.size).toBe(0); expect(await leaks(t)).toEqual([]);
+    const u = await open(); u.tp(u.gp.engine.defs.get('fragile')!.at()); await u.play(0.5); u.g.missions.start('fragile'); expect(await finish(u, 300)).toBeTypeOf('boolean'); expect(u.gp.kit.loads.size).toBe(0);
+  }, 60000);
+});

@@ -6,13 +6,17 @@ import { hash } from '../../core/rng';
 import { dist, headingTo, type Places, type Spot, type XZ } from '../places';
 import type { State } from '../state';
 import type { Litter } from './litter';
+import type { Load } from './load';
 import { Driver, Walker, type Dest, type DriveOpts } from './driver';
 import { Script } from './script';
+import { dropThing, makeThing, type ThingKind } from './things';
 
 /** What scripts need from the rest of the gameplay system. */
-export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
 export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
 export interface Person { name: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
+/** A small object in the world, see things.ts. */
+export interface Prop { readonly kind: ThingKind; readonly object: THREE.Group; readonly pos: THREE.Vector3; put(p: XZ, o?: { up?: number; heading?: number; lie?: boolean }): void; /** Into somebody's hands; null puts it down again at their feet. */ hold(c: Character | null): void; remove(): void }
 export type Target = XZ | Vehicle | Character | (() => XZ);
 /** [speaker, line]. Speaker 'you' is the player. */
 export type Line = readonly [string, string];
@@ -62,6 +66,14 @@ export class Scene extends Script {
   /** Terrain or steps at a spot, never a roof above it. */
   ground(x: number, z: number) { const h = this.g.map.height(x, z); return this.g.physics.groundY(x, z, h + 0.6, 1) ?? h; }
   v3(p: XZ, up = 0) { return new THREE.Vector3(p.x, this.ground(p.x, p.z) + up, p.z); }
+
+  /** Put a small object somewhere. It goes when the script ends. */
+  prop(kind: ThingKind, at: XZ, o: { up?: number; heading?: number; lie?: boolean; tint?: number; text?: string } = {}): Prop {
+    this.check(); const object = makeThing(kind, o), pos = new THREE.Vector3(), g = this.g; let holder: Character | null = null;
+    const put: Prop['put'] = (p, q = {}) => { holder = null; pos.set(p.x, this.ground(p.x, p.z) + (q.up ?? 0), p.z); g.scene.add(object); object.position.copy(pos); object.rotation.set(0, -(q.heading ?? 0), q.lie ? 1.45 : 0); object.scale.setScalar(1); };
+    put(at, o); const remove = this.own(() => dropThing(object));
+    return { kind, object, pos, put, remove, hold: c => { if (c) { holder = c; c.bone('handR').add(object); object.position.set(0, -0.12, 0); object.rotation.set(0, 0, 0); c.play('carry', { hold: true }); } else if (holder) { const h = holder; h.stopAction(); put({ x: h.pos.x + Math.cos(h.heading) * 0.6, z: h.pos.z + Math.sin(h.heading) * 0.6 }); } } };
+  }
 
   drive(v: Vehicle, dest: Dest, o?: DriveOpts): Driver { this.check(); for (const m of this.movers) if (m instanceof Driver && m.v === v) { m.stop(false); this.movers.delete(m); } v.controls.handbrake = false; const d = new Driver(this.g, v, dest, o); this.movers.add(d); return d; }
   walk(c: Character, dest: Dest, o?: { run?: boolean; r?: number; onArrive?(): void }): Walker { this.check(); for (const m of this.movers) if (m instanceof Walker && m.c === c) { m.stop(); this.movers.delete(m); } const w = new Walker(this.g, c, dest, o); this.movers.add(w); return w; }

@@ -5,7 +5,7 @@
  */
 export class Halt extends Error { constructor(readonly outcome: 'fail' | 'abort', readonly reason: string) { super(reason); this.name = 'Halt'; } }
 interface Wait { test(dt: number): unknown; resolve(): void; reject(e: unknown): void }
-export type GuardKind = 'timer' | 'wreck' | 'lost' | 'spotted' | 'cargo' | 'dead' | 'caught' | 'left' | 'ward' | 'custom';
+export type GuardKind = 'timer' | 'wreck' | 'lost' | 'spotted' | 'cargo' | 'caught' | 'left' | 'ward' | 'custom';
 export interface Guard { kind: GuardKind; reason: string; test(dt: number): boolean; /** What the guard watches, for tests and debugging. */ ref?: any }
 
 export class Script {

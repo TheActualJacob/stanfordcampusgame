@@ -1,11 +1,15 @@
-/** Delivery shift: orders keep coming, carry as many as the vehicle takes, tips fall with time, streaks and stars raise the pay. */
+/** Delivery shift: orders keep coming, carry as many as the vehicle takes, tips fall with time, streaks raise the pay. */
+import { isQuiet } from '../../core/quiet';
 import { rng, type Rng } from '../../core/rng';
 import type { VehicleClass } from '../../core/types';
-import { deliveryPay, heatMult, money, nextRating, patience } from '../economy/model';
+import { GOODWILL } from '../economy/goodwill';
+import { deliveryPay, money, nextRating, patience } from '../economy/model';
 import type { Kit } from '../engine/scene';
 import type { Mission } from '../engine/pursuit';
 import { stage, type ScriptDef } from '../engine/types';
 import { clockText } from '../engine/steps';
+
+import { playful } from '../peace';
 import { dist, type Spot } from '../places';
 
 export const SHIFT = { length: 480, strikes: 3, waiting: 2, gap: 9, minDist: 220, maxDist: 1500 };
@@ -20,15 +24,15 @@ export class Network {
   private froms: { x: number; z: number; name: string }[]; private tos: { x: number; z: number; name: string }[];
   constructor(private kit: Kit) {
     const m = kit.g.map, near = (p: { x: number; z: number }) => p.x > -900 && p.x < 1300 && p.z > -1000 && p.z < 1000, clean = (s: string) => s.replace(/[\u200b\u200e]/g, '').replace(/ \(.*\)/, '');
-    this.froms = m.pois.filter(p => /^(cafe|fast_food|restaurant)$/.test(p.kind) && near(p)).map(p => ({ x: p.x, z: p.z, name: clean(p.name) }));
-    this.tos = m.buildings.filter(b => b.name && !b.part && near({ x: b.cx, z: b.cz }) && /dorm|campus|apartments|medical|church|office/.test(b.use)).map(b => ({ x: b.cx, z: b.cz, name: clean(b.name!) }));
+    this.froms = m.pois.filter(p => /^(cafe|fast_food|restaurant)$/.test(p.kind) && near(p) && !isQuiet(p.x, p.z, 25)).map(p => ({ x: p.x, z: p.z, name: clean(p.name) }));
+    this.tos = m.buildings.filter(b => b.name && !b.part && near({ x: b.cx, z: b.cz }) && /dorm|campus|apartments|office/.test(b.use) && playful(m, { x: b.cx, z: b.cz }, 40)).map(b => ({ x: b.cx, z: b.cz, name: clean(b.name!) }));
   }
   get size() { return [this.froms.length, this.tos.length]; }
   /** A pickup within reach of `near` and a drop at a sensible distance for this rating. */
   order(r: Rng, id: number, near: { x: number; z: number }, rating: number, avoid: Spot[] = []): Order {
     const span = SHIFT.minDist + (SHIFT.maxDist - SHIFT.minDist) * (0.35 + 0.13 * rating), pool = this.froms.map(p => ({ p, d: dist(p, near) })).sort((a, b) => a.d - b.d).slice(0, 9), place = (q: { x: number; z: number; name: string }): Spot => ({ ...this.kit.places.nearRoad(q.x, q.z), name: q.name });
     let from = place(r.pick(pool).p); for (let i = 0; i < 8 && avoid.some(a => dist(a, from) < 40); i++) from = place(r.pick(pool).p);
-    const far = this.tos.filter(t => { const d = dist(t, from); return d > SHIFT.minDist && d < span; }), to = place(r.pick(far.length ? far : this.tos)), [item, fragile] = r.pick(ITEMS), path = this.kit.g.map.findPath(from, to, undefined, { oneway: false }), d = Math.min(4000, path?.len ?? dist(from, to) * 1.4), t = patience(d);
+    const far = this.tos.filter(t => { const d = dist(t, from); return d > SHIFT.minDist && d < span; }), door = () => place(r.pick(far.length ? far : this.tos)), [item, fragile] = r.pick(ITEMS), to = (() => { let q = door(); for (let i = 0; i < 9 && isQuiet(q.x, q.z, 15); i++) q = door(); return q; })(), path = this.kit.g.map.findPath(from, to, undefined, { oneway: false }), d = Math.min(4000, path?.len ?? dist(from, to) * 1.4), t = patience(d);
     return { id, item, fragile, from, to, dist: d, total: t, left: t, carried: false, cond: 1, off: () => {} };
   }
 }
@@ -48,14 +52,14 @@ export function deliveryShift(kit: Kit, net: Network, paid?: (total: number) => 
         if (!o.carried) { if (dist(m.me, o.from) < 9 && m.pace < 5 && carried().length < cap()) { o.carried = true; if (o.fragile) { frag.value = lastFrag = 1; } point(o); m.sound('pickup'); g.ui.notify(`${o.item} for ${o.to.name}`, { icon: 'delivery', title: o.fragile ? 'Fragile' : 'Picked up' }); } continue; }
         o.left -= dt; if (o.fragile && wear) o.cond = Math.max(0, o.cond - wear); if (o.cond <= 0) { strike(o, 'delivered itself across the dashboard'); continue; } if (o.left <= 0) { strike(o, r.pick(LATE)); continue; }
         if (dist(m.me, o.to) < 9 && m.pace < 5) {
-          const stars = g.wanted.stars, p = deliveryPay({ dist: o.dist, rating: state.d.rating, fragile: o.fragile, stars, streak, left: o.left / o.total, condition: o.fragile ? o.cond : 1 }); drop(o); streak++; best = Math.max(best, streak); count++; earned += p.total; eco.add(p.total, 'Delivery'); eco.stat('orders', 1); eco.stat('tips', p.tip); if (stars) eco.stat('hotOrders', 1); if (o.fragile && o.cond > 0.9) eco.stat('fragileOrders', 1); state.d.rating = nextRating(state.d.rating, 0.5 + 0.5 * (o.left / o.total)); paid?.(p.total); m.sound('deliver');
-          g.ui.notify(`"${r.pick(THANKS)}"`, { icon: 'cash', title: `${money(p.total)}${p.tip ? `, ${money(p.tip)} tip` : ''}${stars ? `, heat x${heatMult(stars).toFixed(2)}` : ''}${streak > 1 ? `, streak ${streak}` : ''}` });
+          const p = deliveryPay({ dist: o.dist, rating: state.d.rating, fragile: o.fragile, streak, left: o.left / o.total, condition: o.fragile ? o.cond : 1, goodwill: eco.goodwill }); drop(o); streak++; best = Math.max(best, streak); count++; earned += p.total; eco.add(p.total, 'Delivery'); eco.stat('orders', 1); if (o.left / o.total > 0.3 && o.cond > 0.85) eco.addGoodwill?.(GOODWILL.delivery, 'Delivered in good shape'); eco.stat('tips', p.tip); if (o.fragile && o.cond > 0.9) eco.stat('fragileOrders', 1); state.d.rating = nextRating(state.d.rating, 0.5 + 0.5 * (o.left / o.total)); paid?.(p.total); m.sound('deliver');
+          g.ui.notify(`"${r.pick(THANKS)}"`, { icon: 'cash', title: `${money(p.total)}${p.tip ? `, ${money(p.tip)} tip` : ''}${streak > 1 ? `, streak ${streak}` : ''}` });
         }
       }
       if (!orders.some(o => o.carried && o.fragile)) frag.value = lastFrag = 1; board.set(clockText(left), Math.max(0, left / SHIFT.length), left < 30); tally.set(money(earned), undefined); const o = nearest(); m.nudge(o ? (o.carried ? `Deliver ${o.item.toLowerCase()} to ${o.to.name} (${clockText(o.left)})` : `Pick up ${o.item.toLowerCase()} at ${o.from.name}`) : 'Waiting for an order');
       return over || (left <= 0 && !orders.some(q => q.carried)) || left < -90;
     });
-    m.data.result = { title: 'Shift over', sub: `${count} orders, ${money(earned)}, best streak ${best}`, reward: count >= 3 ? Math.round(earned * 0.1) : 0, medal: count >= 9 ? 3 : count >= 6 ? 2 : count >= 3 ? 1 : 0, best: earned, better: 'high', won: count > 0 };
+    if (count >= 3 && !strikes) eco.stat('cleanShifts', 1); m.data.result = { title: 'Shift over', sub: `${count} orders, ${money(earned)}, best streak ${best}`, reward: count >= 3 ? Math.round(earned * 0.1) : 0, medal: count >= 9 ? 3 : count >= 6 ? 2 : count >= 3 ? 1 : 0, best: earned, better: 'high', won: count > 0 };
   };
   return { id: 'delivery', name: 'Delivery shift', giver: 'Farm Run', kind: 'delivery', needs: ['s01'], blurb: 'Eight minutes of orders. Three strikes and you are off.', at: () => kit.places.road('hq'), stages: [stage('Shift', run)] };
 }

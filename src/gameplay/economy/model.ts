@@ -2,10 +2,11 @@
  * All money maths in one place, as pure functions, so the 10-15 hour curve can be tuned and tested without playing.
  * Amounts are whole dollars; distances in metres; times in seconds.
  */
+import { tipMult } from './goodwill';
 export const TUNE = {
   /** Delivery base fee + per-metre rate, before multipliers. */ deliveryBase: 22, deliveryPerMetre: 0.045,
   /** Pay multiplier per courier rating point above 1 (rating 1..5). */ ratingBonus: 0.8,
-  fragileBonus: 1.35, heatBonusPerStar: 0.25, /** Per consecutive order, capped. */ streakStep: 0.05, streakCap: 10,
+  fragileBonus: 1.35, /** Per consecutive order, capped. */ streakStep: 0.05, streakCap: 10,
   /** Best tip as a share of the fee. */ tipShare: 0.6,
   /** Seconds allowed per metre of route, plus slack. */ patiencePerMetre: 0.15, patienceBase: 45,
   shuttleFare: 9, shuttlePerMetre: 0.016, taxiBase: 30, taxiPerMetre: 0.09,
@@ -17,22 +18,21 @@ export const TUNE = {
 export const money = (n: number) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-export interface DeliveryTerms { dist: number; rating: number; fragile?: boolean; stars?: number; streak?: number; /** 0..1 patience left */ left: number; /** 0..1 cargo condition */ condition?: number }
+export interface DeliveryTerms { dist: number; rating: number; fragile?: boolean; streak?: number; /** 0..1 patience left */ left: number; /** 0..1 cargo condition */ condition?: number; /** 0..100 */ goodwill?: number }
 export const ratingMult = (rating: number) => 1 + TUNE.ratingBonus * clamp(rating - 1, 0, 4);
 export const streakMult = (streak: number) => 1 + TUNE.streakStep * clamp(streak, 0, TUNE.streakCap);
-export const heatMult = (stars: number) => 1 + TUNE.heatBonusPerStar * clamp(stars, 0, 5);
 /** Fee, tip and total for one completed order. */
 export function deliveryPay(t: DeliveryTerms): { fee: number; tip: number; total: number } {
   const cond = clamp(t.condition ?? 1, 0, 1), fee = Math.round((TUNE.deliveryBase + t.dist * TUNE.deliveryPerMetre) * ratingMult(t.rating) * (t.fragile ? TUNE.fragileBonus : 1) * (0.4 + 0.6 * cond));
-  const tip = Math.round(fee * TUNE.tipShare * clamp(t.left, 0, 1) * cond * streakMult(t.streak ?? 0));
-  return { fee, tip, total: Math.round((fee + tip) * heatMult(t.stars ?? 0)) };
+  const tip = Math.round(fee * TUNE.tipShare * clamp(t.left, 0, 1) * cond * streakMult(t.streak ?? 0) * tipMult(t.goodwill ?? 50));
+  return { fee, tip, total: fee + tip };
 }
 export const patience = (dist: number) => Math.round(TUNE.patienceBase + dist * TUNE.patiencePerMetre);
 /** Courier rating moves slowly up with good orders and faster down with ruined ones. */
 export const nextRating = (r: number, quality: number) => clamp(r + (quality >= 0.5 ? 0.035 * quality : -0.12 * (1 - quality)), 1, 5);
 
 export const shuttleFare = (dist: number, comfort: number) => Math.round((TUNE.shuttleFare + dist * TUNE.shuttlePerMetre) * (0.4 + 0.9 * clamp(comfort, 0, 1)));
-export function taxiFare(dist: number, mood: number, left: number) { const fare = Math.round(TUNE.taxiBase + dist * TUNE.taxiPerMetre); return { fare, tip: Math.round(fare * 0.7 * clamp(mood, 0, 1) * clamp(left * 1.4, 0, 1)) }; }
+export function taxiFare(dist: number, mood: number, left: number, goodwill = 50) { const fare = Math.round(TUNE.taxiBase + dist * TUNE.taxiPerMetre); return { fare, tip: Math.round(fare * 0.7 * clamp(mood, 0, 1) * clamp(left * 1.4, 0, 1) * tipMult(goodwill)) }; }
 
 export const wastedFee = (cash: number) => Math.round(clamp(cash * TUNE.wastedFee.share, 0, TUNE.wastedFee.max));
 export const bustedFee = (cash: number, stars: number) => Math.round(clamp(cash * TUNE.bustedFee.share + TUNE.bustedFee.perStar * stars, 0, Math.min(cash, TUNE.bustedFee.max)));

@@ -15,7 +15,7 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export class Mission extends Steps {
   private opponents: Set<unknown> | null = null;
-  /** Bumping these is part of the job: campus safety looks away for a moment when the player touches one. */
+  /** In a race or a chase vehicles will touch. It pays nothing, and for a moment it brings no trouble either, so an accident cannot end the mission. */
   private spar(...who: (Vehicle | Character | null)[]) {
     if (!this.opponents) { const set = (this.opponents = new Set()); this.on('impact', e => { const a = e.a?.ref, b = e.b?.ref, me = (q: unknown) => !!q && (q === this.ride || q === this.g.player.char); if ((me(a) && set.has(b)) || (me(b) && set.has(a))) this.g.wanted.immune(1.5); }); }
     for (const w of who) if (w) this.opponents.add(w);
@@ -29,14 +29,13 @@ export class Mission extends Steps {
     return { d, leg: () => i, pace: s => { if (Math.abs(s - sp) > 1.2) { sp = s; if (i < route.length || o.loop) d.go(route[i % route.length], { speed: s }); } } };
   }
 
-  /** Run a vehicle down: stay close, bump it or hit it with a gadget until the bar fills. It tires, so a steady driver always gets there. */
+  /** Catch up with a vehicle: stay close until its driver gives up. It tires, so a steady driver always gets there. Touching it does not help, and it does not break. */
   async chase(v: Vehicle, o: { route: XZ[]; speed: number; text: string; lose?: number; reason?: string; hold?: number; near?: number }): Promise<void> {
-    this.objective(o.text); this.spar(v, v.driver); const bar = this.meter('catch', 'Catch'), off = this.blip(v, { icon: 'target', color: '#b83a4b', route: true }), lose = o.lose ?? 260, near = o.near ?? 11; let got = 0, away = 0, age = 0, bump = 0;
-    const run = this.circuit(v, o.route, o.speed, { loop: true, aggressive: true }), bumped = (n: number) => { if (bump <= 0) { got += n; bump = 0.8; } };
-    const evs = [this.on('impact', e => { const r = [e.a?.ref, e.b?.ref]; if (r.includes(v) && (r.includes(this.ride) || r.includes(this.g.player.char))) bumped(0.3); }), this.on('gadgetHit', e => { if ((e.target === v || e.target === v.driver || e.target?.ref === v) && e.by === this.g.player.char) bumped(0.35); }), this.on('knocked', e => { if (e.char === v.driver) got = 1; })];
+    this.objective(o.text); this.spar(v, v.driver); const bar = this.meter('catch', 'Catch'), off = this.blip(v, { icon: 'target', color: '#b83a4b', route: true }), lose = o.lose ?? 260, near = o.near ?? 11; let got = 0, away = 0, age = 0;
+    const run = this.circuit(v, o.route, o.speed, { loop: true, aggressive: true });
     const lost = this.guard('lost', o.reason ?? 'They got away', dt => { away = dist(this.me, v.pos) > lose ? away + dt : 0; return away > 7; }, v); this.hint = { kind: 'chase', target: v, near };
-    await this.until(dt => { age += dt; bump -= dt; const d = dist(this.me, v.pos) - v.spec.size[0] / 2; got = clamp01(got + (d < near ? dt / (o.hold ?? 5) : -dt * 0.04)); bar.set(`${Math.round(got * 100)}%`, got, d > lose * 0.6); const tired = Math.max(0.24, 1 - Math.max(0, age - 45) * 0.0062); run.pace(o.speed * tired * (d > 110 ? 0.68 : d < 22 ? 1.08 : 1)); return got >= 1 || v.wrecked; });
-    lost(); off(); bar.done(); for (const f of evs) f(); run.d.stop();
+    await this.until(dt => { age += dt; if (v.health < 0.6) v.repair(); const d = dist(this.me, v.pos) - v.spec.size[0] / 2; got = clamp01(got + (d < near ? dt / (o.hold ?? 5) : -dt * 0.04)); bar.set(`${Math.round(got * 100)}%`, got, d > lose * 0.6); const tired = Math.max(0.24, 1 - Math.max(0, age - 45) * 0.0062); run.pace(o.speed * tired * (d > 110 ? 0.68 : d < 22 ? 1.08 : 1)); return got >= 1 || v.wrecked; });
+    lost(); off(); bar.done(); run.d.stop();
   }
 
   /** A spot `d` metres down the road from the player towards `to`, facing that way: where something about to be followed should wait. */
@@ -56,26 +55,25 @@ export class Mission extends Steps {
     const wait = this.every(() => run.pace(dist(this.me, v.pos) > 70 ? 3 : o.speed)); if (o.lines) this.banter(o.lines); this.hint = { kind: 'follow', target: v }; await this.until(() => end && dist(this.me, v.pos) < 25); left(); wait(); off();
   }
 
-  /** Escort a friendly vehicle while waves of rivals try to spoil it. Honk near them, bump them or hit them with a gadget. The driver slows down when the player falls behind, so one missed corner can be made good. */
+  /** Escort a friendly vehicle while waves of rivals try to spoil it. Honking near them sends them off; nothing else does. The driver slows down when the player falls behind, so one missed corner can be made good. */
   async protect(ward: Vehicle, o: { route: XZ[]; speed: number; text: string; label: string; waves: { at: number; n: number }[]; spec: string; who: Person; reason: string; taunts?: readonly Line[]; /** Said when the driver starts waiting. */ waiting?: Line }): Promise<number> {
     this.objective(o.text); const bar = this.meter('ward', o.label), off = this.blip(ward, { icon: 'friend', color: '#8fb8d4', route: true }); let hp = 1, end = false, n = 0, t = 0; const run = this.circuit(ward, o.route, o.speed, { onEnd: () => { end = true; } }), waves = [...o.waves];
-    interface Foe { v: Vehicle; key: string; d: Driver; off: () => void; scare: number; gone: boolean } const foes = new Set<Foe>();
+    interface Foe { v: Vehicle; key: string; d: Driver; off: () => void; scare: number; gone: boolean; /** seconds without a rider */ off2: number; p: Character } const foes = new Set<Foe>();
     const spoil = (f: Foe) => { if (f.gone) return; f.gone = true; f.off(); foes.delete(f); const a = headingTo(ward.pos, f.v.pos); f.d.go({ x: f.v.pos.x + Math.cos(a) * 160, z: f.v.pos.z + Math.sin(a) * 160 }, { speed: 12 }); this.kit.litter.vehicle(f.v); this.cars.delete(f.key); this.dismiss(f.key); };
-    const spawn = () => { const i = n++, key = 'foe' + i, a = ward.heading + Math.PI + (i % 2 ? 0.5 : -0.5), s = this.places.nearRoad(ward.pos.x + Math.cos(a) * 65, ward.pos.z + Math.sin(a) * 65), v = this.car(key, o.spec, s), p = this.person(key, { ...o.who, seed: o.who.name + i }, s); void this.seat(p, v, 0).catch(() => {}); this.spar(v, p); const f: Foe = { v, key, d: this.drive(v, () => ward.pos, { speed: o.speed * 1.45, aggressive: true, r: 6, roll: true }), off: this.blip(v, { icon: 'enemy', color: '#b83a4b' }), scare: 0, gone: false }; foes.add(f); if (o.taunts?.length) this.banter([o.taunts[i % o.taunts.length]]); };
-    const evs = [this.on('impact', e => { const r = [e.a?.ref, e.b?.ref]; if (r.includes(this.ride) && this.ride) for (const f of [...foes]) if (r.includes(f.v)) spoil(f); }), this.on('gadgetHit', e => { for (const f of [...foes]) if (e.target === f.v || e.target === f.v.driver || e.target?.ref === f.v) spoil(f); }), this.on('knocked', e => { for (const f of [...foes]) if (e.char.data.mission === f.key) spoil(f); })];
-    const g1 = this.guard('ward', o.reason, dt => { for (const f of [...foes]) { const d = dist(f.v.pos, ward.pos), me = dist(f.v.pos, this.me); if (d < 9 + ward.spec.size[0] / 2) hp -= dt * 0.035; f.scare += this.ride?.controls.horn && me < 18 ? dt : 0; if (f.scare > 0.6 || f.v.wrecked) spoil(f); } hp = clamp01(hp); bar.set(`${Math.round(hp * 100)}%`, hp, hp < 0.35); return hp <= 0 || ward.wrecked; }, ward);
+    const spawn = () => { const i = n++, key = 'foe' + i, a = ward.heading + Math.PI + (i % 2 ? 0.5 : -0.5), s = this.places.nearRoad(ward.pos.x + Math.cos(a) * 65, ward.pos.z + Math.sin(a) * 65), v = this.car(key, o.spec, s), p = this.person(key, { ...o.who, seed: o.who.name + i }, s); void this.seat(p, v, 0).catch(() => {}); this.spar(v, p); const f: Foe = { v, key, d: this.drive(v, () => ward.pos, { speed: o.speed * 1.45, aggressive: true, r: 6, roll: true }), off: this.blip(v, { icon: 'enemy', color: '#b83a4b' }), scare: 0, gone: false, off2: 0, p }; foes.add(f); if (o.taunts?.length) this.banter([o.taunts[i % o.taunts.length]]); };
+    const g1 = this.guard('ward', o.reason, dt => { let close = 0; for (const f of [...foes]) { const d = dist(f.v.pos, ward.pos), me = dist(f.v.pos, this.me); if (d < 9 + ward.spec.size[0] / 2 && ++close <= 2) hp -= dt * 0.026; f.scare += this.ride?.controls.horn && me < 18 ? dt : 0; if (f.scare > 0.6) spoil(f); /* a rider who fell off gets back on */ f.off2 = f.v.driver ? 0 : f.off2 + dt; if (f.off2 > 3 && !f.p.down) { f.off2 = 0; if (f.v.wrecked) f.v.repair(); void this.seat(f.p, f.v, 0).catch(() => {}); } } hp = clamp01(hp); bar.set(`${Math.round(hp * 100)}%`, hp, hp < 0.35); return hp <= 0 || ward.wrecked; }, ward);
     let slow = false, told = -60; const wait = this.every(() => { const d = dist(this.me, ward.pos); slow = d > (slow ? 70 : 100); run.pace(!slow ? o.speed : d > 150 ? 3 : 5.5); if (slow && o.waiting && t - told > 45) { told = t; this.banter([o.waiting]); } });
     const g2 = this.stayNear(ward, 300, 'You left them to it', 25); this.hint = { kind: 'protect', target: ward, foes, spoil };
     await this.until(dt => { t += dt; while (waves.length && t >= waves[0].at) { const w = waves.shift()!; for (let i = 0; i < w.n; i++) spawn(); } return end; });
-    for (const f of [...foes]) spoil(f); g1(); g2(); wait(); off(); bar.done(); for (const f of evs) f(); return hp;
+    for (const f of [...foes]) spoil(f); g1(); g2(); wait(); off(); bar.done(); return hp;
   }
 
-  /** Vehicles hunting the player. Resolves once all are shaken off or wrecked. */
+  /** Vehicles following the player. Resolves once all are shaken off. */
   async shake(o: { n: number; spec: string; who: Person; speed: number; text: string; far?: number; reason?: string }): Promise<void> {
     this.objective(o.text); const far = o.far ?? 130, cars: { v: Vehicle; off: () => void; stuck: number }[] = [], bar = this.meter('shake', 'Distance'); let box = 0, clear = 0, age = 0;
     for (let i = 0; i < o.n; i++) { const a = (this.ride?.heading ?? 0) + Math.PI + (i - (o.n - 1) / 2) * 0.7, s = this.places.nearRoad(this.me.x + Math.cos(a) * (55 + i * 12), this.me.z + Math.sin(a) * (55 + i * 12)), v = this.car('hunter' + i, o.spec, s), p = this.person('hunter' + i, { ...o.who, seed: o.who.name + i }, s); void this.seat(p, v, 0).catch(() => {}); this.spar(v, p); this.drive(v, () => ({ x: this.me.x, z: this.me.z }), { speed: o.speed, aggressive: true, r: 5 }); cars.push({ v, off: this.blip(v, { icon: 'enemy', color: '#b83a4b' }), stuck: 0 }); }
     const g1 = this.guard('caught', o.reason ?? 'They boxed you in', dt => { const near = cars.filter(c => !c.v.wrecked && dist(c.v.pos, this.me) < 7).length; /* one of them alone is not a box, so it takes twice as long */ box = near && this.pace < 2.5 ? box + dt * (near > 1 ? 1 : 0.5) : Math.max(0, box - dt); this.nudge(box > 1 ? 'They are boxing you in. Back out' : null); return box > 4; }, cars); this.hint = { kind: 'shake', cars, far };
-    await this.until(dt => { age += dt; const d = Math.min(...cars.map(c => (c.v.wrecked ? 1e9 : dist(c.v.pos, this.me)))), need = Math.max(70, far - Math.max(0, age - 60) * 0.6); clear = d > need ? clear + dt : 0; bar.set(d > 9e8 ? 'clear' : `${Math.round(d)} m`, clamp01(d / need), d < 30); return clear > 3; });
+    await this.until(dt => { age += dt; const d = Math.min(...cars.map(c => dist(c.v.pos, this.me))), need = Math.max(70, far - Math.max(0, age - 60) * 0.6); clear = d > need ? clear + dt : 0; bar.set(`${Math.round(d)} m`, clamp01(d / need), d < 30); return clear > 3; });
     g1(); this.nudge(null); bar.done(); cars.forEach((c, i) => { c.off(); this.dismiss('hunter' + i); this.cars.delete('hunter' + i); this.kit.litter.vehicle(c.v); });
   }
 

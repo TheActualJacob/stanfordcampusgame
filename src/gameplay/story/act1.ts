@@ -60,15 +60,15 @@ export const act1 = (P: Places): ScriptDef[] => [
         const h = P.foot('hq'), dot = m.person('dot', CAST.dot, { x: h.x + 1.5, z: h.z }); await m.meet(dot, [['Dot', 'They took the cart. Somebody reported it as "a golf cart".'], ['you', 'It is a golf cart.'], ['Dot', 'Which is how they knew. It is in the impound yard behind the recycling centre.'], ['Dot', 'Two officers, one gate, and a form that takes four to six weeks. Or, hear me out, tonight.'], ['Juno', 'Officers look where they walk. Stay behind them. Eighty-one percent. Seventy if you run.']]);
         const ride = m.car('ride', 'compact', P.road('hq')); await m.enter(ride, "Take Juno's car");
       }),
-      stage('The yard', async m => { const ride = m.car('ride', 'compact', m.kerb); m.vital(ride, "You wrecked Juno's car. Juno saw it coming"); await m.goTo(P.road('yard'), 'Drive to the impound yard', { by: ride, r: 14 }); await m.leave('Get out. Go quietly from here'); }),
+      stage('The yard', async m => { const ride = m.car('ride', 'compact', m.kerb); m.vital(ride, "Juno's car broke down. Juno saw it coming"); await m.goTo(P.road('yard'), 'Drive to the impound yard', { by: ride, r: 14 }); await m.leave('Get out. Go quietly from here'); }),
       stage('Extraction', async m => {
         m.dismiss('dot'); const y = P.road('yard'), at = (a: number, d: number) => P.nearFoot(y.x + Math.cos(a) * d, y.z + Math.sin(a) * d), lot = at(y.heading, 46), spot = P.nearRoad(lot.x, lot.z), cart = m.car('cart', 'golfcart', spot); let loud = false;
         const calm = m.sentries([{ key: 'pell', who: CAST.pell, beat: [at(y.heading + 0.5, 34), at(y.heading - 0.6, 60)] }, { key: 'dunn', who: CAST.dunn, beat: [at(y.heading + 0.2, 72), at(y.heading + 1.1, 44)] }], 'Spotted', () => { loud = true; m.banter([['Officer Pell', 'Hey. Hey! That cart is evidence!']]); m.g.wanted.set(Math.max(1, m.g.wanted.stars)); });
-        m.vital(cart, 'You wrecked the evidence'); await m.enter(cart, 'Sneak to the golf cart and take it'); calm(); m.dismiss('pell'); m.dismiss('dunn'); m.data.loud = loud;
-        m.banter(loud ? [['Dot', 'I can hear sirens. Are those your sirens?']] : [['Officer Dunn', 'Did we have a cart?'], ['Officer Pell', 'We have never had a cart.']]); await m.loseHeat(loud ? 2 : 1, 'Lose campus safety');
+        m.vital(cart, 'The evidence broke down'); await m.enter(cart, 'Sneak to the golf cart and take it'); calm(); m.dismiss('pell'); m.dismiss('dunn'); m.data.loud = loud;
+        m.banter(loud ? [['Dot', 'I can hear whistles. Are those your whistles?']] : [['Officer Dunn', 'Did we have a cart?'], ['Officer Pell', 'We have never had a cart.']]); await m.loseHeat(loud ? 2 : 1, 'Lose campus safety');
       }),
       stage('Home', async m => {
-        const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart, 'You wrecked the evidence'); await m.enter(cart, 'Get back in the cart'); await m.goTo(P.road('hq'), 'Bring the cart back to the co-op', { by: cart, r: 10, stop: true }); if (!m.data.loud) { m.g.economy.add(150, 'Quiet bonus'); m.g.ui.notify('Nobody saw a thing. Quiet bonus paid', { icon: 'cash' }); }
+        const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart, 'The evidence broke down'); await m.enter(cart, 'Get back in the cart'); await m.goTo(P.road('hq'), 'Bring the cart back to the co-op', { by: cart, r: 10, stop: true }); if (!m.data.loud) { m.g.economy.add(150, 'Quiet bonus'); m.g.ui.notify('Nobody saw a thing. Quiet bonus paid', { icon: 'cash' }); }
         const h = P.foot('hq'), dot = m.person('dot', CAST.dot, h); await m.meet(dot, [['Dot', 'She is home. I have painted "NOT A GOLF CART" on the roof.'], ['Dot', 'Also, a sergeant called. She would like to speak to you. She sounded very tired.']]);
       }),
     ],
@@ -100,9 +100,9 @@ export const act1 = (P: Places): ScriptDef[] => [
         const h = P.foot('hq'), juno = m.person('juno', CAST.juno, { x: h.x + 1.5, z: h.z }); await m.meet(juno, [['Juno', 'Hastily has forty couriers and no kitchen. I dislike a number that does not go anywhere.'], ['Juno', 'Every afternoon Tripp drives a van west and comes back without the van. Follow him.'], ['Juno', 'Not close. He checks his mirrors, mostly for himself, but still.']]);
         await m.enter(m.car('ride', 'compact', P.road('hq')), "Take Juno's car");
       }),
-      stage('In position', async m => { const ride = m.car('ride', 'compact', m.kerb); m.vital(ride, "You wrecked Juno's car, again"); await m.goTo(P.road('gsb'), 'Drive to the business school', { by: ride, r: 16 }); }),
+      stage('In position', async m => { const ride = m.car('ride', 'compact', m.kerb); m.vital(ride, "Juno's car broke down, again"); await m.goTo(P.road('gsb'), 'Drive to the business school', { by: ride, r: 16 }); }),
       stage('Tail', async m => {
-        const ride = m.car('ride', 'compact', m.kerb), g = P.road('gsb'), van = m.car('van', 'van', m.ahead(P.road('warehouse'), 60), { color: 0x111111 }), tripp = m.person('tripp', CAST.tripp, P.foot('gsb')); m.vital(ride, "You wrecked Juno's car, again"); m.vital(van, 'He is not going anywhere in that. Neither is the plan'); await m.seat(tripp, van, 0);
+        const ride = m.car('ride', 'compact', m.kerb), g = P.road('gsb'), van = m.car('van', 'van', m.ahead(P.road('warehouse'), 60), { color: 0x111111 }), tripp = m.person('tripp', CAST.tripp, P.foot('gsb')); m.vital(ride, "Juno's car broke down, again"); m.vital(van, 'He is not going anywhere in that. Neither is the plan'); await m.seat(tripp, van, 0);
         await m.tail(van, { route: [P.road('warehouse')], speed: 14.5, near: 15, far: 150, text: 'Follow the van. Not too close', spotted: 'Tripp noticed you. He waved', lost: 'You lost the van', lines: [['Tripp', '(on speaker) No, the couriers are not employees. They are a feeling we have about the pavement.'], ['Juno', 'He has the windows down. He wants to be overheard. That is free research.'], ['Tripp', '(on speaker) Once the curb contract is signed, every path on campus is a Hastily path. Bikes, carts, feet. Especially feet.'], ['Juno', 'Write that down. Actually, do not. Drive.']] });
       }),
       stage('Evidence', async m => {
