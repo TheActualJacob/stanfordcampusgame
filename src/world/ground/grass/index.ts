@@ -91,7 +91,7 @@ export class Grass {
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         // thin blades glow when the sun stands behind them
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${k.id === 'pebble' ? '' : '#ifdef FR_ENV\n reflectedLight.directDiffuse *= 1. + (.15 + .85 * vT) * 1.1 * pow(saturate(dot(normalize(cameraPosition - vFogRel - cameraPosition), frSunDir) * .5 + .5), 6.);\n#endif'}`);
-      lean(s, false);
+      lean(s, { soft: false, matte: 'always' });
     };
     m.customProgramCacheKey = () => `grass:${k.id}:${reach.toFixed(1)}`; return m;
   }

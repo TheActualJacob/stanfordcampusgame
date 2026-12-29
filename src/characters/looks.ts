@@ -27,7 +27,7 @@ const ROWS: Row[] = [
 ];
 export const LOOKS: Look[] = ROWS.map(([id, name, base, tags, price, weight, top, bottom, hair, more]) => ({ id, name, base, tags: tags.split(' '), price, weight, top: top ?? undefined, bottom: bottom ?? undefined, hair: hair ?? undefined, scale: 1, build: 0, ...more }));
 const byId = new Map(LOOKS.map(l => [l.id, l]));
-export const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; };
+export const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); /* without this last stir, neighbouring ids dress alike */ h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** Any string gives a look: unknown ids (old saves, newer versions) always map to the same civilian outfit. */
 export function lookOf(id: string): Look { return byId.get(id) ?? civil[Math.floor(hash(id) * civil.length)]; }
 const civil = LOOKS.filter(l => !l.tags.includes('locked')), peds = LOOKS.filter(l => l.weight > 0), total = peds.reduce((s, l) => s + l.weight, 0), cops = LOOKS.filter(l => l.tags.includes('cop'));

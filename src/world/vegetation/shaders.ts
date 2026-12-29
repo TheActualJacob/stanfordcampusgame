@@ -84,7 +84,14 @@ export const FRAG_PARS = /* glsl */`
 #endif
 uniform mediump sampler2DArray tVegLeaf, tVegLeafN, tVegBark, tVegBarkN; varying vec2 vVegUv; varying vec2 vVegA; flat varying float vVegLayer; varying vec3 vVegTint;
 vec2 vegDx, vegDy; float vegLayer; const float vegSharp = VEG_TIER > 1 ? .42 : VEG_TIER > 0 ? .5 : .62;
-float vegBoost() { vec2 k = vec2( textureSize( tVegLeaf, 0 ).xy ) * vegSharp, a = vegDx * k, b = vegDy * k; return 1. + max( 0., .5 * log2( max( dot( a, a ), dot( b, b ) ) ) - 1.8 ) * .11; }
+float vegBoost() {
+	vec2 k = vec2( textureSize( tVegLeaf, 0 ).xy ) * vegSharp, a = vegDx * k, b = vegDy * k; float mip = .5 * log2( max( dot( a, a ), dot( b, b ) ) ), s = 1. + max( 0., mip - 1.8 ) * .11;
+	#ifndef VEG_SHADOW
+		// a card seen nearly edge-on smears its leaves into brush strokes: let it go, as long as single leaves can be told apart
+		s *= mix( 1., smoothstep( .17, .42, 2. * abs( a.x * b.y - a.y * b.x ) / max( 1e-6, dot( a, a ) + dot( b, b ) ) ), 1. - smoothstep( 2.6, 4.4, mip ) );
+	#endif
+	return s;
+}
 /** Any layer. Slower, for meshes that mix leaves and bark. */
 vec4 vegTexel() {
 	vegLayer = floor( vVegLayer + .5 ); vegDx = dFdx( vVegUv ); vegDy = dFdy( vVegUv ); if ( vegLayer > 31.5 ) return vec4( textureGrad( tVegBark, vec3( vVegUv, vegLayer - 32. ), vegDx, vegDy ).rgb, 1. );

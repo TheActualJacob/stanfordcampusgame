@@ -38,7 +38,7 @@ const factory: SystemFactory = (g: Game): System => {
   function* buildNear(st: State): Generator<void> {
     const { b, it } = run(st.site, true, 0); if (it) for (const _ of it) yield; foldPaint(b); const group = new THREE.Group(); group.name = st.site.id; group.visible = false;
     for (const k of b.bufs.keys()) { const l = look(g, k), m = mesh(b.geometry(k, [st.x, 0, st.z], l.data), l.mat, st); m.castShadow = l.cast; m.receiveShadow = l.receive; m.renderOrder = l.order ?? 0; m.name = `${st.site.id}:${k}`; group.add(m); yield; }
-    st.live = st.site.live?.(g, group) ?? null; root.add(group); st.near = group; const done = () => { st.ready = true; }; group.visible = true; g.renderer.compileAsync(group, g.camera, g.scene).then(done, done); group.visible = false;
+    st.live = st.site.live?.(g, group) ?? null; root.add(group); st.near = group; st.ready = true; // core/shaders.ts shows each part once its program is built
   }
   const reach = (st: State) => Math.max(40, (st.site.near ?? 200) * (REACH[g.settings.quality] ?? 1));
   function drop(st: State) { st.live?.dispose?.(); st.near!.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); st.near!.removeFromParent(); st.near = st.live = null; st.ready = false; }

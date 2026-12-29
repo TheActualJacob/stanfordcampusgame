@@ -25,6 +25,10 @@ export class Context {
   neighbours(b: Bld) { const [x0, z0, x1, z1] = b.bbox; return this.job.around.filter(o => o.id !== b.id && o.bbox[0] < x1 + 1 && o.bbox[2] > x0 - 1 && o.bbox[1] < z1 + 1 && o.bbox[3] > z0 - 1); }
   /** Buildings whose box comes within r metres. */
   within(b: Bld, r: number) { const [x0, z0, x1, z1] = b.bbox; return this.job.around.filter(o => o.id !== b.id && o.bbox[0] < x1 + r && o.bbox[2] > x0 - r && o.bbox[1] < z1 + r && o.bbox[3] > z0 - r); }
+  /** Is this point on a carriageway, or with `paths` on any way? */
+  onRoad(x: number, z: number, paths: boolean): boolean { const r = this.job.roads, m = this.mid; for (let i = 0, j = 0; i < r.length; i += 6, j += 3) { const mx = m[j] - x, mz = m[j + 1] - z, h = m[j + 2] + .3; if (mx * mx + mz * mz > h * h || (!paths && r[i + 5] > Cls.ParkingAisle)) continue; const ax = r[i], az = r[i + 1], ex = r[i + 2] - ax, ez = r[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9))); if (Math.hypot(ax + ex * t - x, az + ez * t - z) < r[i + 4] + .3) return true; } return false; }
+  /** A tree trunk in the rectangle a..b along a wall, up to d metres in front of it. */
+  treeAt(s: Side, a: number, b: number, d: number): boolean { const T = this.job.trees; for (let i = 0; i < T.length; i += 2) { const x = T[i] - s.x, z = T[i + 1] - s.z, u = x * s.dx + z * s.dz, v = z * s.dx - x * s.dz; if (u > a - .8 && u < b + .8 && v > -.5 && v < d + .9) return true; } return false; }
   /** Nearest road segment in front of a wall point. `kind` 0 = streets, 1 = anything. */
   look(x: number, z: number, nx: number, nz: number, any: boolean, max: number): { d: number; f: number } {
     const r = this.job.roads, m = this.mid; let best = Infinity, f = 0, bd = Infinity;

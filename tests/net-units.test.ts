@@ -1,8 +1,8 @@
 /** The net system's building blocks in isolation: encoding, codes, checks on hostile input, playback, clocks. */
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs'; import path from 'node:path'; import { describe, expect, it } from 'vitest';
 import { rng } from '../src/core/rng'; import type { VehicleNetState } from '../src/core/types';
 import { BitReader, BitWriter } from '../src/net/bits'; import { makePlayerId, makeRoomCode, parseRoomCode, shareLink, PLAYER_ID } from '../src/net/code';
-import { SNAPSHOT_HEADER, blankCharacter, blankVehicle, cellXZ, readEntityOps, readState, writeCharacter, writeMetaOp, writeRemove, writeSpawn, writeVehicle, type CharState, type Meta } from '../src/net/codec';
+import { ACTIONS, SNAPSHOT_HEADER, blankCharacter, blankVehicle, cellXZ, readEntityOps, readState, writeCharacter, writeMetaOp, writeRemove, writeSpawn, writeVehicle, type CharState, type Meta } from '../src/net/codec';
 import { CharacterPlayback, VehiclePlayback } from '../src/net/playback'; import { SharedClock, Timeline } from '../src/net/timeline'; import { Bucket, Msg, cleanChat, cleanName, int, list, num, obj, readJson, packJson, safeJson, str } from '../src/net/wire';
 
 const random = rng(42), between = (a: number, b: number) => a + random() * (b - a), utf = (s: string) => new TextEncoder().encode(s);
@@ -38,6 +38,17 @@ describe('encoding', () => {
     const w = new BitWriter().uint(Msg.Entities, 8); writeSpawn(w, 7, 'abcd:v1', 3, meta, st.finish()); writeSpawn(w, 8, 'abcd:c2', 0, person, sc.finish()); writeMetaOp(w, 7, meta); writeRemove(w, 9); const msg = w.finish(), ops = readEntityOps(msg)!;
     expect(ops.map(o => [o.op, o.handle])).toEqual([['spawn', 7], ['spawn', 8], ['meta', 7], ['remove', 9]]); expect(ops[0]).toMatchObject({ netId: 'abcd:v1', epoch: 3, meta }); expect(ops[1]).toMatchObject({ meta: person });
     for (let n = 0; n < 4000; n++) { const b = msg.slice(0, 1 + Math.floor(random() * msg.length)); for (let k = 0; k < 3; k++) b[1 + Math.floor(random() * (b.length - 1))] = random() * 256; const got = readEntityOps(b); for (const o of got ?? []) if (o.op === 'spawn') { expect(o.netId).toMatch(/^[\w:.\-]{1,40}$/); expect([...o.state.s.p, ...o.state.s.v].every(Number.isFinite)).toBe(true); } }
+  });
+});
+
+describe('character actions', () => {
+  /** The names as the contract lists them. Types do not exist at run time, so read the source. */
+  const names = () => { const src = fs.readFileSync(path.resolve(__dirname, '../src/core/types.ts'), 'utf8'), from = src.indexOf('export type CharacterAction ='), text = src.slice(from, src.indexOf(';', from)).replace(/\/\*[\s\S]*?\*\//g, ''); return [...text.matchAll(/'(\w+)'/g)].map(m => m[1]); };
+  const trip = (a: string, n = 3) => { const w = new BitWriter(); writeCharacter(w, { ...blankCharacter(), a, n }); const r = new BitReader(w.finish()), s = readState(r); expect(r.ok).toBe(true); return s.s as CharState; };
+  it('every action of the contract is sent: add new ones to the end of ACTIONS in codec.ts', () => { const all = names(); expect(all.length).toBeGreaterThan(30); expect([...ACTIONS].sort()).toEqual([...all].sort()); expect(new Set(ACTIONS).size).toBe(ACTIONS.length); expect(ACTIONS.length).toBeLessThanOrEqual(64); for (const a of all) expect(trip(a)).toMatchObject({ a, n: 3 }); });
+  it('an action the other side does not know reads as none, and the rest of the state survives', () => {
+    expect(trip('moonwalk')).toMatchObject({ a: '', hp: 100 }); const known = ACTIONS.length; (ACTIONS as string[]).push('moonwalk'); const w = new BitWriter(); try { writeCharacter(w, { ...blankCharacter(), p: [10, 2, -30], a: 'moonwalk', n: 7, hp: 55, ap: .5 }); } finally { ACTIONS.length = known; } // sent by a newer game
+    const r = new BitReader(w.finish()), s = readState(r).s as CharState; expect(r.ok).toBe(true); expect(s.a).toBe(''); expect(s.hp).toBe(55); expect(s.ap).toBeCloseTo(.5, 1); expect(s.p[0]).toBeCloseTo(10, 1);
   });
 });
 

@@ -26,7 +26,7 @@ export interface Arm { chain: Chain; s: number; dir: 1 | -1; ang: number; /** fr
 export interface Corner { a: Arm; b: Arm; /** fan centre */ px: number; pz: number; /** fan rim */ rim: Pts; /** rim index range that is the free outline */ i0: number; i1: number; minCls: Cls; maxCls: Cls; r: number }
 export interface Ramp { x: number; z: number; dx: number; dz: number; /** half width of the flat opening */ hw: number }
 export const RAMP_RUN = 1.4, RAMP_DEPTH = 1.1;
-export interface Net { chains: Chain[]; arms: Map<number, Arm[]>[]; corners: Corner[]; cornerGrid: Buckets; segGrid: Buckets; segChain: Int32Array; segIndex: Int32Array; ramps: Ramp[]; rampGrid: Buckets; /** chain of each edge */ chainOf: Int32Array; /** junction nodes run by traffic lights, including those whose lights are mapped at the stop lines */ signals: Set<number> }
+export interface Net { chains: Chain[]; corners: Corner[]; cornerGrid: Buckets; segGrid: Buckets; segChain: Int32Array; segIndex: Int32Array; ramps: Ramp[]; rampGrid: Buckets; /** chain of each edge */ chainOf: Int32Array; /** junction nodes run by traffic lights, including those whose lights are mapped at the stop lines */ signals: Set<number> }
 
 const isPath = (c: Cls) => c >= Cls.Cycleway;
 /** Streets that get curbs, gutters and full markings. */
@@ -52,14 +52,17 @@ export function buildNet(map: MapData): Net {
   const corners: Corner[] = [];
   for (const g of arms) for (const list of g.values()) buildCorners(list, corners);
   markMouths(arms[0]);
-  const net: Net = { chains, arms, corners, cornerGrid: new Buckets(32), segGrid: new Buckets(32), segChain: new Int32Array(0), segIndex: new Int32Array(0), ramps: [], rampGrid: new Buckets(8), chainOf, signals: new Set() };
+  const net: Net = { chains, corners, cornerGrid: new Buckets(32), segGrid: new Buckets(32), segChain: new Int32Array(0), segIndex: new Int32Array(0), ramps: [], rampGrid: new Buckets(8), chainOf, signals: new Set() };
   for (const [n, list] of arms[0]) if (map.nodes[n].control === 1 || (list.length > 2 && list.some(a => a.chain.nodeS.some(q => (q.s - a.s) * a.dir > 0 && Math.abs(q.s - a.s) < 26 && map.nodes[q.n].control === 1)))) net.signals.add(n);
   corners.forEach((c, i) => { let x0 = c.px, x1 = c.px, z0 = c.pz, z1 = c.pz; for (let k = 0; k < c.rim.length; k += 2) { x0 = Math.min(x0, c.rim[k]); x1 = Math.max(x1, c.rim[k]); z0 = Math.min(z0, c.rim[k + 1]); z1 = Math.max(z1, c.rim[k + 1]); } net.cornerGrid.add(i, x0 - 5, z0 - 5, x1 + 5, z1 + 5); });
   const sc: number[] = [], si: number[] = [];
   for (const c of chains) for (let i = 1; i < c.cum.length; i++) { const r = c.half + 0.6, p = c.pts, id = sc.length; sc.push(c.id); si.push(i); net.segGrid.add(id, Math.min(p[i * 2 - 2], p[i * 2]) - r, Math.min(p[i * 2 - 1], p[i * 2 + 1]) - r, Math.max(p[i * 2 - 2], p[i * 2]) + r, Math.max(p[i * 2 - 1], p[i * 2 + 1]) + r); }
   net.segChain = Int32Array.from(sc); net.segIndex = Int32Array.from(si);
   attachSidewalks(net);
-  buildRamps(net);
+  buildRamps(net, arms);
+  // lists that grew item by item hold room for half as many again
+  for (const c of chains) { c.pts = c.pts.slice(); c.cum = c.cum.slice(); c.mit = c.mit.slice(); }
+  const seen = new Set<Arm>(); for (const q of corners) { q.rim = q.rim.slice(); for (const a of [q.a, q.b]) if (!seen.has(a)) { seen.add(a); a.line = a.line.slice(); a.mit = a.mit.slice(); } }
   return net;
 }
 
@@ -225,15 +228,15 @@ function attachSidewalks(net: Net) {
   }
 }
 
-function buildRamps(net: Net) {
+function buildRamps(net: Net, arms: Map<number, Arm[]>[]) {
   const add = (x: number, z: number, dx: number, dz: number, hw: number) => { const id = net.ramps.length, R = hw + RAMP_RUN + RAMP_DEPTH; net.ramps.push({ x, z, dx, dz, hw }); net.rampGrid.add(id, x - R, z - R, x + R, z + R); };
   const curbed = (c: Chain) => c.curb[0] || c.curb[1];
-  for (const [n, drive] of net.arms[0]) {
+  for (const [n, drive] of arms[0]) {
     const streets = drive.filter(a => curbed(a.chain)); if (!streets.length) continue;
     // side roads without curbs of their own
     for (const a of drive) { if (curbed(a.chain)) continue; let best: Arm | null = null, dot = 2; for (const s of streets) { const d = Math.abs(Math.cos(s.ang - a.ang)); if (d < dot) { dot = d; best = s; } } if (!best) continue; const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, Math.cos(best.ang), Math.sin(best.ang), Math.min(12, a.chain.half + (a.chain.cls === Cls.Driveway ? 0.5 : cornerRadius(a.chain, best.chain) * 0.7))); }
     // paths and crossings that step off the curb here
-    for (const a of net.arms[1].get(n) ?? []) { const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); }
+    for (const a of arms[1].get(n) ?? []) { const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); }
   }
 }
 /** First point along a line leaving a junction that is outside every street, with the direction of the curb it crosses. */

@@ -73,16 +73,18 @@ function homePlate(a: Area): { x: number; z: number; dx: number; dz: number; rea
   return o;
 }
 interface Diamond { x: number; z: number; dx: number; dz: number; reach: number; base: number; /** the skinned infield is already mapped */ mapped: boolean }
+/** A mapped dirt infield says exactly where home plate is: its point farthest from the middle. */
+function infield(a: Area, s: Area): Diamond | null {
+  if (s.kind !== 'sand' && s.kind !== 'dirt') return null; const r = s.rings[0], A = Math.abs(area2(r)) / 2; if (A < 250 || A > 3000) return null; let mx = 0, mz = 0, w = 0; for (let i = 2; i < r.length; i += 2) { const ax = r[i - 2] - r[0], az = r[i - 1] - r[1], bx = r[i] - r[0], bz = r[i + 1] - r[1], k = ax * bz - bx * az; w += k; mx += (ax + bx) * k; mz += (az + bz) * k; } mx = r[0] + mx / (3 * w); mz = r[1] + mz / (3 * w); if (!pointInRings(a.rings, mx, mz)) return null;
+  // axis of symmetry through the middle; home plate is at its longer end
+  const N = 72, rad = new Float64Array(N); for (let k = 0; k < N; k++) { const ux = Math.cos((k * 2 * Math.PI) / N), uz = Math.sin((k * 2 * Math.PI) / N); for (let i = 2; i < r.length; i += 2) { const ex = r[i] - r[i - 2], ez = r[i + 1] - r[i - 1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-9) continue; const px = r[i - 2] - mx, pz = r[i - 1] - mz, t = (px * ez - pz * ex) / den, u = (px * uz - pz * ux) / den; if (t > 0 && u >= 0 && u <= 1) rad[k] = Math.max(rad[k], t); } }
+  let best = 1e9, axis = 0; for (let k = 0; k < N; k++) { let e = 0; for (let j = 1; j < N / 2; j++) e += Math.abs(rad[(k + j) % N] - rad[(k - j + N) % N]); if (rad[k] < rad[(k + N / 2) % N]) e += 1e6; if (e < best) { best = e; axis = k; } }
+  const dx = -Math.cos((axis * 2 * Math.PI) / N), dz = -Math.sin((axis * 2 * Math.PI) / N), fx = mx - dx * rad[axis], fz = mz - dz * rad[axis], deep = rad[axis] + rad[(axis + N / 2) % N], base = deep > 42 ? 27.4 : 18.3, inset = base > 20 ? 4 : 2.6; let reach = 0; const o = a.rings[0]; for (let i = 0; i < o.length; i += 2) reach = Math.max(reach, (o[i] - fx) * dx + (o[i + 1] - fz) * dz);
+  return { x: fx + dx * inset, z: fz + dz * inset, dx, dz, reach: reach * 0.85, base, mapped: true };
+}
+// Kept apart from `infield`: as one function Safari's compiler lost `map.areaGrid.query` half way through the loop and threw for the first few chunks.
 function diamond(map: MapData, a: Area): Diamond | null {
-  // a mapped dirt infield says exactly where home plate is: its point farthest from the middle
-  for (const s of map.areaGrid.query(a.bbox[0], a.bbox[1], a.bbox[2], a.bbox[3])) {
-    if (s.kind !== 'sand' && s.kind !== 'dirt') continue; const r = s.rings[0], A = Math.abs(area2(r)) / 2; if (A < 250 || A > 3000) continue; let mx = 0, mz = 0, w = 0; for (let i = 2; i < r.length; i += 2) { const ax = r[i - 2] - r[0], az = r[i - 1] - r[1], bx = r[i] - r[0], bz = r[i + 1] - r[1], k = ax * bz - bx * az; w += k; mx += (ax + bx) * k; mz += (az + bz) * k; } mx = r[0] + mx / (3 * w); mz = r[1] + mz / (3 * w); if (!pointInRings(a.rings, mx, mz)) continue;
-    // axis of symmetry through the middle; home plate is at its longer end
-    const N = 72, rad = new Float64Array(N); for (let k = 0; k < N; k++) { const ux = Math.cos((k * 2 * Math.PI) / N), uz = Math.sin((k * 2 * Math.PI) / N); for (let i = 2; i < r.length; i += 2) { const ex = r[i] - r[i - 2], ez = r[i + 1] - r[i - 1], den = ux * ez - uz * ex; if (Math.abs(den) < 1e-9) continue; const px = r[i - 2] - mx, pz = r[i - 1] - mz, t = (px * ez - pz * ex) / den, u = (px * uz - pz * ux) / den; if (t > 0 && u >= 0 && u <= 1) rad[k] = Math.max(rad[k], t); } }
-    let best = 1e9, axis = 0; for (let k = 0; k < N; k++) { let e = 0; for (let j = 1; j < N / 2; j++) e += Math.abs(rad[(k + j) % N] - rad[(k - j + N) % N]); if (rad[k] < rad[(k + N / 2) % N]) e += 1e6; if (e < best) { best = e; axis = k; } }
-    const dx = -Math.cos((axis * 2 * Math.PI) / N), dz = -Math.sin((axis * 2 * Math.PI) / N), fx = mx - dx * rad[axis], fz = mz - dz * rad[axis], deep = rad[axis] + rad[(axis + N / 2) % N], base = deep > 42 ? 27.4 : 18.3, inset = base > 20 ? 4 : 2.6; let reach = 0; const o = a.rings[0]; for (let i = 0; i < o.length; i += 2) reach = Math.max(reach, (o[i] - fx) * dx + (o[i + 1] - fz) * dz);
-    return { x: fx + dx * inset, z: fz + dz * inset, dx, dz, reach: reach * 0.85, base, mapped: true };
-  }
+  const near = [...map.areaGrid.query(a.bbox[0], a.bbox[1], a.bbox[2], a.bbox[3])]; for (const s of near) { const d = infield(a, s); if (d) return d; }
   const h = homePlate(a); if (!h || h.reach < 15) return null; const base = /softball/.test(a.sport ?? '') || h.reach < 65 ? 18.3 : 27.4; return { ...h, base, mapped: false };
 }
 function baseball(map: MapData, a: Area, out: Mark[]) {

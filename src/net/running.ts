@@ -74,6 +74,7 @@ export class Running {
       case Msg.Shot: return this.actions.onShot(from, data);
       case Msg.Hit: return this.actions.onHit(from, data);
       case Msg.Game: return this.games.receive(from, data);
+      case Msg.Ball: return this.party.packet(from, data);
       case Msg.App: return this.onApp(from, data);
       default: this.mesh.punish(from, 2);
     }
