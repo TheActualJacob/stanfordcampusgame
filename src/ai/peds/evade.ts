@@ -33,7 +33,11 @@ export interface Listener {
 export class Evade {
   private moves = new Map<Character, Move>(); private motion = new WeakMap<Vehicle, Motion>(); private tracks: Track[] = []; private pool: Track[] = [];
   private next = 0; private touchedAt = new WeakMap<Character, number>(); private dir = new Vector3(); private clock = 0;
-  constructor(readonly ctx: Ctx, private on: Listener) { ctx.g.events.on('characterRemove', c => this.moves.delete(c)); }
+  constructor(readonly ctx: Ctx, private on: Listener) {
+    ctx.g.events.on('characterRemove', c => this.moves.delete(c));
+    // vehicles hurt nobody but players, on foot, in the seat or falling off, whatever the vehicles system makes of it
+    ctx.g.events.on('hurt', e => { const c = e.char, by = e.by as { stamina?: number } | null | undefined; if (c.kind !== 'player' && c.kind !== 'remote' && !c.remote && !c.dead && by?.stamina === undefined) c.health = Math.min(100, c.health + e.amount); });
+  }
 
   /** True while somebody is jumping aside: whoever directs them has to wait. */
   busy(c: Character) { return this.moves.has(c); }

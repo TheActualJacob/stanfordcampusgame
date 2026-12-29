@@ -32,7 +32,7 @@ Details other systems may rely on:
 
 ## Nobody gets hurt (docs/PLAY.md)
 
-- Everybody on foot who would be touched by a vehicle within 1.55 s picks a spot that is clear of every moving vehicle, whether a turning one keeps turning or straightens up, with no wall, bench or person in between, and off the road if possible. With time they hop aside with `move()`. Without it they dive with `Character.dodge(dir, 'dive')`, or with `move()` while `dodge` is missing. The plan counts on the whole movement: a dive leaps 2.2 m and rolls on to 3.3 m, a step goes 1.45 m (`EVADE.own`). If the characters system changes that, change it here too. This covers pedestrians, officers and mission characters, not players or remote characters. Law-abiding traffic stops by itself, so people react to it only at 0.55 s.
+- Everybody on foot who would be touched by a vehicle within 1.55 s picks a spot that is clear of every moving vehicle, whether a turning one keeps turning or straightens up, with no wall, bench or person in between, and off the road if possible. With time they hop aside with `move()`. Within 0.95 s of contact they may dive instead with `Character.dodge(dir, 'dive')`, or with `move()` while `dodge` is missing. The plan counts on the whole movement: a dive leaps 2.2 m and rolls on to 3.3 m, a step goes 1.45 m (`EVADE.own`). If the characters system changes that, change it here too. This covers pedestrians, officers and mission characters, not players or remote characters. Law-abiding traffic stops by itself, so people react to it only at 0.55 s.
 - `gadgetFired` alarms people and drivers nearby, except for discs, frisbees, kites and cameras (`ctx.harmless`).
 - `dodged` is emitted once per person when it is over, with the vehicle and the smallest gap. People never count as near misses.
 - Riders on bicycles, scooters and motorcycles swerve first, and hop off below 1.15 s if they land clear.
@@ -83,7 +83,7 @@ Headless in a cloud container, baseline systems unless noted.
 | Loading | about 0.35 s to prepare the road network, measured while other tests were running |
 | Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
 | Idle player caught | 11 to 36 s after the stars appear, over 16 runs |
-| Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems, 0 in 249 with the finished characters, vehicles and player merged locally |
+| Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems. With the finished characters, vehicles, player and social code merged locally: 1 in 226, a cyclist knocked off his bike |
 | The same with a driver who keeps steering at them until 4 to 8 m away | 1 contact in 75, measured with the baseline systems before the last improvements |
 | Player moved out of reach in one jump | cleared after about 13 s at one star, 60 s at three, 105 s at five |
 
@@ -125,7 +125,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 
 - **player**: treat a car with a driver (`data.ai` is `traffic` or `police`) like a mission car when boarding: passenger seat only, never `force`. Until then the driver is still pulled out by `characters.board(..., { force: true })`. Use `askOut` where the player should get the car.
 - **player**: a way to sit on a bench with a book (`play('study', { hold: true })`).
-- **vehicles**: riders thrown off in a crash (`throwRiders`) still lose health, and a scooter hit by a car was once measured at 151 m/s.
+- **vehicles**: riders thrown off in a crash (`throwRiders`), people in a crash and people run into by a bicycle still get `hurt()`. `peds/evade.ts` gives the health back to everybody but players, but the event still fires. A scooter hit by a car was once measured at 151 m/s.
 - **vehicles**: riderless scooters and bicycles knocked about by a car still brush people at walking pace, about 1 in 15 attempts. They could count as harmless below 3 m/s.
 - **vehicles**: `hitPeople` still hurts whoever our push misses. Pushing sideways without damage there as well would close the gap.
 - **ui**: show `g.ai.cover()` while the player is wanted.
