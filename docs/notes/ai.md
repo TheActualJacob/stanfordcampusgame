@@ -16,6 +16,7 @@
 | Wanted | `police/wanted.ts`, `police/crimes.ts` | Heat, stars, witnesses, pursuit, search, cleared, bust |
 | Hiding | `police/hiding.ts` | Bench, tour group, shuttle, crowd, new clothes |
 | Pursuit | `police/dispatch.ts`, `police/unit.ts` | Units per star, routing plus direct pursuit, boxing in, roadblocks, officers on foot, standing down |
+| Footpaths through walls | `road/passages.ts` | Finds out which mapped footpaths are really open, and ways round piers |
 | Walls and dead ends | `traffic/feelers.ts`, `traffic/offroad.ts` | Rays for walls ahead and behind, only while off the lane or turning; search for a way back to a road |
 | Scripted journeys | `tasks.ts` | `g.ai.driveTo` and `g.ai.walkTo` |
 
@@ -29,6 +30,17 @@ Details other systems may rely on:
 - `driveTo` works on any vehicle, with or without an occupant. It parks and calls `onArrive` once. With a function as target it keeps following and calls `onArrive` each time it catches up. It never gives up: a car that gets nowhere backs out, passes what is in the way, and then plans around it. In a courtyard or behind a building it searches a grid for a road it can really reach (`traffic/offroad.ts`). Closed in on all sides, it stands still and looks again every 12 seconds, so a caller can notice and move it. A mission may still take the wheel at any time with `stop()`.
 - `walkTo` plans around a passage that turns out to be closed. After three failures without getting closer, the person stands still and the task ends without calling `onArrive`.
 - `clearArea` removes traffic, parked vehicles and pedestrians, and officers only when the player is not wanted. Set `g.ai.enabled = false` first if the area must stay empty.
+
+## Footpaths through walls
+
+Mapped footpaths sometimes cross real walls, because footprints are simplified and doors and arcades are drawn as plain lines. `ctx.passages` looks along a path with the physics engine and remembers the result.
+
+- A ball the size of a person is swept along three lines: the middle and 0.75 m to each side. A path is closed only where all three are blocked. Kerbs and low walls above 0.44 m count, stairs do not, ledges do, in both directions.
+- Something short in the way, such as the corner piers of Memorial Court, gets a way round it, up to 3 m to the side. People walk exactly that line.
+- A path counts as open for good only if `g.buildings.ready` said that the colliders around it were loaded. Without `ready` (baseline buildings) it is looked at again after 8 seconds. Until then it is unknown and treated as open.
+- Paths within 170 m of the player are looked at in advance, one per frame, nearest first. In a new place that takes 3 to 5 seconds.
+- `passages.route` finds a way without walls. `walkTo`, tour groups, officers on foot and everybody who walks about use it. Walkers go on checking their way as they get closer and change it on the move. If there is no way at all, `walkTo` goes as near as the paths lead and then ends without `onArrive`.
+- `graph.blocked(edge)` now also says so for paths found to be closed, so spawning and benches avoid them.
 
 ## Nobody gets hurt (docs/PLAY.md)
 
@@ -57,7 +69,7 @@ It has to begin out of sight, being spotted spoils it for 8 seconds, and the sea
 ## Wanted system
 
 - Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; anything that makes the caller jump stops the call. Hitting or ramming an officer always counts.
-- Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once.
+- Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once. What friends (`kind` `remote`) do to each other is no crime.
 - Stars: 1 bike officers, 2 golf carts, 3 cruisers and a roadblock, 4 more cruisers, 5 the lot.
 - The chase is meant to be clever, not rough. Every other unit and officer does not follow but makes for a point ahead of the player and waits there, across the path or the lane. When they lose a moving car they hurry to where it should be by now, and new units appear around that spot, not around the last sighting. Units stuck or left behind are replaced by others from ahead. They use a megaphone, say when they lose the player, and grumble when they give up.
 - Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. That clock runs at 40 % speed until an officer has actually looked at the last known position. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
@@ -84,6 +96,10 @@ Headless in a cloud container, baseline systems unless noted.
 | Loading | about 0.35 s to prepare the road network, measured while other tests were running |
 | Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
 | Chase of a stand-in driver, share of the time | in the merged game, four runs at three to five stars: somebody within 25 m 41 to 63 %, somebody ahead 43 to 60 %, stopped after 14 to 26 s. Before heading off, in one traced run, all units were 70 to 260 m away. The stand-in stops politely for a blocked lane, so a person will last longer |
+| Footpaths walled off, whole map, integration branch f8d584e | 703 of 22961, 463 of them inside the world border (`tests/ai.passages-map.test.ts`, `PASSAGES=1` lists them all). 3.2 of 653 km of paths are cut off, most of it at the border |
+| People sent between random points around the Quad, Memorial Court, engineering quad, museum and Green Library, landmarks loaded | before: 58 of 70 arrived. Now: 181 of 182, and the last one started in a closed yard |
+| Check by walking: people sent along paths called open | 348 of 348 got through |
+| Looking along one path | median 0.35 ms, worst 9 ms |
 | Idle player caught | 11 to 36 s after the stars appear, over 16 runs |
 | Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems. With the finished characters, vehicles, player and social code merged locally: 1 in 226, a cyclist knocked off his bike |
 | The same with a driver who keeps steering at them until 4 to 8 m away | 1 contact in 75, measured with the baseline systems before the last improvements |

@@ -40,7 +40,7 @@ export class Tasks {
   private routeWalk(t: Walk) {
     const { ctx } = this, p = t.c.pos, d = Math.hypot(t.dest.x - p.x, t.dest.z - p.z);
     const clear = d < 60 && ctx.clearSight(p.x, p.y + 0.9, p.z, t.dest.x, ctx.g.map.height(t.dest.x, t.dest.z) + 0.9, t.dest.z);
-    const r = clear && d < 35 && !t.fails ? null : ctx.router.route(p, t.dest, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 20000, avoid: t.avoid });
+    const r = clear && d < 35 && !t.fails ? null : ctx.passages.route(p, t.dest, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 20000, avoid: t.avoid }) ?? ctx.router.route(p, t.dest, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 20000, avoid: t.avoid }); // walled in: at least go as near as the paths lead
     t.best = 0; t.since = ctx.now;
     if (r && r.len < d * 6 + 120) t.w.follow(r, t.dest); else t.w.direct(t.dest);
   }
