@@ -40,11 +40,20 @@ Act 1 driven by the bot from an empty save, reading time not included:
 | | Before | Now |
 |---|---|---|
 | Mission 2, soup round | 8:43, longest step 6:07 | 5:21, longest step 2:45 |
-| Mission 4, the chase | 4:22 | between 1:35 and 3:04 |
+| Mission 4, the chase | 4:22 | 1:35 to 3:46 in four runs |
 | Mission 5, and the way to it | 10:20 + 3:31 | 6:48 + 1:44 |
-| Whole act | 43:51 | 32:38 |
+| Whole act | 43:51 | 32:38 and 34:41 in two runs |
 | New jobs per mission | 5, 11, 5, 5, 2 | 4, 4, 5, 5, 6 |
 | Money at the end | $3,412 | $3,206 |
+
+What still feels thin after playing it through:
+
+1. **Stealth in mission 3** is two guards on fixed walks and nothing to hide behind or distract them with.
+2. **Mission 5's tail** is four minutes at one distance. The van never does anything surprising.
+3. **West campus** (the yard, the warehouse, the stunt session) has little to do between the missions there.
+4. **Customers are strangers.** They wave and catch, but nobody comes back, remembers you or orders twice.
+5. **Money has no goal in the first half hour.** The first home costs $2,000 and nothing points at it.
+6. **Small objects** (`engine/things.ts`) look plain next to the new vehicles, animals and rooms.
 
 After each story mission a notice says what is new on the map, and during act 1 the route to the next person is set by itself. Long drives have small talk (`m.chatter`). When a mission ends more than 450 m from the next person, Lorraine offers a lift for $5 in the Farm Run app (`town/lift.ts`).
 
@@ -153,7 +162,6 @@ A photo goal counts from 25 points. Goals that a photo fulfils are added to the 
 ### Small things for others
 
 - **UI:** a line of speech stays on screen for a few seconds after a scene was skipped. There is no call to clear it; `ui.hush()` would do.
-- **AI:** `tests/ai.tasks.test.ts` failed twice on `integration` in an earlier merge. Not looked at again.
 
 ## Contracts
 
