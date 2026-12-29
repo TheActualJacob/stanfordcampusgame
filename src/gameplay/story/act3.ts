@@ -5,7 +5,7 @@ import { CAST } from './cast';
 
 export const act3 = (P: Places): ScriptDef[] => [
   {
-    id: 's11', act: 3, name: 'Term sheet', giver: 'Tripp', kind: 'story', needs: ['s10'], reward: 9000, gold: 300, blurb: 'Tripp would like to buy Farm Run. He has brought a pen that costs more than Farm Run.', at: () => P.foot('gsb'),
+    id: 's11', act: 3, name: 'Term sheet', giver: 'Tripp', kind: 'story', needs: ['s10'], reward: 9000, gold: 150, blurb: 'Tripp would like to buy Farm Run. He has brought a pen that costs more than Farm Run.', at: () => P.foot('gsb'),
     stages: [
       stage('The pen', async m => {
         const h = P.foot('gsb'), t = m.person('tripp', CAST.tripp, { x: h.x + 1.5, z: h.z }); await m.meet(t, [['Tripp', 'I respect you. I had that tested. It came back "respect-adjacent".'], ['Tripp', 'Here is a number. It has a comma in it. In return, Farm Run becomes a colour in our app.'], ['Juno', '(in your ear) Option one: say no and leave quickly. There are three couriers in the hedge.'], ['Juno', '(in your ear) Option two: say yes, and he will ask you to fetch his car. I would love five minutes near the glovebox of that car.']]);
@@ -25,7 +25,7 @@ export const act3 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's12', act: 3, name: 'Tenure track', giver: 'Fen', kind: 'story', needs: ['s11'], reward: 12000, gold: 420, blurb: 'Fen starts his rounds at The Knoll. He does not mind company. He minds questions.', at: () => P.foot('knoll'),
+    id: 's12', act: 3, name: 'Tenure track', giver: 'Fen', kind: 'story', needs: ['s11'], reward: 12000, gold: 360, blurb: 'Fen starts his rounds at The Knoll. He does not mind company. He minds questions.', at: () => P.foot('knoll'),
     stages: [
       stage('The rounds', async m => {
         const h = P.foot('knoll'), fen = m.person('fen', CAST.fen, { x: h.x + 1.5, z: h.z }); await m.meet(fen, [['Fen', 'You again. You have a question. It is all over your face, like pollen.'], ['Fen', 'I am going round the lake and out to the barn. Keep up, and I will talk until it is answered or you give up.'], ['Fen', 'Take the spare cart. Do not drive on the wildflowers. I know their names.']]);
@@ -47,7 +47,7 @@ export const act3 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's13', act: 3, name: 'Right of way', giver: 'Sgt. Ruddock', kind: 'story', needs: ['s12'], reward: 16000, gold: 420, blurb: 'The Vice Provost has ordered a lockdown. The sergeant has read the order twice and would like you to misread it.', at: () => P.foot('safety'),
+    id: 's13', act: 3, name: 'Right of way', giver: 'Sgt. Ruddock', kind: 'story', needs: ['s12'], reward: 16000, gold: 310, blurb: 'The Vice Provost has ordered a lockdown. The sergeant has read the order twice and would like you to misread it.', at: () => P.foot('safety'),
     stages: [
       stage('The order', async m => {
         const h = P.foot('safety'), r = m.person('ruddock', CAST.ruddock, { x: h.x + 1.5, z: h.z }, { cop: true }); await m.meet(r, [['Sgt. Ruddock', 'I have an order here from the Vice Provost for Movement and Adjacent Affairs. Nobody crosses campus tonight without a Hastily account.'], ['Sgt. Ruddock', 'The hearing is at Memorial Hall. Your professor is at The Knoll. I am obliged to stop you.'], ['Sgt. Ruddock', 'I am also obliged to take my break. It is a long form, the break form.'], ['you', 'How long?'], ['Sgt. Ruddock', 'Longer than you think. Shorter than you need. Go.']]);
@@ -67,7 +67,7 @@ export const act3 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's14', act: 3, name: 'Last mile', giver: 'Dot', kind: 'story', needs: ['s13'], reward: 30000, gold: 420, blurb: 'Tripp has the covenant and a fast car. You have everybody else.', at: () => P.foot('memhall'),
+    id: 's14', act: 3, name: 'Last mile', giver: 'Dot', kind: 'story', needs: ['s13'], reward: 30000, gold: 210, blurb: 'Tripp has the covenant and a fast car. You have everybody else.', at: () => P.foot('memhall'),
     stages: [
       stage('Everybody else', async m => {
         const h = P.foot('memhall'), dot = m.person('dot', CAST.dot, { x: h.x + 1.5, z: h.z }), juno = m.person('juno', CAST.juno, { x: h.x + 2, z: h.z + 1.6 }); void juno; await m.meet(dot, [['Dot', 'He is driving. He has never driven himself anywhere. He is doing laps.'], ['Juno', 'He is waiting for a helicopter he has not booked. We have ten minutes.'], ['Fen', 'If that paper is read out from the tower at noon, it stands for another hundred years. Those are the terms. My predecessor liked theatre.'], ['Dot', 'Then this is a delivery. One item. One address.']]);
@@ -83,7 +83,7 @@ export const act3 = (P: Places): ScriptDef[] => [
         await m.meet(tripp, [['Tripp', 'Fine. Take it. I read it, you know. It is just a page that says people can walk places.'], ['Tripp', 'I raised forty million dollars against a page.'], ['you', 'You could walk with us.'], ['Tripp', '...Is it far?']]);
       }),
       stage('One item, one address', async m => {
-        const ride = m.car('gt', 'sports', m.kerb, { color: 0x8c1515 }); m.clock(240, 'Noon came and went'); m.vital(ride, 'The car Juno found is lost again'); m.dismiss('tripp'); m.banter([['Juno', 'Noon is close. I am not going to tell you the odds. That is me being emotional.']]); await m.enter(ride, 'Get back in the car'); await m.goTo(P.road('hoover'), 'Deliver the covenant to the tower', { r: 14 }); await m.use(P.foot('hoover'), 'Deliver the covenant', 'Run it to the door of the tower', { r: 5, when: 'any' }); m.sound('bells');
+        m.car('gt', 'sports', m.kerb, { color: 0x8c1515 }); m.clock(240, 'Noon came and went'); m.dismiss('tripp'); m.banter([['Juno', 'Noon is close. I am not going to tell you the odds. That is me being emotional.']]); await m.enterAny('Get in a car, either car'); await m.goTo(P.road('hoover'), 'Deliver the covenant to the tower', { r: 14 }); await m.use(P.foot('hoover'), 'Deliver the covenant', 'Run it to the door of the tower', { r: 5, when: 'any' }); m.sound('bells');
       }),
       stage('Noon', async m => {
         const t = P.foot('hoover'), fen = m.person('fen', CAST.fen, { x: t.x + 1.6, z: t.z }), dot = m.person('dot', CAST.dot, { x: t.x + 1.6, z: t.z + 1.6 }); if (m.ride) await m.leave('Get out and listen'); m.g.fx.burst('confetti', m.v3(t, 3), { count: 80 });

@@ -21,7 +21,7 @@ export class Stunts {
   onScore(f: (kind: string, points: number) => void) { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
   script(): ScriptDef {
     const run = async (m: Mission) => {
-      const { g } = this.kit; let score = 0, left = STUNT_TIME; if (!m.ride) await m.enterAny('Get in something fast'); m.own(this.onScore((k, n) => { score += n; if (n > 80) g.ui.notify(`${k}, ${n} points`, { icon: 'stunt' }); })); m.objective('Jump, drift and nearly hit things'); const t = m.meter('stunt', 'Time'), s = m.meter('score', 'Points'); m.hint = { kind: 'stunt' }; m.stayOn(20);
+      const { g } = this.kit; let score = 0, left = STUNT_TIME; if (!m.ride) { const at = this.kit.places.road('stockFarm'); m.car('loan', 'sports', at); await m.enterAny('Get in something fast'); } m.own(this.onScore((k, n) => { score += n; if (n > 80) g.ui.notify(`${k}, ${n} points`, { icon: 'stunt' }); })); m.objective('Jump, drift and nearly hit things'); const t = m.meter('stunt', 'Time'), s = m.meter('score', 'Points'); m.hint = { kind: 'stunt' }; m.stayOn(20);
       await m.until(dt => { left -= dt; t.set(clockText(left), left / STUNT_TIME, left < 15); const goal = STUNT_GOALS.find(q => q > score) ?? STUNT_GOALS[2]; s.set(`${score} of ${goal}`, Math.min(1, score / goal)); return left <= 0; });
       const medal = STUNT_GOALS.filter(q => score >= q).length; if (medal) g.economy.stat('stuntMedals', 1); m.data.result = { title: medal ? 'Crowd pleased' : 'Crowd dispersed', sub: `${score} points`, reward: [0, 150, 400, 900][medal], medal, best: score, better: 'high', won: medal > 0 };
     };
