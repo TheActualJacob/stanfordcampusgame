@@ -5,10 +5,10 @@ import { fewOf, having, lineUp, rolesFor, set, type Referee, type Rules } from '
 import { outside } from './fields';
 import { PerPlayer } from './stage';
 
-export const FREEZE = { ready: 6, play: 100, rest: 7, maxRounds: 4, /** safe for so long after being freed */ safe: 2.5, /** seconds outside before a runner freezes there */ away: 5, touch: 1.7 };
+export const FREEZE = { ready: 6, /** the first time, with the rules */ first: 10, play: 100, rest: 7, maxRounds: 4, /** safe for so long after being freed */ safe: 2.5, /** seconds outside before a runner freezes there */ away: 5, touch: 1.7 };
 
 function round(r: Referee, g: NetGame) {
-  const ids = lineUp(r, g), chosen = rolesFor(ids, ++g.round, fewOf(ids.length)); r.memo.clear(); for (const id of ids) { g.players[id].role = chosen.has(id) ? 'catcher' : 'runner'; set(g, id, '', r.now); } r.phase(g, 'ready', FREEZE.ready + (g.round > 1 ? 0 : 2));
+  const ids = lineUp(r, g), chosen = rolesFor(ids, ++g.round, fewOf(ids.length)); r.memo.clear(); for (const id of ids) { g.players[id].role = chosen.has(id) ? 'catcher' : 'runner'; set(g, id, '', r.now); } r.phase(g, 'ready', g.round > 1 ? FREEZE.ready : FREEZE.first);
 }
 function over(r: Referee, g: NetGame) {
   const all = having(g, 'runner', 'frozen').length === having(g, 'runner').length; for (const id of having(g, 'catcher')) if (all) g.players[id].score += 3; for (const id of having(g, 'runner')) if (g.players[id].state !== 'frozen') g.players[id].score += 3; r.phase(g, 'break', FREEZE.rest); r.publish(g);

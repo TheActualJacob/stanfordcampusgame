@@ -5,16 +5,16 @@ import type { GameChange, NetGame, PartyKind } from '../api';
 import type { Context } from '../context';
 import { isQuiet } from '../../core/quiet';
 import { Board, table, verdict } from './board';
-import type { Games } from './engine';
+import { CALLED_OFF, type Games } from './engine';
 import { Kit, type Play, type PlayMaker } from './kit';
 import { isParty } from './model';
 import { TEAM } from './stage';
 
-/** Seconds: how long after the start others are still invited, and how long the way back is offered. */ const INVITE = 45, RETURN = 40;
+/** Seconds: how long after the start others are still invited, and how long the way back is offered. */ const INVITE = 45, RETURN = 40, /** how long a title card is up */ CARD = 3.2;
 interface Live { id: string; kit: Kit; play: Play; mine: boolean; key: string }
 
 export class Party {
-  private live: Live | null = null; private board = new Board(); private pos = new THREE.Vector3(); private off: (() => void)[] = []; private back: { x: number; z: number; h: number; until: number } | null = null; private ended: { g: NetGame; until: number } | null = null; private lobby = false;
+  private live: Live | null = null; private board = new Board(); private pos = new THREE.Vector3(); private off: (() => void)[] = []; private back: { x: number; z: number; h: number; until: number } | null = null; private ended: { g: NetGame; until: number } | null = null; /** The score table waits for the title card to go. */ private tableAt = 0; private lobby = false;
   constructor(private c: Context, private engine: Games, private plays: Record<PartyKind, PlayMaker>, private name: (id: string) => string) { engine.onRefused = kind => this.g.ui.notify(kind === 'bingo' ? 'Photo bingo needs the camera, which is not available.' : `There is no good place for ${engine.titleOf(kind).toLowerCase()} near here. Try it closer to the middle of campus.`); }
   private get g() { return this.c.g; }
   /** We are in the middle of one, or read the result. */ get playing(): boolean { return !!this.live?.mine || !!this.ended; }
@@ -46,7 +46,7 @@ export class Party {
   }
   private result(g: NetGame) {
     const v = verdict(g, this.name, this.c.selfId); if (this.lobby && !this.live) { this.g.ui.notify(g.note || 'The game was called off.', { title: g.title }); return; }
-    this.g.ui.big(v.title, g.note || undefined, v.mine ? 'pass' : 'info'); this.ended = { g, until: this.engine.now + 12 };
+    const off = g.note === CALLED_OFF; this.g.ui.big(off ? g.title : v.title, g.note || undefined, v.mine && !off ? 'pass' : 'info'); this.tableAt = this.engine.now + CARD; this.ended = { g, until: this.tableAt + 10 };
   }
   private end() { const l = this.live; if (!l) return; this.live = null; const h = l.kit.home; if (h && Math.hypot(h.x - this.g.player.pos.x, h.z - this.g.player.pos.z) > 120) this.back = { ...h, until: this.engine.now + RETURN }; this.guard(() => l.play.end?.()); l.kit.end(); }
   /** 0, 1, or -1: not in a game of two teams. */
@@ -64,7 +64,7 @@ export class Party {
     let l = this.live; if (!l && here && this.g.missions.active) { this.g.ui.notify(`${p.title} starts without you, because you have taken on a job.`); this.engine.request({ op: 'quit', id: p.id }); return; }
     if (!l) { const kit = new Kit(this.c, this.engine, p.id, this.name); l = this.live = { id: p.id, kit, play: this.plays[p.kind as PartyKind](kit), mine: here, key: '' }; this.guard(() => l!.play.begin?.()); if (here) this.back = null; }
     if (l.mine !== here) { l.mine = here; this.guard(() => l!.play.mine?.(here)); if (!here) { l.kit.release(); this.back = l.kit.home ? { ...l.kit.home, until: this.engine.now + RETURN } : null; } else { l.key = ''; } }
-    const key = `${p.round}/${p.phase}`; if (key !== l.key) { l.key = key; this.guard(() => { l!.play.phase?.(); if (here) l!.kit.explain(l!.play.rule?.()); }); }
+    const key = `${p.round}/${p.phase}`; if (key !== l.key) { l.key = key; if (p.phase === 'break') this.tableAt = this.engine.now + CARD; this.guard(() => { l!.play.phase?.(); if (here) l!.kit.explain(l!.play.rule?.()); }); }
   }
 
   /** About ten times per second. */
@@ -73,7 +73,7 @@ export class Party {
     if (this.live) this.guard(() => this.live!.play.tick?.()); this.dress(); this.lobby = !!p && p.state === 'lobby' && !!p.players[this.c.selfId];
     if (this.lobby) { const n = Object.keys(p!.players).length; g.ui.stat('net-game', { label: `${p!.title}, ${n} ${n === 1 ? 'player' : 'players'}`, value: `${Math.max(0, Math.ceil(p!.startAt - now))} s` }); } else if (!this.live && this.shown) g.ui.stat('net-game', null); this.shown = this.lobby;
     if (this.live?.mine) g.wanted.immune(2); // campus safety has better things to do
-    if (this.ended && now > this.ended.until) this.ended = null; const show = this.ended?.g ?? (this.live?.mine && p?.phase === 'break' ? p : null); this.board.show(show ? table(show, this.name, this.c.selfId) : null);
+    if (this.ended && now > this.ended.until) this.ended = null; const show = this.ended?.g ?? (this.live?.mine && p?.phase === 'break' ? p : null); this.board.show(show && now > this.tableAt ? table(show, this.name, this.c.selfId) : null);
   }
   private shown = false;
   frame(dt: number) { this.pos.copy(this.g.player.pos); if (this.live) { this.live.kit.frame(dt); this.guard(() => this.live!.play.frame?.(dt)); } }
