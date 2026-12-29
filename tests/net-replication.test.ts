@@ -1,6 +1,7 @@
 /** Several real games under 120 ms latency, 40 ms jitter and 5% loss: do they show the same world? */
 import * as THREE from 'three'; import { expect, it } from 'vitest';
 import { BAD_NETWORK, avatarOf, drive, flat, party, problems, twin, type Peer, halt } from './net-party';
+import type { System, SystemFactory } from '../src/core/types'; import { Msg } from '../src/net/wire';
 
 const yaw = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
@@ -42,3 +43,11 @@ it('far things disappear, players never do, and everything comes back when they 
   const p = await party(2, { conditions: BAD_NETWORK }), [a, b] = p.peers, car = a.g.vehicles.spawn('sedan', { x: -70, z: -345 }, 0, { role: 'parked' }), ped = a.g.characters.spawn({ kind: 'ped', pos: { x: -58, z: -340 } }); const sees = (q: Peer, id: string) => [...q.g.vehicles.all, ...q.g.characters.all].some(x => x.netId === id); await p.run(1); expect([sees(b, car.netId), sees(b, ped.netId)]).toEqual([true, true]);
   await b.g.player.teleport(700, 500); await p.run(1.5); expect([sees(b, car.netId), sees(b, ped.netId)]).toEqual([false, false]); expect(avatarOf(a, b)!.pos.distanceTo(b.g.player.char.pos)).toBeLessThan(.2); expect(avatarOf(b, a)).toBeTruthy(); await b.g.player.teleport(-62, -335); await p.run(1.5); expect([sees(b, car.netId), sees(b, ped.netId)]).toEqual([true, true]); expect(problems(p)).toEqual([]);
 });
+
+it.each([[true, 'uneven'], [false, 'even']])('the day passes the same for everybody without constant corrections (advance: %s, an %s day)', async own => {
+  // Slower around sunset, faster at night, as the lighting system does it; with `advance` it says so, without it the day is even.
+  const rate = (tod: number) => (own ? (tod > 18 && tod < 20 ? .3 : tod > 21 || tod < 5 ? 2.5 : 1) : 1), move = (day: number, tod: number, s: number) => { for (let k = s; k > 0; k -= .05) tod = (tod + (Math.min(k, .05) * 24 * rate(tod)) / day) % 24; return tod; };
+  const sky: SystemFactory = g => { let sets = 0; g.env.dayLength = 480; g.env.tod = 17.5; g.env.setTod = h => { sets++; g.env.tod = h; }; if (own) (g.env as { advance?: unknown }).advance = (tod: number, s: number) => move(g.env.dayLength, tod, s); return { id: 'env', update(dt) { g.env.tod = move(g.env.dayLength, g.env.tod, dt); }, get sets() { return sets; } } as System; };
+  const p = await party(3, { conditions: BAD_NETWORK, extra: [sky] }), [a, b, c] = p.peers, sent = () => a.net.running()!.mesh.sentByType[Msg.World] ?? 0; await p.run(3); const was = sent(), sets = [b, c].map(q => (q.g.systems.get('env') as unknown as { sets: number }).sets), one = JSON.stringify({ tod: 17.123456789, day: 480, w: 'clear', at: 12345.678 }).length * 2; let worst = 0;
+  await p.run(100, () => { for (const q of [b, c]) worst = Math.max(worst, Math.abs(q.g.env.tod - a.g.env.tod) % 23.5); }); expect(worst).toBeLessThan(.07); expect((sent() - was) / one).toBeLessThan(13); expect(Math.max(...[b, c].map((q, i) => (q.g.systems.get('env') as unknown as { sets: number }).sets - sets[i]))).toBeLessThan(4); expect(a.g.env.tod).toBeGreaterThan(own ? 18.5 : 22);
+}, 40_000);
