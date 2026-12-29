@@ -1,0 +1,47 @@
+/**
+ * Bridge profiles. A deck is the tightest line that stays on or above the ground between its two ends, so it is straight across a valley
+ * and never cuts into a bank. Bridges over ground that the height map shows as flat stay painted on the terrain like any other road.
+ */
+import type { MapData } from '../../../core/mapdata';
+import { project } from './geom';
+import type { Chain, Net } from './net';
+
+/** Smallest gap under the deck that makes it a structure instead of a painted road. */
+const MIN_GAP = 0.4;
+/** Highest ground across the width of a chain at each of its points. */
+function groundLine(map: MapData, c: Chain): number[] {
+  const o: number[] = [];
+  for (let i = 0; i < c.cum.length; i++) { const x = c.pts[i * 2], z = c.pts[i * 2 + 1], mx = c.mit[i * 2] * c.half, mz = c.mit[i * 2 + 1] * c.half; o.push(Math.max(map.height(x, z), map.height(x + mx, z + mz), map.height(x - mx, z - mz)) + 0.03); }
+  o[0] = map.height(c.pts[0], c.pts[1]) + 0.02; const n = o.length - 1; o[n] = map.height(c.pts[n * 2], c.pts[n * 2 + 1]) + 0.02; return o;
+}
+/** Upper hull of the ground line over arc length: the deck profile. */
+function deckLine(c: Chain, ground: number[]): Float64Array {
+  const s = c.cum, hull: number[] = [];
+  for (let i = 0; i < ground.length; i++) {
+    while (hull.length > 1) { const a = hull[hull.length - 2], b = hull[hull.length - 1]; if ((ground[b] - ground[a]) * (s[i] - s[a]) > (ground[i] - ground[a]) * (s[b] - s[a])) break; hull.pop(); }
+    hull.push(i);
+  }
+  const y = new Float64Array(ground.length); for (let h = 1; h < hull.length; h++) { const a = hull[h - 1], b = hull[h]; for (let i = a; i <= b; i++) y[i] = ground[a] + ((ground[b] - ground[a]) * (s[i] - s[a])) / (s[b] - s[a] || 1); }
+  return y;
+}
+/** Gives every bridge chain its deck profile and marks the ones that need a structure. */
+export function liftBridges(map: MapData, chains: Chain[]): void {
+  for (const c of chains) {
+    if (!c.bridge || c.len < 4) continue; const ground = groundLine(map, c), y = deckLine(c, ground); let gap = 0;
+    for (let i = 0; i < y.length; i++) gap = Math.max(gap, y[i] - map.height(c.pts[i * 2], c.pts[i * 2 + 1]));
+    c.deck = y; c.lift = gap > MIN_GAP;
+  }
+}
+export function deckAt(c: Chain, s: number): number {
+  const y = c.deck!, t = c.cum; let i = 1; while (i < t.length - 1 && t[i] < s) i++; const f = Math.max(0, Math.min(1, (s - t[i - 1]) / (t[i] - t[i - 1] || 1))); return y[i - 1] + (y[i] - y[i - 1]) * f;
+}
+/** Copies the finished deck heights back to the map's bridge edges, so everything that drives along `edge.y` stays on the deck. */
+export function writeDecks(map: MapData, net: Net): void {
+  for (const e of map.edges) {
+    if (!e.bridge) continue; const c = net.chains[net.chainOf[e.i]]; if (!c?.deck) continue;
+    // enough points for straight interpolation to follow the profile
+    const pts: number[] = []; for (let i = 0; i < e.pts.length; i += 2) { if (i) { const ax = e.pts[i - 2], az = e.pts[i - 1], n = Math.ceil(Math.hypot(e.pts[i] - ax, e.pts[i + 1] - az) / 6); for (let k = 1; k < n; k++) pts.push(ax + ((e.pts[i] - ax) * k) / n, az + ((e.pts[i + 1] - az) * k) / n); } pts.push(e.pts[i], e.pts[i + 1]); }
+    const n = pts.length / 2, cum = new Float32Array(n), y = new Float32Array(n); for (let i = 0; i < n; i++) { if (i) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]); y[i] = deckAt(c, project(c.pts, c.cum, pts[i * 2], pts[i * 2 + 1]).s); }
+    e.pts = Float32Array.from(pts); e.cum = cum; e.y = y;
+  }
+}
