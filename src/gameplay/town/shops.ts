@@ -2,6 +2,7 @@
 import type { MenuItem, Vehicle } from '../../core/types';
 import { rng } from '../../core/rng';
 import { money, paintCost, repairCost, resaleValue, scrapValue, UPGRADE_MAX, upgradeCost, UPGRADES, upgradeSpend } from '../economy/model';
+import type { Goodwill } from '../economy/goodwill';
 import type { Kit } from '../engine/scene';
 import { dist, type PlaceId, type XZ } from '../places';
 import type { Sites } from '../sites';
@@ -14,6 +15,7 @@ export const FOOD: { name: string; desc: string; price: number; heal: number; st
   { name: 'Burrito', desc: 'Weighs as much as a textbook, reads better', price: 11, heal: 45, stamina: true }, { name: 'The whole menu', desc: 'The cashier nods slowly', price: 26, heal: 100, stamina: true },
 ];
 export class Shops {
+  /** Set once goodwill exists. */ goodwill: Goodwill | null = null;
   readonly snackSpots: { id: string; name: string; at: XZ }[] = [];
   constructor(private kit: Kit, private garage: Garage, private sites: Sites) {
     const { places } = kit, shop = (id: string, place: PlaceId, name: string, icon: string, use: () => void, when: 'foot' | 'vehicle' = 'foot') => sites.add({ id: 'shop:' + id, at: places.raw(place), spot: () => (when === 'vehicle' ? places.road(place) : places.foot(place)), r: when === 'vehicle' ? 9 : 3.4, when, label: name, use, blip: { icon, label: name } });
@@ -56,8 +58,9 @@ export class Shops {
   private clothes() { const { g, state } = this.kit; g.ui.menu({ title: 'Clothes', subtitle: 'Everything here says the name of the place you are in', items: () => g.characters.looks.filter(l => !l.tags.includes('cop') && !l.tags.includes('locked')).map(l => { const mine = !l.price || state.d.owned.includes('look:' + l.id), on = g.player.char.look === l.id; return { label: l.name, right: on ? 'wearing' : mine ? 'owned' : money(l.price!), disabled: on || (!mine && g.economy.cash < l.price!), icon: 'clothes', onSelect: () => { this.wear(l.id); return 'refresh' as const; } }; }) }); }
 
   // ── food ──
-  eat(i: number): boolean { const { g } = this.kit, f = FOOD[i], c = g.player.char; if (!f || !this.bill(f.price, f.name)) return false; c.health = Math.min(100, c.health + f.heal); if (f.stamina) c.stamina = 1; if (!c.vehicle) c.play('drink'); g.economy.stat('snacks', 1); return true; }
-  private food(name: string) { const { g } = this.kit; g.ui.menu({ title: name, subtitle: `Health ${Math.round(g.player.char.health)}`, items: () => FOOD.map((f, i) => ({ label: f.name, right: money(f.price), desc: `${f.desc}. +${f.heal} health${f.stamina ? ', full stamina' : ''}`, disabled: g.economy.cash < f.price, icon: 'food', onSelect: () => { this.eat(i); return 'refresh' as const; } })) }); }
+  eat(i: number): boolean { const { g } = this.kit, f = FOOD[i], c = g.player.char; if (!f) return false; const free = this.free(i); if (free) this.goodwill?.takeCoffee(); else if (!this.bill(f.price, f.name)) return false; if (free) g.ui.notify('On the house. You are good for the place', { icon: 'food' }); c.health = Math.min(100, c.health + f.heal); if (f.stamina) c.stamina = 1; if (!c.vehicle) c.play('drink'); g.economy.stat('snacks', 1); return true; }
+  /** The first coffee of the day, for people everybody likes. */ private free(i: number) { return !!this.goodwill?.freeCoffee && /coffee|latte|espresso|brew/i.test(FOOD[i].name); }
+  private food(name: string) { const { g } = this.kit; g.ui.menu({ title: name, subtitle: `Cool: ${Math.round(g.player.char.health)} of 100`, items: () => FOOD.map((f, i) => ({ label: f.name, right: this.free(i) ? 'On the house' : money(f.price), desc: `${f.desc}. +${f.heal} cool${f.stamina ? ', full stamina' : ''}`, disabled: !this.free(i) && g.economy.cash < f.price, icon: 'food', onSelect: () => { this.eat(i); return 'refresh' as const; } })) }); }
 
   // ── gadgets ──
   buyGadget(id: string): boolean { const { g } = this.kit, d = g.gadgets.defs.find(q => q.id === id); if (!d) return false; const has = id in g.gadgets.owned; if (has && g.gadgets.owned[id] >= d.maxAmmo) return false; if (!this.bill(has ? d.ammoPrice : d.price, d.name)) return false; g.gadgets.give(id, d.ammoPack); g.economy.own('gadget:' + id); return true; }

@@ -2,7 +2,7 @@
 import { MASK } from '../src/core/mapdata'; import type { Vehicle } from '../src/core/types'; import { posOf } from '../src/gameplay/engine/scene'; import { angDiff, dist, headingTo, type XZ } from '../src/gameplay/places'; import { Polyline } from '../src/gameplay/routes'; import { rng } from '../src/core/rng'; import type { Rig } from './gameplay.bot';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), TWO = /bicycle|ebike|scooter|skateboard|motorcycle/;
 export interface Trip { stuck: number; driven: number; ran: number }
-export interface DriverOpts { /** Top speed it dares, m/s. */ pace?: number; /** Honk at couriers, as the mission asks. */ honk?: boolean; /** Shaky hands: a seed for up to 5% random steering. */ noise?: number; /** Miss a corner: this many seconds into an escort, keep going straight for `run` seconds. */ lapse?: { at: number; run: number } }
+export interface DriverOpts { /** Top speed it dares, m/s. */ pace?: number; /** Honk at couriers, as the mission asks. */ honk?: boolean; /** Soft on the pedals and early into bends: hardest push, 0..1. */ gentle?: number; /** Shaky hands: a seed for up to 5% random steering. */ noise?: number; /** Miss a corner: this many seconds into an escort, keep going straight for `run` seconds. */ lapse?: { at: number; run: number } }
 export function driverBot(t: Rig, o: DriverOpts = {}) {
   const { g, input, gp } = t, trip: Trip = { stuck: 0, driven: 0, ran: 0 }, pace = o.pace ?? 17; let line: Polyline | null = null, s = 0, end: XZ = { x: 1e9, z: 1e9 }, wheels = false, age = 0, still = 0, back = 0, cool = 0, side = 1, dodge = 0, lane = 0; const last = { x: 0, z: 0 }, trail: XZ[] = [], shaky = o.noise === undefined ? null : rng('hands' + o.noise); let escort = 0;
   /** Where to drive. After a wrong turn the nearest road may only lead further away, so turning round and going back the way it came counts as a route too. */
@@ -36,7 +36,7 @@ export function driverBot(t: Rig, o: DriverOpts = {}) {
     }
   };
   const step = () => {
-    const kind = gp.engine.run?.m.hint?.kind; if (kind !== 'protect') input.hold('horn' as any, false); think(); if (!g.player.vehicle) return; if (shaky) input.moveX = clamp(input.moveX + (shaky() * 2 - 1) * 0.05, -1, 1);
+    const kind = gp.engine.run?.m.hint?.kind; if (kind !== 'protect') input.hold('horn' as any, false); think(); if (!g.player.vehicle) return; if (o.gentle) { input.throttle = Math.min(input.throttle, o.gentle); if (g.player.vehicle.speed > 1) input.brake = Math.min(input.brake, o.gentle); } if (shaky) input.moveX = clamp(input.moveX + (shaky() * 2 - 1) * 0.05, -1, 1);
     if (kind === 'protect' && o.lapse) { escort += 0.05; if (escort > o.lapse.at && escort < o.lapse.at + o.lapse.run) { input.throttle = 1; input.brake = input.moveX = 0; line = null; } }
   };
   return { step, trip };

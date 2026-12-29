@@ -9,12 +9,12 @@ export interface SaveData {
   /** Finished scripts by id. medal: 1 bronze, 2 silver, 3 gold. */ done: Record<string, ScriptRecord>;
   /** Story decisions, by key. */ choices: Record<string, number>;
   garage: StoredVehicle[]; /** Found collectibles, photo spots, fountains: list id → item ids. */ found: Record<string, string[]>;
-  daily: DailyState; home: string; look: string | null; /** 0..5 courier rating */ rating: number;
+  daily: DailyState; home: string; look: string | null; /** 0..5 courier rating */ rating: number; /** 0..100, see economy/goodwill.ts */ goodwill: number; /** day of the last free coffee */ coffee: string;
   /** Seconds of play since passive income was last paid. */ incomeClock: number; seenIntro: boolean;
 }
 
 export const SAVE_KEY = 'gameplay', START_CASH = 40, START_HOME = 'wilbur';
-export const freshSave = (): SaveData => ({ v: 1, cash: START_CASH, owned: ['home:' + START_HOME], stats: {}, done: {}, choices: {}, garage: [], found: {}, daily: { date: '', progress: [], claimed: [], streak: 0, last: '' }, home: START_HOME, look: null, rating: 1, incomeClock: 0, seenIntro: false });
+export const freshSave = (): SaveData => ({ v: 1, cash: START_CASH, owned: ['home:' + START_HOME], stats: {}, done: {}, choices: {}, garage: [], found: {}, daily: { date: '', progress: [], claimed: [], streak: 0, last: '' }, home: START_HOME, look: null, rating: 1, goodwill: 50, coffee: '', incomeClock: 0, seenIntro: false });
 
 const num = (v: unknown, d: number, lo = -Infinity, hi = Infinity) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
@@ -35,7 +35,7 @@ export function parseSave(raw: unknown): SaveData {
   for (const [k, q] of Object.entries(rec(r.found))) d.found[k] = strs(q);
   const y = rec(r.daily); d.daily = { date: str(y.date, ''), progress: Array.isArray(y.progress) ? y.progress.map(q => num(q, 0, 0)) : [], claimed: Array.isArray(y.claimed) ? y.claimed.map(Boolean) : [], streak: num(y.streak, 0, 0), last: str(y.last, '') };
   d.home = str(r.home, d.home); if (!d.owned.includes('home:' + d.home)) d.home = START_HOME;
-  d.look = typeof r.look === 'string' ? r.look : null; d.rating = num(r.rating, 1, 0, 5); d.incomeClock = num(r.incomeClock, 0, 0); d.seenIntro = !!r.seenIntro;
+  d.look = typeof r.look === 'string' ? r.look : null; d.rating = num(r.rating, 1, 0, 5); d.goodwill = num(r.goodwill, 50, 0, 100); d.coffee = str(r.coffee, ''); d.incomeClock = num(r.incomeClock, 0, 0); d.seenIntro = !!r.seenIntro;
   return d;
 }
 

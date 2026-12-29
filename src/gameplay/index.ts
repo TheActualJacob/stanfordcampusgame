@@ -3,12 +3,15 @@ import type { Game, System, SystemFactory, Vehicle } from '../core/types';
 import { Daily } from './activities/daily';
 import { deliveryShift, Network } from './activities/delivery';
 import { Finds } from './activities/finds';
+import { Flow } from './activities/flow';
+import { fragileRun } from './activities/fragile';
 import { RACES, raceScript } from './activities/races';
 import { Stunts } from './activities/stunts';
 import { bikeRecovery } from './activities/theft';
 import { golfTaxi, LINES, shuttleRun } from './activities/transport';
 import { Caught } from './caught';
 import { Coop } from './coop';
+import { Goodwill } from './economy/goodwill';
 import { createWallet } from './economy/wallet';
 import { PROPERTIES } from './economy/property';
 import { Litter } from './engine/litter';
@@ -28,14 +31,14 @@ import { Homes } from './town/homes';
 import { Shops } from './town/shops';
 import { Tracker } from './tracker';
 
-export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network }
+export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
-  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), look: who => pickLook(g, who) }; let daily: Daily | null = null;
+  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), look: who => pickLook(g, who) }; let daily: Daily | null = null;
   g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
   const engine = new MissionEngine(kit); g.missions = engine;
-  const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g); daily = new Daily(kit);
-  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), bikeRecovery(kit), finds.hop(), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
+  const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit); daily = new Daily(kit); shops.goodwill = goodwill;
+  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), bikeRecovery(kit), finds.hop(), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
   // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
   const taken: XZ[] = [...places.feet, ...sites.points()]; for (const d of engine.defs.values()) if (d.kind !== 'story') { const spot = places.apart(d.at(), taken, 13, d.kind !== 'activity' && !d.id.startsWith('t-')); taken.push(spot); d.at = () => spot; }
   const respawn = new Respawn(kit, engine), caught = new Caught(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1, held: Vehicle | null = null;
@@ -43,17 +46,20 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   // A new game opens with the first mission. A saved one starts at the last home. Dev URLs start wherever they say.
   g.events.on('state', e => { if (e.to === 'playing' && !state.d.seenIntro && !dev) { opening = 1.2; } });
   return {
-    id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network },
+    id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow },
     start() {
-      shops.restore(); finds.start(); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
+      shops.restore(); finds.start(); flow.start(); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
       if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.door(home); void g.player.teleport(p.x, p.z, p.heading); }
     },
+    fixed() { for (const l of kit.loads) l.fixed(); },
+    postFixed() { for (const l of kit.loads) l.post(); },
+    late(dt) { for (const l of kit.loads) l.draw(dt); },
     update(dt) {
       // While the player is locked the player module holds the brake down, which backs a standing car up. Park it instead.
       const mine = g.player.vehicle; if (g.player.locked && mine && mine.occupants[0] === g.player.char && Math.abs(mine.speed) < 1.5) { mine.controls.brake = 0; mine.controls.throttle = 0; mine.controls.handbrake = true; held = mine; } else if (held) { held.controls.handbrake = false; held = null; }
       if (g.state !== 'playing' || !g.player.char || dt <= 0) return;
       if (opening > 0 && (opening -= dt) <= 0) { state.d.seenIntro = true; state.touch(); if (!engine.done('s01')) engine.start('s01'); }
-      state.update(dt); respawn.update(dt); caught.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); sites.update(dt); finds.update(dt); stunts.update(dt); homes.update(dt); day.update(dt); tracker.update(dt); coop.update();
+      state.update(dt); respawn.update(dt); caught.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); sites.update(dt); finds.update(dt); stunts.update(dt); homes.update(dt); day.update(dt); tracker.update(dt); goodwill.update(dt); flow.update(dt); coop.update();
     },
     dispose() { engine.abort(); finds.dispose(); coop.dispose(); state.commit(); },
   };

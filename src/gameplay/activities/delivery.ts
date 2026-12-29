@@ -2,6 +2,7 @@
 import { isQuiet } from '../../core/quiet';
 import { rng, type Rng } from '../../core/rng';
 import type { VehicleClass } from '../../core/types';
+import { GOODWILL } from '../economy/goodwill';
 import { deliveryPay, money, nextRating, patience } from '../economy/model';
 import type { Kit } from '../engine/scene';
 import type { Mission } from '../engine/pursuit';
@@ -51,7 +52,7 @@ export function deliveryShift(kit: Kit, net: Network, paid?: (total: number) => 
         if (!o.carried) { if (dist(m.me, o.from) < 9 && m.pace < 5 && carried().length < cap()) { o.carried = true; if (o.fragile) { frag.value = lastFrag = 1; } point(o); m.sound('pickup'); g.ui.notify(`${o.item} for ${o.to.name}`, { icon: 'delivery', title: o.fragile ? 'Fragile' : 'Picked up' }); } continue; }
         o.left -= dt; if (o.fragile && wear) o.cond = Math.max(0, o.cond - wear); if (o.cond <= 0) { strike(o, 'delivered itself across the dashboard'); continue; } if (o.left <= 0) { strike(o, r.pick(LATE)); continue; }
         if (dist(m.me, o.to) < 9 && m.pace < 5) {
-          const p = deliveryPay({ dist: o.dist, rating: state.d.rating, fragile: o.fragile, streak, left: o.left / o.total, condition: o.fragile ? o.cond : 1 }); drop(o); streak++; best = Math.max(best, streak); count++; earned += p.total; eco.add(p.total, 'Delivery'); eco.stat('orders', 1); eco.stat('tips', p.tip); if (o.fragile && o.cond > 0.9) eco.stat('fragileOrders', 1); state.d.rating = nextRating(state.d.rating, 0.5 + 0.5 * (o.left / o.total)); paid?.(p.total); m.sound('deliver');
+          const p = deliveryPay({ dist: o.dist, rating: state.d.rating, fragile: o.fragile, streak, left: o.left / o.total, condition: o.fragile ? o.cond : 1, goodwill: eco.goodwill }); drop(o); streak++; best = Math.max(best, streak); count++; earned += p.total; eco.add(p.total, 'Delivery'); eco.stat('orders', 1); if (o.left / o.total > 0.3 && o.cond > 0.85) eco.addGoodwill?.(GOODWILL.delivery, 'Delivered in good shape'); eco.stat('tips', p.tip); if (o.fragile && o.cond > 0.9) eco.stat('fragileOrders', 1); state.d.rating = nextRating(state.d.rating, 0.5 + 0.5 * (o.left / o.total)); paid?.(p.total); m.sound('deliver');
           g.ui.notify(`"${r.pick(THANKS)}"`, { icon: 'cash', title: `${money(p.total)}${p.tip ? `, ${money(p.tip)} tip` : ''}${streak > 1 ? `, streak ${streak}` : ''}` });
         }
       }

@@ -16,6 +16,9 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Written up (`busted`) | `caught.ts`, `activities/service.ts` | Pay the fine, talk your way out (timing game), or a minute of community service. Emits `caught` |
 | Wiped out (`wasted`) | `respawn.ts` | A sit-down and a smoothie at the nearest calm place |
 | Places left alone | `peace.ts` | `isQuiet` plus memorials, cemeteries, places of worship, small children |
+| Goodwill | `economy/goodwill.ts` | 0 to 100 on `g.economy.goodwill`. Anybody may call `addGoodwill(amount, reason)` |
+| Flow | `activities/flow.ts` | Score for clean driving. Stand still for 3 s to bank it; a crash or a scared person ends it |
+| Fragile cargo | `engine/load.ts`, `activities/fragile.ts` | Rigid bodies on a tray that follows the vehicle. Job "Handle with care" with five loads |
 | Small objects | `engine/things.ts` | About fifty simple models for scripts: `m.prop(kind, at)` |
 | Co-op | `coop.ts` | Shared races and a small crew bonus on finished jobs |
 | Phone | `phone.ts` | Jobs and missions (start, stop, retry, replay), today's challenges and progress, garage valet |
@@ -49,6 +52,10 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 | Stunt goals | `STUNT_GOALS` in `activities/stunts.ts` | 600, 1,500, 3,000 |
 | Acorns, photos, fountains | top of `activities/finds.ts` | |
 | Co-op race lobby, crew bonus | `COOP` in `coop.ts` | 45 s, 15% up to $60 |
+| What behaviour is worth, and what liking buys | `GOODWILL` in `economy/goodwill.ts` | Tips x0.5 to x1.5, waves from 70, free coffee a day from 75 |
+| Flow points, multiplier, pay | `FLOW` in `activities/flow.ts` | $1 per 12 points, at most $400 a run |
+| Loads: friction, rims, pieces; when soup spills | `LOADS`, `SPILL` in `engine/load.ts` | |
+| Talking your way out | `TALK` in `caught.ts` | Two of three; harder with each recent try |
 | Mission clocks | `m.clock(...)` in the scripts | `m.allow(stops, pace, slack)` works it out from the real route |
 
 `simulateCurve` in `economy/model.ts` estimates how money grows. Half the time spent on side work gives: story done after about 7 hours, everything bought after about 14.2 hours, $226,000 earned in total. It assumes one story mission every half hour. This is a model, not a playtest.
@@ -66,6 +73,9 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - When couriers hunt the player (s11, s12), one of them close by counts half towards being boxed in, so it takes 8 s instead of 4, and a hint says to back out.
 - **Contact never pays** (docs/PLAY.md). Chases are won by staying close, the escort by honking. Bumping, gadgets and knocked-over riders do nothing for the player, and chased cars do not break. Touching a mission opponent still brings no trouble for 1.5 s, so an accident cannot end a mission.
 - Trouble no longer raises delivery pay, and people who jump aside do not count as near misses here. The AI still sends `nearMiss` for them (`src/ai/peds/people.ts`); it should not.
+- **Goodwill for other systems.** The AI can let witnesses look away when `g.economy.goodwill` is high, and let shortcuts open. Gameplay does neither: witnesses and gates are not its own. People wave or shake their heads at the player on foot (`wave`, `annoyed`).
+- Cargo uses collision bit 256, which nobody else uses. It touches its tray, the ground and buildings, never a vehicle, so it cannot disturb the driving. The tray is a rack behind a rider, the bed of a cart or pickup, or the roof.
+- One jump alone no longer pays; it counts towards flow.
 - Talking works while a mission runs: its clock stands still, and it goes on if the story is good. Fine and service end the mission, with the usual retry.
 - `src/core/quiet.ts` covers three places. Gameplay also stays away from memorial stones, cemeteries, places of worship and the contemplative garden near Lagunita. The other systems may want the same list: it is `playful()` in `peace.ts`.
 - Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.

@@ -6,6 +6,7 @@ import type { Character, Vehicle } from '../../core/types';
 import { angDiff, dist, headingTo, type XZ } from '../places';
 import { playful } from '../peace';
 import { routeLength } from '../routes';
+import { Load, type LoadKind } from './load';
 import { posOf, Scene, type Line, type Target } from './scene';
 
 export type By = 'any' | 'foot' | 'vehicle' | Vehicle;
@@ -25,8 +26,6 @@ export class Steps extends Scene {
   // ── standing conditions ──
   /** The script fails if this vehicle breaks down. */
   vital(v: Vehicle, reason = `${nameOf(v).replace(/^t/, 'T')} broke down`) { return this.guard('wreck', reason, () => v.wrecked || v.health <= 0 || !this.g.vehicles.all.has(v), v); }
-  /** The script fails if this person has had enough. */
-  alive(c: Character, reason = `${c.name} has had enough and is sitting down`) { return this.guard('dead', reason, () => c.dead || !this.g.characters.all.has(c), c); }
   /** The script fails if the player wanders this far from something. */
   stayNear(t: Target, r: number, reason: string, grace = 10) { let out = 0; return this.guard('left', reason, dt => { const far = dist(this.me, posOf(t)) > r; out = far ? out + dt : 0; if (far && out > 1) this.nudge(`Go back, ${Math.ceil(grace - out)} s`); else if (!far) this.nudge(null); return out > grace; }, t); }
   /** The script fails if the player stays out of any vehicle this long. */
@@ -37,6 +36,11 @@ export class Steps extends Scene {
   clock(seconds: number, reason = 'Out of time', label = 'Time'): Clock {
     const m = this.meter('clock', label), c = { left: seconds, total: seconds } as Clock, off = this.guard('timer', reason, dt => { if (!this.inScene) c.left -= dt; m.set(clockText(c.left), Math.max(0, c.left / c.total), c.left < 15); return c.left <= 0; }, c);
     c.add = s => { c.left += s; }; c.stop = () => { off(); m.done(); }; return c;
+  }
+  /** Real cargo on a vehicle, see load.ts. The script fails when nothing is left of it. */
+  load(v: Vehicle, id: LoadKind, reason = 'There is nothing left to deliver'): Load {
+    this.check(); const l = new Load(this.g, v, id), { loads } = this.kit, shown = { name: l.kind.name, condition: 1, left: l.total, total: l.total }; loads.add(l); this.own(() => { loads.delete(l); l.close(); });
+    const off = this.g.ui.feed?.('cargo', () => shown), m = off ? null : this.meter('load', l.kind.name); if (off) this.own(off); this.every(() => { shown.condition = l.value; shown.left = l.left; m?.set(l.total > 1 ? `${l.left} of ${l.total}` : `${Math.round(l.value * 100)}%`, l.value, l.value < 0.4); }); this.guard('cargo', reason, () => l.value <= 0.02, l); return l;
   }
   /** Fragile cargo: hard knocks lower it. Fails at zero unless `reason` is null. */
   cargo(v: () => Vehicle | null, label = 'Cargo', reason: string | null = 'Nothing left worth delivering', soft = 4): Cargo {

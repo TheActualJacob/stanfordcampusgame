@@ -41,14 +41,15 @@ export class Caught {
     })().catch(e => { if (e?.name !== 'Halt') console.error('[caught]', e); }).finally(() => { s.close(); next?.(); });
   }
 
-  /** The bar fills and empties. Press while it says "Now". */
+  /** The needle runs back and forth. Press while it is in the bright part. */
   private async talk(s: Script): Promise<boolean> {
     const { g } = this.kit, zone = Math.max(TALK.zoneMin, TALK.zone - this.tries * TALK.tighter), speed = Math.min(TALK.speedMax, TALK.speed + this.tries * TALK.faster), left = [...EXCUSES]; let won = 0; this.tries++; this.age = 0; g.player.char?.play('talk', { hold: true });
+    const view = { line: '', needle: 0, from: 0, to: 0, round: 1, rounds: TALK.rounds }, off = g.ui.feed?.('talk', () => view); if (off) s.own(off); // without that part of the screen, a plain bar does
     for (let k = 0; k < TALK.rounds && won < TALK.need && k - won <= TALK.rounds - TALK.need; k++) {
-      const [ask, answer] = left.splice(Math.floor(((g.time.now * 7.3 + k * 3.1) % 1) * left.length), 1)[0], mid = 0.45 + ((g.time.now * 3.7 + k * 0.41) % 1) * 0.4; void g.ui.subtitle('Campus safety', ask, 2600); g.ui.help('Press [E] when the bar says "Now"');
-      let t = 0, hit: boolean | null = null; await s.until(dt => { t += dt; const u = (t * speed) % 2, x = u > 1 ? 2 - u : u, on = Math.abs(x - mid) < zone / 2; g.ui.stat('gp:talk', { label: `Your story, ${k + 1} of ${TALK.rounds}`, value: on ? 'Now' : 'Wait', bar: x, warn: !on }); if (t > 0.35 && (g.input.pressed('interact') || g.input.pressed('ui_ok'))) hit = on; else if (t > TALK.patience) hit = false; return hit !== null; });
-      if (hit) won++; g.audio.play(hit ? 'ui_ok' : 'ui_back'); void g.ui.subtitle(this.kit.g.settings.name?.trim() || 'You', hit ? answer : 'Um.', 1700); await s.wait(1.5);
+      const [ask, answer] = left.splice(Math.floor(((g.time.now * 7.3 + k * 3.1) % 1) * left.length), 1)[0], mid = 0.45 + ((g.time.now * 3.7 + k * 0.41) % 1) * 0.4; void g.ui.subtitle('Campus safety', ask, 2600); g.ui.help(off ? 'Press [E] while the needle is in the bright part' : 'Press [E] when the bar says "Now"'); Object.assign(view, { line: ask, from: mid - zone / 2, to: mid + zone / 2, round: k + 1 });
+      let t = 0, hit: boolean | null = null; await s.until(dt => { t += dt; const u = (t * speed) % 2, x = u > 1 ? 2 - u : u, on = Math.abs(x - mid) < zone / 2; view.needle = x; if (!off) g.ui.stat('gp:talk', { label: `Your story, ${k + 1} of ${TALK.rounds}`, value: on ? 'Now' : 'Wait', bar: x, warn: !on }); if (t > 0.35 && (g.input.pressed('interact') || g.input.pressed('ui_ok'))) hit = on; else if (t > TALK.patience) hit = false; return hit !== null; });
+      if (hit) won++; g.audio.play(hit ? 'ui_ok' : 'ui_back'); view.line = hit ? answer : 'Um.'; view.from = view.to = 0; void g.ui.subtitle(this.kit.g.settings.name?.trim() || 'You', hit ? answer : 'Um.', 1700); await s.wait(1.5);
     }
-    g.ui.stat('gp:talk', null); g.ui.help(null); g.player.char?.stopAction(); return won >= TALK.need;
+    off?.(); g.ui.stat('gp:talk', null); g.ui.help(null); g.player.char?.stopAction(); return won >= TALK.need;
   }
 }
