@@ -93,6 +93,8 @@ export class Ownership {
     if (q.why !== 'drive' && me && v.occupants.includes(me)) return deny();
     this.give(e, from, q.why === 'drive');
   }
+  /** Tell one player that something of ours no longer exists. */
+  deleted(e: Entity, to: string) { this.c.json(Msg.Deny, { n: e.netId, gone: true }, to); }
   /** Hand one of ours to another player. The people inside go along, except that a new driver throws the old one out. */
   give(e: Entity, to: string, evict = false) {
     const items = [e];
@@ -107,7 +109,7 @@ export class Ownership {
   onDeny(from: string, msg: Uint8Array) {
     const q = readJson(msg, DENY); if (!q) return this.c.mesh.punish(from, 2); const e = this.c.entities.all.get(q.n), p = this.pending.get(q.n); if (!e || e.owner !== from) return;
     this.pending.delete(q.n); this.denied.set(q.n, this.c.now());
-    if (q.gone) { if (p?.why === 'drive' || this.inUse(e)) this.take(e); else this.orphan(e); }
+    if (q.gone) { if (p?.why === 'drive' || this.inUse(e)) this.take(e); else if (e.asked) this.orphan(e); else this.c.entities.drop(e); } // unasked: they deleted it
     else if (p?.why === 'drive') this.leaveSeat(e);
   }
   private leaveSeat(e: Entity) { if (!this.inUse(e)) return; void this.c.g.characters.alight(this.c.me!, { instant: true }); this.c.g.ui.notify('That one is taken.'); }
