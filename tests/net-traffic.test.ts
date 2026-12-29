@@ -1,6 +1,6 @@
 /** Cost: upload per player with eight of them in a busy street, and time per frame. */
 import { expect, it } from 'vitest'; import type { Character, SystemFactory, Vehicle } from '../src/core/types';
-import { BAD_NETWORK, drive, flat, party, problems, twin } from './net-party';
+import { BAD_NETWORK, drive, flat, party, problems, twin, others } from './net-party';
 
 /** Stand-in for the ai system: some cars circling and people wandering around their player. */
 const busy = (cars: number, peds: number): SystemFactory => g => {
@@ -29,7 +29,7 @@ it('a quiet street costs next to nothing', async () => {
 
 it('costs well under half a millisecond per frame', async () => {
   const p = await party(6, { conditions: BAD_NETWORK, extra: [busy(6, 10)] }), q = p.peers[0], net = q.g.systems.get('net')!; let total = 0, n = 0; await p.run(2);
-  for (const k of ['fixed', 'update', 'late'] as const) { const f = net[k]!.bind(net); net[k] = dt => { const t = performance.now(); f(dt); total += performance.now() - t; }; }
+  for (const k of ['fixed', 'update'] as const) { const f = net[k]!.bind(net); net[k] = dt => { const t = performance.now(); f(dt); total += performance.now() - t; }; }
   // Snapshot decoding happens on arrival, outside the system callbacks.
   const t = q.transport, on = t.onData; t.onData = (from, d) => { const s = performance.now(); on(from, d); total += performance.now() - s; }; await p.run(4, () => { n++; }); console.log('net per frame', (total / n).toFixed(3), 'ms with', q.g.vehicles.all.size + q.g.characters.all.size, 'entities'); expect(n).toBe(240); expect(total).toBeGreaterThan(0); expect(total / n).toBeLessThan(1);
 }, 40_000);

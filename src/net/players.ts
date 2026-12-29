@@ -1,4 +1,4 @@
-/** The public player list (everyone except us), status updates and chat. */
+/** The public player list (us included, as the screens and jobs of other systems expect), status updates and chat. */
 import type { NetPlayer } from '../core/types';
 import { LIMITS } from './config';
 import type { Context } from './context';
@@ -14,16 +14,19 @@ export class Players {
   constructor(private c: Context, private name: () => string, /** g.net.players; the same Map across sessions, so holding on to it is safe */ readonly map: Map<string, NetPlayer>) { this.ownChat = new Bucket(1.5, 6, c.now()); }
 
   color(id: string) { return COLORS[(this.c.session.members.get(id)?.slot ?? 0) % COLORS.length]; }
+  /** We are in the game. */
+  start() { const { selfId, me } = this.c; this.map.set(selfId, { id: selfId, name: this.name(), color: this.color(selfId), char: me, ping: 0, stars: 0, inVehicle: null }); }
   add(id: string) {
     const known = this.map.get(id), name = this.c.mesh.links.get(id)?.name ?? 'Player'; this.status(id); if (known) return;
     this.map.set(id, { id, name, color: this.color(id), char: null, ping: 0, stars: 0, inVehicle: null });
     this.c.g.events.emit('playerJoin', { id, name });
   }
-  remove(id: string) { const p = this.map.get(id); if (!p) return; this.map.delete(id); this.chat.delete(id); this.c.g.events.emit('playerLeave', { id, name: p.name }); }
+  remove(id: string) { const p = this.map.get(id); if (!p) return; this.map.delete(id); this.chat.delete(id); if (id !== this.c.selfId) this.c.g.events.emit('playerLeave', { id, name: p.name }); }
 
   /** About twice per second. */
   tick() {
     for (const p of this.map.values()) {
+      if (p.id === this.c.selfId) { const d = this.describe(), me = this.c.me; Object.assign(p, d, { color: this.color(p.id), char: me, inVehicle: me?.vehicle?.netId ?? null }); continue; }
       const l = this.c.mesh.links.get(p.id), a = this.c.avatars.get(p.id); p.ping = Math.round(l?.rtt ?? 0); p.color = this.color(p.id); p.char = (a?.ref as NetPlayer['char']) ?? null; if (p.char && p.char.name !== p.name) p.char.name = p.name; p.inVehicle = a?.meta.kind === 'c' && a.meta.veh ? a.meta.veh : null;
     }
     const s = this.describe(), text = JSON.stringify(s), now = this.c.now(); if (text === this.sent || now - this.sentAt < 900) return; this.sent = text; this.sentAt = now; this.c.json(Msg.Status, s);

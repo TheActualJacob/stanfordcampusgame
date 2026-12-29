@@ -22,14 +22,14 @@ export class Adoption {
     // Too many leftovers: the farthest go first, but nothing vanishes in plain sight.
     list.sort((a, b) => b.d - a.d); for (let i = 0; i < list.length - OWNERSHIP.maxAdopted; i++) if (list[i].d > 70) this.remove(list[i].e);
   }
-  /** Traffic drives on, people walk on. Both are plain requests to the ai system, which may ignore them. */
+  /** Traffic drives on, people walk on. The ai system may have picked them up by itself already; then we stay out of it. */
   private start(e: Entity) {
     const { g } = this.c, p = e.ref!.pos, a = Math.random() * Math.PI * 2;
     if (e.kind === 'v') {
-      const v = asVehicle(e); if (!v.driver || v.driver.remote || v.wrecked || v.role === 'parked') return; const r = 500 + Math.random() * 400, hit = g.map.nearestEdge(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, MASK.street, 250);
+      const v = asVehicle(e), k = v.controls; if (k.throttle || k.brake || k.steer || !v.driver || v.driver.remote || v.wrecked || v.role === 'parked') return; const r = 500 + Math.random() * 400, hit = g.map.nearestEdge(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, MASK.street, 250);
       if (hit) this.started.set(e, g.ai.driveTo(v, { x: hit.x, z: hit.z }));
     } else {
-      const c = asCharacter(e); if (c.vehicle || c.dead) return; const hit = g.map.nearestEdge(p.x + Math.cos(a) * 70, p.z + Math.sin(a) * 70, MASK.foot, 60);
+      const c = asCharacter(e); if (c.vehicle || c.dead || Math.hypot(c.vel.x, c.vel.z) > .2) return; const hit = g.map.nearestEdge(p.x + Math.cos(a) * 70, p.z + Math.sin(a) * 70, MASK.foot, 60);
       if (hit) this.started.set(e, g.ai.walkTo(c, { x: hit.x, z: hit.z }));
     }
   }

@@ -1,6 +1,6 @@
 /** Several real games under 120 ms latency, 40 ms jitter and 5% loss: do they show the same world? */
 import * as THREE from 'three'; import { expect, it } from 'vitest';
-import { BAD_NETWORK, avatarOf, drive, flat, party, problems, twin, type Peer } from './net-party';
+import { BAD_NETWORK, avatarOf, drive, flat, party, problems, twin, type Peer, halt } from './net-party';
 
 const yaw = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
@@ -8,7 +8,7 @@ it('walking players converge, with names, colours and health', async () => {
   const p = await party(3, { conditions: BAD_NETWORK }), [a, b, c] = p.peers; expect(p.peers.map(q => q.g.net.status)).toEqual(['online', 'online', 'online']); expect(p.peers.filter(q => q.g.net.isHost)).toEqual([a]);
   a.t.input.moveY = 1; b.t.input.moveX = 1; b.t.input.hold('sprint'); await p.run(3); a.t.input.moveY = 0; b.t.input.moveX = 0; c.g.player.char.hurt(30); await p.run(1.5);
   for (const v of p.peers) for (const w of p.peers) if (v !== w) { const twin = avatarOf(v, w)!, real = w.g.player.char; expect(twin.pos.distanceTo(real.pos)).toBeLessThan(.05); expect(yaw(twin.heading, real.heading)).toBeLessThan(.05); expect(twin.health).toBe(real.health); expect(twin.remote).toBe(true); expect(v.g.net.players.get(w.g.net.selfId)!.name).toBe(w.name); expect(twin.name).toBe(w.name); }
-  expect(new Set([...a.g.net.players.values()].map(x => x.color)).size).toBe(2); expect(b.g.net.players.get(c.g.net.selfId)!.color).toBe(a.g.net.players.get(c.g.net.selfId)!.color); expect(problems(p)).toEqual([]); expect(p.peers.flatMap(q => q.t.errors)).toEqual([]);
+  expect(new Set([...a.g.net.players.values()].map(x => x.color)).size).toBe(3); expect(b.g.net.players.get(c.g.net.selfId)!.color).toBe(a.g.net.players.get(c.g.net.selfId)!.color); expect(problems(p)).toEqual([]); expect(p.peers.flatMap(q => q.t.errors)).toEqual([]);
 });
 
 it('driving looks continuous: small error against the delayed truth, no jumps', async () => {
@@ -18,10 +18,10 @@ it('driving looks continuous: small error against the delayed truth, no jumps', 
     a.t.input.moveX = Math.sin(t * 1.3) * .35; if (t > 8) { a.t.input.throttle = 0; a.t.input.brake = t < 9.5 ? .8 : 0; } frame++;
     truth.push({ t: frame / 60, p: car.pos.clone(), h: car.heading }); const v = twin(b, car); if (!v || t < 1) return; let best = Infinity, lag = 0, bh = 0; for (const s of truth) { const d = s.p.distanceTo(v.pos); if (d < best) { best = d; lag = frame / 60 - s.t; bh = s.h; } }
     errors.push(best); if (car.speed > 6) { lags.push(lag); turns.push(yaw(v.heading, bh)); } if (last) jumps.push(Math.abs(v.pos.distanceTo(last) * 60 - v.vel.length())); last = v.pos.clone();
-  }); a.t.input.brake = 0; a.t.input.moveX = 0; a.t.input.hold('handbrake'); const moved = flat(truth[0].p, car.pos); expect(moved).toBeGreaterThan(60);
+  }); const moved = flat(truth[0].p, car.pos); expect(moved).toBeGreaterThan(60);
   const q = (l: number[], f: number) => [...l].sort((x, y) => x - y)[Math.floor((l.length - 1) * f)]; console.log('path error max', q(errors, 1).toFixed(3), 'p95', q(errors, .95).toFixed(3), 'lag median', q(lags, .5).toFixed(3), 'max', q(lags, 1).toFixed(3), 'heading p99', q(turns, .99).toFixed(3), 'speed mismatch p99', q(jumps, .99).toFixed(2), 'max', q(jumps, 1).toFixed(2));
   expect(q(errors, 1)).toBeLessThan(.6); expect(q(lags, 1)).toBeLessThan(.45); expect(q(turns, .99)).toBeLessThan(.12); expect(q(jumps, .99)).toBeLessThan(6);
-  await p.run(4); expect(Math.abs(car.speed)).toBeLessThan(.05); expect(twin(b, car)!.pos.distanceTo(car.pos)).toBeLessThan(.06); expect(avatarOf(b, a)!.vehicle).toBe(twin(b, car)); expect(problems(p)).toEqual([]);
+  await halt(p, a, car); expect(Math.abs(car.speed)).toBeLessThan(.05); expect(twin(b, car)!.pos.distanceTo(car.pos)).toBeLessThan(.06); expect(avatarOf(b, a)!.vehicle).toBe(twin(b, car)); expect(problems(p)).toEqual([]);
 });
 
 it('a late joiner gets the full state: cars, colours, passengers, damage, time and weather', async () => {

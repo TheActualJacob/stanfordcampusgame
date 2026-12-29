@@ -14,7 +14,6 @@ import { Players } from './players';
 import { Receiver } from './receiver';
 import { Sender } from './sender';
 import { Session } from './session';
-import { NameTags } from './tags';
 import type { SharedClock } from './timeline';
 import type { Transport } from './transport/types';
 import { Bucket, Msg, packJson, readJson } from './wire';
@@ -27,20 +26,20 @@ const EARLY = 200;
 
 export class Running {
   readonly mesh: Mesh; readonly session: Session; readonly context: Context; readonly entities: Entities; readonly players: Players; readonly games: Games; readonly gamesApi: NetGamesApi;
-  private sender: Sender; private receiver: Receiver; private ownership: Ownership; private adoption: Adoption; private actions: Actions; private world: WorldSync; private view: GamesView; private tags: NameTags;
+  private sender: Sender; private receiver: Receiver; private ownership: Ownership; private adoption: Adoption; private actions: Actions; private world: WorldSync; private view: GamesView;
   private due = new Map<string, number>(); private early = new Map<string, Uint8Array[]>(); private appBudget = new Map<string, Bucket>(); private online = false; private hadHost = false; private netTick: number; private up = { at: 0, bytes: 0 };
   traffic = { up: 0, mine: 0, theirs: 0 };
 
   constructor(private g: Game, readonly room: string, readonly transport: Transport, selfId: string, private now: () => number, private clock: SharedClock, name: () => string, players: Map<string, NetPlayer>, private hooks: RunningHooks) {
     this.netTick = now(); const mesh = (this.mesh = new Mesh(selfId, transport, now)), session = (this.session = new Session(selfId, mesh, now)), c = (this.context = new Context(g, selfId, mesh, session, now)), shared = () => clock.now();
     c.entities = this.entities = new Entities(g, selfId, now); this.players = new Players(c, name, players); this.sender = new Sender(c); this.ownership = new Ownership(c); this.receiver = new Receiver(c, this.ownership); this.adoption = new Adoption(c); this.actions = new Actions(c); this.world = new WorldSync(c, shared);
-    this.games = new Games(c, shared); this.gamesApi = this.games.api(); this.view = new GamesView(g, this.gamesApi, selfId, id => (id === selfId ? name() : (this.players.map.get(id)?.name ?? 'Somebody'))); this.tags = new NameTags(g);
+    this.games = new Games(c, shared); this.gamesApi = this.games.api(); this.view = new GamesView(g, this.gamesApi, selfId, id => (id === selfId ? name() : (this.players.map.get(id)?.name ?? 'Somebody')));
 
     mesh.info = () => ({ host: session.hostId, term: session.term, size: Math.max(1, session.members.size), asleep: session.asleep, name: name() });
     mesh.sharedTime = shared; mesh.onClock = (l, rtt, t) => { if (l.id === session.hostId) clock.sample(t, rtt); };
     // Whatever a peer sends, it must not be able to interrupt our frame.
     mesh.onMessage = (l, type, data) => { try { this.route(l, type, data); } catch (e) { console.warn('[net] dropped a message of type', type, e); mesh.punish(l.id, 3); } };
-    session.onOnline = () => { this.online = true; this.entities.start(); this.actions.start(); hooks.online(); };
+    session.onOnline = () => { this.online = true; this.players.start(); this.entities.start(); this.actions.start(); hooks.online(); };
     session.onFailed = m => hooks.failed(m);
     session.onHostChange = id => { clock.rebase(); if (id === selfId && this.hadHost) g.ui.notify('You are hosting now.'); this.hadHost = true; hooks.host(id); };
     session.onReady = id => this.ready(id); session.onGone = (id, why) => this.gone(id, why);
@@ -90,7 +89,7 @@ export class Running {
     const m = readJson(data, v => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && APP_TYPE.test(v[0]) ? (v as [string, unknown]) : undefined), LIMITS.appMessageBytes); if (!m) return this.mesh.punish(from, 2);
     this.hooks.app(m[0], m[1], from);
   }
-  chat(text: string) { if (text.trim().startsWith('/')) this.view.command(text.trim(), [...this.players.map.values()].map(p => p.name)); else this.players.say(text); }
+  chat(text: string) { if (text.trim().startsWith('/')) this.view.command(text.trim(), [...this.players.map.values()].filter(p => p.id !== this.context.selfId).map(p => p.name)); else this.players.say(text); }
 
   // ───────────── time ─────────────
   private every(what: string, ms: number): boolean { const t = this.now(), d = this.due.get(what) ?? 0; if (t < d) return false; this.due.set(what, d < t - ms * 3 ? t + ms : d + ms); return true; }
@@ -105,7 +104,6 @@ export class Running {
     if (this.every('half', 500)) { this.world.tick(); this.players.tick(); }
     if (this.every('slow', 1000)) this.slow(t);
   }
-  late() { if (this.online) this.tags.update(); }
   private slow(t: number) {
     this.receiver.checkStale(); this.ownership.slow(); this.adoption.slow(); this.actions.slow();
     const s = (t - this.up.at) / 1000; if (this.up.at && s > 0) this.traffic.up += ((this.mesh.sentBytes - this.up.bytes) / s - this.traffic.up) * .3; this.up = { at: t, bytes: this.mesh.sentBytes }; this.traffic.mine = this.entities.mine.size; this.traffic.theirs = this.entities.theirs.size;
@@ -115,6 +113,6 @@ export class Running {
   sleep(on: boolean) { if (this.session.asleep === on) return; if (on && this.online) this.ownership.handOffAll(); this.session.asleep = on; this.mesh.pingAll(); }
   stop() {
     // Say goodbye first; our entities stay with us, the others adopt their copies.
-    this.mesh.close(); this.actions.stop(); this.view.stop(); this.tags.stop(); this.online = false; for (const id of [...this.players.map.keys()]) this.players.remove(id); this.entities.stop(); this.session.state = 'idle';
+    this.mesh.close(); this.actions.stop(); this.view.stop(); this.online = false; for (const id of [...this.players.map.keys()]) this.players.remove(id); this.entities.stop(); this.session.state = 'idle';
   }
 }

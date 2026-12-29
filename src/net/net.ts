@@ -44,7 +44,7 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
         app(type, data, from) { for (const cb of [...(handlers.get(type) ?? [])]) try { cb(data, from); } catch (e) { console.error(`[net ${type}]`, e); } },
       });
       run = r; aborted = () => reject(new Error('Cancelled.')); let warned = -1e9;
-      transport.onProblem = (m, fatal) => { if (run !== r) return; if (fatal) return fail(m); api.error = m; if (api.active && !players.size && local() - warned > 60_000) { warned = local(); g.ui.notify(m); } };
+      transport.onProblem = (m, fatal) => { if (run !== r) return; if (fatal) return fail(m); api.error = m; if (api.active && players.size < 2 && local() - warned > 60_000) { warned = local(); g.ui.notify(m); } };
       if (!hosting) r.session.startJoining(); // before opening: the host may answer while open() is still settling
       transport.open(code).then(() => { if (run === r && hosting) r.session.startHosting(); }, e => fail(text(e)));
     });
@@ -71,7 +71,6 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
     },
     fixed(dt) { run?.fixed(dt); },
     update() { lastFrame = local(); if (!run) return; clock.tick(); run.update(); },
-    late() { run?.late(); },
     dispose() { api.leave(); if (timer) clearInterval(timer); if (typeof document !== 'undefined') { document.removeEventListener('visibilitychange', visible); removeEventListener('pagehide', leaving); } },
   };
 }

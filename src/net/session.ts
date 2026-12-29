@@ -108,7 +108,7 @@ export class Session {
     if (gap > SESSION.frozenHost && this.state === 'online' && this.isHost && this.members.size > 1) this.stepDown();
     if (this.state === 'connecting' && now > this.deadline) {
       const somebody = [...this.mesh.links.values()].some(l => l.up);
-      return this.fail(this.versionProblem ? 'That game runs a different version. Reload the page and try again.' : somebody ? 'The host of that game is not answering.' : 'No game found with that code.');
+      return this.fail(this.versionProblem ? 'That game runs a different version. Reload the page and try again.' : somebody ? 'That game timed out: its host is not answering.' : 'Nobody is hosting a game with that code.');
     }
     if (this.state !== 'online') return;
     if (this.isHost) this.maintainRoster(); else this.elect();
