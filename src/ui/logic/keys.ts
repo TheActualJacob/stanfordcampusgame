@@ -1,0 +1,67 @@
+import type { Action } from '../../core/input';
+/** Key names, prompt parsing and per-device glyphs. Must match KEYS and PAD in core/input.ts. */
+export type Device = 'kbm' | 'pad' | 'touch';
+
+interface Bind { action: Action; label: string; key: string; pad: string; where: 'foot' | 'vehicle' | 'both' }
+export const BINDS: Bind[] = [
+  { action: 'jump', label: 'Jump', key: 'Space', pad: 'A', where: 'foot' },
+  { action: 'sprint', label: 'Sprint', key: 'Shift', pad: 'RB', where: 'foot' },
+  { action: 'crouch', label: 'Crouch', key: 'Ctrl', pad: 'L3', where: 'foot' },
+  { action: 'interact', label: 'Interact', key: 'E', pad: 'B', where: 'foot' },
+  { action: 'enter', label: 'Get in or out', key: 'F', pad: 'Y', where: 'both' },
+  { action: 'attack', label: 'Use gadget', key: 'Left click', pad: 'RT', where: 'foot' },
+  { action: 'aim', label: 'Aim', key: 'Right click', pad: 'LT', where: 'foot' },
+  { action: 'wheel', label: 'Show gadgets (hold)', key: 'Tab', pad: 'LB', where: 'both' },
+  { action: 'emote', label: 'Emote', key: 'B', pad: '', where: 'foot' },
+  { action: 'handbrake', label: 'Handbrake', key: 'Space', pad: 'A', where: 'vehicle' },
+  { action: 'boost', label: 'Boost', key: 'Shift', pad: 'RB', where: 'vehicle' },
+  { action: 'horn', label: 'Horn', key: 'E', pad: 'L3', where: 'vehicle' },
+  { action: 'lights', label: 'Headlights', key: 'H', pad: 'D-pad right', where: 'vehicle' },
+  { action: 'siren', label: 'Siren', key: 'B', pad: '', where: 'vehicle' },
+  { action: 'radio', label: 'Change station', key: 'Q', pad: 'D-pad left', where: 'vehicle' },
+  { action: 'reset', label: 'Flip vehicle', key: 'R', pad: '', where: 'vehicle' },
+  { action: 'camera', label: 'Change camera', key: 'V', pad: 'D-pad down', where: 'both' },
+  { action: 'lookBack', label: 'Look back', key: 'C', pad: 'R3', where: 'both' },
+  { action: 'map', label: 'Map', key: 'M', pad: 'View', where: 'both' },
+  { action: 'phone', label: 'Phone', key: 'P', pad: 'D-pad up', where: 'both' },
+  { action: 'chat', label: 'Chat', key: 'T', pad: '', where: 'both' },
+  { action: 'pause', label: 'Pause', key: 'Esc', pad: 'Menu', where: 'both' },
+];
+/** Extra keyboard rows with no single action behind them. */
+export const MOVE_KEYS = { foot: { label: 'Walk', key: 'W A S D', pad: 'Left stick' }, vehicle: { label: 'Accelerate, brake, steer', key: 'W A S D', pad: 'RT, LT, left stick' } };
+
+const TOUCH: Record<string, string> = { E: 'Tap', F: 'Tap' };
+const norm = (k: string) => k.trim().replace(/^escape$/i, 'Esc').replace(/^control$/i, 'Ctrl').replace(/^spacebar$/i, 'Space').replace(/^enter$/i, 'Enter');
+const KNOWN = new Set([...BINDS.map(b => b.key.toLowerCase()), 'enter', 'w', 'a', 's', 'd', 'g', 'x', 'z', 'l', 'n', 'k', 'j', 'click', 'mouse']);
+const isKey = (k: string) => KNOWN.has(norm(k).toLowerCase());
+
+/** Glyph for a keyboard key on the device in use. `vehicle` disambiguates shared keys. */
+export function glyph(key: string, device: Device, vehicle = false): string {
+  const k = norm(key), up = k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1).toLowerCase();
+  if (device === 'kbm') return up;
+  if (device === 'touch') return TOUCH[up] ?? '';
+  const m = BINDS.filter(b => b.key.toLowerCase() === k.toLowerCase());
+  // "E" prompts inside a vehicle still come from the interact action (pad B), not the horn.
+  const b = m.find(q => q.action === 'interact') ?? m.find(q => q.where === (vehicle ? 'vehicle' : 'foot')) ?? m[0];
+  return k.toLowerCase() === 'enter' ? 'A' : b?.pad || up;
+}
+
+export interface Prompt { key: string | null; text: string }
+/** "E: Order a latte", "E — Order a latte", "[E] Order a latte" → key + label. */
+export function parsePrompt(s: string): Prompt {
+  const m = /^\s*(?:\[([^\]]{1,12})\]\s*[:\-–—]?|([A-Za-z]{1,6})\s*(?::|\s[\-–—]))\s+(.+)$/s.exec(s);
+  if (m && isKey(m[1] ?? m[2])) return { key: norm(m[1] ?? m[2]), text: m[3] };
+  return { key: null, text: s };
+}
+export type Seg = { key: string } | { text: string };
+/** Splits "[Shift] to sprint, [Space] to jump" into key caps and text. */
+export function segments(s: string): Seg[] {
+  const o: Seg[] = []; let at = 0;
+  for (const m of s.matchAll(/\[([^\]]{1,12})\]/g)) {
+    if (!isKey(m[1])) continue;
+    if (m.index > at) o.push({ text: s.slice(at, m.index) });
+    o.push({ key: norm(m[1]) }); at = m.index + m[0].length;
+  }
+  if (at < s.length) o.push({ text: s.slice(at) });
+  return o;
+}
