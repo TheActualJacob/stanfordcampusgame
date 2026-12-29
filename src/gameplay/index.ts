@@ -20,6 +20,7 @@ import { fragileRun } from './activities/fragile';
 import { lostAndFound } from './activities/lostfound';
 import { prankFeed, prankHints, prankScripts } from './activities/pranks';
 import { RACES, raceScript } from './activities/races';
+import { west } from './activities/west';
 import { Stunts } from './activities/stunts';
 import { bikeRecovery } from './activities/theft';
 import { tourGuide } from './activities/tour';
@@ -57,7 +58,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   const engine = new MissionEngine(kit); g.missions = engine;
   const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit), album = new Album(kit), life = new CampusLife(kit), collections = new Collections(kit, finds); homes.collections = collections; const inside = new Inside(kit, engine, collections, sites, homes, shops); daily = new Daily(kit); shops.goodwill = goodwill;
   const prankDefs = prankScripts(kit, finds), regulars = new Regulars(kit, engine);
-  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n), regulars), regulars.script(), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), foodTruck(kit), tourGuide(kit), bikeRecovery(kit), fountainHop(kit, finds), ...prankDefs, lostAndFound(kit), birdCensus(kit), ...life.jobs(), discGolf(kit), ...gliderJobs(kit), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
+  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n), regulars), regulars.script(), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), foodTruck(kit), tourGuide(kit), bikeRecovery(kit), fountainHop(kit, finds), ...prankDefs, lostAndFound(kit), birdCensus(kit), ...west(kit, regulars), ...life.jobs(), discGolf(kit), ...gliderJobs(kit), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
   // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
   const taken: XZ[] = [...places.feet, ...sites.points()]; for (const d of engine.defs.values()) if (d.kind !== 'story' && !d.moves) { const spot = places.apart(d.at(), taken, 13, d.kind !== 'activity' && !d.id.startsWith('t-')); taken.push(spot); d.at = () => spot; }
   const respawn = new Respawn(kit, engine), caught = new Caught(kit, engine), lift = new Lift(kit, engine), goals = new Goals(kit, engine), shoes = new Shoes(g), givers = new Givers(kit, engine, lift), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1;
