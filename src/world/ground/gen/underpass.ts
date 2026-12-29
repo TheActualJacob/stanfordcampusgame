@@ -91,7 +91,8 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
       const w = PARAPET_W, o = (x: number, d: number, n: number) => x + n * d;
       face(L.concrete, ax, az, bx, bz, fa, ga + h, fb, gb + h, -nx, -nz, WHITE); face(L.concrete, o(ax, w, nx), o(az, w, nz), o(bx, w, nx), o(bz, w, nz), ga - 0.1, ga + h, gb - 0.1, gb + h, nx, nz, WHITE);
       b.quad(L.concrete, P(ax, ga + h, az), P(bx, gb + h, bz), P(o(bx, w, nx), gb + h, o(bz, w, nz)), P(o(ax, w, nx), ga + h, o(az, w, nz)), [0, 1, 0], WHITE, true); b.shade?.push(ax, fa, az, bx, fb, bz, bx, gb + h, bz, ax, fa, az, bx, gb + h, bz, ax, ga + h, az);
-      for (const [x, z, f, g, s, cap] of [[ax, az, fa, ga, -1, capA], [bx, bz, fb, gb, 1, capB]] as const) { if (cap) b.quad(L.concrete, P(x, Math.max(f, g - 0.2), z), P(o(x, w, nx), Math.max(f, g - 0.2), o(z, w, nz)), P(o(x, w, nx), g + h, o(z, w, nz)), P(x, g + h, z), [ux * s, 0, uz * s]); }
+      b.solid(P(ax, ga, az), P(bx, gb, bz), P(bx, gb + h + 0.75, bz), P(ax, ga + h + 0.75, az)); // nobody climbs onto the coping from a ramp or its end
+      for (const [x, z, f, g, s, cap] of [[ax, az, fa, ga, -1, capA], [bx, bz, fb, gb, 1, capB]] as const) { if (cap) b.solid(P(x, g - 0.1, z), P(o(x, w, nx), g - 0.1, o(z, w, nz)), P(o(x, w, nx), g + h + 0.75, o(z, w, nz)), P(x, g + h + 0.75, z)); if (cap) b.quad(L.concrete, P(x, Math.max(f, g - 0.2), z), P(o(x, w, nx), Math.max(f, g - 0.2), o(z, w, nz)), P(o(x, w, nx), g + h, o(z, w, nz)), P(x, g + h, z), [ux * s, 0, uz * s]); }
     }
     /** Between path and road: a wall with a window in every bay under the lid, a low wall with a railing in the open. */
     function divider(ax: number, az: number, bx: number, bz: number, fa: number, fb: number, l: number) {

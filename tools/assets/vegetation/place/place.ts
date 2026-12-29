@@ -23,6 +23,7 @@ const VIEWS = [
   [257, -126, 6, 281, -162, 12], [758, -282, 9, 800, -242, 17], [470, -324, 7, 436, -360, 13], // auditorium, pavilion, alumni centre
   [252, -84, 4, 285, -30, 9], [88, -1078, 5, 80, -1095, 9], [-22, -962, 5, -22, -990, 11], // tower, Angel of Grief, mausoleum
 ];
+const BROAD = new Set([SP.oak, SP.eucalyptus, SP.redwood, SP.pine, SP.olive]);
 const SQUARES = PAVED.filter(p => !p.street);
 const inView = (x: number, z: number, rc: number, slim: boolean) => VIEWS.some(([x0, z0, w0, x1, z1, w1]) => { const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz, t = L2 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / L2)) : 0; return Math.hypot(x - x0 - dx * t, z - z0 - dz * t) < (w0 + (w1 - w0) * t) * (slim ? .5 : 1) + (slim ? .5 : rc * .8); });
 
@@ -71,6 +72,7 @@ export function place(d: MapData, photo: Photo, log: (s: string) => void = () =>
   };
   const tintAt = (x: number, z: number, r: number) => { let l = 0, w = 0, n = 0; const q = Math.max(1, Math.round(r * .5 / M)), a = ix(x), b = iz(z); for (let j = -q; j <= q; j++) for (let i = -q; i <= q; i++) if (inside(a + i, b + j)) { const k = (b + j) * N + a + i; if (!mask[k]) continue; l += lum[k]; w += rb[k] - ge[k] * .5; n++; } return n ? { bright: clamp((l / n - 104) / 16, -1, 1), warm: clamp((w / n + 9) / 11, -1, 1) } : { bright: 0, warm: 0 }; };
   let hid = 0, onSite = 0; const add = (x: number, z: number, sp: number, rc: number) => {
+    if (BROAD.has(sp) && pavedVerge(x, z)) { sp = SP.plane; rc = Math.min(rc, 4.8); } // no spreading oak or redwood grows out of a shopping street
     if (inView(x, z, Math.min(rc, SPECIES[sp].r * SPECIES[sp].hi), sp === SP.fanpalm || sp === SP.datepalm || sp === SP.cypress)) { hid++; return; } if (site(x, z, .8) === 2) { onSite++; return; }
     for (const [x0, z0, x1, z1, hw] of WALKS) { const L = Math.hypot(x1 - x0, z1 - z0), ax = (x1 - x0) / L, az = (z1 - z0) / L, t = clamp((x - x0) * ax + (z - z0) * az, 0, L), dx = x - x0 - ax * t, dz = z - z0 - az * t, e = Math.hypot(dx, dz), need = hw + Math.min(6.5, rc); if (e >= need) continue; const k = (e < .1 ? 1 : Math.sign(dx * -az + dz * ax)) * need; x = x0 + ax * t - az * k; z = z0 + az * t + ax * k; if (!free(x, z)) return; }
     const s = SPECIES[sp], i = ix(x), j = iz(z), h1 = hash(i, j, 21), h2 = hash(i, j, 22), h3 = hash(i, j, 23), w = clamp(rc / s.r, s.lo, s.hi) * (.96 + h1 * .08), t = tintAt(x, z, rc), k = T.x.length; void h2; void h3; T.x.push(x); T.z.push(z); T.sp.push(sp); T.va.push(Math.floor(hash(i, j, 24) * s.variants)); T.s.push(w);T.sy.push(-1); T.yaw.push(-1); T.warm.push(clamp(t.warm * .8 + (hash(i, j, 25) - .5) * .7, -1, 1)); T.bright.push(clamp(t.bright * .8 + (hash(i, j, 26) - .5) * .7, -1, 1)); R.push(w * s.r); const c = key(x, z), a = cells.get(c); a ? a.push(k) : cells.set(c, [k]);
