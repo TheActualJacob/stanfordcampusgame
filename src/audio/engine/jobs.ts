@@ -20,13 +20,16 @@ export function runJob(j: Job): JobResult {
 export const transferables = (r: JobResult): Transferable[] => (Array.isArray(r) ? r : [r.events]).map(b => b.buffer as ArrayBuffer);
 
 interface Pending { job: Job; done(r: JobResult): void; fail(e: unknown): void; priority: number }
+/** A worker without work for this long is stopped; the next job starts a new one. */
+const REST = 8000;
 /** Priority queue in front of one worker, with a main-thread fallback that works in small idle slices. */
 export class JobRunner {
-  private queue: Pending[] = []; private active: Pending | null = null; private worker: Worker | null = null; private n = 0; private broken = false; private waitingIdle = false;
-  constructor(makeWorker: (() => Worker) | null) {
-    if (!makeWorker) { this.broken = true; return; }
+  private queue: Pending[] = []; private active: Pending | null = null; private worker: Worker | null = null; private n = 0; private broken = false; private waitingIdle = false; private rest: ReturnType<typeof setTimeout> | undefined;
+  constructor(private makeWorker: (() => Worker) | null) { this.start(); }
+  private start() {
+    if (!this.makeWorker) { this.broken = true; return; }
     try {
-      const w = (this.worker = makeWorker());
+      const w = (this.worker = this.makeWorker());
       w.onmessage = e => { const { n, result, error } = e.data as { n: number; result?: JobResult; error?: string }; const a = this.active; if (!a || n !== this.n) return; this.active = null; if (result) a.done(result); else a.fail(error); this.pump(); };
       w.onerror = e => { e.preventDefault?.(); this.giveUp(); };
     } catch { this.broken = true; }
@@ -40,8 +43,9 @@ export class JobRunner {
   get pending() { return this.queue.length + (this.active ? 1 : 0); }
   private next(): Pending | null { let b = -1; for (let i = 0; i < this.queue.length; i++) if (b < 0 || this.queue[i].priority > this.queue[b].priority) b = i; return b < 0 ? null : this.queue.splice(b, 1)[0]; }
   private pump() {
-    if (this.active) return;
-    if (this.worker && !this.broken) { const q = this.next(); if (!q) return; this.active = q; this.worker.postMessage({ n: ++this.n, job: q.job }); return; }
+    if (this.active) return; clearTimeout(this.rest);
+    if (!this.worker && !this.broken && this.queue.length) this.start();
+    if (this.worker && !this.broken) { const q = this.next(); if (!q) { this.rest = setTimeout(() => { if (!this.active) { this.worker?.terminate(); this.worker = null; } }, REST); (this.rest as { unref?: () => void }).unref?.(); return; } this.active = q; this.worker.postMessage({ n: ++this.n, job: q.job }); return; }
     if (this.waitingIdle || !this.queue.length) return; this.waitingIdle = true;
     const slice = () => { this.waitingIdle = false; const q = this.next(); if (q) { try { q.done(runJob(q.job)); } catch (e) { q.fail(e); } } this.pump(); };
     const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback; if (idle) idle(slice, { timeout: 200 }); else setTimeout(slice, 8);

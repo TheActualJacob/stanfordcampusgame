@@ -1,13 +1,14 @@
 /** Turns every tree model into a sheet of views (hemi-octahedral, 6 × 6) at load. Saves the download and always matches the models. */
 import * as THREE from 'three'; import { TREE_MODELS } from './data'; import type { Plants } from './plants'; import { BAKE_FRAG, BAKE_VERT, FRAMES, RESOLVE_FRAG, uniforms } from './shaders'; import { squeeze } from '../../core/squeeze';
-export async function bakeCards(r: THREE.WebGLRenderer, P: Plants, px: number, pause: (f: number) => Promise<void>) {
+export async function bakeCards(r: THREE.WebGLRenderer, P: Plants, px: number, pause: (f: number) => Promise<void>, prepare?: (f: (dry: boolean) => void) => Promise<void>) {
   const size = FRAMES * px, big = new THREE.WebGLRenderTarget(size * 2, size * 2, { count: 2, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }), one = (s: number) => new THREE.WebGLRenderTarget(s, s, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }), pack = (s: number) => squeeze(r, s, s, TREE_MODELS, { repeat: false, name: 'vegetation.cards' }), tc = one(size), tn = one(size / 2), col = pack(size), nor = pack(size / 2);
   const geo = new THREE.InstancedBufferGeometry(); for (const k in P.attributes) geo.setAttribute(k, P.attributes[k]); geo.setIndex(P.index); geo.instanceCount = FRAMES * FRAMES; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); /* the vertices are gone after the first draw */ const box = new THREE.Vector4(), mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'precision highp float; precision highp int;\n' + BAKE_VERT, fragmentShader: BAKE_FRAG, uniforms: { ...uniforms, uBox: { value: box } }, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat), scene = new THREE.Scene(), cam = new THREE.Camera(); mesh.frustumCulled = false; scene.add(mesh);
   const res = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'in vec3 position; out vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4( position.xy, 0., 1. ); }', fragmentShader: RESOLVE_FRAG, uniforms: { tA: { value: big.textures[0] }, tB: { value: big.textures[1] }, uMode: { value: 0 } }, depthTest: false, depthWrite: false }), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), res), scene2 = new THREE.Scene(); quad.frustumCulled = false; scene2.add(quad);
-  for (let i = 0; i < TREE_MODELS; i++) {
+  const bake = (i: number) => {
     const old = r.getRenderTarget(), ac = r.autoClear, cc = new THREE.Color(), ca = r.getClearAlpha(); r.getClearColor(cc); r.autoClear = true; r.setClearColor(0, 0); box.copy(uniforms.uVegI.value[i]); geo.setDrawRange(...P.models[i].lods[0]); mat.uniformsNeedUpdate = true; r.setRenderTarget(big); r.render(scene, cam);
-    for (const [t, m, q] of [[tc, 0, col], [tn, 1, nor]] as const) { res.uniforms.uMode.value = m; res.uniformsNeedUpdate = true; r.setRenderTarget(t); r.render(scene2, cam); q.take(i); } r.setRenderTarget(old); r.setClearColor(cc, ca); r.autoClear = ac; if (i % 4 === 3) await pause(i / TREE_MODELS);
-  }
+    for (const [t, m, q] of [[tc, 0, col], [tn, 1, nor]] as const) { res.uniforms.uMode.value = m; res.uniformsNeedUpdate = true; r.setRenderTarget(t); r.render(scene2, cam); q.take(i); } r.setRenderTarget(old); r.setClearColor(cc, ca); r.autoClear = ac;
+  };
+  await prepare?.(dry => { if (dry) bake(0); }); for (let i = 0; i < TREE_MODELS; i++) { bake(i); if (i % 4 === 3) await pause(i / TREE_MODELS); }
   big.dispose(); tc.dispose(); tn.dispose(); mat.dispose(); res.dispose(); quad.geometry.dispose(); uniforms.tVegCard.value = col.texture; uniforms.tVegCardN.value = nor.texture; return { col, nor };
 }

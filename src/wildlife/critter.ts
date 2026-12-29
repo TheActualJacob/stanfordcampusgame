@@ -33,7 +33,7 @@ export abstract class Critter {
    * touch it, it is moved out of the way just fast enough, sideways or upwards; if there is no time left, at once.
    */
   guard(dt: number) {
-    const S = this.S, r = Math.min(1.2, Math.max(.14, this.sp.size[1] * (this.climbs ? 1 : .7))); if ((this.hold -= dt) < 0) this.pressed = false; for (const t of this.c.senses.cars) {
+    const S = this.S, r = Math.min(1.3, Math.max(.14, this.sp.size[1] * (this.climbs ? 1 : .95))); if ((this.hold -= dt) < 0) this.pressed = false; for (const t of this.c.senses.cars) {
       const dx = S.x - t.x, dz = S.z - t.z, far = t.half + r + 1 + t.speed * 1.1; if (dx * dx + dz * dz > far * far + 9) continue; const top = t.y + t.tall + (t.speed < .5 ? .02 : .35); if (S.y > top || S.y < t.y - 3) continue; const a = dx * t.cx + dz * t.cz, b = dx * -t.cz + dz * t.cx, front = t.half + r + .15 + t.speed * .045, wide = t.wide + r + .18; if (a > front + t.speed || a < -t.half - r - .15 || Math.abs(b) >= wide) continue;
       const time = Math.max(0, a - front) / Math.max(.5, t.speed), part = (need: number) => (time <= 0 ? need : Math.min(need, need / Math.max(dt, time * .7) * dt)); if (t.speed > .5) { this.pressed = true; this.hold = .25; } if (this.climbs) this.lift(part(top - S.y)); else { const q = part(wide - Math.abs(b)) * (b >= 0 ? 1 : -1); this.shift(-t.cz * q, t.cx * q); }
     }

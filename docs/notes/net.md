@@ -57,7 +57,11 @@ One party game runs at a time. Nobody is taken to one in the middle of a job, a 
 
 How it is built (`src/net/games/`): `engine.ts` is the referee on the session host. Players report what happened, the host checks it against what it sees, applies `rules` and sends the difference. Everybody holds a full copy, so the next host carries on. Each game file has two parts: `Rules` for the host, and a `Play` for our own side. To add a game, write both and add it to `index.ts`, `PARTY` in `model.ts` and `PartyKind` in `api.ts`.
 
-Fields (`fields.ts`) are fitted into real lawns and pitches: level, without trees (ball), buildings, roads or water, and at least 60 m from every quiet place. `tests/net-fields.test.ts` checks all of them.
+Before the start everybody stands still for about ten seconds: first a title card with their team or role, then for six seconds one sentence with the goal and the two keys that matter (`rule()` in each game, shown by `Kit.explain`). Key names in brackets become the player's own keys, gamepad buttons or thumb controls. Later rounds only explain a role that is new to the player.
+
+Who is who (`outfit.ts`, `party.ts`): everybody starts the game in the same red jacket, so in a session whoever still wears it gets one of twelve outfits, close to the colour of their name tag, and has the jacket back afterwards. In games of two teams, shirts, name tags and map arrows take the colour of the team, for onlookers too. In hide and seek, seekers and onlookers never see the name or map arrow of a hider, and the camera does not name people in disguise. Hiders see the name of a seeker only while they see the seeker (45 m, nothing in between).
+
+Fields (`fields.ts`) are fitted into real lawns and pitches: level, clear of buildings, roads, water, fountains, flower beds, walls, hedges and fences, and at least 60 m from every quiet place. A running game may have a few trees and benches, but not at the bases, in the middle or where people start. The beds in the middle of the Oval are built larger than the map has them, so they are listed by hand (`BEDS`). Parked bikes, kiosks and bus shelters are placed by the props system and are not known here; there may be one or two on a field. `tests/net-fields.test.ts` checks all fields.
 
 The ball (`shared-ball.ts`) has one owner by the same rule as vehicles. The owner simulates it and hands it to whoever will reach it first; a player who touches it takes it; the host picks it up after 0.9 s of silence. The picture never moves more than 12 cm per step beyond its speed. Flags and parcels have one place in the host's copy, so they cannot be in two hands.
 
@@ -83,7 +87,8 @@ Build-time settings: `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTI
 
 ## For other systems
 
-- `g.net.people`: `mute`, `hide`, `report`, `remove`, `muted`, `hidden`, `reports()`, `menu()`. The player list in the ui should offer these.
+- `g.net.people`: `mute`, `hide`, `report`, `remove`, `muted`, `hidden`, `reports()`, `menu()`. The player list in the ui offers these.
+- `g.net.inParty` is true while our player is in a running party game, from the way to the field until the score table is gone. Stories, messages and hints should wait so long. It is false in the lobby, and undefined without this system.
 - `g.net.games.open(kind)`, `.go(id)`, `.menu()` start party games; `.on(cb)` reports every change.
 - `players.get(id).char` is null for a hidden player, and for hiders while we are seeking. Draw no name tag or arrow then.
 - `g.net.players` includes yourself (`id === g.net.selfId`) while online and is empty offline.
@@ -91,13 +96,12 @@ Build-time settings: `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTI
 - `vehicle.data.netLock = true`, or role `mission`, keeps others from taking a vehicle. `vehicle.data.netImportant = true` sends it to everybody at any distance.
 - `g.net.send(type, data)` carries up to 12 KB of JSON, 40 messages per second. Receivers get plain data from an untrusted player: check it, and never pay out money because of it without a cap.
 - Added to the contract by module augmentation in `src/net/api.ts`, so no shared file changed: `g.net.error` (readable reason of the last failure), `g.net.link()` (share link), `g.net.games` (shared race, tag and delivery), `g.net.traffic`.
+- Changed in other folders, all additive: `Character.shirt?(color)` dyes what somebody wears on top, on this screen only (`src/characters/person.ts`, declared in `contract.ts`); the camera skips characters whose `object` is not visible (`src/gadgets/subjects.ts`); a vehicle that was removed under somebody's feet no longer crashes the physics engine (`src/characters/body/motor.ts`).
 
 ## For the integration and visual pass
 
 - The ui's share link drops `?net=` and `?relay=`. That only matters when a relay is used; `g.net.link?.()` keeps them.
-- The ui offers "List it publicly". `host({ public })` does nothing: a public list needs a server or a shared lobby room, and neither exists. Hide the checkbox.
-- Net draws the score table (`.net-board`), the bingo card (`.net-card`) and simple props of the games (cones, goals, flags, ice, disguises). They use the shared colours but nobody has looked at them on a real screen. Name tags, player list and chat belong to the ui. The race and golden bike displays use `ui.stat`, `ui.blip` and `ui.big`, and have not been looked at on a real screen.
-- The gadgets system still reports trouble (`gadgetPed`) when a balloon hits another player. Characters of kind `remote` should be exempt, because splashing friends is allowed.
+- Net draws the score table (`.net-board`), the bingo card (`.net-card`) and simple props of the games (cones, goals, flags, ice, disguises). They use the shared colours. Name tags, player list and chat belong to the ui. The race and golden bike displays use `ui.stat`, `ui.blip` and `ui.big`, and have not been looked at on a real screen.
 - `gameplay` has its own shared races over `g.net.send`. `g.net.games` is a second, host-checked version behind the chat commands; keep whichever feels better.
 
 ## Not verified
@@ -105,7 +109,7 @@ Build-time settings: `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTI
 - **Public matchmaking relays.** The build machine cannot open WebSockets to the internet, so the default Nostr relays are untested here. To check from a normal computer: `NET_BROWSER=1 NET_PUBLIC=1 npx vitest run tests/net-browser.test.ts`.
 - **Real NAT traversal.** Not tested between two homes. Without TURN, expect some pairs to fail (strict company, school and mobile networks). If a third player can reach both, they relay automatically; with only two players, use TURN or the relay.
 - Phones, Safari and Firefox, more than four real browsers at once (twelve players only in simulated games), and sessions longer than about a quarter of an hour.
-- The game being drawn while several tabs play: this machine has no graphics card. How cones, goals, flags, ice, disguises, score table and bingo card look is unseen.
+- Moving pictures: this machine has no graphics card, so only still pictures of splash flag, cart ball, hide and seek, photo bingo and all outfits were looked at here (one drawing tab, one bot). Relay delivery and the disguises have not been looked at here.
 - Real people. Bots find races and stuck states, not whether a game is fun or its rules are clear.
 - Real background tab throttling. Sleeping is tested with simulated timers.
 

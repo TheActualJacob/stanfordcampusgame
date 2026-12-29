@@ -48,7 +48,7 @@ GMat gMade(int s, vec3 c, vec3 d) { vec3 B = gSlotB[s]; GMat m; m.c = c / .22 * 
 /** Patterned slots (bricks, slabs): one straight sample. */
 GMat gTexPlain(int s, vec2 p, vec2 dx, vec2 dy) { float k = gSlotA[s].w; vec3 c, d; gRead(vec3(p * k, float(s)), dx * k, dy * k, c, d); return gMade(s, c, d); }
 /** One texture slot at p (metres). Shifted copies follow each other across the ground, so the tile does not show; only where one gives way to the next are both read. */
-GMat gTexNear(int s, vec2 p, vec2 dx, vec2 dy) {
+GMat gTex(int s, vec2 p, vec2 dx, vec2 dy) {
   #if G_TAPS > 1
     float a = gSlotA[s].w, L = float(s), k = vGA.a * 9. + L * 2.63, i = floor(k), t = smoothstep(.34, .66, k - i); vec2 u = p * a; vec3 c, d, c1, d1; dx *= a; dy *= a;
     gRead(vec3(u + sin(vec2(3., 7.) * (t < .5 ? i : i + 1.)), L), dx, dy, c, d); if (t > .02 && t < .98) { gRead(vec3(u + sin(vec2(3., 7.) * (t < .5 ? i + 1. : i)), L), dx, dy, c1, d1); float w = t < .5 ? t : 1. - t; c = mix(c, c1, w); d = mix(d, d1, w); } return gMade(s, c, d);
@@ -56,8 +56,6 @@ GMat gTexNear(int s, vec2 p, vec2 dx, vec2 dy) {
     return gTexPlain(s, p, dx, dy);
   #endif
 }
-/** The same, giving way to its mean colour with distance: repeats that no one sees at one's feet draw a pattern on a hillside. The broad noise goes on. */
-GMat gTex(int s, vec2 p, vec2 dx, vec2 dy) { GMat m = gTexNear(s, p, dx, dy); float k = .85 * smoothstep(55., 190., gDist); m.c = mix(m.c, gSlotA[s].rgb, k); m.n *= 1. - k; return m; }
 /** Height-weighted sum: the higher grain wins at a border. */
 void gAdd(inout GMat a, inout float sum, GMat b, float w) { w *= exp((b.h - .5) * 5.); a.c += b.c * w; a.n += b.n * w; a.h += b.h * w; a.r += b.r * w; sum += w; }
 
@@ -65,7 +63,9 @@ void gAdd(inout GMat a, inout float sum, GMat b, float w) { w *= exp((b.h - .5) 
 float gLid = 1.; // 0 under a lid, from the vertex colour (index.ts)
 float gOpen() { return smoothstep(-3., -2., vGUp) * gLid; }
 /** R lawn, G open terrain, B raise, A wall closeness. Outside the window: zero. */
-vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); float in_ = smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w * gOpen(); return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
+/** How far the cover map can be trusted at p: 1 inside, 0 past its border about 100 m from the camera. gCoverAt gives zeros out there, which means "not known", not "no grass". */
+float gCoverIn(vec2 p) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); return smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w * gOpen(); }
+vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; float in_ = gCoverIn(p); return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
 
 /** Standing water: a noise threshold, so the share of ground covered follows the wetness. low 0..1 where it gathers, below 0 where it seeps away. */
 float gPuddle(vec2 p, float low) { if (uWet < .05 || vGN.y < .985 || vGUp > .6) return 0.; float n = gNz(p + 11., 29.).r * .7 + gNz(p, 7.7).b * .3, level = uWet * .3 + low * .22 * uWet; return smoothstep(level + .02, level - .09, n) * smoothstep(.15, .6, uWet); } // a damp rim, not a cut edge

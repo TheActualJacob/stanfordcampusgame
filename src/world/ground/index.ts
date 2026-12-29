@@ -88,7 +88,7 @@ const factory: SystemFactory = g => {
       }
       // wait for the ground under the start point so nobody spawns over a hole
       const t0 = performance.now(), { x, z } = g.focus; while (!near.ready(x, z, START_RADIUS) && performance.now() - t0 < 30000) { near.update(x, z); g.loading.report('ground', 0.2 + 0.7 * Math.min(1, near.loaded.size / 4), 'Laying roads'); if (!headless) await new Promise(r => setTimeout(r, 8)); }
-      arrange();
+      arrange(); if (looks) { const f = looks.fields, first = () => f.redraw(x, z), gate = (g as { shaders?: { prepare(f: () => void): Promise<void> } }).shaders; if (gate) await gate.prepare(first); else first(); } // nine programs, built together
     },
     update() {
       const { x, z } = g.focus; near.update(x, z); if (mid && near.ready(x, z, 120)) mid.update(x, z); if (dirty) arrange(); if (looks) { looks.update(); grass!.update(); }

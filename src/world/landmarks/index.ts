@@ -1,4 +1,5 @@
 /** Campus core landmarks: Main Quad, Memorial Church, Hoover Tower, Green Library, Art Gallery, Oval. Replaces the generic versions of these buildings. */
+import { breathe } from '../../core/turn';
 import * as THREE from 'three';
 import type { Game, System, SystemFactory } from '../../core/types';
 import { OX, OZ, TURN, groundOf, loc, wor } from './frame';
@@ -33,7 +34,7 @@ const factory: SystemFactory = (g: Game) => {
       const t0 = performance.now(), kits = new Map<string, Kit[]>(), scratch = new Solid();
       for (const level of visuals ? [0, 1, 2] : [1]) { const hi = level === 0;
         const kit = (name: string) => { let k = kits.get(name); if (!k) kits.set(name, (k = [new Kit(new Builder(true, scratch), name), new Kit(new Builder(false, solid), name), new Kit(new Builder(false, scratch, true), name)])); return k[level]; }, cell = (tag: string) => (u: number, v: number) => kit(`${tag}${Math.floor((u + 440) / CELL)},${Math.floor((v + 528) / CELL)}`), ev = hi ? eaves : [];
-        quad(cell('q'), () => ev, gr, F); church(kit('church'), ev, gr, F); hoover(kit('hoover'), gr); library(kit('library-old'), kit('library-new'), ev, gr); gallery(kit('gallery'), ev, gr); court(cell('c'), hi ? bal : [], hi ? plants : [], gr, g.map, figures);
+        const steps = [() => quad(cell('q'), () => ev, gr, F), () => church(kit('church'), ev, gr, F), () => hoover(kit('hoover'), gr), () => library(kit('library-old'), kit('library-new'), ev, gr), () => gallery(kit('gallery'), ev, gr), () => court(cell('c'), hi ? bal : [], hi ? plants : [], gr, g.map, figures)]; for (const f of steps) { f(); if (typeof document !== 'undefined') await breathe(); }
       }
       const v = new Float32Array(solid.v.length); for (let i = 0; i < v.length; i += 3) { const [x, z] = wor(solid.v[i], solid.v[i + 2]); v[i] = x; v[i + 1] = solid.v[i + 1]; v[i + 2] = z; } g.physics.addTrimesh(v, new Uint32Array(solid.i), { kind: 'static', surface: 'stone', name: 'landmark' });
       if (!visuals) return; for (const k of kits.values()) cols.push(...k[0].cols); cells = new Cells(g, root, new Map([...kits].map(([n, k]) => [n, k.map(q => q.b)])));

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { turn } from './turn';
 /**
  * Block compression on the graphics chip. Pictures travel as WebP, which is small to download, but in memory every pixel took four bytes. Here a shader packs
  * them into blocks of 4 x 4 pixels while the game loads: BC7 on computers, ASTC on phones, one byte per pixel. The chip reads these formats directly, and faster
@@ -106,15 +106,16 @@ precision highp float; precision highp sampler2DArray; uniform sampler2DArray t;
 }
 
 type GL = WebGL2RenderingContext; type Pack = 'bc7' | 'none';
-interface Kit { r: THREE.WebGLRenderer; gl: GL; pack: Pack; format: [number, number]; /** one channel; 0 = not available */ single: number; arrange: WebGLProgram; encode: WebGLProgram; mask: WebGLProgram | null; vao: WebGLVertexArrayObject; fbo: WebGLFramebuffer; blocks: WebGLTexture; bw: number; bh: number; pbo: WebGLBuffer; room: number; scratch: Map<string, WebGLTexture>; idle: ReturnType<typeof setTimeout> | undefined }
+interface Kit { r: THREE.WebGLRenderer; gl: GL; pack: Pack; format: [number, number]; /** one channel; 0 = not available */ single: number; arrange: WebGLProgram; encode: WebGLProgram; mask: WebGLProgram | null; vao: WebGLVertexArrayObject; fbo: WebGLFramebuffer; blocks: WebGLTexture; bw: number; bh: number; pbo: WebGLBuffer; room: number; scratch: Map<string, WebGLTexture>; /** uniform locations: asking makes Safari wait for all queued work */ at: Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>; idle: ReturnType<typeof setTimeout> | undefined }
 let kit: Kit | null = null; const SHAPES: Shape[] = ['plain', 'flip', 'panels', 'panels-down', 'page'];
 const program = (gl: GL, fs: string) => { const p = gl.createProgram()!; for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fs]] as const) { const h = gl.createShader(t)!; gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); gl.deleteShader(h); } gl.linkProgram(p); return p; };
 function setup(r: THREE.WebGLRenderer): Kit {
   if (kit?.r === r) return kit; const gl = r.getContext() as GL, b = gl.getExtension('EXT_texture_compression_bptc'), c = gl.getExtension('EXT_texture_compression_rgtc'), off = typeof location !== 'undefined' && /[?&]rawtex\b/.test(location.search), pack: Pack = off ? 'none' : b ? 'bc7' : 'none';
-  kit = { r, gl, pack, format: b ? [b.COMPRESSED_RGBA_BPTC_UNORM_EXT, b.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] : [gl.RGBA8, gl.SRGB8_ALPHA8], single: c && !off ? c.COMPRESSED_RED_RGTC1_EXT : 0, mask: null, arrange: program(gl, ARRANGE), encode: program(gl, BC7), vao: gl.createVertexArray()!, fbo: gl.createFramebuffer()!, blocks: null as never, bw: 0, bh: 0, pbo: gl.createBuffer()!, room: 0, scratch: new Map(), idle: undefined }; return kit;
+  kit = { r, gl, pack, format: b ? [b.COMPRESSED_RGBA_BPTC_UNORM_EXT, b.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] : [gl.RGBA8, gl.SRGB8_ALPHA8], single: c && !off ? c.COMPRESSED_RED_RGTC1_EXT : 0, mask: null, arrange: program(gl, ARRANGE), encode: program(gl, BC7), vao: gl.createVertexArray()!, fbo: gl.createFramebuffer()!, blocks: null as never, bw: 0, bh: 0, pbo: gl.createBuffer()!, room: 0, scratch: new Map(), at: new Map(), idle: undefined }; return kit;
 }
 /** A picture under construction. `put` each layer once, in any order; `texture` can be handed to materials at once. */
 export interface Squeezed { texture: THREE.Texture; put(layer: number, image: Picture, shape?: Shape): void; /** the same, from the render target that is set now, which must have the size of the layer */ take(layer: number): void; bytes: number }
+const where = (k: Kit, p: WebGLProgram) => { let m = k.at.get(p); if (!m) k.at.set(p, (m = new Map())); return (n: string) => { let l = m.get(n); if (l === undefined) m.set(n, (l = k.gl.getUniformLocation(p, n))); return l; }; };
 const levels = (w: number, h: number) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 /** `layers` 0: a single picture instead of an array. */
 export function squeeze(r: THREE.WebGLRenderer, w: number, h: number, layers: number, look: Look = {}): Squeezed {
@@ -140,7 +141,7 @@ function put(k: Kit, g: Goal, image: Picture, shape: Shape) {
   const send = () => { if ('data' in image) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, image.data); else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, image); };
   const pw = shape.startsWith('panels') ? sw / 2 : sw, ph = shape.startsWith('panels') ? sh / 2 : shape === 'page' ? (sw * g.h) / g.w : sh, skip = Math.max(0, Math.round(Math.log2(pw / g.w))), grow = pw < g.w; if (grow ? shape !== 'plain' : pw >> skip !== g.w || ph >> skip !== g.h) throw new Error(`${g.look.name}: ${sw}x${sh} does not fit ${g.w}x${g.h}`);
   const cw = grow ? g.w : pw, ch = grow ? g.h : ph, mode = grow ? 5 : SHAPES.indexOf(shape); if (!mode) { const t = scratch(k, 'mips', cw, ch, srgb, true); send(); store(k, g, t, skip); } else {
-    const raw = scratch(k, 'raw', sw, sh, srgb, false), P = k.arrange, at = (n: string) => gl.getUniformLocation(P, n); send(); for (let page = 0; page < (shape === 'page' ? sh / ph : 1); page++) {
+    const raw = scratch(k, 'raw', sw, sh, srgb, false), P = k.arrange, at = where(k, P); send(); for (let page = 0; page < (shape === 'page' ? sh / ph : 1); page++) {
       const t = scratch(k, 'mips', cw, ch, srgb, true); gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, cw, ch); gl.useProgram(P); gl.uniform1i(at('uShape'), mode); gl.uniform1i(at('uPage'), page); gl.uniform2f(at('uSize'), cw, ch);
       gl.bindTexture(gl.TEXTURE_2D, raw); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, t); store(k, shape === 'page' ? { ...g, layer: page } : g, t, skip);
     }
@@ -154,7 +155,7 @@ function store(k: Kit, g: Goal, from: WebGLTexture, skip: number) {
 }
 function encode(k: Kit, g: Goal, from: WebGLTexture, skip: number) {
   const { gl } = k, bw = Math.ceil(g.w / 4), bh = Math.ceil(g.h / 4), one = !!g.look.mask, P = one ? (k.mask ??= program(gl, BC4)) : k.encode; if (k.bw < bw || k.bh < bh) { if (k.blocks) gl.deleteTexture(k.blocks); k.bw = Math.max(k.bw, bw); k.bh = Math.max(k.bh, bh); k.blocks = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, k.blocks); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, k.bw, k.bh); }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, k.blocks, 0); gl.useProgram(P); const at = (n: string) => gl.getUniformLocation(P, n); gl.uniform1i(at('uSrgb'), +!!g.look.srgb); gl.uniform1i(at('uOpaque'), +!!g.look.opaque); gl.bindTexture(gl.TEXTURE_2D, from);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, k.blocks, 0); gl.useProgram(P); const at = where(k, P); gl.uniform1i(at('uSrgb'), +!!g.look.srgb); gl.uniform1i(at('uOpaque'), +!!g.look.opaque); gl.bindTexture(gl.TEXTURE_2D, from);
   const need = bw * bh * 16; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, k.pbo); if (k.room < need) { gl.bufferData(gl.PIXEL_PACK_BUFFER, need, gl.STREAM_COPY); k.room = need; } gl.pixelStorei(gl.PACK_ALIGNMENT, 4); gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
   const f = one ? k.single : k.format[g.look.srgb ? 1 : 0]; for (let l = 0; l < g.n; l++) {
     const w = Math.max(1, g.w >> l), h = Math.max(1, g.h >> l), x = Math.ceil(w / 4), y = Math.ceil(h / 4), size = x * y * (one ? 8 : 16), vx = one ? Math.ceil(x / 2) : x, vy = one && x === 1 ? Math.ceil(y / 2) : y; gl.uniform1i(at('uLod'), l + skip); if (one) gl.uniform2i(at('uGrid'), x, y); gl.viewport(0, 0, vx, vy); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, k.pbo); gl.readPixels(0, 0, vx, vy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -163,10 +164,10 @@ function encode(k: Kit, g: Goal, from: WebGLTexture, skip: number) {
 }
 /** Safari's bitmaps lose the colour under transparent pixels, which turns the edges of leaves dark, and cost as much time again as the picture itself. There an <img> is better: it is decoded once, during the upload. */
 const viaElement = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
-/** Loads a picture for `put`. Pass it to `release` afterwards. */
+/** Loads a picture for `put` and waits for a turn, because Safari decodes it inside `put`. Pass it to `release` afterwards. */
 export async function picture(url: string): Promise<ImageBitmap | HTMLImageElement> {
-  const f = fetch(url); await prepared; const r = await f; if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${url}: ${r.status}`); const b = await r.blob(); if (!viaElement) return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  const u = URL.createObjectURL(b), i = new Image(); await new Promise<void>((ok, no) => { i.onload = () => ok(); i.onerror = () => no(new Error(`${url}: not a picture`)); i.src = u; }); return i;
+  const f = fetch(url); await prepared; const r = await f; if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${url}: ${r.status}`); const b = await r.blob(); if (!viaElement) { const i = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); await turn(); return i; }
+  const u = URL.createObjectURL(b), i = new Image(); await new Promise<void>((ok, no) => { i.onload = () => ok(); i.onerror = () => no(new Error(`${url}: not a picture`)); i.src = u; }); await turn(); return i;
 }
 export function release(p: ImageBitmap | HTMLImageElement) { if ('close' in p) p.close(); else { const u = p.src; p.removeAttribute('src'); URL.revokeObjectURL(u); } }
 /** One colour, for a picture that did not load. */

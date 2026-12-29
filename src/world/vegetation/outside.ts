@@ -14,7 +14,7 @@ export interface Outsider { x: number; z: number; b: number[] }
 const rnd = (i: number, j: number, k: number) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(k, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const MIX = ['plane', 'elm', 'camphor', 'elm', 'plane', 'oak', 'redwood', 'camphor'];
 export function beyondBorder(map: MapData): Outsider[] {
-  const x0 = WORLD.x0, z0 = WORLD.z0, x1 = x0 + WORLD.size, z1 = z0 + WORLD.size, out: Outsider[] = [], u0 = 1e9, reach = REACH + 20; void u0;
+  const x0 = WORLD.x0, z0 = WORLD.z0, x1 = x0 + WORLD.size, z1 = z0 + WORLD.size, out: Outsider[] = [], reach = REACH + 20;
   // roads that leave the map run on for a while: keep them free
   const roads: number[][] = []; for (const e of map.edges) { if (e.cls > Cls.Service) continue; const p = e.pts, n = p.length; for (const [i, j] of [[0, 2], [n - 2, n - 4]]) if (!map.inWorld(p[i], p[i + 1], 7)) { const l = Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]) || 1; roads.push([p[i], p[i + 1], (p[i] - p[j]) / l, (p[i + 1] - p[j + 1]) / l, e.w / 2 + 3]); } }
   const free = (x: number, z: number) => roads.every(([a, b, dx, dz, w]) => { const t = (x - a) * dx + (z - b) * dz; return t < -5 || t > 290 || Math.abs((x - a) * dz - (z - b) * dx) > w; });

@@ -55,12 +55,12 @@ export class Kit {
   /** Binary messages of this game from other players. */ onPacket: (from: string, m: Uint8Array) => void = () => {};
   private undo: (() => void)[] = []; private followers: THREE.Vector3[] = [];
   frame(dt: number) {
-    for (const p of this.followers) p.copy(this.g.player.pos); const t = this.told; if (!t || t.left <= 0 || this.travelling || this.dark) return;
+    for (const p of this.followers) p.copy(this.g.player.pos); const t = this.told; if (!t || t.left <= 0 || (t.wait -= dt) > 0 || this.travelling || this.dark) return;
     // Said again and again, because other systems clear this line as they please.
     t.left -= dt; if ((t.again -= dt) <= 0) { t.again = .4; this.g.ui.help(t.text, 600); }
   }
-  /** What to do, and the two keys for it, while everybody waits for the start. The same text is not repeated in later rounds. */
-  explain(text: string | null | undefined) { if (text && this.told?.text !== text) this.told = { text, left: 6, again: 0 }; } private told: { text: string; left: number; again: number } | null = null;
+  /** What to do, and the two keys for it, while everybody waits for the start: for six seconds, once the title card is gone. The same text is not repeated in later rounds. */
+  explain(text: string | null | undefined) { if (text && this.told?.text !== text) this.told = { text, wait: 3.3, left: 6, again: 0 }; } private told: { text: string; wait: number; left: number; again: number } | null = null;
 
   // ───────────── our own player ─────────────
   /** Stand still (frozen, waiting for the start). */

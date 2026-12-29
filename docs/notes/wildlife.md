@@ -57,6 +57,7 @@ Hawks and vultures circle in `g.gadgets.glider.thermals()`, where paragliders cl
 - `quad.ts`, `bird.ts`: gaits, postures and wings in code. Feet are planted in the world and stay there until they step (`tests/wildlife.motion.test.ts`).
 - `shader.ts`: one material and one shadow material for all species. Hair, feathers and eyes are drawn in the shader; the nearest few animals get layers of hair.
 - `herd.ts`: one instanced draw per species and level.
+- `tools/assets/wildlife/beast.ts` makes deer and dogs from a list of measurements. The hare, the cow and the coyote (`animals/hills.ts`, `animals/range.ts`) are sculpted one by one, because the common recipe did not suit them.
 - `land.ts` reads `public/world/veg.bin` for tree positions, because the vegetation system has no handle for single trees. If the layout of that file changes, this reader has to follow.
 
 ## Cost

@@ -4,7 +4,7 @@ import type { NetGame, NetGameCell } from '../api';
 import { PHOTO, type Kit, type Play } from './kit';
 import type { Referee, Rules } from './rules';
 
-export const BINGO = { /** time to read the card */ ready: 8, time: 600, /** finds of one player at once, and seconds for each further one: a photo shows a few things, but not the whole card */ burst: 4, per: 3, near: 900, /** how good a photo of the subject has to be */ least: 20 };
+export const BINGO = { /** time to read the card and the rules */ ready: 10, time: 600, /** finds of one player at once, and seconds for each further one: a photo shows a few things, but not the whole card */ burst: 4, per: 3, near: 900, /** how good a photo of the subject has to be */ least: 20 };
 export const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 type Subject = { id: string; name: string; kind: string };
 export const lineIn = (bits: number) => LINES.find(l => l.every(i => bits & (1 << i)));
@@ -46,14 +46,14 @@ export class BingoPlay implements Play {
     const { k } = this, me = k.me, g = k.game; if (!me || g.phase !== 'play') return; let hit = false; g.cells.forEach((c, i) => { if (me.step & (1 << i) || !e.subjects.some(s => s.score >= BINGO.least && fits(c, s))) return; hit = true; k.act('found', '', i); }); if (hit) k.g.audio.play('collect');
   }
   tick() {
-    const { k } = this, me = k.me, g = k.game; if (!me) return; const n = count(me.step), lead = Math.max(0, ...k.others(() => true).map(id => count(g.players[id].step))); k.stat(`${n} of ${g.cells.length} found${lead ? `, best rival ${lead}` : ''}`, k.clock(), n / g.cells.length, k.left < 60);
+    const { k } = this, me = k.me, g = k.game; if (!me) return; const n = count(me.step), lead = Math.max(0, ...k.others(() => true).map(id => count(g.players[id].step))); k.stat(g.phase === 'ready' ? 'Get ready' : `${n} of ${g.cells.length} found${lead ? `, best rival ${lead}` : ''}`, k.clock(), n / g.cells.length, g.phase === 'play' && k.left < 60);
     for (const id of k.others(() => true)) { const c = count(g.players[id].step), was = this.best.get(id) ?? 0; this.best.set(id, c); if (c > was && lineSoon(g.players[id].step) && !this.warned.has(id)) { this.warned.add(id); k.g.ui.notify(`${k.name(id)} needs only one more photo.`); } } this.draw();
   }
   private warned = new Set<string>();
   /** The card itself, in a browser. */
   private draw() {
     if (typeof document === 'undefined') return; const { k } = this, me = k.me, g: NetGame = k.game; if (!me) { this.card?.remove(); this.card = null; this.shown = ''; return; } const key = `${g.id}${me.step}`; if (key === this.shown) return; this.shown = key;
-    const el = (tag: string, css: string, text = '') => { const e = document.createElement(tag); e.style.cssText = css; e.textContent = text; return e; }; if (!this.card) { this.card = el('section', 'position:fixed;right:16px;top:36%;width:min(270px,40vw);padding:8px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--cream);font:500 12.5px/1.2 var(--sans);display:grid;grid-template-columns:repeat(3,1fr);gap:4px;pointer-events:none;z-index:3'); this.card.className = 'net-card'; this.card.setAttribute('aria-label', 'Bingo card'); (document.getElementById('ui') ?? document.body).append(this.card); }
+    const el = (tag: string, css: string, text = '') => { const e = document.createElement(tag); e.style.cssText = css; e.textContent = text; return e; }; if (!this.card) { this.card = el('section', 'position:fixed;right:16px;top:36%;width:clamp(180px,23vw,270px);padding:8px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:var(--cream);font:500 12.5px/1.2 var(--sans);display:grid;grid-template-columns:repeat(3,1fr);gap:4px;pointer-events:none;z-index:3'); this.card.className = 'net-card'; this.card.setAttribute('aria-label', 'Bingo card'); (document.getElementById('ui') ?? document.body).append(this.card); }
     this.card.replaceChildren(...g.cells.map((c, i) => { const got = !!(me.step & (1 << i)), e = el('span', `display:grid;place-items:center;text-align:center;min-height:46px;padding:4px;border-radius:5px;overflow:hidden;${got ? 'background:var(--gold);color:var(--ink)' : 'background:rgb(247 241 227/.09)'}`, c.label); e.setAttribute('aria-label', `${c.label}, ${got ? 'found' : 'missing'}`); return e; }));
   }
   end() { this.off?.(); this.disarm(); this.card?.remove(); this.card = null; }
