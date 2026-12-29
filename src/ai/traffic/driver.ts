@@ -194,7 +194,7 @@ export class RoadDriver {
       if (left < 2 + v.spec.size[0] / 4) { trail.shift(); this.hopBy = this.ctx.now + 14; }
       if (!trail.length || this.ctx.now > this.hopBy || left > 45 /* somebody moved us */) { this.trail = null; this.lost = true; }
     } else if (out < 1.6) { this.walled = 0; if (this.skew < 0.45) return; }
-    if (trail || out > (this.mode === 'bike' ? 3 : 1.6)) {
+    if (trail || out > (this.mode === 'bike' || !this.style.lawful ? 3 : 1.6)) {
       // people and cars where there is no lane: wait a moment, then creep past, and back off when nose to nose
       const { gap, side } = bodyGap(this.ctx, v, sp + 4, this.pilot.curve);
       if (gap < (this.blocked > 2.5 ? 0.8 : 1e9)) stopAt(gap, 'blocked');

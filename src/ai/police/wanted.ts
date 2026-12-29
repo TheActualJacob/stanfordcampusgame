@@ -1,7 +1,8 @@
 import type * as THREE from 'three';
 import { Vector3 } from 'three';
 import type { Crime, Vehicle, WantedApi } from '../../core/types';
-import { CRIME_HEAT, GOODWILL, HIDING, WANTED } from '../config';
+import { CRIME_HEAT, GOODWILL, HIDING, TIPS, WANTED } from '../config';
+import { MASK } from '../../core/mapdata';
 import type { Ctx } from '../context';
 import { clamp } from '../geom';
 import type { Ped } from '../peds/ped';
@@ -22,6 +23,10 @@ export class Wanted implements WantedApi {
   stars = 0; heat = 0; state: 'none' | 'pursuit' | 'search' = 'none'; evade = 0; bust = 0;
   /** Where the player was last seen, and how they were moving. */
   readonly known = new Vector3(); readonly knownVel = new Vector3();
+  /** When that was, and how many tips from the public there were. */
+  private knownAt = -1e9; tips = 0; private nextTip = 0;
+  /** Age of what is known, in seconds. */
+  get knownFor() { return this.ctx.now - this.knownAt; }
   /** The officers' description of the suspect no longer fits. */
   disguised = false;
   force: Force | null = null;
@@ -84,6 +89,7 @@ export class Wanted implements WantedApi {
     let n = 0;
     while (n < 5 && this.heat >= WANTED.stars[n]) n++;
     if (!n) return;
+    if (this.state !== 'pursuit') this.knownAt = ctx.now;
     if (this.state === 'none') { this.known.copy(pos); this.knownVel.set(0, 0, 0); this.lastSeen = ctx.now; this.remember(); this.state = 'pursuit'; }
     else if (this.state === 'search') { this.known.copy(pos); this.evade = Math.max(0, this.evade - 0.4); }
     this.setStars(Math.max(n, this.stars));
@@ -96,7 +102,7 @@ export class Wanted implements WantedApi {
     if (!n) { this.clear(); return; }
     this.heat = WANTED.stars[n - 1] + 1;
     this.known.copy(this.ctx.focus);
-    this.lastSeen = this.lastReport = this.ctx.now;
+    this.knownAt = this.lastSeen = this.lastReport = this.ctx.now;
     this.remember();
     this.state = 'pursuit'; this.evade = 0;
     this.setStars(n);
@@ -110,7 +116,7 @@ export class Wanted implements WantedApi {
   /** An officer has the player in view. */
   sighted() {
     const { g, now } = this.ctx, p = g.player;
-    this.lastSeen = now;
+    this.lastSeen = this.knownAt = now;
     this.hiding.spotted();
     this.known.copy(p.pos);
     this.knownVel.copy(p.vehicle ? p.vehicle.vel : p.char.vel);
@@ -132,8 +138,31 @@ export class Wanted implements WantedApi {
     if (this.state === 'pursuit') { if (this.unseenFor > WANTED.loseSight[this.stars] && ctx.now - this.lastReport > 1.5) this.state = 'search'; return; }
     // searching: a different vehicle, a new coat of paint, other clothes or slipping off on foot throws them off
     if (p.char.look !== this.seenLook || p.vehicle !== this.seenVehicle || (p.vehicle && p.vehicle.color !== this.seenColor)) this.disguised = true;
+    this.tip();
     if (ctx.now - this.lastReport > 6) this.evade += dt / WANTED.evadeSeconds[this.stars] * (this.disguised ? 1.35 : 1) * (this.hiding.cover ? HIDING.calm : 1) * this.pace;
     if (this.evade >= 1) { this.clear(); this.immune(1.5); }
+  }
+  /** Somebody noticed the car they are looking for. */
+  private tip() {
+    const { ctx } = this, p = ctx.g.player, v = p.vehicle;
+    if (ctx.now < this.nextTip) return;
+    this.nextTip = ctx.now + ctx.jitter(TIPS.every[0], TIPS.every[1]);
+    if (!v || this.disguised || this.hiding.cover || Math.hypot(v.vel.x, v.vel.z) < TIPS.speed) return;
+    const road = ctx.g.map.onEdge(p.pos.x, p.pos.z, MASK.drive, 3);
+    if (!road || road.edge.cls > TIPS.busiest || !this.onlooker(p.pos)) return; // a quiet street keeps its mouth shut
+    this.known.copy(p.pos); this.knownVel.copy(v.vel); this.knownAt = ctx.now;
+    this.evade = Math.max(0, this.evade - TIPS.back);
+    this.tips++;
+  }
+  /** Is there somebody with a view of this spot who would pick up the phone? */
+  private onlooker(pos: THREE.Vector3): boolean {
+    const { ctx } = this;
+    if (ctx.rnd() < clamp((ctx.liked - GOODWILL.liked) / (100 - GOODWILL.liked), 0, 1) * GOODWILL.forgiving) return false;
+    let looked = 0;
+    const sees = (x: number, y: number, z: number) => looked++ < 6 && ctx.clearSight(x, y, z, pos.x, pos.y + 1.2, pos.z);
+    for (const c of this.traffic.cars.values()) { const q = c.v.pos; if (c.person && c.drivable && Math.hypot(q.x - pos.x, q.z - pos.z) < TIPS.range && sees(q.x, q.y + 1.3, q.z)) return true; }
+    for (const q of this.people.around(pos, TIPS.range)) if (q.state !== 'dive' && sees(q.c.pos.x, q.c.pos.y + 1.6, q.c.pos.z)) return true;
+    return false;
   }
   /** Officers have hold of the player (count), or nobody does. */
   hold(officers: number, dt: number, slipping: boolean) {
