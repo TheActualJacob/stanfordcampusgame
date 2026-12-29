@@ -9,17 +9,20 @@ import { CURB_W, GUTTER_W, WALK_W, cornerShape, isRoad, type Arm, type Chain, ty
 export interface ShapeSet { road: Shape[]; raised: Shape[]; flat: Shape[] }
 
 type Out = NonNullable<Shape['out']>;
+const OVERLAP = 0.12;
 const LEFT = 1, RIGHT = 2, CAP0 = 4, CAP1 = 8;
 
 /** Part of a centreline segment between lateral offsets d0 < d1 (right positive). */
-export function stripShape(c: Chain, i: number, d0: number, d1: number, layer: number, prio: number, tint: Tint, free: number): Shape | null {
+export function stripShape(c: Chain, i: number, d0: number, d1: number, layer: number, prio: number, tint: Tint, free: number, over = 0): Shape | null {
   const p = c.pts, m = c.mit, a = i * 2 - 2, b = i * 2;
   const ax = m[a], az = m[a + 1], bx = m[b], bz = m[b + 1], dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz); if (l < 1e-3) return null;
   // in a bend tighter than the strip is wide the two ends cross at this offset; the neighbours cover what lies beyond it
   const g = ((bx - ax) * dx + (bz - az) * dz) / l; if (Math.abs(g) > 1e-9) { const x = (-l / g) * 0.97; if (x > 0) d1 = Math.min(d1, x); else d0 = Math.max(d0, x); if (d1 - d0 < 1e-3) return null; }
   const out: Out = [];
   if (free & LEFT) out.push([0, -ax, -az, -bx, -bz]); if (free & RIGHT) out.push([2, bx, bz, ax, az]); if (free & CAP1) out.push([1, dx / l, dz / l, dx / l, dz / l]); if (free & CAP0) out.push([3, -dx / l, -dz / l, -dx / l, -dz / l]);
-  return makeShape([p[a] + ax * d0, p[a + 1] + az * d0, p[b] + bx * d0, p[b + 1] + bz * d0, p[b] + bx * d1, p[b + 1] + bz * d1, p[a] + ax * d1, p[a + 1] + az * d1], layer, prio, tint, out.length ? out : null);
+  // the ends of a chain run on by `over` so that surfaces meeting at a node overlap instead of leaving a hairline
+  const u = over && a === 0 ? over / l : 0, v = over && b === p.length - 2 ? over / l : 0, x0 = p[a] - dx * u, z0 = p[a + 1] - dz * u, x1 = p[b] + dx * v, z1 = p[b + 1] + dz * v;
+  return makeShape([x0 + ax * d0, z0 + az * d0, x1 + bx * d0, z1 + bz * d0, x1 + bx * d1, z1 + bz * d1, x0 + ax * d1, z0 + az * d1], layer, prio, tint, out.length ? out : null);
 }
 
 function fan(px: number, pz: number, rim: Pts, i0: number, i1: number, layer: number, prio: number, tint: Tint, to: Shape[]) {
@@ -60,7 +63,7 @@ function cornerShapes(q: Corner, net: Net, detail: boolean, to: ShapeSet) {
     const curb = rimAt(ca ? CURB_W : 0.01, cb ? CURB_W : 0.01); if (!curb) return;
     const wa = armWalk(a, 'R'), wb = armWalk(b, 'L'), straight = Math.cos(a.ang - b.ang) < -0.85, landing = !straight && ca && cb && A.cls <= Cls.Residential && B.cls <= Cls.Residential, w = Math.max(wa, wb, landing ? WALK_W : 0);
     const back = w > 0 ? rimAt(CURB_W + (ca ? w : 0), CURB_W + (cb ? w : 0)) : null;
-    ring(base, curb, L.concrete, 0.5, WHITE, !back, to.raised); if (back) ring(curb, back, L.concrete, 1.5, WHITE, true, to.raised);
+    ring(base, back ?? curb, L.concrete, back ? 1.5 : 0.5, WHITE, true, to.raised);
     return;
   }
   const raised = detail && armRaised(a) && armRaised(b), prio = (FLAT_PRIO[minor.cls] ?? 14) + 0.5;
@@ -89,13 +92,13 @@ export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: nu
     if (c.lift) { if (decks) put(stripShape(c, i, -h, h, isRoad(c.cls) ? c.layer : L.wood, -1, WHITE, 0), to.road); continue; } // drawn as a structure; only point queries see it here
     if (c.kind === 'drive' && isRoad(c.cls)) {
       const gl = detail && c.curb[0] ? GUTTER_W : 0, gr = detail && c.curb[1] ? GUTTER_W : 0, prio = c.cls * 0.01;
-      put(stripShape(c, i, -h + gl, h - gr, c.layer, prio, WHITE, (gl ? 0 : LEFT) | (gr ? 0 : RIGHT) | caps), to.road);
-      if (gl) { put(stripShape(c, i, -h, -h + gl, L.concrete, 1, WHITE, LEFT), to.road); put(stripShape(c, i, -h - CURB_W, -h, L.concrete, 0, WHITE, (c.walk[0] ? 0 : LEFT) | caps), to.raised); if (c.walk[0]) put(stripShape(c, i, -h - CURB_W - c.walk[0], -h - CURB_W, L.concrete, 1, WHITE, LEFT | caps), to.raised); }
-      if (gr) { put(stripShape(c, i, h - gr, h, L.concrete, 1, WHITE, RIGHT), to.road); put(stripShape(c, i, h, h + CURB_W, L.concrete, 0, WHITE, (c.walk[1] ? 0 : RIGHT) | caps), to.raised); if (c.walk[1]) put(stripShape(c, i, h + CURB_W, h + CURB_W + c.walk[1], L.concrete, 1, WHITE, RIGHT | caps), to.raised); }
+      put(stripShape(c, i, -h + gl, h - gr, c.layer, prio, WHITE, (gl ? 0 : LEFT) | (gr ? 0 : RIGHT) | caps, OVERLAP), to.road);
+      if (gl) { put(stripShape(c, i, -h, -h + gl, L.concrete, 1, WHITE, LEFT), to.road); put(stripShape(c, i, -h - CURB_W - c.walk[0], -h, L.concrete, c.walk[0] ? 1 : 0, WHITE, LEFT | caps), to.raised); }
+      if (gr) { put(stripShape(c, i, h - gr, h, L.concrete, 1, WHITE, RIGHT), to.road); put(stripShape(c, i, h, h + CURB_W + c.walk[1], L.concrete, c.walk[1] ? 1 : 0, WHITE, RIGHT | caps), to.raised); }
     } else if (detail && c.attach && c.attach[i] >= 0) {
       const f = LEFT | RIGHT | (i === 1 || c.attach[i - 1] < 0 ? CAP0 : 0) | (i === last || c.attach[i + 1] < 0 ? CAP1 : 0);
       put(stripShape(c, i, -h, h, c.layer, 1.2, WHITE, f), to.raised); vergeShapes(net, c, i, to.raised);
-    } else put(stripShape(c, i, -h, h, c.layer, FLAT_PRIO[c.cls] ?? 14, WHITE, 0), to.flat);
+    } else put(stripShape(c, i, -h, h, c.layer, FLAT_PRIO[c.cls] ?? 14, WHITE, 0, OVERLAP), to.flat);
   }
   for (const k of net.cornerGrid.query(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) { const q = net.corners[k]; if (!q.a.chain.lift || !q.b.chain.lift) cornerShapes(q, net, detail, to); }
   const hit = (s: Shape) => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1, byPrio = (p: Shape, q: Shape) => p.prio - q.prio || p.x0 - q.x0 || p.z0 - q.z0;

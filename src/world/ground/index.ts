@@ -14,8 +14,8 @@ import { createMaterials, type GroundMaterials } from './materials';
 import { GroundPool } from './pool';
 import { SurfaceIndex } from './query';
 
-/** Streaming radii in metres: full detail (with colliders) and coarse surfaces. */
-const NEAR: Record<Quality, number> = { low: 200, medium: 250, high: 280, ultra: 360 };
+/** Streaming radii in metres: full detail (with colliders) and coarse surfaces. Below 256 the near set is never more than 3×3 chunks. */
+const NEAR: Record<Quality, number> = { low: 200, medium: 225, high: 245, ultra: 340 };
 const MID: Record<Quality, number> = { low: 500, medium: 750, high: 1000, ultra: 1400 };
 /** Everything within this distance of the start point is loaded before the game begins. */
 const START_RADIUS = 90;

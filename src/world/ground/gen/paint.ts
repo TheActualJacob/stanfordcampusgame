@@ -6,18 +6,19 @@
  */
 import { WORLD, type Area, type MapData } from '../../../core/mapdata';
 import { binAreas, insideAt, rasterArea, splitByArea, type CellArea } from './areas';
-import { contains, cutIntervals, inside, outside, segInside, split, subtract, type Poly, type Shape } from './convex';
+import { area2, contains, cutIntervals, inside, outside, segInside, split, subtract, type Poly, type Shape } from './convex';
 import { L, WHITE, type Tint } from './layers';
 import { MeshSet, NOKEY } from './mesh';
 import { CURB_H, rampFactor, type Net } from './net';
 import type { ShapeSet } from './shapes';
 
-const APRON = 0.6;
+/** Widths tried for the slope from a raised surface down to the ground. */
+const APRONS = [0.6, 0.35, 0.15];
 const tintKey = (t: Tint, raised: number) => (((t[0] << 16) | (t[1] << 8) | t[2]) << 2) | raised;
 
 export class Painter {
-  readonly out = new MeshSet(); readonly n: number;
-  /** cell heights at grid nodes, and smooth slopes for normals */ private H: Float64Array; private gx: Float64Array; private gz: Float64Array; private cover: Uint8Array;
+  readonly out = new MeshSet(); readonly n: number; /** m² of plan area painted as road, raised kerbside, path, mapped area and open terrain; together they cover the chunk exactly once */ readonly cover = new Float64Array(5);
+  /** cell heights at grid nodes, and smooth slopes for normals */ private H: Float64Array; private gx: Float64Array; private gz: Float64Array; private growth: Uint8Array;
   private road: Shape[][]; private raised: Shape[][]; private flat: Shape[][]; areas: CellArea[][];
   // plane of the current triangle
   private y0 = 0; private sx = 0; private sz = 0; private ox = 0; private oz = 0; private nk = 0; private upper = false;
@@ -28,11 +29,11 @@ export class Painter {
     const W = WORLD.n, src = map.heights, st = cs / WORLD.cell, i0 = Math.round((x0 - WORLD.x0) / WORLD.cell), j0 = Math.round((z0 - WORLD.z0) / WORLD.cell), h = (i: number, j: number) => src[Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = i0 + i * st, b = j0 + j * st, k = j * m + i; this.H[k] = h(a, b); this.gx[k] = (h(a + st, b) - h(a - st, b)) / (2 * cs); this.gz[k] = (h(a, b + st) - h(a, b - st)) / (2 * cs); }
     this.road = this.bin(shapes.road); this.raised = this.bin(shapes.raised); this.flat = this.bin(shapes.flat);
-    const near = map.areaGrid.query(x0, z0, x0 + size, z0 + size); this.areas = binAreas(map, near, x0, z0, cs, n); this.cover = this.coverMap(near);
+    const near = map.areaGrid.query(x0, z0, x0 + size, z0 + size); this.areas = binAreas(map, near, x0, z0, cs, n); this.growth = this.growthMap(near);
   }
 
   /** Tint of open terrain by what grows there: 0 yards, 1 dry grass, 2 woodland floor. */
-  private coverMap(near: Iterable<Area>): Uint8Array {
+  private growthMap(near: Iterable<Area>): Uint8Array {
     const { n, cs } = this, m = n + 1, o = new Uint8Array(m * m);
     for (const a of near) { const v = a.kind === 'meadow' || a.kind === 'scrub' ? 1 : a.kind === 'wood' ? 2 : 0; if (v) rasterArea(a.rings, this.x0, this.z0, cs, m, (k, e, ref) => { if (ref && o[k] < v) o[k] = v; }); }
     return o;
@@ -80,27 +81,28 @@ export class Painter {
     this.E = raised ? this.curbSamples(ax, az) : null;
     for (const upper of [false, true]) {
       this.setTriangle(i, j, upper); let rem: Poly[] = [upper ? [bx, az, bx, bz, ax, bz] : [ax, az, bx, az, ax, bz]];
-      if (road) for (const s of road) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint); if (!rem.length) break; }
+      if (road) for (const s of road) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 0); if (!rem.length) break; }
       if (raised && rem.length) for (const s of raised) {
         let hit: Poly[] = []; rem = subtract(rem, s, hit);
         if (hit.length && s.prio >= 3 && flat) for (const f of flat) { const on: Poly[] = []; hit = subtract(hit, f, on); for (const p of on) this.emitRaised(p, f.layer, f.tint); if (!hit.length) break; } // paths and driveways cross the verge
         for (const p of hit) this.emitRaised(p, s.layer, s.tint); if (!rem.length) break;
       }
-      if (flat && rem.length) for (const s of flat) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint); if (!rem.length) break; }
-      if (areas && rem.length) for (const c of areas) { const hit: Poly[] = [], miss: Poly[] = []; for (const p of rem) splitByArea(p, c, ax, az, hit, miss); rem = miss; if (!this.detail || c.style.layer !== L.water) this.emitAll(hit, /* pools leave a hole for their basin */ c.style.layer, c.style.tint); if (!rem.length) break; }
-      this.emitAll(rem, L.terrain, null);
+      if (flat && rem.length) for (const s of flat) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 2); if (!rem.length) break; }
+      if (areas && rem.length) for (const c of areas) { const hit: Poly[] = [], miss: Poly[] = []; for (const p of rem) splitByArea(p, c, ax, az, hit, miss); rem = miss; this.emitAll(hit, this.detail && c.style.layer === L.water ? -1 : c.style.layer, c.style.tint, 3); if (!rem.length) break; }
+      this.emitAll(rem, L.terrain, null, 4);
     }
     if (this.detail && (road || raised)) this.edges(i, j, road ?? NOSHAPES, raised);
   }
 
   // ───────────── flat output ─────────────
 
-  private emitAll(list: Poly[], layer: number, tint: Tint | null) { for (const p of list) this.emit(p, layer, tint, 0); }
+  /** Layer -1 leaves a hole, for pool basins. */
+  private emitAll(list: Poly[], layer: number, tint: Tint | null, kind: number) { for (const p of list) { this.cover[kind] += Math.abs(area2(p)) / 2; if (layer >= 0) this.emit(p, layer, tint, 0); } }
   /** Convex polygon in the current triangle's plane, plus `lift` (a constant or the curb field when negative). */
   private emit(p: Poly, layer: number, tint: Tint | null, raised: 0 | 1, e0 = 0, ex = 0, ez = 0) {
     const mesh = this.out.get(layer), n = p.length / 2, ids: number[] = []; let key = tint ? tintKey(tint, raised) : 0;
     for (let q = 0; q < n; q++) {
-      const x = p[q * 2], z = p[q * 2 + 1], lx = x - this.x0, lz = z - this.z0; let y = this.planeY(lx, lz); if (raised) y += e0 + ex * x + ez * z; else y += e0; let t = tint; if (!t) t = COVER_TINT[Math.round(this.lerp(this.cover, lx, lz) * 4)] ?? WHITE;
+      const x = p[q * 2], z = p[q * 2 + 1], lx = x - this.x0, lz = z - this.z0; let y = this.planeY(lx, lz); if (raised) y += e0 + ex * x + ez * z; else y += e0; let t = tint; if (!t) t = COVER_TINT[Math.round(this.lerp(this.growth, lx, lz) * 4)] ?? WHITE;
       ids.push(mesh.vert(lx, y, lz, -this.lerp(this.gx, lx, lz), 1, -this.lerp(this.gz, lx, lz), x, z, t, key));
       if (raised) SOLID[q] = this.out.solid.vert(x, y, z);
     }
@@ -134,6 +136,7 @@ export class Painter {
     return a + b <= 1 ? E[k] + (E[k + 1] - E[k]) * a + (E[k + 5] - E[k]) * b : E[k + 6] + (E[k + 5] - E[k + 6]) * (1 - a) + (E[k + 1] - E[k + 6]) * (1 - b);
   }
   private emitRaised(p: Poly, layer: number, tint: Tint) {
+    this.cover[1] += Math.abs(area2(p)) / 2;
     if (!this.E) { this.emit(p, layer, tint, 1, CURB_H); return; }
     const i = this.nk % (this.n + 1), j = (this.nk / (this.n + 1)) | 0; this.refine(p, layer, tint, this.x0 + i * 4, this.z0 + j * 4, this.upper ? 4 : 0, this.upper ? 4 : 0, this.upper ? -4 : 4);
   }
@@ -164,7 +167,7 @@ export class Painter {
     if (face) { // keep only where something raised stands behind the road edge
       const f = shifted(0.05); let gap: [number, number][] = [[0, 1]]; for (const q of raised) { const h = segInside(q, ...f, 1e-4); if (h) gap = cutIntervals(gap, h[0], h[1]); } for (const g of gap) iv = cutIntervals(iv, g[0], g[1]);
     } else for (const q of raised) if (q !== s && iv.length) { const h = segInside(q, ...e, 1e-4); if (h) iv = cutIntervals(iv, h[0], h[1]); }
-    for (const [t0, t1] of iv) { if ((t1 - t0) * len < 0.004) continue; const ts = this.lattice(x0, z0, dx, dz, t0, t1, cx, cz); for (let k = 1; k < ts.length; k++) this.sweep(x0, z0, dx, dz, ts[k - 1], ts[k], [m0x, m0z, m1x, m1z], cx, cz, face); }
+    for (const [t0, t1] of iv) { if ((t1 - t0) * len < 0.004) continue; const ts = this.coalesce(this.lattice(x0, z0, dx, dz, t0, t1, cx, cz), x0, z0, dx, dz, cx, cz); for (let k = 1; k < ts.length; k++) this.sweep(x0, z0, dx, dz, ts[k - 1], ts[k], [m0x, m0z, m1x, m1z], cx, cz, face, road); }
   }
   /** Breakpoints where a segment crosses the triangle diagonal, or the 1 m lattice where the curb height varies. */
   private lattice(x0: number, z0: number, dx: number, dz: number, t0: number, t1: number, cx: number, cz: number): number[] {
@@ -172,11 +175,21 @@ export class Painter {
     cut(dx + dz, x0 - cx + z0 - cz); if (this.E) { cut(dx, x0 - cx); cut(dz, z0 - cz); }
     return ts.sort((p, q) => p - q);
   }
-  private sweep(x0: number, z0: number, dx: number, dz: number, ta: number, tb: number, m: number[], cx: number, cz: number, face: boolean) {
+  /** Drops breakpoints where ground and curb height run straight through. */
+  private coalesce(ts: number[], x0: number, z0: number, dx: number, dz: number, cx: number, cz: number): number[] {
+    if (ts.length < 3) return ts; const y = ts.map(t => { const x = x0 + dx * t, z = z0 + dz * t; return this.heightAt(x, z) + this.curbAt(x, z, cx, cz); }), g = ts.map(t => this.heightAt(x0 + dx * t, z0 + dz * t)), o = [0];
+    for (let k = 1; k < ts.length - 1; k++) { const a = o[o.length - 1], f = (ts[k] - ts[a]) / (ts[k + 1] - ts[a] || 1); if (Math.abs(y[a] + (y[k + 1] - y[a]) * f - y[k]) > 5e-4 || Math.abs(g[a] + (g[k + 1] - g[a]) * f - g[k]) > 5e-4) o.push(k); }
+    o.push(ts.length - 1); return o.map(k => ts[k]);
+  }
+  private sweep(x0: number, z0: number, dx: number, dz: number, ta: number, tb: number, m: number[], cx: number, cz: number, face: boolean, road: Shape[]) {
     const ax = x0 + dx * ta, az = z0 + dz * ta, bx = x0 + dx * tb, bz = z0 + dz * tb, ea = this.curbAt(ax, az, cx, cz), eb = this.curbAt(bx, bz, cx, cz); if (ea < 0.004 && eb < 0.004) return;
     const ya = this.heightAt(ax, az), yb = this.heightAt(bx, bz), nx = m[0] + (m[2] - m[0]) * ((ta + tb) / 2), nz = m[1] + (m[3] - m[1]) * ((ta + tb) / 2);
     if (face) { this.wall(ax, az, bx, bz, ya - 0.04, ya + ea, yb - 0.04, yb + eb, -nx, -nz, L.concrete); return; }
-    let oax = ax + (m[0] + (m[2] - m[0]) * ta) * APRON, oaz = az + (m[1] + (m[3] - m[1]) * ta) * APRON, obx = bx + (m[0] + (m[2] - m[0]) * tb) * APRON, obz = bz + (m[1] + (m[3] - m[1]) * tb) * APRON;
+    // the apron stops short of a road beside it; with no room at all the edge is a second curb face
+    const out = (t: number, k: number, w: number) => (k ? az + (bz - az) * ((t - ta) / (tb - ta)) : ax + (bx - ax) * ((t - ta) / (tb - ta))) + (m[k] + (m[k + 2] - m[k]) * t) * w; let w = 0;
+    for (const q of APRONS) if (![ta, (ta + tb) / 2, tb].some(t => { const x = out(t, 0, q), z = out(t, 1, q); return road.some(r => contains(r, x, z)); })) { w = q; break; }
+    if (!w) { this.wall(ax, az, bx, bz, ya - 0.04, ya + ea, yb - 0.04, yb + eb, nx, nz, L.concrete); return; }
+    let oax = out(ta, 0, w), oaz = out(ta, 1, w), obx = out(tb, 0, w), obz = out(tb, 1, w);
     if ((obx - oax) * dx + (obz - oaz) * dz <= 0) { oax = obx = (oax + obx) / 2; oaz = obz = (oaz + obz) / 2; } // tight inside bend: the apron closes to a point
     const layer = this.layerAt((oax + obx) / 2, (oaz + obz) / 2);
     this.slope(ax, ya + ea, az, bx, yb + eb, bz, obx, this.heightAt(obx, obz) - 0.02, obz, oax, this.heightAt(oax, oaz) - 0.02, oaz, layer.layer, layer.tint);

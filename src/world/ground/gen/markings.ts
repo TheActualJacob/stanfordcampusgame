@@ -10,10 +10,10 @@ export interface Bounds { x0: number; z0: number; x1: number; z1: number }
 
 const LINE = 0.12, STALL_W = 2.65, STALL_D = 5, STALL_LINE = 0.1;
 
-/** Is a point on a carriageway, at least `margin` inside its edge? */
+/** Is a point on a carriageway at ground level, at least `margin` inside its edge? */
 export function onRoad(net: Net, x: number, z: number, margin = 0, not?: Chain): boolean {
   for (const id of net.segGrid.at(x, z)) {
-    const c = net.chains[net.segChain[id]]; if (c === not || c.kind !== 'drive' || !isRoad(c.cls)) continue; const i = net.segIndex[id], p = c.pts, ax = p[i * 2 - 2], az = p[i * 2 - 1], dx = p[i * 2] - ax, dz = p[i * 2 + 1] - az, L2 = dx * dx + dz * dz || 1e-9, t = ((x - ax) * dx + (z - az) * dz) / L2, slack = 0.05 / Math.sqrt(L2); if (t < -slack || t > 1 + slack) continue;
+    const c = net.chains[net.segChain[id]]; if (c === not || c.lift || c.kind !== 'drive' || !isRoad(c.cls)) continue; const i = net.segIndex[id], p = c.pts, ax = p[i * 2 - 2], az = p[i * 2 - 1], dx = p[i * 2] - ax, dz = p[i * 2 + 1] - az, L2 = dx * dx + dz * dz || 1e-9, t = ((x - ax) * dx + (z - az) * dz) / L2, slack = 0.05 / Math.sqrt(L2); if (t < -slack || t > 1 + slack) continue;
     if (Math.abs(dx * (z - az) - dz * (x - ax)) / Math.sqrt(L2) <= c.half - margin) return true;
   }
   return false;

@@ -3,7 +3,7 @@
  * corners between them. Pure and deterministic: every worker and the main thread build the same net from the same map.
  */
 import { Cls, pointInRings, type MapData, type RoadEdge } from '../../../core/mapdata';
-import { Buckets, at, cross, cumLen, dedupe, densify, miters, offset, project, reverse, slice, smooth, type Pts } from './geom';
+import { Buckets, at, cross, cumLen, dedupe, densify, miters, offset, project, reverse, simplify, slice, smooth, type Pts } from './geom';
 import { liftBridges } from './decks';
 import { L, layerOfTag } from './layers';
 
@@ -105,7 +105,7 @@ function linkChains(map: MapData, kind: 'drive' | 'path', out: Chain[], chainOf:
       for (let i = 2; i < p.length; i++) pts.push(p[i]); nodes.push({ n: from === 0 ? e.b : e.a, x: p[p.length - 2], z: p[p.length - 1] });
       const q = partner.get(endKey(e.i, from === 0 ? 1 : 0)); if (q === undefined || seen.has(q >> 1)) break; e = map.edges[q >> 1]; from = (q & 1) as 0 | 1;
     }
-    const line = smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), clean = first.bridge ? densify(line, 4) : line, cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
+    const line = simplify(smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), kind === 'drive' ? 0.03 : 0.05), clean = first.bridge ? densify(line, 4) : line, cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
     out.push({ id: out.length, kind, pts: clean, cum, len, mit: miters(clean, closed && edges.length === 1), w: first.w, half: first.w / 2, cls: first.cls, lanes: first.lanes, oneway: first.oneway ? 1 : 0, layer: defaultLayer(first), name: first.name, cycle: first.cycle, link: first.link, bridge: first.bridge, closed, curb: [false, false], walk: [0, 0], edges, nodeS: nodes.map((q, i) => ({ n: q.n, s: i === 0 ? 0 : i === nodes.length - 1 ? len : project(clean, cum, q.x, q.z).s })), set0: 0, set1: 0, mouths: [] });
   }
 }
@@ -182,7 +182,7 @@ export function cornerShape(a: Arm, b: Arm, ka: number, kb: number, r: number, s
   const pa = slice(A, ca, sa, sa + t), pb = reverse(slice(B, cb, sb, sb + t)), ax = pa[pa.length - 2], az = pa[pa.length - 1], bx = pb[0], bz = pb[1], ta = at(A, ca, sa + t), tb = at(B, cb, sb + t);
   // control point: where the two end tangents meet, so the curve leaves both edges smoothly
   let qx = hit.x, qz = hit.z; { const k = ta.dx * tb.dz - ta.dz * tb.dx; if (Math.abs(k) > 0.05) { const v = ((bx - ax) * tb.dz - (bz - az) * tb.dx) / k; if (v < 0 && v > -3 * t) { qx = ax + ta.dx * v; qz = az + ta.dz * v; } } }
-  const n = steps || Math.max(2, Math.min(8, Math.ceil((t * (Math.PI - ang)) / 2.2))), rim = pa.slice(2), i0 = rim.length / 2 - 1;
+  const n = steps || Math.max(2, Math.min(8, Math.ceil((t * (Math.PI - ang)) / 2.5))), rim = pa.slice(2), i0 = rim.length / 2 - 1;
   for (let i = 1; i < n; i++) { const u = i / n, p = (1 - u) * (1 - u), q = 2 * u * (1 - u), w = u * u; rim.push(p * ax + q * qx + w * bx, p * az + q * qz + w * bz); }
   const i1 = rim.length / 2; for (let i = 0; i < pb.length - 2; i++) rim.push(pb[i]);
   return { px: hit.x, pz: hit.z, rim, i0, i1, sa: sa + t, sb: sb + t };
