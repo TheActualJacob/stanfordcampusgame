@@ -4,10 +4,11 @@ export class Zebras {
   /** Claim or refresh a crossing until `until` (simulated seconds). */
   use(node: number, who: object, until: number) { let s = this.m.get(node); if (!s) this.m.set(node, (s = new Map())); s.set(who, until); }
   leave(node: number, who: object) { const s = this.m.get(node); if (s) { s.delete(who); if (!s.size) this.m.delete(node); } }
-  busy(node: number, now: number, except?: object): boolean {
+  /** Is anybody using it who satisfies `matters`? */
+  busy(node: number, now: number, matters: (who: object) => boolean): boolean {
     const s = this.m.get(node);
     if (!s) return false;
-    for (const [who, until] of s) { if (until < now) s.delete(who); else if (who !== except) return true; }
+    for (const [who, until] of s) { if (until < now) s.delete(who); else if (matters(who)) return true; }
     if (!s.size) this.m.delete(node);
     return false;
   }

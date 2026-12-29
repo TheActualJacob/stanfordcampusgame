@@ -3,6 +3,8 @@ import type { Character, Game, Vehicle } from '../core/types';
 /** A moving or parked thing others must not hit, refreshed from live entities. */
 export interface Body2 { x: number; z: number; y: number; vx: number; vz: number; speed: number; cos: number; sin: number; hl: number; hw: number; vehicle: Vehicle | null; char: Character | null; next: number }
 
+/** Up to this height difference things always share a level. Beyond it they do only if both are on the ground or both are on a bridge. */
+const LEVEL = 2.2;
 const CELL = 16, SIZE = 64, MASK = SIZE - 1;
 /**
  * Allocation-free spatial hash over every vehicle and every character on foot near the player. Rebuilt 30 times a second and
@@ -38,13 +40,19 @@ export class Obstacles {
   private cell(i: number, j: number) { return (i & MASK) * SIZE + (j & MASK); }
   private link(o: Body2) { const k = this.cell(Math.floor(o.x / CELL), Math.floor(o.z / CELL)); o.next = this.head[k]; this.head[k] = this.count++; }
 
-  /** Everything whose centre lies within r of (x, z). Reuses one array: copy if you need to keep it. */
-  near(x: number, z: number, r: number): Body2[] {
+  /** Up on a bridge rather than on the terrain? */
+  private raised(p: { x: number; y: number; z: number }) { return p.y - this.g.map.height(p.x, p.z) > 1.8; }
+  /**
+   * Everything whose centre lies within r of (x, z). With `from`, only what is on the same level as that position, so traffic on a
+   * bridge and under it ignore each other. Reuses one array: copy if you need to keep it.
+   */
+  near(x: number, z: number, r: number, from?: { x: number; y: number; z: number }): Body2[] {
+    const up = !!from && this.raised(from);
     const out = this.found; let n = 0;
     const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL), r2 = r * r;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let k = this.head[this.cell(i, j)]; k >= 0; k = this.list[k].next) {
       const o = this.list[k], dx = o.x - x, dz = o.z - z;
-      if (dx * dx + dz * dz <= r2) out[n++] = o;
+      if (dx * dx + dz * dz <= r2 && (!from || Math.abs(o.y - from.y) < LEVEL || this.raised(o) === up)) out[n++] = o;
     }
     out.length = n;
     return out;

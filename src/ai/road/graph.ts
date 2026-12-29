@@ -96,8 +96,8 @@ export class RoadGraph {
   /** Unit right-hand normals (relative to a→b) averaged at each vertex. */
   private vertexNormals(e: RoadEdge): Float32Array {
     let n = this.normals.get(e.i);
-    if (n) return n;
     const p = e.pts, k = p.length / 2;
+    if (n && n.length === k * 2) return n; // ground adds points to bridges when it loads
     n = new Float32Array(k * 2);
     for (let i = 0; i < k; i++) {
       let x = 0, z = 0;
@@ -178,7 +178,31 @@ export class RoadGraph {
         if (g[pd] && --count[pd] === 0) work.push(pd);
       }
     }
+    g = this.connected(g, mask);
     this.goodSets.set(mode, g);
     return g;
+  }
+  /** Drop little rings with no way out: keep only edges from which the main network can be reached. */
+  private connected(set: Uint8Array, mask: number): Uint8Array {
+    const m = this.map, seeds = m.edges.filter(e => set[e.i * 2] || set[e.i * 2 + 1]).sort((a, b) => b.len - a.len).slice(0, 5);
+    let best = new Uint8Array(set.length), most = 0;
+    for (const e of seeds) {
+      const seed = set[e.i * 2] ? e.i * 2 : e.i * 2 + 1;
+      if (best[seed]) continue;
+      const seen = new Uint8Array(set.length), work = [seed];
+      let n = 0;
+      seen[seed] = 1;
+      while (work.length) {
+        const d = work.pop()!, node = this.from(d);
+        n++;
+        for (const q of m.nodes[node].edges) {
+          const f = m.edges[q], pd = directed(q, f.b === node);
+          if (q === d >> 1 || !(mask & (1 << f.cls)) || !set[pd] || seen[pd]) continue;
+          seen[pd] = 1; work.push(pd);
+        }
+      }
+      if (n > most) { most = n; best = seen; }
+    }
+    return best;
   }
 }

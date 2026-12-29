@@ -3,11 +3,11 @@ import { clamp, smooth, wrap } from '../geom';
 import { isDrive, type Mode, type RoadGraph } from './graph';
 import type { Junction, Junctions } from './junctions';
 
-const CAP = 320;
+const CAP = 320, ends = { x: 0, z: 0, h: 0 };
 /** One junction ahead on the path: where to stop, which rule applies and the exact curve the vehicle will sweep. */
 export interface Gate { /** the front bumper must not pass this until cleared */ stop: number; start: number; end: number; j: Junction; approach: number; /** -1 left, 0 straight, 1 right */ turn: number; pts: Float32Array; cleared: boolean; stopped: boolean; wait: number }
 /** Marked pedestrian crossing over the carriageway. */
-export interface Zebra { s: number; node: number }
+export interface Zebra { s: number; node: number; /** seconds spent waiting here */ wait: number }
 /** Where a cyclist leaves a path and rides onto or across a street. */
 export interface Merge { s: number; node: number; clear: boolean; wait: number }
 export interface Leg { d: number; lane: number }
@@ -155,7 +155,16 @@ export class LanePath {
       const v = Math.max(2.4, Math.sqrt((this.latAccel * Math.max(1.6, (la + lb) / 2)) / turn));
       if (v < this.v[i]) this.v[i] = v;
     }
+    // several gentle kinks in a row are still a hairpin: judge the turning over a few metres as well
+    for (let i = Math.max(1, from - 4); i < to; i++) {
+      let turn = 0, k = i;
+      for (; k < to && this.s[k] - this.s[i] < 7; k++) turn += wrap(this.course(k + 1) - this.course(k));
+      if (Math.abs(turn) < 0.7) continue;
+      const v = Math.max(2.4, Math.sqrt((this.latAccel * (Math.max(1, this.s[k - 1] - this.s[i]) + 2)) / Math.abs(turn)));
+      for (let q = i; q < k; q++) if (v < this.v[q]) this.v[q] = v;
+    }
   }
+  private course(i: number) { return Math.atan2(this.z[i] - this.z[i - 1], this.x[i] - this.x[i - 1]); }
   /** Where the two offset lane lines meet, as signed distances before the end of A and after the start of B. */
   private corner(a: number, offA: number, b: number, offB: number) {
     const g = this.graph, ha = g.headEnd[a], hb = g.headStart[b], P = g.point(a, 1e9, offA, { x: 0, z: 0 }), Q = g.point(b, 0, offB, { x: 0, z: 0 });
@@ -200,7 +209,7 @@ export class LanePath {
   private crossings(a: number, b: number, s: number) {
     const g = this.graph, node = g.to(a), n = g.map.nodes[node];
     if (this.mode === 'bike' && g.edge(a).cls >= Cls.Cycleway) { if (n.edges.some(q => isDrive(g.map.edges[q].cls))) this.merges.push({ s, node, clear: false, wait: 0 }); return; }
-    if (node === g.from(b) && n.edges.length > 2 && n.edges.some(q => g.map.edges[q].cls === Cls.Crossing || g.map.edges[q].cls === Cls.Cycleway)) this.zebras.push({ s, node });
+    if (node === g.from(b) && n.edges.length > 2 && n.edges.some(q => g.map.edges[q].cls === Cls.Crossing || g.map.edges[q].cls === Cls.Cycleway)) this.zebras.push({ s, node, wait: 0 });
   }
 
   /** Nearest point on the path, searching forward from the previous answer. */
@@ -212,6 +221,13 @@ export class LanePath {
     }
     out.i = bi; out.s = bs; out.lat = bl;
     return out;
+  }
+  /** Direction of the path around arc length s, smoothed over the kinks of the polyline. */
+  headingNear(s: number, hint: number): number {
+    this.sample(s - 0.8, hint, 0, ends);
+    const x = ends.x, z = ends.z;
+    this.sample(s + 0.8, hint, 0, ends);
+    return Math.hypot(ends.x - x, ends.z - z) < 0.2 ? ends.h : Math.atan2(ends.z - z, ends.x - x);
   }
   /** Position at arc length s, shifted `off` to the right. */
   sample(s: number, hint: number, off: number, out: { x: number; z: number; h: number }) {

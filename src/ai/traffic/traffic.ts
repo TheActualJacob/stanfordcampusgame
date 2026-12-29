@@ -2,7 +2,7 @@ import type { Character, Vehicle } from '../../core/types';
 import { Cls } from '../../core/mapdata';
 import { TRAFFIC } from '../config';
 import type { Ctx } from '../context';
-import { clamp } from '../geom';
+import { clamp, settled } from '../geom';
 import { maskOf, type Mode } from '../road/graph';
 import { TrafficCar } from './car';
 import { RoadDriver } from './driver';
@@ -154,7 +154,7 @@ export class Traffic {
     const { g } = this.ctx, v = c.v, p = g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z }, heading: v.heading });
     p.data.ai = 'driver';
     c.person = p;
-    void g.characters.board(p, v, 0, { instant: true }).then(ok => { if (!ok && c.person === p) { c.person = null; g.characters.remove(p); } });
+    settled(g.characters.board(p, v, 0, { instant: true }), ok => { if (!ok && c.person === p) { c.person = null; g.characters.remove(p); } });
   }
 
   /** Give near cars a visible driver and take it away again from far ones. */
@@ -199,9 +199,9 @@ export class Traffic {
     for (const v of ctx.g.vehicles.all) {
       if (v.remote || v.role !== 'traffic' || this.cars.has(v) || !this.foreign.has(v)) continue;
       this.foreign.delete(v);
-      const mode: Mode = isBike(v) ? 'bike' : 'car', good = ctx.graph.good(mode), hit = ctx.g.map.nearestEdge(v.pos.x, v.pos.z, maskOf(mode), 60, e => !!(good[e.i * 2] || good[e.i * 2 + 1]));
-      if (!hit) { ctx.g.vehicles.remove(v); continue; }
-      const e = hit.edge.i * 2, fwd = !!good[e] && (Math.cos(hit.heading - v.heading) >= 0 || !good[e + 1]), d = fwd ? e : e + 1, c = this.attach(v, mode, d, fwd ? hit.s : hit.edge.len - hit.s, 0), p = v.occupants[0];
+      const mode: Mode = isBike(v) ? 'bike' : 'car', to = ctx.join(v, mode, maskOf(mode), 60);
+      if (!to) { ctx.g.vehicles.remove(v); continue; }
+      const c = this.attach(v, mode, to.d, to.s, 0), p = v.occupants[0];
       if (p && !p.remote && p.kind === 'ped') c.person = p;
     }
   }

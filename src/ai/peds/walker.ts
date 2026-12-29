@@ -122,10 +122,13 @@ export class Walker {
     if (this.ended && this.at > total - 0.7) { this.arrived = true; c.move(0, 0); return; }
 
     this.waiting = false;
+    let before: Crossing | null = null;
     for (const q of this.crossings) {
       if (q.s0 > this.at + 1.2) break;
-      if (this.at > q.s0 + 1) { ctx.zebras.use(q.node, c, ctx.now + 1.5); q.go = true; continue; }
-      if (q.go || this.mayCross(q, dt, speed)) { q.go = true; ctx.zebras.use(q.node, c, ctx.now + 2); continue; }
+      if (this.at > q.s0 + 1) { ctx.zebras.use(q.node, c, ctx.now + 1.5); q.go = true; before = q; continue; }
+      // still in the road from the crossing before this one: no place to stand and wait for a light
+      const caught: boolean = !!before && this.at < before.s1 && before.go;
+      if (q.go || (caught ? (q.wait += dt) > 2.5 || ctx.roadClear(q.x, q.z, 1, this.c.pos) : this.mayCross(q, dt, speed))) { q.go = true; ctx.zebras.use(q.node, c, ctx.now + 2); before = q; continue; }
       this.waiting = true;
       break;
     }
@@ -143,23 +146,25 @@ export class Walker {
   private mayCross(q: Crossing, dt: number, speed: number): boolean {
     const { ctx } = this, need = (2 * q.half) / speed;
     q.wait += dt;
-    if (q.j?.plan) return ctx.junctions.walk(q.j, q.heading, ctx.g.net.now(), Math.min(need * 0.7, 5)) && ctx.roadClear(q.x, q.z, 0.8);
-    if (q.half < 3.2) return ctx.roadClear(q.x, q.z, 1.3) || q.wait > 8;
+    if (q.j?.plan) return ctx.junctions.walk(q.j, q.heading, ctx.g.net.now(), Math.min(need * 0.7, 5)) && ctx.roadClear(q.x, q.z, 0.8, this.c.pos);
+    if (q.half < 3.2) return ctx.roadClear(q.x, q.z, 1.3, this.c.pos) || q.wait > 8;
     // announce ourselves so drivers give way, then go when the road is clear or they have stopped
     if (q.wait > 0.6) ctx.zebras.use(q.node, this.c, ctx.now + 1);
-    return ctx.roadClear(q.x, q.z, need * 0.55 + 0.9) || (q.wait > 14 && ctx.roadClear(q.x, q.z, 0.9));
+    return ctx.roadClear(q.x, q.z, need * 0.55 + 0.9, this.c.pos) || (q.wait > 14 && ctx.roadClear(q.x, q.z, 0.9, this.c.pos));
   }
   private progress(dt: number, speed: number, dx: number, dz: number) {
-    const { c, ctx } = this, moved = Math.hypot(c.pos.x - this.px, c.pos.z - this.pz);
-    this.px = c.pos.x; this.pz = c.pos.z;
-    if (c.down) return;
-    this.slow = moved < speed * dt * 0.25 ? this.slow + dt : Math.max(0, this.slow - dt * 2);
-    if (this.slow > 0.9) {
-      this.slow = 0; this.stuck++;
+    const { c, ctx } = this;
+    // judged over a second: somebody sliding back and forth along a bumper is moving but getting nowhere
+    if (c.down || this.sidestep > 0) { this.slow = 0; this.px = c.pos.x; this.pz = c.pos.z; return; }
+    if ((this.slow += dt) < 0.9) return;
+    const moved = Math.hypot(c.pos.x - this.px, c.pos.z - this.pz), want = speed * this.slow;
+    this.slow = 0; this.px = c.pos.x; this.pz = c.pos.z;
+    if (moved < want * 0.3) {
+      this.stuck++;
       const k = ctx.rnd() < 0.5 ? 1 : -1;
       this.stepX = -dz * k * 0.8 - dx * 0.5; this.stepZ = dx * k * 0.8 - dz * 0.5; this.sidestep = 0.6 + ctx.rnd() * 0.6;
       if (this.stuck % 4 === 0 && !this.plan && this.d >= 0) { const d = reverse(this.d), hit = ctx.g.map.project(ctx.graph.edge(d), c.pos.x, c.pos.z), n = this.stuck; this.wander(d, d & 1 ? ctx.graph.edge(d).len - hit.s : hit.s); this.stuck = n; }
-    } else if (moved > speed * dt * 0.7 && this.stuck > 0) this.stuck = Math.max(0, this.stuck - dt * 0.15);
+    } else if (moved > want * 0.7) this.stuck = Math.max(0, this.stuck - 0.15);
   }
   private project() {
     const { x: X, z: Z, s: S } = this, px = this.c.pos.x, pz = this.c.pos.z;

@@ -6,7 +6,7 @@ import { clamp, wrap } from '../geom';
  * the path curvature produced by full lock is measured per vehicle type and speed while driving, so any physics works.
  */
 const BUCKETS = [2, 4, 6.5, 9.5, 13, 18, 25, 34];
-const learned = new Map<string, Float32Array>();
+export const learned = new Map<string, Float32Array>();
 const table = (v: Vehicle) => {
   let t = learned.get(v.spec.id);
   if (!t) {
@@ -33,7 +33,12 @@ export class Pilot {
 
   /** Aim at a world point. */
   aim(tx: number, tz: number, dt: number) {
-    const v = this.v, dx = tx - v.pos.x, dz = tz - v.pos.z, ld = Math.max(1.5, Math.hypot(dx, dz)), a = wrap(Math.atan2(dz, dx) - v.heading), sp = Math.abs(v.speed);
+    const v = this.v, dx = tx - v.pos.x, dz = tz - v.pos.z, ld = Math.max(1.5, Math.hypot(dx, dz)), a = wrap(Math.atan2(dz, dx) - v.heading);
+    this.bend(Math.abs(a) > 1.75 ? Math.sign(a) * 9 : (2 * Math.sin(a)) / ld, dt); // target behind: full lock
+  }
+  /** Drive a given curvature, 1/m, positive to the right. */
+  bend(curve: number, dt: number) {
+    const v = this.v, sp = Math.abs(v.speed);
     const yaw = wrap(v.heading - this.lastHeading) / dt;
     this.lastHeading = v.heading;
     this.yaw += (yaw - this.yaw) * 0.3;
@@ -42,12 +47,7 @@ export class Pilot {
       const k = clamp(this.yaw / v.speed / this.steer, 0.015, 0.5);
       t[b] += (k - t[b]) * 0.015;
     }
-    let want: number;
-    if (Math.abs(a) > 1.75) want = Math.sign(a); // target behind: full lock
-    else {
-      const curve = (2 * Math.sin(a)) / ld;
-      want = curve / t[b] + clamp(curve * v.speed - this.yaw, -1, 1) * 0.12;
-    }
+    const want = curve / t[b] + clamp(curve * v.speed - this.yaw, -1, 1) * 0.12;
     const rate = (sp > 14 ? 2.6 : 5) * dt;
     this.steer += clamp(clamp(want, -1, 1) - this.steer, -rate, rate);
     v.controls.steer = this.steer;

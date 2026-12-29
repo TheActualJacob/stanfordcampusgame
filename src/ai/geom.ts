@@ -25,3 +25,11 @@ function oneWayGap(a: ArrayLike<number>, b: ArrayLike<number>): number {
   }
   return Math.sqrt(best);
 }
+
+/** Run `then` whatever happens to the promise, so nobody stays stuck halfway into a car. */
+export function settled(p: Promise<boolean>, then: (ok: boolean) => void) { p.then(then, () => then(false)); }
+/** Distance from a point to a vehicle's footprint; 0 inside. */
+export function footprintGap(v: { pos: P2; heading: number; spec: { size: [number, number, number] } }, x: number, z: number): number {
+  const dx = x - v.pos.x, dz = z - v.pos.z, c = Math.cos(v.heading), s = Math.sin(v.heading);
+  return Math.hypot(Math.max(0, Math.abs(dx * c + dz * s) - v.spec.size[0] / 2), Math.max(0, Math.abs(-dx * s + dz * c) - v.spec.size[2] / 2));
+}
