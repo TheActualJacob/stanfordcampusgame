@@ -4,7 +4,7 @@ import type { EventBus, Events } from '../../core/events';
 import { MASK } from '../../core/mapdata';
 import type { Blip, Character, Game, Vehicle, VehicleRole } from '../../core/types';
 import { hash } from '../../core/rng';
-import { dist, headingTo, type PlaceId, type Places, type Spot, type XZ } from '../places';
+import { angDiff, dist, headingTo, type PlaceId, type Places, type Spot, type XZ } from '../places';
 import type { State } from '../state';
 import type { Litter } from './litter';
 import type { Load } from './load';
@@ -160,10 +160,17 @@ export class Scene extends Script {
   }
   /** Nobody talks while rolling away: whatever they came in stands still, and people get off anything with two wheels. */
   private async standStill(c: Character) { const v = c.vehicle; if (!v) return; if (v.driver === c) v.teleport(v.pos.clone(), v.heading); if (BIKES.has(v.spec.cls) || v.spec.cls === 'motorcycle') await this.ext(this.g.characters.alight(c, { instant: true })); }
-  /** Anybody else who speaks stands with them: behind the two, seen from the camera, and turned to them. */
+  /** Anybody else who speaks stands with them, turned to them, where neither camera has them behind somebody's back. */
   private gather(other: Character, lines: readonly Line[]) {
-    const me = this.g.player.char, t = this.takes; if (!t) return; const names = new Set(lines.map(l => l[0])), more = [...this.people.values()].filter(c => c !== other && !c.vehicle && names.has(c.name) && dist(c.pos, me.pos) < 14), h = headingTo(me.pos, other.pos) - t.side * (Math.PI / 2), m = { x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 };
-    for (const [i, c] of more.entries()) { const a = h + (i ? (i % 2 ? 0.7 : -0.7) : 0), p = this.v3({ x: m.x + Math.cos(a) * 1.25, z: m.z + Math.sin(a) * 1.25 }); if (Math.abs(p.y - me.pos.y) > 0.7) continue; c.teleport(p, headingTo(p, m)); c.face(headingTo(p, m)); }
+    const me = this.g.player.char, t = this.takes; if (!t) return; const names = new Set(lines.map(l => l[0])), more = [...this.people.values()].filter(c => c !== other && !c.vehicle && names.has(c.name) && dist(c.pos, me.pos) < 14), far = headingTo(me.pos, other.pos) - t.side * (Math.PI / 2), m = { x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 }, there: XZ[] = [me.pos, other.pos];
+    for (const c of more) {
+      let best: XZ | null = null, top = -1e9; for (const r of [1.2, 1.5, 1.9]) for (let a = -1.5; a <= 1.5; a += 0.15) {
+        const q = { x: m.x + Math.cos(far + a) * r, z: m.z + Math.sin(far + a) * r }; if (!this.places.open(q.x, q.z, 0.4) || there.some(o => dist(o, q) < 0.8)) continue;
+        /* free space between two people as each camera sees them, in radians, and how far off the middle of the picture */ let gap = 9, edge = 0; for (const k of [t.to, t.from]) { const h = headingTo(k.pos, q), w = 0.3 / dist(k.pos, q); for (const o of there) gap = Math.min(gap, Math.abs(angDiff(h, headingTo(k.pos, o))) - w - 0.3 / dist(k.pos, o)); edge = Math.max(edge, Math.abs(angDiff(h, headingTo(k.pos, k.look)))); }
+        const score = Math.min(gap, 0.06) * 10 - Math.max(0, edge - 0.42) * 6 - Math.abs(a) * 0.05 - r * 0.05; if (score > top) { top = score; best = q; }
+      }
+      if (!best) continue; const p = this.v3(best); if (Math.abs(p.y - me.pos.y) > 0.7) continue; c.teleport(p, headingTo(p, m)); c.face(headingTo(p, m)); there.push(best);
+    }
   }
   /** While the mission's title is up, or an earlier line is still being read, show the place instead of two half covered faces. */
   private async establish(other: Character) {
