@@ -7,7 +7,7 @@
  * All four start from the same `design`, so doors, windows, lights and volumes agree.
  */
 import { canopy, stand } from './special';
-import { balcony, canopies, driveway, entranceSteps, innerOpenings, loggia, plate, porch, shopfront, solidCanopy, stairs, trimMid, trimSide, yardSide } from './details';
+import { balcony, canopies, driveLength, driveway, entranceSteps, innerOpenings, loggia, plate, porch, shopfront, solidCanopy, stairs, trimMid, trimSide, yardSide } from './details';
 import { LOGGIA_WALL, planFacade, roomOf, storeys, type Facade } from './facade';
 import { massing } from './massing';
 import { drawFixtures, fixtures, solidFixtures, type Fix } from './rooftop';
@@ -27,7 +27,7 @@ const fixOf = (d: Design) => (d.fix ??= fixtures(d.site, d.style, d.roof, d.faca
 export function design(b: Bld, ctx: Context): Design {
   const site = readSite(b, ctx), style = pickStyle(site), roof = planRoof(site, style), facade = planFacade(site, style, roof, ctx), doors: Door[] = [];
   for (const row of facade.sides) for (const p of row) {
-    p.openings = untangle(p.openings, p.side.len); if (p.loggia && !p.openings.some(o => o.type === 'arch')) p.loggia = null; const s = p.side, put = (o: { s0: number; s1: number; b: number; type: string }, d: number) => { const c = (o.s0 + o.s1) / 2; doors.push({ building: b.id, x: s.x + s.dx * c - s.dz * d, y: o.b, z: s.z + s.dz * c + s.dx * d, heading: Math.atan2(s.dx, -s.dz), width: o.s1 - o.s0, kind: o.type === 'garage' ? 'garage' : o.type === 'shopdoor' ? 'shop' : s === site.front ? 'main' : 'side' }); };
+    p.openings = untangle(p.openings, p.side.len); if (p.loggia && !p.openings.some(o => o.type === 'arch')) p.loggia = null; const s = p.side, put = (o: { s0: number; s1: number; b: number; type: string }, d: number) => { const c = (o.s0 + o.s1) / 2; doors.push({ building: b.id, x: s.x + s.dx * c - s.dz * d, y: o.b, z: s.z + s.dz * c + s.dx * d, heading: Math.atan2(s.dx, -s.dz), width: o.s1 - o.s0, kind: o.type === 'garage' ? 'garage' : o.type === 'shopdoor' ? 'shop' : s === site.front ? 'main' : 'side', ...(o.type === 'garage' && s === site.front ? { drive: driveLength(site, s.street) } : {}) }); };
     for (const o of p.openings) if (o.type === 'door' || o.type === 'garage' || o.type === 'shopdoor') put(o, o.type === 'shopdoor' ? -SHOP_DOOR : 0); if (p.loggia) for (const o of innerOpenings(site, style, p)) if (o.type === 'door') put(o, -p.loggia.depth);
   }
   if (doors.length && !doors.some(d => d.kind === 'main')) (doors.find(d => d.kind === 'shop') ?? doors[0]).kind = 'main'; return { site, style, roof, facade, doors };

@@ -1,5 +1,5 @@
 /** What other systems build on: finding animals, the census, lost dogs, dogs on leads, and herds that are the same for everybody. */
-import { describe, expect, it } from 'vitest'; import { headless, type Headless } from './harness';
+import { describe, expect, it, vi } from 'vitest'; import { headless, type Headless } from './harness';
 import ground from '../src/world/ground/index'; import vegetation from '../src/world/vegetation/index'; import wildlife from '../src/wildlife/index'; import characters from '../src/characters/index';
 const AT: [number, number] = [-62, -330];
 async function world(x = AT[0], z = AT[1], tod = 9, clock?: () => number) { const h = await headless([ground, vegetation, wildlife, characters], { at: [x, z, 1.57] }), { g } = h; if (clock) g.net.now = clock; g.env.setTod(tod); g.camera.position.set(x, g.map.height(x, z) + 2, z); h.run(4); await h.flush(); h.run(6); return { h, g, w: g.wildlife!, pop: (globalThis as any).__wild.pop as { all: any[]; far: any[] } }; }
@@ -19,11 +19,24 @@ describe('hooks', () => {
     t = 5000; const a = see(first, 40), second = await world(-700, 1450, 8, () => t); t = 5020; const b = see(second, 20); expect(a.length).toBeGreaterThan(1); expect(b.length).toBe(a.length); const mid = (l: [number, number][]) => [l.reduce((s, p) => s + p[0], 0) / l.length, l.reduce((s, p) => s + p[1], 0) / l.length], [ax, az] = mid(a), [bx, bz] = mid(b); expect(Math.hypot(ax - bx, az - bz)).toBeLessThan(6);
   }, 90000);
 });
+describe('photographs', () => {
+  it('can fill every animal page of the album', async () => {
+    // the camera belongs to gadgets, so a stand-in collects what is offered to it
+    const list: { id: string; kind: string; name: string; rare?: number; hint?: string }[] = [], h = await headless([ground, vegetation, ((g: any) => { g.gadgets = { ...g.gadgets, photo: { add: (s: any) => (list.push(s), () => {}) } }; return { id: 'gadgets' }; }) as any, wildlife], { at: [AT[0], AT[1], 0] }); h.run(1); expect(h.errors).toEqual([]); expect(list.length).toBeGreaterThan(20);
+    // the patterns of src/gameplay/activities/album.ts, tried on `kind:id` and on the name, as it does
+    const pages: Record<string, RegExp> = { squirrel: /squirrel/i, burrow: /burrow/i, coyote: /coyote/i, jay: /\bjay\b/i, crow: /\bcrow\b|raven/i, hummingbird: /hummingbird/i, hawk: /hawk/i, vulture: /vulture/i, duck: /animal:duck|mallard|^a duck$/i, turkey: /turkey(?!.?vulture)/i, barnowl: /barn.?owl/i, deer: /deer/i, egret: /egret|heron/i, lizard: /lizard/i, rabbit: /rabbit|hare/i, dog: /\bdog\b/i };
+    for (const [page, see] of Object.entries(pages)) expect(list.filter(s => see.test(`${s.kind}:${s.id}`) || see.test(s.name)).map(s => s.id), page).not.toEqual([]);
+    for (const s of list.filter(s => s.kind === 'animal')) { expect(s.hint, s.id).toBeTruthy(); expect(s.rare, s.id).toBeGreaterThanOrEqual(0); }
+  }, 60000);
+});
 describe('drawing leaves the animals alone', () => {
   // a marker written past the type checker once replaced the method that says where a hawk is
   it('writes no undeclared fields onto them', async () => { const fs = await import('node:fs'); for (const f of ['index', 'population', 'residents']) expect(fs.readFileSync(`src/wildlife/${f}.ts`, 'utf8').replace(/\(globalThis as any\)/g, '')).not.toMatch(/\([a-z]\w* as any\)\.(?!__wild)\w+ (\+|\?\?)?=[^=]/); });
 });
 describe('one that fails', () => {
-  it('is taken away quietly and never stops the others', async () => { const { h, w, pop } = await world(), n = pop.all.length, bad = pop.all[2]; bad.live = () => { throw new Error('test'); }; const odd = pop.all[4]; odd.live = () => { odd.S.x = NaN; }; h.run(1); expect(pop.all).not.toContain(bad); expect(pop.all).not.toContain(odd); expect(w.stats.lost).toBe(2); expect(pop.all.length).toBeGreaterThan(n - 8); expect(h.errors).toEqual([]); }, 60000);
+  it('is taken away, reported once in full, and never stops the others', async () => { const said = vi.spyOn(console, 'error').mockImplementation(() => {}); const { h, w, pop } = await world(), n = pop.all.length, bad = pop.all[2]; bad.live = () => { throw new Error('test'); }; const odd = pop.all[4]; odd.live = () => { odd.S.x = NaN; }; h.run(1); expect(pop.all).not.toContain(bad); expect(pop.all).not.toContain(odd); expect(w.stats.lost).toBe(2); expect(said).toHaveBeenCalledTimes(1); expect(said.mock.calls[0][0]).toMatch(new RegExp(`lost a (${bad.sp.id}|${odd.sp.id}) [\\s\\S]*\\n +at `)); said.mockRestore(); expect(pop.all.length).toBeGreaterThan(n - 8); expect(h.errors).toEqual([]); }, 60000);
   it('happens to nobody while the player jumps about in place and hour', async () => { const { h, g, w } = await world(); for (const [x, z, tod] of [[151, -740, 4], [-28, -238, 21], [62, -425, 9], [-700, 1450, 6.5], [-576, 560, 12], [470, -1735, 19], [-900, 1700, 17], [20, 300, 23.5], [-1040, -1010, 20.5], [151, -740, 10]] as const) { g.env.setTod(tod); g.focus.set(x, g.map.height(x, z), z); g.camera.position.set(x, g.map.height(x, z) + 2, z); g.camera.updateMatrixWorld(); h.run(6); await h.flush(); } expect(w.stats.lost).toBe(0); expect(h.errors).toEqual([]); }, 120000);
+});
+describe('hummingbirds, hawks and roamers', () => {
+  it('all live through half a minute near the player', async () => { const { h, g, w } = await world(-245, -182, 12), seen = new Set<string>(), W = (globalThis as any).__wild; for (const [x, z] of [[-245, -182], [-900, 1700], [-1450, 1620]] as const) { g.focus.set(x, g.map.height(x, z), z); g.camera.position.set(x, g.map.height(x, z) + 2, z); g.camera.updateMatrixWorld(); h.run(12, () => { for (const c of W.pop.all) seen.add(c.sp.id); }); } expect([...seen]).toEqual(expect.arrayContaining(['hummer', 'hawk', 'vulture', 'coyote'])); expect(w.stats.lost).toBe(0); expect(h.errors).toEqual([]); }, 60000);
 });

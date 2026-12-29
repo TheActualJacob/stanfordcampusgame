@@ -9,7 +9,7 @@ import type { Game } from '../../core/types';
 import type { Door } from './types';
 
 /** Share of homes with the lamp on. The wall shader compares the same hash with the same number. */
-export const PORCH_ON = .62;
+export const PORCH_ON = .7;
 /** Kinds of building with a lamp beside the front door. */
 export const PORCH_USE: ReadonlySet<string> = new Set(['house', 'dorm', 'apartments']);
 /** The shader sees the lowest byte of the building hash. */
@@ -26,7 +26,7 @@ export function porchGeometry(doors: Door[], ground: (x: number, z: number) => n
   const P: number[] = [], F: number[] = [], I: number[] = [], disc = (c: [number, number, number], u: [number, number, number], v: [number, number, number], r: number, power: number, flat: boolean, half = false) => {
     const n = 12, b = P.length / 3, put = (a: number, q: number, lift: number) => { const k = Math.cos(a) * q, l = Math.sin(a) * q, x = c[0] + (u[0] * k + v[0] * l) * r, z = c[2] + (u[2] * k + v[2] * l) * r; P.push(x - ox, flat ? ground(x, z) + lift : c[1] + (u[1] * k + v[1] * l) * r, z - oz); F.push(k, l, power); }; put(0, 0, .17);
     for (const q of [.45, 1]) for (let i = 0; i <= n; i++) put(half ? -Math.PI / 2 + Math.PI * i / n : Math.PI * 2 * i / n, q, .17); for (let i = 0; i < n; i++) { const p = b + 1 + i, q = p + n + 1; I.push(b, p, p + 1, p, q, p + 1, p + 1, q, q + 1); } };
-  for (const d of doors) { const c = Math.cos(d.heading), s = Math.sin(d.heading); disc([d.x + c * .07, d.y + 1.95, d.z + s * .07], [-s, 0, c], [0, 1, 0], 2.5, 17, false); disc([d.x + c * .5, d.y, d.z + s * .5], [c, 0, s], [-s, 0, c], 5.2, 13, true, true);
-    const b = P.length / 3; for (const [k, l] of [[.05, -.85], [1.25, -.85], [1.25, .85], [.05, .85]]) { P.push(d.x + c * k - s * l - ox, d.y + .012, d.z + s * k + c * l - oz); F.push(k * .3, l * .3, 15); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  for (const d of doors) { const c = Math.cos(d.heading), s = Math.sin(d.heading); disc([d.x + c * .07, d.y + 1.95, d.z + s * .07], [-s, 0, c], [0, 1, 0], 2.6, 26, false); disc([d.x + c * .5, d.y, d.z + s * .5], [c, 0, s], [-s, 0, c], 6, 20, true, true);
+    const b = P.length / 3; for (const [k, l] of [[.05, -.85], [1.25, -.85], [1.25, .85], [.05, .85]]) { P.push(d.x + c * k - s * l - ox, d.y + .012, d.z + s * k + c * l - oz); F.push(k * .3, l * .3, 22); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   if (!I.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aFall', new THREE.Float32BufferAttribute(F, 3)); g.setIndex(I); g.computeBoundingSphere(); return g;
 }

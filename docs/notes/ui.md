@@ -9,43 +9,56 @@ Everything in `UiApi` is implemented in `src/ui/`, including `open(screen, onClo
 - HUD: arch radar (cool up the left side, stamina up the right), cash, goodwill, five clipboards for trouble, timers, notes, objective, prompts, tips, speedometer with the flow score, gadget, street and area names, player list, chat, name tags.
 - Full map: pan, zoom, legend filters, place search, waypoint with a road or footpath route.
 - Phone: contacts, messages, jobs, deliveries, map, camera, radio, garage, friends, stats, settings, plus any `ui.phoneApp`. Album, disc golf, pranks, collections and party games appear once something provides them.
-- Settings: every key and mouse button can be changed, and calm mode turns trouble off.
-- Menus: pause, settings, controls, credits, lobby, shop list, choices, cards, fades, letterbox, photo mode.
+- Settings: every key and mouse button can be changed, calm mode turns trouble off, and hints can be switched off or shown again.
+- Hints: one short tip the first time something comes up.
+- Menus: pause, settings, controls, credits (every model and texture on one line, from the `CREDITS.json` lists), lobby, shop list, choices, cards, fades, letterbox, photo mode.
 - Keyboard, mouse, gamepad and touch. Touch writes to `input.virtual` and `input.press` only.
 - Layout from 320 px phones to 4K, with safe areas and text up to 160 per cent.
 
 ## New parts and how to switch them on
 
-Each part stays hidden until its data exists. `ui.feed` takes a reader that is called often, so return an object you already keep, or `null` to hide the part. A reader that throws is reported once and switched off. The exact shapes are in `src/ui/api.ts`.
+Each part stays hidden until its data exists. `ui.feed` takes a reader that is called often, so return an object you already keep, or `null` to hide the part. A reader that throws is reported once and switched off. The exact shapes are in `src/ui/api.ts`. All of them now have a real source.
 
 | Part | Comes from |
 | --- | --- |
 | Goodwill sun | `g.economy.goodwill`; the little plus or minus comes from the `goodwill` event |
-| Flow score over the speedometer | `ui.feed?.('flow', () => ({ score, combo, label }))`; the end of a run from the `flow` event |
-| Cargo | `ui.feed?.('cargo', () => ({ name, condition, left, total }))`. A meter whose id ends in `cargo` (gameplay's `gp:cargo`) is used instead when there is one |
-| Talking your way out | `ui.choice(...)` for fine, story or service, then `ui.feed?.('talk', () => ({ line, needle, from, to, round, rounds }))`. The player presses interact while the needle is in the gold. You own the rules and the timing |
-| Album | The `photo` event files each photo with its score. `ui.feed?.('album', () => ({ subjects }))` adds the list of what is missing. Photos from photo mode go in without a score |
-| Disc golf card | `ui.feed?.('golf', ...)` |
-| Pranks checklist | `ui.feed?.('pranks', ...)` |
-| Collections | `ui.feed?.('collections', ...)` |
-| Party games | `ui.feed?.('party', ...)`. Net's golden bike and waypoint race are listed too, while online |
+| Flow score over the speedometer | gameplay, `ui.feed('flow')`; the end of a run from the `flow` event |
+| Cargo | gameplay, `ui.feed('cargo')` |
+| Talking your way out | gameplay: `ui.choice(...)`, then `ui.feed('talk')`. The player presses interact while the needle is in the gold |
+| Album | The `photo` event files each photo. The list of what is missing comes from gameplay's `ui.feed('album')`, or from `g.gadgets.photo.list()` without it. One photo is shown once, under the name on that list |
+| Disc golf card, pranks, collections | gameplay, `ui.feed('golf' / 'pranks' / 'collections')` |
+| Party games | Running games from `g.net.games`; what can be opened from net's `ui.feed('party')`. The race and the golden bike are always added while online |
 
 - **Calm mode** is `g.settings.calm`. The UI already clears trouble and asks for immunity while it is on. Chases that a mission starts by itself (`pursuit.ts`) have to read the setting.
-- **Words.** `logic/words.ts` turns whole old labels ("Busted", "Fists", "Glitter bomb") into the new ones, and leaves statistics about people being knocked over out of the phone. Sentences from other systems are shown as written. A test scans `src/ui` for the excluded words.
-- **Areas.** `logic/areas.ts` names the area at any point: quiet places first, then parks and the golf course from their outlines, then a table of ellipses placed on map features. A `zone` event overrides it.
+- **Words.** `logic/words.ts` turns whole old labels ("Busted", "Fists", "Glitter bomb") into the new ones, and leaves statistics about people being knocked over or scared out of the phone. Sentences from other systems are shown as written. A test scans `src/ui` for the excluded words.
+- **Areas.** `logic/areas.ts` names the area at any point: quiet places first, then parks and the golf course from their outlines, then a table of ellipses placed on map features. A `zone` event overrides it. Inside a room the line shows the room's name from `g.interiors.list()`.
 - **Changed keys.** `remap.ts` turns the pressed key into the one `core/input.ts` listens for, so no other system needs to know. Keep writing the standard key in prompts (`E: ...`, `[F]`): the player sees their own. Two jobs that share a key, such as interact and horn, move together.
+
+## Hints
+
+`logic/hints.ts` holds the list: walk, ride, pedal, drive, route, deliver, cargo, somebody jumped clear, losing your cool, phone, hands, run, trouble, camera, disc golf, gliding, gadgets, party.
+
+- Each shows once, one at a time, and never over a scene, a menu, a card, a mission's own tip or the talking panel. Doing the thing first counts as knowing it.
+- To add one, write a line in `HINTS`: `when`, optionally `done` and `wait`, and the text. Keys are tokens such as `[F]`, `[Move]` and `[Look]`, so they become the player's own key, a gamepad button or a thumb icon. `pad` and `touch` give a different sentence.
+- The facts a hint can use are in `HintWorld`, filled by `teach()` in `core.ts`.
+- Plain "WASD" and "Press F" in other systems' tips become keys too (`markKeys`).
 
 ## How other systems should call it
 
 - **Prompts.** `ui.help('E: Order a latte')` with no time is a live prompt: call it every frame, and pass `null` to clear. On touch the prompt is a button that presses that key's action.
 - **Tips.** Any other text, or any call with a time, is a tip. Write keys as `[Shift]` or `[F]`: they become key caps, gamepad buttons, or touch icons. A mission tip survives the player system clearing its prompt every frame.
-- **Notes.** `ui.notify(text, { title })` with a title is also kept as a phone message from that sender. Leave the title out for passing notices.
+- **Notes.** While a card is up, and in the first moments of play, notes wait and then come one after the other.
+- **Messages.** A note is also kept as a phone message when its title is somebody who gives stories or favours, or when its icon is `message`, `chat`, `note` or `person`. Receipts, scores and events are not.
+- **New stories.** When a story or favour opens, the UI sends a text from its giver, once. It waits until the player is free.
+- **Map icons.** `balloon` is the hot-air balloon, `door` a room you can walk into, `viewpoint` a view. On the map only: in the hand and in menus `balloon` is a water balloon and `door` is the way out.
 - **Blips.** The icon name decides the legend group and shape. Names containing `mission`, `delivery`, `race`, `shop`, `home`, `garage`, `police`, `player`, `objective` or `activity` all land where you expect; anything else is a "place". The rules are in `logic/blips.ts`.
-- **Routes.** The newest visible blip with `route: true` gets the red route. The player's own waypoint is gold and clears on arrival (24 m driving, 12 m walking).
+- **Routes.** The newest visible blip with `route: true` gets the red route. With several drops of one job, it leads to the nearest. The player's own waypoint is gold and clears on arrival (24 m driving, 12 m walking).
 - **Choices.** `ui.choice` cannot be dismissed. It always resolves with an index.
 - **Menus.** `ui.menu` stays open after an item is used. Call `close()` or `refresh()` yourself.
 - **Cards.** If nobody calls `ui.big` within half a second of `busted`, `wasted` or `missionEnd`, a plain card appears.
-- **Phone apps.** An app whose id matches a built-in one (`contacts`, `messages`, `jobs`, `deliveries`, `map`, `camera`, `radio`, `garage`, `multiplayer`, `stats`, `settings`) replaces it.
+- **Panels outside our root.** `<html>` carries `hud-touch` (thumbs own the bottom corners), `hud-short` (a phone on its side) and `hud-busy` (a phone, map or menu is open). The glider readout and the photo score card are placed with them, in `styles/hud.css`.
+- **Phone apps.** Gameplay's `gp-jobs` and `gp-garage` take the Jobs and Garage slots, and Deliveries hides then. Long pages of other systems appear a few rows per frame.
+- **Phone apps by id.** An app whose id matches a built-in one (`contacts`, `messages`, `jobs`, `deliveries`, `map`, `camera`, `radio`, `garage`, `multiplayer`, `stats`, `settings`) replaces it.
 - **Garage.** It lists `economy.owned` ids equal to a vehicle spec id, with or without a `vehicle:`, `car:` or `veh:` prefix.
 - **Sounds.** Played through `audio.play(id, { bus: 'ui' })`: `ui_move`, `ui_ok`, `ui_back`, `ui_open`, `ui_notify`, `ui_waypoint`, `ui_shutter`, `card_pass`, `card_fail`, `card_busted`, `card_wasted`. The audio system maps these to its own sounds.
 - **Photos.** Each one taken in photo mode adds 1 to the `photos` stat.
@@ -65,26 +78,42 @@ While `landing` has no `init`, `start`, `update` or `late` hook, the UI moves `m
 | Radar zoom with speed | `radarScale` in `logic/radar.ts` |
 | Map colours and road widths | `map/style.ts` |
 | Tile size, levels, cache | `map/tiles.ts` |
+| Work per frame while driving | `tiles.work(...)` in `shell.ts` |
+| Rows per frame in lists | `per` on `Rows`, `useGrow` in `menus/kit.tsx` |
 | Touch button positions | `--x` and `--y` in `styles/touch.css` |
 | What gives way when the screen is crowded | `hud/crowd.ts` |
 | Blip palettes | `PALETTES` in `logic/blips.ts` (a test keeps them apart) |
 
-Save keys: `settings` (changed keys are in `keys`), `ui.messages`, `ui.mapHidden`, `ui.album`. Album pictures are in IndexedDB, `farm-run-album`. `?touch=1` forces the touch layout on a computer.
+Save keys: `settings` (changed keys are in `keys`, hints in `hints`), `ui.messages`, `ui.mapHidden`, `ui.album`, `ui.hints` (tips already seen), `ui.told` (stories already announced). Album pictures are in IndexedDB, `farm-run-album`. `?touch=1` forces the touch layout on a computer.
 
 ## Checked
 
-- 80 Node tests in `tests/ui-*.test.ts`. Typecheck and the production build pass.
-- Scripted play in headless Chromium: 65 checks across gamepad, touch and mouse with keyboard, and 30 for changing keys and calm mode with the real `ai` and `gadgets`.
-- The whole game with every system on `integration`: title, settings from the title, play, first scene, phone, no console errors.
-- Screenshots looked at: the new parts at 360x740, 740x360, 320x568 and 1280x720 (see `ui/phone.jpg` and `ui/desktop.jpg`, with made-up data). The older screens also from 320x568 to 3840x2160 and at 160 per cent text, before this change.
-- UI cost was mostly 0.3 to 0.9 ms a frame with software rendering. It averages 1 to 2 ms in the first seconds while map tiles build, with single frames of 20 to 90 ms on that machine.
+- 105 Node tests in `tests/ui-*.test.ts`. `ui-first` plays the first mission with the real systems and checks which hint comes when, and that no note appears under a card. Typecheck and the production build pass.
+- Scripted play in headless Chromium: 93 checks across gamepad, touch, mouse and keyboard, and changed keys.
+- With the real systems, looked at on a phone size and a desktop size: flow, fragile cargo, trouble, talking, camera and album with a real photo, disc golf card, pranks, collections, jobs, garage, gliding, the balloon, two rooms, credits. See `ui/phone.jpg` and `ui/desktop.jpg`.
+- Hide and seek between two tabs of one browser: found, joined, started, and the phone closes when it begins.
+
+## Frame time
+
+Map tiles and routes are made in a worker (`map/raster.worker.ts`). If a worker cannot start, the page does the same work in small slices.
+
+Measured from browser traces as processor time on the page's main thread, without garbage collection, at 1280x720 in the build container:
+
+| What | Cost in one frame |
+| --- | --- |
+| Driving at 28 m/s with a route, 1,678 frames | 0.5 ms on average, 1.45 ms at most |
+| A phone screen that was open before | 1.3 to 2.2 ms (script, style and layout, with the HUD) |
+| The first visit to the home screen, Messages or Jobs | 3.5 to 3.9 ms, in one or two frames |
+| The first visit to other screens | 2.2 to 2.8 ms |
+
+So the 2 ms goal is met while driving, but **not for the first visit to a phone screen**. By the clock 1 to 2 frames in 100 were longer than 2 ms while driving, because the container paused the browser: a fixed dummy loop showed such pauses too. Opening the phone was measured standing still, with made-up messages and jobs, and the other systems silent.
 
 ## Not verified
 
-- The new parts with real data. Goodwill, flow, cargo, talking, golf, pranks, collections and the album list were fed made-up data.
-- Real GPUs, real phones (iOS Safari, notches, the on-screen keyboard) and a real gamepad. The gamepad was a mock and touch was simulated.
-- Printed letters on keyboards that are not QWERTY: tested in Node, not on such a keyboard.
+- Real GPUs, real phones (iOS Safari, notches, the on-screen keyboard) and a real gamepad. The gamepad was a mock and touch was simulated. Frame times on a slow phone are unknown.
+- Cart ball, splash flag, freeze tag, the relay and bingo on screen. They use the same page as hide and seek, but only that one was played.
 - Real multiplayer between machines.
+- Printed letters on keyboards that are not QWERTY: tested in Node, not on such a keyboard.
 - A screen reader. Labels and roles are there, but nobody has listened to them.
 
 ## Known gaps
@@ -97,6 +126,10 @@ Save keys: `settings` (changed keys are in `keys`), `ui.messages`, `ui.mapHidden
 
 ## For other systems
 
+- Player: the balloon's blip uses the icon `flag`. `balloon` now draws a hot-air balloon on the map.
+- Interiors: rooms have no blips yet. `door` is ready.
+- Player: from about 215 m, with Hoover Tower plainly in view, the finder said "Nothing in particular" on both an upright and a wide screen. From about 115 m it was recognised. The cause was not looked for.
+- Gameplay: the Jobs page and the disc golf objective give metres whatever the units setting says.
 - Player: ignore the gamepad look stick while `player.locked`, or the camera turns behind an open phone.
 - Visual pass: `env.setGrade('phone')` is set while the phone is open. Gameplay also sets the `busted` and `wasted` grades behind the paper cards, so those should be friendly too.
-- Gameplay still sends old words inside sentences and menus, such as "Medical bill", "Knocked out by another player", "Health 80" and "lose your stars". The UI does not rewrite sentences.
+- Everybody: a `?sys=` run needs `env` in the list, or the ground shaders fail to compile.

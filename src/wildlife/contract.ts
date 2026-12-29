@@ -12,7 +12,7 @@ export interface WildlifeApi {
   /** Counts each animal once when the player has had a clear look at it. */ census(o?: { birds?: boolean; r?: number }): Census;
   /** A dog without its owner. */ lostDog(o: { x: number; z: number; name?: string; breed?: string }): LostDog;
   /** Something loud: animals within r leave. */ startle(x: number, z: number, r: number): void;
-  /** Animals on the move near the camera, as boxes for the anti-aliasing filter: `object.matrixWorld` at the feet, length, height and width in metres. */ readonly movers: { object: THREE.Object3D; l: number; h: number; w: number }[];
+  /** Animals on the move near the camera, as boxes for the anti-aliasing filter: `object.matrixWorld` at the feet, x forward and y away from what it stands on (bark for a squirrel); length, height and width in metres. */ readonly movers: { object: THREE.Object3D; l: number; h: number; w: number }[];
   readonly stats: { alive: number; drawn: number; draws: number; tris: number; ms: number; lost: number };
 }
 declare module '../core/types' { interface Game { wildlife?: WildlifeApi } }

@@ -46,7 +46,9 @@ The order of species, variants and layers is stored in the binaries. After chang
 
 ## Placement by hand
 
-In `place.ts`: `COURT` is the inner court of the Main Quad. No tree is read out of the photo there; the eight round beds get at least four trees each and planned low planting. `WALKS` lists doorways that must stay clear, with crowns counted (now: the front of the Art Gallery). Add a line there for other doors.
+In `place.ts`: `VIEWS` are lines of sight to landmarks that no crown may enter. `sites.ts` runs the builders of `landmarks2` and keeps plants off their paving, so run the bake again after changing one of those sites. `lifted` stretches trees that reach over a walk or street. A belt of trees stands along the border where the town goes on. On shopping streets planes replace oaks, redwoods and other spreading trees (`BROAD`).
+
+`COURT` is the inner court of the Main Quad. No tree is read out of the photo there; the eight round beds get at least four trees each and planned low planting. `WALKS` lists doorways that must stay clear, with crowns counted (now: the front of the Art Gallery). Add a line there for other doors.
 
 ## Tuning
 
@@ -59,8 +61,8 @@ Crown darkness was agreed with env: N8AO 1.7, sky fill +35% and eye adaptation s
 
 ## Gaps
 
-- Hedges have no collider. Trunk colliders are plain cylinders without the root flare.
-- Colliders use the bare terrain height, not the raised surface.
+- Trunk colliders are plain cylinders without the root flare. Hedges are boxes, one per metre.
+- Colliders start from the bare terrain; trunks reach 20 cm higher to make up for raised lawns.
 - Palm fronds do not get the second leaf set.
 - Full crown shade seen from right below a big tree is dark. That is close to a real camera, but the inside of a crown shows leaf cards more than the outside does.
 - On GPUs other than Apple's the leaves use the fallback path (`?vegsafe`). It was checked for looks on this Mac only, and its cost was not measured.

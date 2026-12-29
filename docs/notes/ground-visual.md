@@ -77,6 +77,12 @@ Measured on Palm Drive (151,-760), ground and grass drawn alone in alternation w
 - Blade normals stay within about 10° of vertical. More tilt turns half of them black in low sun.
 - `gFoot` is the true pixel size and drives line antialiasing; `gDx`/`gDy` carry the texture bias of the upscaler (`uEnv[12].z`).
 - Textures are uploaded and their unpacked pictures freed at once, and chunk geometry gives up its arrays after upload (`release` in `index.ts`). Code that wants to read ground triangles must use the colliders or `map.height`.
+- **Paving the map does not know** is in `gen/fixes.ts`: the approach to the Quad, White Plaza, the engineering quad, the stadium, downtown, California Avenue, the shopping center. Outlines are traced from `public/world/ground.webp` and have the lowest priority of all areas. `street` also paves the strip between curb and sidewalk, `whole` hides paths that cross the square, `beds` leaves out round beds. The plant bake reads the same list.
+- **Watered lawns** the photo does not show are in `WATERED` in `tools/assets/ground/splat.mjs`. Run that script after a change there or a new world bake. `splat.webp` is three masks compared with thresholds, not a picture.
+- **Beyond the border** the town goes on for about 3 km on the north and east side: `town` in `gen/far.ts` lifts the sheet to the tree tops, `gDistance` in `glsl/surfaces.ts` colours crowns and roofs. Both hold the same line; change them together.
+- Paving joints follow `gAxis`: 15 degrees on campus, 38 downtown, 33 round California Avenue.
+- Driveways belong to the buildings. `Fields.driveways` draws them into the cover map as hard ground, so no grass grows there.
+- After an edit to a shader string, open the page once before anything else: `tsc` and the tests do not compile GLSL, and a mistake leaves the ground out completely.
 - Main Quad: the landmarks pave the inner court. `gen/court.ts` lays plain paving under it and keeps paths and grass out, except in the eight round beds.
 - Vertex alpha of the near dry surfaces (blue for curbs) is the share of the sky in view, for places under a lid. It dims light from the sky only; 255 is open. Distant chunks keep the layer number there.
 - `gHeight` is the upper surface. What lies below it gets nothing from the maps that follow the camera, and stays dry: `gOpen` in `common.ts`. It goes by height (`vGUp` under -2) and by the sky share (.5 or less is under the lid, .55 or more is an open ramp).

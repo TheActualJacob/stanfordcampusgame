@@ -43,3 +43,5 @@
 .gp-head{margin-top:calc(var(--s)*16)!important}.gp-note{opacity:.8}.gp-row-title{font-weight:600}.gp-row-right{color:var(--gold);white-space:nowrap}.ticks .head{border:0;padding:0}.party .live{align-items:flex-start}.party .live .pair{margin-top:calc(var(--s)*8);display:flex;flex-wrap:wrap;gap:calc(var(--s)*8)}.party .live .pair .btn{flex:none}
 /* The browser may lay out and paint the phone by itself. */
 .phone{contain:layout paint style}.phone .view{contain:strict}
+
+.ticks .todo{opacity:.82}

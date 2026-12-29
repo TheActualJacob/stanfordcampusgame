@@ -17,6 +17,8 @@ export function distance(m: number, metric: boolean): string {
   const ft = m * FT;
   return ft < 975 ? `${Math.round(ft / 50) * 50} ft` : `${(m / MILE).toFixed(m < 9.95 * MILE ? 1 : 0)} mi`;
 }
+/** A length that matters to the metre, such as a hole of disc golf. */
+export const length = (m: number, metric: boolean) => (metric ? `${Math.round(m)} m` : `${Math.round(m * FT)} ft`);
 export const speed = (ms: number, metric: boolean) => Math.round(Math.abs(ms) * (metric ? 3.6 : 2.236936));
 export const speedUnit = (metric: boolean) => (metric ? 'km/h' : 'mph');
 

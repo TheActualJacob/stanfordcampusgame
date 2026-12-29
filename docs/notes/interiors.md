@@ -57,3 +57,23 @@ Pictures, labels and screens: `tools/assets/interiors/atlas.mjs` and `atlas-more
 Knobs: `TUNE` in `light.ts` (sun, sky, noon, bounce, lamps, view, people), `gain`, `lampGain`, `day` and `warm` per room.
 
 Tests: `tests/interiors.test.ts` (enter, walls, camera, exit, budgets), `interiors.deck.test.ts` (closed deck), `interiors.net.test.ts` (friends in one room), `interiors.town.test.ts` (with the real gameplay system: prompts, bed, seat, counters, a home for sale).
+
+## Measured (29 December, tod 13, everything collected)
+
+Chrome, `tools/assets/interiors/perf.mjs`, 3024x1720 at `high`, 1920x1080 at `medium`. Cost = frame with the room minus the same frame with the room hidden. Budget: 2.5 ms at `high`, 60 draw calls, 150,000 triangles per room without shadows, 6 MB for all rooms.
+
+| Room | high | medium | Draw calls at high |
+|---|---|---|---|
+| `garage`, with four cars and small vehicles | **3.6 ms** | 2.2 ms | 42 |
+| `flat` | 2.4 ms | 1.6 ms | 35 |
+| `cafe` | 2.3 ms (3.6 in an earlier run) | 1.8 ms | 60 |
+| `library` | 1.9 ms | 1.5 ms | 50 |
+
+The other rooms were not measured this way. Safari's engine (`tools/webkit/wk.swift`, its clock counts whole milliseconds): 0 to 2 ms per room at both levels. The first room of a session blocks for up to 3.3 s there while shaders compile, behind the dark screen; later rooms 0.1 to 1.4 s. All files together: 5.3 MB.
+
+## Gaps
+
+- The garage is over the time budget at `high`. The parked vehicles are a large part of it.
+- The first entry in Safari's engine is one long pause. Warming the programs earlier (`near()` in `index.ts`) does not catch all of them.
+- While somebody looks out of a window the street is drawn again every third frame. That cost is not measured.
+- No rooms yet for the co-op, Row and hill homes and for the other food places.
