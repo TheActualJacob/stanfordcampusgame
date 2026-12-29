@@ -90,6 +90,7 @@ export class Scene extends Script {
     return { kind, object, pos, put, remove, hold: c => { if (c) { holder = c; c.bone('handR').add(object); object.position.set(0, -0.12, 0); object.rotation.set(0, 0, 0); c.play('carry', { hold: true }); } else if (holder) { const h = holder; h.stopAction(); put({ x: h.pos.x + Math.cos(h.heading) * 0.6, z: h.pos.z + Math.sin(h.heading) * 0.6 }); } } };
   }
 
+  /** One of the world's own props (docs/notes/props-visual.md), with its collider. It goes when the script ends. */ place(kind: string, at: XZ, heading = 0): () => void { this.check(); const p = this.g.props.place(kind, at.x, at.z, heading); return this.own(() => p.remove()); }
   drive(v: Vehicle, dest: Dest, o?: DriveOpts): Driver { this.check(); for (const m of this.movers) if (m instanceof Driver && m.v === v) { m.stop(false); this.movers.delete(m); } /* a driver who stopped left the brake on, and on a car that stands still that is reverse gear */ Object.assign(v.controls, { throttle: 0, brake: 0, steer: 0, handbrake: false }); const d = new Driver(this.g, v, dest, o); this.movers.add(d); return d; }
   walk(c: Character, dest: Dest, o?: { run?: boolean; r?: number; straight?: boolean; onArrive?(): void }): Walker { this.check(); for (const m of this.movers) if (m instanceof Walker && m.c === c) { m.stop(); this.movers.delete(m); } const w = new Walker(this.g, c, dest, o); this.movers.add(w); return w; }
 

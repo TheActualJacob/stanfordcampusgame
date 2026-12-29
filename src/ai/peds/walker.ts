@@ -59,6 +59,12 @@ export class Walker {
   private add(x: number, z: number) {
     const n = this.x.length, l = Math.hypot(x - this.x[n - 1], z - this.z[n - 1]);
     if (l < 0.2) return;
+    // walking beside the middle of a path makes the line fold back a little at a sharp corner, and people pace to and fro in the fold
+    if (n > 1 && l < 1.8 && (x - this.x[n - 1]) * (this.x[n - 1] - this.x[n - 2]) + (z - this.z[n - 1]) * (this.z[n - 1] - this.z[n - 2]) < 0) {
+      const mx = (x + this.x[n - 1]) / 2, mz = (z + this.z[n - 1]) / 2;
+      this.x[n - 1] = mx; this.z[n - 1] = mz; this.s[n - 1] = this.s[n - 2] + Math.hypot(mx - this.x[n - 2], mz - this.z[n - 2]);
+      return;
+    }
     this.x.push(x); this.z.push(z); this.s.push(this.s[n - 1] + l);
   }
   private offset(d: number): number {

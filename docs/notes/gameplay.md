@@ -27,7 +27,10 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Goodwill | `economy/goodwill.ts` | 0 to 100 on `g.economy.goodwill`. Anybody may call `addGoodwill(amount, reason)` |
 | Flow | `activities/flow.ts` | Score for clean driving. Stand still for 3 s to bank it; a crash or a scared person ends it |
 | Fragile cargo | `engine/load.ts`, `activities/fragile.ts` | Rigid bodies on the real load area of the vehicle (`spec.load`). Job "Handle with care" with five loads |
-| Small objects | `engine/things.ts` | About fifty simple models for scripts: `m.prop(kind, at)` |
+| Small objects | `engine/things.ts`, `engine/models.ts` | `m.prop(kind, at)` for things to hold, find and place; `m.place(kind, at)` for the world's own props with their colliders |
+| Not being noticed | `engine/stealth.ts` | One bar, guards with changing rounds, noises, talk. Used by missions 3 and 5 |
+| The far west | `activities/west.ts`, `r-dust` in `races.ts` | The long hole, first light, a night at the Dish, a dirt race |
+| Mail | `mail.ts` | Everything nobody asked for. Waits while `g.net.inParty` |
 | Co-op | `coop.ts` | Shared races and a small crew bonus on finished jobs |
 | Phone | `phone.ts` | Jobs and missions (start, stop, retry, replay), today's challenges and progress, garage valet |
 
@@ -46,12 +49,12 @@ Act 1 driven by the bot from an empty save, reading time not included:
 | New jobs per mission | 5, 11, 5, 5, 2 | 4, 4, 5, 5, 6 |
 | Money at the end | $3,412 | $3,206 |
 
-What still feels thin after playing it through:
+These numbers are from before missions 3 and 5 were rebuilt.
 
-1. **Stealth in mission 3** is two guards on fixed walks and nothing to hide behind or distract them with.
-2. **Mission 5's tail** is four minutes at one distance. The van never does anything surprising.
-3. **West campus** (the yard, the warehouse, the stunt session) has little to do between the missions there.
-4. **Small objects** (`engine/things.ts`) look plain next to the new vehicles, animals and rooms.
+What still feels thin:
+
+1. **The middle of act 2** is mostly driving between people. Missions 7, 9 and 10 have good scenes and long roads.
+2. **The warehouse** and the industrial corner beside it are only used in missions 5 and 13.
 
 After each story mission a notice says what is new on the map, and during act 1 the route to the next person is set by itself. Long drives have small talk (`m.chatter`). When a mission ends more than 450 m from the next person, Lorraine offers a lift for $5 in the Farm Run app (`town/lift.ts`).
 
@@ -118,6 +121,29 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - **Nobody jumps from a building** (docs/PLAY.md, rule 8). A glider job only counts a flight that began on a hill or in the balloon, and a landing on a roof pays nothing. A car jump scores only if it left the ground, not a deck, roof or bridge (`footing.ts`). A picture of somebody falling is no album goal.
 - No firearms anywhere.
 
+## Missions 3 and 5
+
+**Mission 3, the yard** (`story/yard.ts`). A fenced corner behind the workshops with a gate, a gap in the back, a desk and confiscated scooters. Three ways to the cart, all marked on the map:
+
+- *Ask nicely.* Officer Pell asks three questions. The answers are in the radio talk on the way there. All three right: they wave you out.
+- *The leaves.* Fen's cart takes you in, and both officers stay outside with Fen for 45 s.
+- *Quietly.* Crouch, use what stands in the yard, set off the alarm of the brown car or press every button on the vending machine.
+
+Being noticed brings two stars, never an end. In calm mode it brings nothing.
+
+`Watch` in `engine/stealth.ts` is the general part: `new Watch(m, { guards, talk, onFull, reason? })`. A guard has several rounds and picks the next one, pauses and looks about, meets the other one to talk (and then sees only what is within 5 m), goes to noises (`noise(at, r)`; horns, gadgets and knocked-over props make them too) and turns when somebody runs within 8 m. All numbers are in `STEALTH`.
+
+**Mission 5, the van** (`story/research.ts`). About four and a half minutes, something new every 25 s on average: he stops, comes straight back past you, waits for a guided tour, gets out, looks round three times. The three disguises play differently: the flag brings five visitors who hide you if you walk, the overalls hide whoever stands still, the jacket makes him ask for your opinion. The 2 km to the depot are cut. Measured with real traffic: 273 s from start to finish by the test bot.
+
+## The far west
+
+- **The long hole** (`longhole`, by day): 350 m of disc golf from the lake to the golf shop against Dev, who takes the path by bike. The line was searched against every planted tree.
+- **First light** (`dawn`, 5:06 to 7:48): Fen names a bird that is really there (`g.wildlife.near`), rarest first. Running startles them.
+- **A night at the Dish** (`dishnight`, 20:30 to 4:30): under the real dish at (-890, 2116). No road leads there, only paths, so a bike is best. The view is the aerial: clicks run together near a voice.
+- **Dust to Dust** (`r-dust`): 1.4 km round the lake, 60% of it dirt, against three bikes.
+
+The place `dish` in `places.ts` is the trailhead, 1.7 km east of the dish itself.
+
 ## Saving for something
 
 `economy/goal.ts`. One goal at a time (`state.d.goal`), written as `veh:ebike`, `home:coop`, `gad:glider`, `look:tweed` or `kit:bag`. A new game starts with the e-bike for $900: Dot says so in the first scene, the bar is on the HUD while roaming until two goals are reached, later only when money comes in, and the Savings app shows its picture, the bar and the way. Choosing something too expensive in any shop makes it the goal. After a purchase the game suggests one thing to drive, one to live in and one to play with (`suggest()`).
@@ -170,11 +196,28 @@ Gameplay adds these to spots the rooms already have:
 
 `MissionInfo.text` holds what the next person in the story writes (`story/calls.ts`). The phone still says "Come and find me, I will explain." for everybody; it could use this instead.
 
+### While friends play a party game
+
+`g.net.inParty` stops everything that speaks up by itself: starting points and story people, texts from regulars, shop prompts, the savings bar, mission starts (also from the phone). Messages that come up meanwhile wait in `kit.mail` and arrive afterwards, one every six seconds, eight at most. Anything new that nobody asked for should use `kit.mail.post()`, not `g.ui.notify()`.
+
 ### Camera
 
 A photo goal counts from 25 points. Goals that a photo fulfils are added to the event's `subjects`, so the album on the phone files them.
 
+### Objects still missing
+
+38 of the 44 small objects have a proper shape now (`engine/models.ts`, built with `src/interiors/kit`). What would help, most useful first:
+
+1. **`g.props.place` with a colour and a tilt.** Bins for sorting need three given colours, and fallen scooters have to lie down. Both use my own models because of this.
+2. **Placed lamps that shine.** `place('lamp_path', ...)` stands there dark: only lamps of the map get light. Night scenes at the lake and in the hills would gain a lot.
+3. **A sandwich board with free text.** The one that exists always says "soup of the day".
+4. **A stage and a film screen** for the lawn, with colliders. Mine are only to look at.
+5. **Landing targets** for the glider (16 m across), **googly eyes**, and a **sign on a post** with free text.
+6. **A pose for sitting on the ground.** `sit` is a chair pose, so people on rugs and at the lake sit on nothing or on a stool.
+
 ### Small things for others
+
+- **Rooms:** the bell at the library desk has `r: 0.9`, but the counter keeps people 1.0 to 1.2 m away on the visitors' side. Gameplay adds 0.35 to its own prompt there.
 
 - **UI:** a line of speech stays on screen for a few seconds after a scene was skipped. There is no call to clear it; `ui.hush()` would do.
 
@@ -192,8 +235,6 @@ Things this relies on from others:
 
 ## Not verified
 
-- **The new models are plain.** Small objects (`engine/things.ts`) are built from boxes, balls and cones. They read well from a few metres, but next to the rest of the world they look simple. Replacing one means changing one entry. Market, club fair, dance, picnic, concert, film night, cargo and flamingos were looked at in still pictures; pranks in progress, the disc golf course and the glider targets were not.
-- `sit` is a chair pose, so seated crowds get a stool. A pose for sitting on the ground would suit the rugs.
 - **How any of it looks.** No GPU here. This branch and the full merge were both booted in a software renderer: they start, mission 1 begins, and there are no errors. The opening conversation was looked at in still frames, on the merge, and is framed properly. The other scenes, markers and movement need a look on a real screen.
 - **How hard it feels to a person.** The bots do not get lost, distracted or impatient. The clocks and gold times are a starting point.
 - **Real wanted level and campus safety.** Missions that raise heat were tested with a fake. Only s07 was driven with the real one.

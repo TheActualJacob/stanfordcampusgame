@@ -1,11 +1,17 @@
+import * as THREE from 'three';
 import type { Character, Vehicle } from '../../core/types';
+import { groups } from '../../core/physics';
 import { EVADE, TRAFFIC } from '../config';
 import type { Ctx } from '../context';
 import { clamp, settled } from '../geom';
 import type { Mode } from '../road/graph';
+import type { RouteSource } from '../road/path';
 import { CALM, HURRIED, RoadDriver, type Style } from './driver';
 import { Wander } from './wander';
 
+const aside = new THREE.Vector3();
+/** A collision group of their own, for the solver only. */
+const BIKES = 0x100;
 export type Mood = 'drive' | 'shaken' | 'out' | 'returning' | 'flee' | 'gone';
 
 /** One ambient motorist or cyclist: a RoadDriver plus a person with opinions. */
@@ -19,13 +25,15 @@ export class TrafficCar {
   private culprit: { x: number; z: number } | null = null;
   think = 0;
 
-  constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly mode: Mode) {
+  /** `route` for those who know where they are going; everybody else wanders. */
+  constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly mode: Mode, route?: RouteSource) {
     const r = ctx.rnd;
     this.calm = mode === 'car'
       ? { ...CALM, pace: 0.88 + r() * 0.24, headway: 1.05 + r() * 0.6, accel: 1.6 + r() * 0.9 }
-      : { ...CALM, pace: 0.7 + r() * 0.35, cap: /scooter|ebike/.test(v.spec.cls) ? 6.5 : 5.5, headway: 0.8, accel: 1.3, latAccel: 2.2 };
-    this.driver = new RoadDriver(ctx, v, mode, this.calm, new Wander(ctx, mode));
+      : { ...CALM, pace: 0.7 + r() * 0.35, cap: /scooter|ebike/.test(v.spec.cls) ? 6.5 : 5.5, headway: 0.8, accel: 1.8, latAccel: 2.2 };
+    this.driver = new RoadDriver(ctx, v, mode, this.calm, route ?? new Wander(ctx, mode));
     this.think = r() / TRAFFIC.thinkHz;
+    if (mode === 'bike') this.slim(true);
   }
 
   /** The driver is one of ours and in their seat (or the car is far enough away not to need one). */
@@ -42,10 +50,11 @@ export class TrafficCar {
     if (this.asked) { d.halt = true; this.hand(); return; }
     if (this.mood === 'shaken') { d.halt = true; if (now > this.until && (Math.abs(v.speed) < 1 || now > this.until + 4)) this.settle(); } // come to rest first
     if (this.mood === 'flee' && now > this.until) { this.mood = 'drive'; d.style = this.calm; d.path.latAccel = this.calm.latAccel; }
+    if (this.mode === 'bike' && d.leader?.char && d.gap < 4 && d.leader.speed < 0.4 && Math.abs(v.speed) < 2.2 && now > this.nextHonk && ctx.playerDistance(v.pos.x, v.pos.z) < 120) this.bell(d.leader.char);
     if (this.mode === 'car' && this.mood === 'drive' && ctx.sirens.length) this.giveWay();
     if (d.lost) this.rejoin(false);
     // boxed in for good: give up on this street and go back the way we came
-    else if (d.idle > 32 && d.holdup !== 'light' && d.holdup !== 'told' && now > this.nextTurn) { this.nextTurn = now + ctx.jitter(16, 24); this.rejoin(true); }
+    else if (d.idle > (this.mode === 'bike' ? 8 : 32) && d.holdup !== 'light' && d.holdup !== 'told' && now > this.nextTurn) { this.nextTurn = now + ctx.jitter(16, 24); this.rejoin(true); }
     // an impatient tap on the horn when something that should not be there is in the way
     if (this.mode === 'car' && d.blocked > 1.6 && now > this.nextHonk && ctx.playerDistance(v.pos.x, v.pos.z) < 70) this.grumble();
     else if (d.blocked < 0.1 && now > this.nextHonk + 6) this.taps = 0;
@@ -137,7 +146,7 @@ export class TrafficCar {
     const { ctx, v } = this, c = this.person;
     if (!c || c.remote || !ctx.g.characters.all.has(c)) { this.mood = 'gone'; return; }
     if (ctx.evading(c)) return;
-    if (this.busy || c.down || c.vehicle) { if (c.vehicle === v && !this.busy) this.mood = 'drive'; return; }
+    if (this.busy || c.down || c.vehicle) { if (c.vehicle === v && !this.busy) this.ride(); return; }
     if (this.mood === 'out') {
       const t = this.culprit;
       if (t) {
@@ -154,8 +163,24 @@ export class TrafficCar {
     if (d > 12 && ctx.now < this.until) { c.move((dx / d) * 1.7, (dz / d) * 1.7); return; } // from here on they find their own way round the car
     c.move(0, 0);
     this.busy = true;
-    settled(ctx.g.characters.board(c, v, 0, { instant: ctx.now >= this.until }), ok => { this.busy = false; if (ok) { this.mood = 'drive'; this.driver.blocked = 0; } else this.mood = 'gone'; });
+    settled(ctx.g.characters.board(c, v, 0, { instant: ctx.now >= this.until }), ok => { this.busy = false; if (ok) this.ride(); else this.mood = 'gone'; });
   }
 
-  dispose() { this.asked?.(false); this.asked = null; this.driver.dispose(); }
+  /**
+   * Cyclists in a crowd brush past each other. Bodies would hook into one another and never come free, so ours do not push each
+   * other. Cars, people, walls and the player's own bike still do.
+   */
+  private slim(on: boolean) { const { body } = this.v; for (let i = 0; i < body.numColliders(); i++) body.collider(i).setSolverGroups(on ? groups(BIKES, 0xffff & ~BIKES) : 0xffffffff); }
+  /** Back in the seat or on the saddle: on we go. */
+  private ride() { this.mood = 'drive'; this.driver.halt = false; this.driver.blocked = 0; }
+  /** A cyclist's bell: whoever stands in the way takes a step aside, away from our line. */
+  private bell(c: Character) {
+    const { v, ctx } = this, h = v.heading, r = (c.pos.z - v.pos.z) * Math.cos(h) - (c.pos.x - v.pos.x) * Math.sin(h), k = r >= 0 ? 1 : -1;
+    this.nextHonk = ctx.now + ctx.jitter(2.5, 4);
+    this.horn = 0.15;
+    if (c.kind !== 'ped' || c.remote || c.down || c.vehicle || c.data.sits) return;
+    c.dodge?.(aside.set(-Math.sin(h) * k, 0, Math.cos(h) * k), 'step');
+  }
+
+  dispose() { if (this.mode === 'bike' && this.ctx.g.vehicles.all.has(this.v)) this.slim(false); this.asked?.(false); this.asked = null; this.driver.dispose(); }
 }

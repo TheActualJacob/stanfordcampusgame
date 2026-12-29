@@ -65,6 +65,7 @@ export class People {
     for (const p of this.peds.values()) if (ctx.playerDistance(p.c.pos.x, p.c.pos.z) < 50) near++;
     this.empty = near < SOCIAL.near * Math.min(1, busy);
     this.target = Math.round(Math.min(PEDS.max, len * PEDS.perMetre * busy * (zone === 'downtown' ? 3 : 1.6)) * Math.min(1, busy + 0.25) * ctx.budget * g.ai.density.peds);
+    if (ctx.riding) this.target = Math.max(Math.min(this.target, 30), this.target - ctx.riding); // some of them ride
     if (!this.allSpots) this.allSpots = collectSpots(ctx);
     this.spots = this.allSpots.filter(s => Math.hypot(s.x - f.x, s.z - f.z) < R);
   }

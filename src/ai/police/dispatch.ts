@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Character, Vehicle } from '../../core/types';
-import { DISPATCH, POLICE, WANTED } from '../config';
+import { DISPATCH, DISPATCH_CAR, POLICE, WANTED } from '../config';
 import type { Ctx } from '../context';
 import { clamp, settled, wrap } from '../geom';
 import { FOOT_MASK, steer } from '../peds/walker';
@@ -16,6 +16,8 @@ const THINK = 0.12;
 const LINES = ['Hold on a moment, please.', 'Could you stop there, please?', 'A quick word, if you have a minute.', 'That is far enough. Let us talk.', 'Please stay where you are.', 'Nobody is in a hurry here but you.'];
 const CALLS = ['You there in front, please pull over.', 'Please pull over at the next free spot.', 'This is campus safety. Slow down, please.', 'Pull over, please. We only want to talk.', 'The speed limit is there for the squirrels, too.'];
 const LOST = ['Where did they go?', 'I had them a second ago.', 'Lost them. Everybody keep looking.'];
+/** Which way somebody saw them go. */
+const SEEN = (h: number) => `Somebody saw them heading ${['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][((Math.round(h / (Math.PI / 4)) % 8) + 8) % 8]}.`;
 const OVER = ['Never mind. Back to the parking tickets.', 'All right, everybody, that was it.', 'Call it off. My coffee is getting cold.'];
 
 /** Campus safety: sends units, keeps eyes on the player, and stands everybody down afterwards. */
@@ -24,6 +26,10 @@ export class Dispatch implements Force {
   /** Every officer on duty, in a vehicle or not. */
   readonly officers = new Map<Character, Officer>();
   private q: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, h: 0, vehicle: null, live: false };
+  /** Tips from the public that were acted on. */
+  private tips = 0;
+  /** Last seen driving something fast. */
+  private motor = false;
   private nextSend = 0; private nextBlock = 0; private nextSlots = 0; private responding = true; private nextWord = 0; private said: Wanted['state'] = 'none';
 
   constructor(readonly ctx: Ctx, readonly wanted: Wanted) {
@@ -112,6 +118,10 @@ export class Dispatch implements Force {
   private radio() {
     const { ctx, wanted, q } = this, was = this.said;
     this.said = wanted.state;
+    if (wanted.tips !== this.tips) { // everybody hurries there, and the player hears why
+      this.tips = wanted.tips; this.responding = true;
+      if (ctx.now > this.nextWord) this.speak([SEEN(Math.atan2(wanted.knownVel.z, wanted.knownVel.x))]);
+    }
     let near = 1e9;
     for (const u of this.units) if (u.crewed && u.mode !== 'leave') near = Math.min(near, Math.hypot(u.v.pos.x - ctx.focus.x, u.v.pos.z - ctx.focus.z));
     if (was === 'pursuit' && this.said === 'search' && near < 70) this.speak(LOST);
@@ -121,7 +131,7 @@ export class Dispatch implements Force {
   private speak(lines: string[]) { this.nextWord = this.ctx.now + 6; void this.ctx.g.ui.subtitle('Campus safety', this.ctx.rnd.pick(lines), 2600); }
   /** Where they expect the player by now: a car last seen speeding south is further south. */
   private guess() {
-    const { wanted } = this, { known: k, knownVel: w } = wanted, t = Math.hypot(w.x, w.z) > 5 ? Math.min(wanted.unseenFor, 14) * 0.85 : 0;
+    const { wanted } = this, { known: k, knownVel: w } = wanted, t = Math.hypot(w.x, w.z) > 5 ? Math.min(wanted.knownFor, 14) * 0.85 : 0;
     return { x: k.x + w.x * t, z: k.z + w.z * t };
   }
   /** Where one unit goes while the player is out of sight: straight to where they should be by now, then fanning out from there. */
@@ -209,7 +219,9 @@ export class Dispatch implements Force {
   // ── numbers ──
   private count(k: UnitKind) { let n = 0; for (const u of this.units) if (u.kind === k && u.mode !== 'leave' && u.usable) n++; return n; }
   private reinforce() {
-    const { ctx, wanted } = this, plan = DISPATCH[wanted.stars];
+    const { ctx, wanted, q } = this;
+    if (wanted.state === 'pursuit' && wanted.unseenFor < 1) this.motor = !!q.vehicle && q.vehicle.spec.topSpeed > 14 && !/cart/.test(q.vehicle.spec.cls);
+    const plan = (this.motor && (wanted.stars === 1 || wanted.stars === 2) && DISPATCH_CAR[wanted.stars]) || DISPATCH[wanted.stars];
     if (!ctx.g.ai.enabled && !wanted.stars) return;
     if (ctx.now > this.nextSend && this.officers.size < 16) {
       const want: UnitKind | null = this.count('bike') < plan.bikes ? 'bike' : this.count('cruiser') < plan.cruisers ? 'cruiser' : this.count('cart') < plan.carts ? 'cart' : null;

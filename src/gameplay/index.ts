@@ -34,6 +34,7 @@ import { Litter } from './engine/litter';
 import { MissionEngine } from './engine/missions';
 import { pickLook, type Kit } from './engine/scene';
 import { Sight } from './engine/sight';
+import { loadModels } from './engine/things';
 import { Mail } from './mail';
 import { installPhone } from './phone';
 import { Places, type XZ } from './places';
@@ -69,7 +70,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   return {
     id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow, album, life, collections, inside, lift, goals, regulars, service: inside.service },
     start() {
-      if (typeof document !== 'undefined') void kit.sight.load(places.feet).catch(e => console.warn('[gameplay] no plants for the cameras', e));
+      void loadModels(g); if (typeof document !== 'undefined') void kit.sight.load(places.feet).catch(e => console.warn('[gameplay] no plants for the cameras', e));
       shops.restore(); finds.start(); flow.start(); album.start(); collections.start([...engine.defs.values()].filter(d => d.kind !== 'delivery' && !d.unlisted).map(d => ({ id: d.id, name: d.name }))); prankFeed(kit, prankDefs, d => engine.unlocked(d), prankHints(kit, finds)); coop.start(); kit.front = id => { const p = PROPERTIES.find(q => q.id === id); return p ? homes.front(p) : null; }; installPhone(kit, engine, garage, homes, day, finds, lift, goals, shops, regulars);
       if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.front(home); void g.player.teleport(p.x, p.z, p.heading); }
     },

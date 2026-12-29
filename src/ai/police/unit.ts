@@ -75,7 +75,7 @@ export class Unit {
     if (!this.usable || !this.crewed || this.mode === 'hold') return;
     const { v, ctx } = this, d = Math.hypot(q.x - v.pos.x, q.z - v.pos.z);
     if (this.mode === 'leave') { this.driver.think(dt); if (this.driver.lost || this.driver.path.ended) this.wander(); return; }
-    const top = Math.min(POLICE.maxPursuitSpeed, v.spec.topSpeed * POLICE.pace[stars]) * (ctx.now < this.slowUntil ? POLICE.gadgetPace : 1);
+    const top = Math.min(POLICE.maxPursuitSpeed[stars], v.spec.topSpeed * POLICE.pace[stars]) * (ctx.now < this.slowUntil ? POLICE.gadgetPace : 1);
     if (ctx.now > this.nextFeel) { this.nextFeel = ctx.now + 0.3; this.clearRun = q.live && d < 95 && ctx.clearSight(v.pos.x, v.pos.y + 0.7, v.pos.z, q.x, q.y + 0.7, q.z); }
     const direct = this.clearRun && (d < 26 || (q.vehicle && d < 60) || (this.driver.arrived && d < 95));
     if (direct) this.chase(q, d, top, dt);
