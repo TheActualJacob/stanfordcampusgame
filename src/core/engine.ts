@@ -55,7 +55,7 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   if (gate.enabled) {
     let most = 1, done = false; void (async () => { while (!done) { await gate.finish(); await pause(30); } })();
     // Everything in view is asked for in the first frames (a few at a time), then the list is closed.
-    gate.most = 0; for (let n = 0, last = -1; n < 40 && last !== gate.asked_ && !hidden(); n++) { last = gate.asked_; await frames(1); if (!n) { mark('first frame'); gate.warmScene(); } while (gate.waiting) { gate.start(g.camera, target()); await pause(0); } } gate.pin(); gate.most = 8; mark('all asked for');
+    gate.most = 0; for (let n = 0, last = -1; n < 40 && last !== gate.asked_ && !hidden(); n++) { last = gate.asked_; await frames(1); if (!n) { mark('first frame'); gate.warmScene(); } while (gate.waiting) { gate.start(g.camera, target()); await pause(0); } } gate.pin(); gate.most = 6; mark('all asked for');
     for (let idle = 0, was = -1, t0 = performance.now(); gate.missing && idle < 40 && !hidden() && performance.now() - t0 < 25000;) { const left = gate.missing; most = Math.max(most, left); idle = left === was && !gate.open ? idle + 1 : 0; /* something that left the view meanwhile */ was = left; g.loading.report('shaders', .95 * (1 - left / most), 'Mixing paint'); await frames(1); }
     done = true;
   }

@@ -49,7 +49,7 @@ const factory: SystemFactory = g => {
   return {
     id: 'fx',
     /** Hidden until used, so their programs are built behind the loading screen instead of at the first skid or splash. */
-    init() { (g as { shaders?: { warm(o: THREE.Object3D): void } }).shaders?.warm(group); },
+    init() { (g as { shaders?: { warm(o: THREE.Object3D, scene?: THREE.Scene, later?: boolean): void } }).shaders?.warm(group, undefined, true); },
     start() { g.events.on('vehicleRemove', v => sticky.shed(v.object)); },
     update(dt) {
       uNow.value = g.time.now; recipes.density = DENSITY[g.settings.quality] ?? 1; trauma = Math.max(0, trauma - dt * 1.35); const w = g.env.uniforms.uWind.value; uBlow.value.set(w.x, 0, w.z).multiplyScalar(1.1); const l = uBlow.value.length(); if (l > 5) uBlow.value.multiplyScalar(5 / l); if (dt <= 0) return; ambient.update(dt);
