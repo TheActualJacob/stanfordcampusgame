@@ -20,6 +20,7 @@ import { GOOD, type Sight, type Take } from './sight';
 import { dropThing, makeThing, type ThingKind } from './things';
 
 /** What scripts need from the rest of the gameplay system. */
+/** Things on a pole, and how far below the hand they begin. */ const TALL: Partial<Record<ThingKind, number>> = { umbrella: 0.95, flag: 0.35 }, UP = new THREE.Vector3(0, 1, 0), TURN = new THREE.Quaternion(), YAW = new THREE.Quaternion();
 export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Seconds for which the title of a mission is still on screen. */ titleT: number; /** Messages nobody asked for; they wait while friends play a party game. */ mail: Mail; /** What has just been said, so that nobody repeats themselves. */ voice: Voice; /** What the player is saving for; every shop tells it what was bought. */ goals?: Goals; /** The front door of a home, by its id. */ front?(id: string): XZ | null; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
 export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
 export interface Person { name: string; /** This outfit and face, if it exists. */ look?: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
@@ -86,10 +87,10 @@ export class Scene extends Script {
 
   /** Put a small object somewhere. It goes when the script ends. */
   prop(kind: ThingKind, at: XZ, o: { up?: number; heading?: number; lie?: boolean; tint?: number; text?: string } = {}): Prop {
-    this.check(); const object = makeThing(kind, o), pos = new THREE.Vector3(), g = this.g; let holder: Character | null = null;
+    this.check(); const object = makeThing(kind, o), pos = new THREE.Vector3(), g = this.g; let holder: Character | null = null, up: (() => void) | null = null;
     const put: Prop['put'] = (p, q = {}) => { holder = null; pos.set(p.x, this.ground(p.x, p.z) + (q.up ?? 0), p.z); g.scene.add(object); object.position.copy(pos); object.rotation.set(0, -(q.heading ?? 0), q.lie ? 1.45 : 0); object.scale.setScalar(1); };
     put(at, o); const remove = this.own(() => dropThing(object)), known = SUBJECT[kind], cam = this.g.gadgets.photo; if (known && cam) this.own(cam.add({ id: 'thing:' + kind, kind: 'thing', name: known[0], h: known[1], w: known[1], rare: 0.5, at: out => (object.parent ? out.copy(object.position).setY(object.position.y + known[1]) : null) }));
-    return { kind, object, pos, put, remove, hold: c => { if (c) { holder = c; c.bone('handR').add(object); object.position.set(0, -0.12, 0); object.rotation.set(0, 0, 0); c.play('carry', { hold: true }); } else if (holder) { const h = holder; h.stopAction(); put({ x: h.pos.x + Math.cos(h.heading) * 0.6, z: h.pos.z + Math.sin(h.heading) * 0.6 }); } } };
+    return { kind, object, pos, put, remove, hold: c => { up?.(); up = null; if (c) { holder = c; const hand = c.bone('handR'); hand.add(object); object.position.set(0, -0.12, 0); object.rotation.set(0, 0, 0); c.play('carry', { hold: true }); const low = TALL[kind]; if (low !== undefined) up = this.every(() => { /* a long pole stands upright, whatever the hand does */ hand.getWorldQuaternion(TURN).invert(); object.quaternion.copy(TURN).multiply(YAW.setFromAxisAngle(UP, -c.heading)); object.position.copy(UP).multiplyScalar(-low).applyQuaternion(TURN); }); } else if (holder) { const h = holder; h.stopAction(); put({ x: h.pos.x + Math.cos(h.heading) * 0.6, z: h.pos.z + Math.sin(h.heading) * 0.6 }); } } };
   }
 
   /** One of the world's own props (docs/notes/props-visual.md), with its collider. It goes when the script ends. */ place(kind: string, at: XZ, heading = 0): () => void { this.check(); const p = this.g.props.place(kind, at.x, at.z, heading); return this.own(() => p.remove()); }
