@@ -9,7 +9,7 @@ import { headless, loadMap, type Headless } from './harness';
 // The avenue below, Alma Street, the station's street and the platforms above: everything keeps to its own level.
 const map = loadMap(), cut = map.cuts[0], WEST = { x: 408, z: -1633 }, EAST = { x: 566, z: -1848 };
 async function town(at: [number, number, number], density = 1): Promise<Headless & { ai: Ai }> {
-  const t = await headless([ground, landmarks2, buildings, vehicles, characters, player, ai], { at }); t.g.net.now = () => t.g.time.now; t.g.env.tod = 17; t.g.ai.density = density; for (let i = 0; i < 5; i++) { t.run(0.1); await t.flush(); } return Object.assign(t, { ai: t.g.systems.get('ai') as unknown as Ai });
+  const t = await headless([ground, landmarks2, buildings, vehicles, characters, player, ai], { at }); t.g.net.now = () => t.g.time.now; t.g.env.tod = 17; t.g.ai.density = { traffic: density, peds: density }; for (let i = 0; i < 5; i++) { t.run(0.1); await t.flush(); } return Object.assign(t, { ai: t.g.systems.get('ai') as unknown as Ai });
 }
 /** Which floor something stands on inside the underpass, and how far off it is. */
 function level(p: { x: number; y: number; z: number }): { up: boolean; off: number } | null {
@@ -18,7 +18,7 @@ function level(p: { x: number; y: number; z: number }): { up: boolean; off: numb
 
 describe('University Avenue underpass in play', () => {
   it.each(['shuttle', 'firetruck'])('a %s drives through in both directions', async spec => {
-    const t = await town([476, -1740, 0], 0), { g } = t; g.ai.density = 0; let v: Vehicle | null = null;
+    const t = await town([476, -1740, 0], 0), { g } = t; let v: Vehicle | null = null;
     for (const [from, to, h] of [[WEST, EAST, -0.88], [EAST, WEST, 2.26]] as const) {
       const hit = map.nearestEdge(from.x, from.z, 0b1111, 60, (e: RoadEdge) => e.name === 'University Avenue' && Math.cos(Math.atan2(e.pts[e.pts.length - 1] - e.pts[1], e.pts[e.pts.length - 2] - e.pts[0]) + (e.oneway < 0 ? Math.PI : 0) - h) > 0.7)!, dir = hit.heading; if (v) g.vehicles.remove(v); v = g.vehicles.spawn(spec, { x: hit.x, z: hit.z, y: map.height(hit.x, hit.z) + 0.1 }, dir, { role: 'mission' });
       let there = false, low = 99, through = 0, over = 0, tilt = 0, hop = 0, py = v.pos.y; g.ai.driveTo(v, to, { onArrive: () => { there = true; } });

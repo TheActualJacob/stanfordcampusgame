@@ -89,3 +89,4 @@ Measured on Palm Drive (151,-760), ground and grass drawn alone in alternation w
 - `gHeight` is the upper surface. What lies below it gets nothing from the maps that follow the camera, and stays dry: `gOpen` in `common.ts`. It goes by height (`vGUp` under -2) and by the sky share (.5 or less is under the lid, .55 or more is an open ramp).
 - Rain: asphalt and concrete turn glossy, soil and grass only darker (negative `low` in `gWetten`). Glossy soil mirrored the white sky and looked pale.
 - `public/world/ground.webp` is the far ground colour (`gAerial`). There is no second aerial photo.
+- **Malls** (`isMall` in `gen/fixes.ts`, every street whose name ends in Mall) carry no road lines and no painted curbs. The street props give them bollards at the ends, benches and bike racks instead of car signs.

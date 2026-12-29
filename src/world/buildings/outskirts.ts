@@ -11,7 +11,7 @@ const AXIS = .663, ROW = 84, BLOCK = 190, REACH = 470, SEG = 640, C = Math.cos(A
 export const SEEN = 1500;
 const rnd = (i: number, j: number, k: number) => { let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263) ^ Math.imul(k, 1274126177); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** Linear colours. */
-const WALLS = [[.36, .33, .27], [.3, .25, .18], [.19, .2, .19], [.15, .18, .22], [.38, .33, .24], [.23, .26, .2], [.42, .4, .36]], WHITE = [.44, .43, .4], DRIVE = [.24, .235, .22], DOORS = [[.1, .05, .03], [.16, .03, .025], [.03, .05, .09], [.05, .05, .05]], ROOFS = [[.13, .12, .11], [.18, .16, .14], [.21, .105, .07], [.1, .1, .105], [.16, .13, .1]], ROAD = [.105, .105, .108];
+const WALLS = [[.36, .33, .27], [.3, .25, .18], [.19, .2, .19], [.15, .18, .22], [.38, .33, .24], [.23, .26, .2], [.42, .4, .36]], WHITE = [.44, .43, .4], DRIVE = [.24, .235, .22], DOORS = [[.1, .05, .03], [.16, .03, .025], [.03, .05, .09], [.05, .05, .05]], ROOFS = [[.075, .07, .065], [.11, .098, .085], [.17, .075, .045], [.055, .055, .06], [.095, .075, .058]], ROAD = [.105, .105, .108];
 type V = [number, number, number];
 
 export interface Piece { x: number; z: number; position: Float32Array; normal: Int8Array; color: Uint8Array; index: Uint32Array }

@@ -30,6 +30,8 @@ Generated assets are in `public/assets/landmarks/`; the scripts are in `tools/as
 - The inner court is paved by `paving()` in `court.ts`, `LAID` = 0.10 m above the terrain, with its own collider and openings at the eight planted circles. The ground system still draws dry open ground and brick paths underneath, and its longer blades can reach through. It should plant and draw nothing inside this outline (x, z), except in the circles (map areas of kind `wood`): (-126.18, -57.24), (45.60, -11.34), (26.44, 60.35), (-145.33, 14.45).
 - In the Quad, wall ends that meet in an inward corner need a return of one wall thickness (`T`) on the walkway side, see `arcadeWall`.
 - The balustrades follow the `wall` lines of the map. The props system also draws a plain stone wall there; the balustrade sits on its outer face.
+- What photos show and the model must keep: the church front has plain sandstone with four small mosaics between the arches, and the great mosaic starts above the windows; the arcade floors are dark slate and light stone on the diagonal; the tower is pale, almost without visible windows, with three thin grooves on each side (`b.gain` brightens its stone).
+- `libraryCourt()` in `library.ts` is the round court with the bowl fountain. It uses no material of its own: the water is polished stone in the colour of a pool. The ground paves the circle (`library court` in `ground/gen/fixes.ts`) and leaves the fountain out (`MODELLED` in `ground/gen/areas.ts`).
 
 ## Checking
 

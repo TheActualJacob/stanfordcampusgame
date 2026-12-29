@@ -24,6 +24,8 @@ Vertex attributes are listed in the header of that file. Near walls and the mid 
 
 `outskirts.ts` draws the houses and road ends past the north and east border: about 60,000 triangles in 30 meshes with the material of the far level, shown within 1.5 km. They have no colliders and are not counted in `stats()`.
 
+`RESIDENCE` in `styles.ts` lists halls of residence that the map files under other uses. They get cream stucco under tiles instead of rough stone; `ARCHED` ones have round windows. In `outskirts.ts` only the first rows (60 m) have windows of their own, the garage wings reach to 110 m.
+
 ## Tuning
 
 - `LOOK` in `buildings/materials.ts`: `weather` (dirt), `glass` (reflectance of homes and of other buildings), `lamps` (night interiors).

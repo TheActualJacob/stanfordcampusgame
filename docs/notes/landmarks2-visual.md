@@ -32,6 +32,7 @@ The shared parts are in `kit/`: `builder.ts` (geometry per material), `arch.ts` 
 - Pool levels must match `waterAt()` of the ground system: 27.403 m at the engineering fountain, 25.67 m at Memorial Hall.
 - University Avenue passes under the station's platforms, and so does the old foot tunnel. What stands above either may reach at most .72 m below the platform, or it shows in the ceiling: `platform(..., .72)` for those stretches. Heights come from `hAt`, which gives the ground above an underpass. A test drives every public road near a site.
 - Signs are plain and invented. Do not add donor names, team marks or university marks.
+- Seen in photos: the bookstore's tile roof is nearly as high as its wall; the beds around the auditorium's fountain are ground cover with a knee-high hedge, without flowers.
 
 ## Tuning
 

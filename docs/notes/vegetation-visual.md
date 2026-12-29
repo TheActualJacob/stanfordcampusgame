@@ -52,6 +52,8 @@ In `place.ts`: `VIEWS` are lines of sight to landmarks that no crown may enter. 
 
 `DOORS` in `place.ts` keeps plants out of the camera's way in front of every door in `src/interiors/doors.ts`; after moving or adding a door, run `node tools/bake/veg.mjs`. Trees past the border (`outside.ts`, about 12,000) are made when the page loads and are not in `veg.bin`; the cell grid therefore starts at `X0`, `Z0`, not at the corner of the world.
 
+Near the end of `place.ts` stands a short list of trees that everybody knows from photos: the palms at Computer Science and the dark conifer beside the museum. The plants of one hedge share one tone (`tone` in `put`), otherwise a hedge looks like a patchwork.
+
 ## Tuning
 
 - `window.__veg.look`: x light through leaves, y leaf sheen, z crown darkening (0 = flat), w alpha cut of far cards.
