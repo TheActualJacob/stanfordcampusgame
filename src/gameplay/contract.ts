@@ -17,5 +17,6 @@ export interface GliderApi {
   /** Hand the pack over for a job, or take it back. Does nothing to a pack the player owns. */ lend?(on: boolean): void;
 }
 declare module '../core/types' {
+  interface InteriorsApi { /** Where a named thing stands inside a room, in world coordinates, or null if the room or the thing does not exist. Names are listed in docs/notes/gameplay.md. */ spot?(room: string, name: string): THREE.Vector3 | null }
   interface PlayerApi { /** Disc golf flight. */ disc?: DiscApi; /** Paraglider. */ glider?: GliderApi }
 }

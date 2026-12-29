@@ -8,7 +8,12 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 |---|---|---|
 | Story | `story/act1-3.ts` | 14 missions in three acts, with an ending choice in the last one. Cast in `story/cast.ts`, people who stand around and offer work in `story/givers.ts` |
 | Mission engine | `engine/` | Scripts are async functions split into stages. Each stage is a checkpoint: failing offers a retry from there |
-| Side work | `activities/` | Delivery shift, two shuttle lines, golf-cart taxi, bike recovery, stunt session, fountain hopping, six races, five bike trials |
+| Side work | `activities/` | Delivery shift, two shuttle lines, golf-cart taxi, bike recovery, stunt session, six races, five bike trials, "Handle with care", food truck rush, tour guide |
+| Harmless fun | `fountains.ts`, `pranks.ts`, `lostfound.ts`, `campuslife.ts` in `activities/` | Ten fountains in order while dripping, eight pranks with a tidy-up bonus, six lost things with clues, eight campus events with a crowd and a job each |
+| Waiting for their part | `discgolf.ts`, `glider.ts`, `album.ts` in `activities/` | Eighteen holes with a scorecard, landing targets and air mail, eighty photo goals. The album is on, because the camera exists |
+| Collections | `activities/collections.ts` | Stickers, room, outfits, vehicles driven, acorns, fountains, gold medals; on the phone and on the shelf at home |
+| Animals | `wildlife.ts` | Fifteen kinds by ground and hour, at most seven near the player, all known to the camera |
+| Rooms | `town/inside.ts` | Menus at named points inside buildings, see below |
 | Collecting | `activities/finds.ts` | 50 golden acorns, photo spots, fountains |
 | Daily jobs | `activities/daily.ts` | Three a day, picked from the date, so everybody gets the same ones |
 | Town | `town/` | Five homes and three ventures (`economy/property.ts`), mechanic, spray shop, clothes, gadgets, food, garage and valet |
@@ -62,9 +67,9 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 
 ## Decisions
 
-- Start markers keep at least 8 m from each other and from every spot the story uses. The player module gives the button to the **nearest** prompt and ignores `priority`, so two prompts in one place would hide one of them. If someone takes over the player module, honour `priority`.
+- Start markers keep at least 8 m from each other and from every spot the story uses, so two prompts never compete.
 - Homes and shops hide their prompt while a mission is waiting for the button next to them.
-- The player module holds the brake down while the player is locked. With the real vehicles that reverses a standing car, so `index.ts` puts the handbrake on instead. If the player module changes that, delete those two lines.
+- **Calm mode** (`g.settings.calm`): no trouble starts and nobody comes after the player. Escapes become a rush to a place across campus, the ice cream escort has no couriers but melts, faster while the truck waits, and people the player has to catch up with drive gently and cannot get away. `m.calm` and `m.rush()` in `engine/steps.ts`.
 - Drivers in missions ask `g.ai` first. If the vehicle has not moved after 2.5 s, a small built-in path follower takes over, so no mission can hang on a jammed car or on the AI stub.
 - A stolen vehicle sells for scrap value, at most $220. Otherwise theft would beat every job.
 - Being knocked out by another player costs nothing and keeps the mission (asked for in the net notes).
@@ -82,6 +87,36 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
 - Conversations are always filmed from one side, so nobody swaps places on screen. Back skips a scene.
 - No firearms anywhere.
+
+## What gameplay expects from others
+
+### Rooms
+
+Gameplay owns the street prompt of every room in this table. It appears, or changes to "go in", as soon as the room exists, and calls `g.interiors.enter(id)`. So please register the room under this id, put its door at this position, and add no prompt of your own there.
+
+Inside, gameplay asks `g.interiors.spot?.(id, name)` for the points in the last column (world coordinates, or `null`) and puts its own prompts there, with a radius of 1.8 m. A room counts as built when its first point exists. `src/gameplay/contract.ts` declares `spot`; `src/gameplay/town/inside.ts` says what each point does.
+
+| Id | Room | Door x, z, heading | Points |
+|---|---|---|---|
+| `home-wilbur` | Wilbur double | 606.7, 338.5, 1.82 | `bed`, `wardrobe`, `shelf`, `desk` |
+| `home-hill` | Faculty house on the hill | 510.5, 1299.3, -1.84 | `bed`, `wardrobe`, `shelf`, `desk` |
+| `office` | Farm Run | 77.3, 508.3, -1.22 | `board`, `dot`, `shelf` |
+| `cafe` | The café | -133.2, 379.3, -0.34 | `counter` |
+| `shop-clothes` | Bookstore: clothes | 106.4, 334.5, -2.16 | `counter`, `mirror` |
+| `shop-gadgets` | Machine shop | -148.0, 255.8, -1.28 | `counter` |
+| `library` | The reading room | 50.7, 73.8, -0.62 | `seat`, `desk` |
+| `tower` | The tower | 239.6, -56.4, 1.49 | `view` |
+| `garage` | Garage | -1144.1, -511.0, 0.96 | `desk` |
+
+What the points do: `bed` sleeps and saves, `wardrobe`, `mirror` and the clothes `counter` open the outfits, `shelf` opens the collections, `desk` saves at home, lists vehicles in the garage and starts lost and found in the library, `board` lists jobs, `dot` starts a delivery shift, `seat` reads for two hours, `view` is the deck of the tower. The exit is yours.
+
+Nice to have: a place for each earned thing of the `room` set (`ROOM` in `collections.ts`, sixteen ids). `g.ui.feed('collections')` or `gp.collections.set('room')` says which are owned.
+
+### Disc, glider, camera
+
+`src/gameplay/contract.ts` declares what gameplay looks for: `g.player.disc` (`ready`, `onThrow`, `onRest`, `wind`) and `g.player.glider` (`active`, `lend`). If the real calls differ, only `discgolf.ts` and `glider.ts` need a small change. The camera is used through the `photo` event and `g.gadgets.photo.add`.
+
+A photo goal counts from 25 points. Goals that a photo fulfils are added to the event's `subjects`, so the album on the phone files them.
 
 ## Contracts
 
