@@ -22,7 +22,7 @@ export const LINK = {
 
 export const SESSION = {
   /** join() gives up after this long without a host answering. */
-  joinTimeout: 25_000,
+  joinTimeout: 20_000,
   /** The k-th candidate waits k times this before taking over as host. */
   electionStep: 2500,
   /** An unresponsive (sleeping) host keeps the role this long. */
