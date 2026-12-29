@@ -1,4 +1,6 @@
 import type { SystemFactory } from '../core/types';
-/** PLACEHOLDER: replaced by the owning system. */
-const factory: SystemFactory = () => ({ id: 'ai' });
+import { Ai } from './ai';
+
+/** Traffic, pedestrians and campus safety. Installs g.ai and g.wanted. */
+const factory: SystemFactory = g => new Ai(g);
 export default factory;
