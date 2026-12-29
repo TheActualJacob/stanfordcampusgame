@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry'; import { ShaderGate } from './shaders'; import { packWith } from './squeeze'; import { tighten } from './tight';
 import type { Game, GameState, System, Settings } from './types';
 
+/** Steps of the start, for tools and the browser's performance view. */
+const mark = (step: string) => performance.mark('boot: ' + step);
+
 /**
  * Boots the game. URL params (dev): sys=a,b (only these systems) · no=a,b (skip) · auto=1 (skip menu) · at=x,z[,heading] (start position)
  * · tod=0..24 · weather=clear|cloudy|fog|rain · q=low|medium|high|ultra · cam=x,y,z,yawDeg,pitchDeg (fixed free camera, y relative to terrain) · fly=1 (WASD free-fly) · nohud=1
@@ -19,13 +22,13 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   g.setState = (s: GameState) => { if (s === g.state) return; const from = g.state; g.state = s; g.events.emit('state', { from, to: s }); };
   g.render = () => g.renderer.render(g.scene, g.camera);
   const frac = new Map<string, number>(); g.loading = { frac: 0, label: '', report(id, f, label) { frac.set(id, f); let s = 0; for (const v of frac.values()) s += v; this.frac = s / frac.size; if (label) this.label = label; onProgress(this.frac, this.label); } };
-  g.loading.report('map', 0, 'Surveying campus'); g.map = await MapData.load(g.assets.base + 'world/', f => g.loading.report('map', f)); g.physics = new Physics(); await g.physics.init(g.map); installStubs(g);
+  g.loading.report('map', 0, 'Surveying campus'); mark('begin'); g.map = await MapData.load(g.assets.base + 'world/', f => g.loading.report('map', f)); mark('map'); g.physics = new Physics(); await g.physics.init(g.map); mark('physics'); installStubs(g);
   const at = params.get('at')?.split(',').map(Number) ?? [28, -238, 1.84]; g.focus.set(at[0], g.map.height(at[0], at[1]), at[1]);
   const want = SYSTEMS.filter(s => (!only || only.includes(s.id)) && !no.includes(s.id)); for (const s of want) frac.set(s.id, 0);
   const mods = await Promise.all(want.map(s => s.load().then(m => ({ s, m }), e => { console.error(`[system ${s.id}] failed to load`, e); return null; })));
-  const list: System[] = []; for (const x of mods) if (x) try { const sys = x.m.default(g); list.push(sys); g.systems.set(x.s.id, sys); } catch (e) { console.error(`[system ${x.s.id}] factory failed`, e); }
-  await Promise.all(list.map(async s => { try { await s.init?.(); } catch (e) { console.error(`[system ${s.id}] init failed`, e); } g.loading.report(s.id, 1); }));
-  for (const s of list) try { s.start?.(); } catch (e) { console.error(`[system ${s.id}] start failed`, e); }
+  mark('modules'); const list: System[] = []; for (const x of mods) if (x) try { const sys = x.m.default(g); list.push(sys); g.systems.set(x.s.id, sys); } catch (e) { console.error(`[system ${x.s.id}] factory failed`, e); }
+  mark('factories'); await Promise.all(list.map(async s => { try { await s.init?.(); } catch (e) { console.error(`[system ${s.id}] init failed`, e); } mark('init ' + s.id); g.loading.report(s.id, 1); }));
+  for (const s of list) { try { s.start?.(); } catch (e) { console.error(`[system ${s.id}] start failed`, e); } mark('start ' + s.id); }
   if (!g.systems.has('env')) { g.scene.background = new THREE.Color(0x9fc4e8); g.scene.fog = new THREE.Fog(0x9fc4e8, 400, 3500); const sun = new THREE.DirectionalLight(0xfff2dd, 3); sun.position.set(400, 800, 300); g.scene.add(sun, new THREE.HemisphereLight(0xbfd8ff, 0x8a7a5a, 1.4)); g.renderer.toneMapping = THREE.ACESFilmicToneMapping; }
   const tod = params.get('tod'); if (tod) g.env.setTod(+tod); const w = params.get('weather'); if (w) g.env.setWeather(w as any, 0);
   // dev cameras
@@ -46,5 +49,5 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   // Keep the loading screen up until everything in the first view, and everything handed to shaders.warm(), can be drawn (at most 30 s).
   await new Promise<void>(done => { const t0 = performance.now(); let clean = 0, most = 1; let handed = false; const check = () => { if (!handed && g.time.frame > 2) { handed = true; gate.warmScene(); } if (g.time.frame > 1) gate.start(g.camera, (g.env as any).sceneTarget ?? null); const left = gate.settle() + gate.skipped; most = Math.max(most, left); g.loading.report('shaders', 1 - left / most, 'Mixing paint'); clean = handed && left === 0 ? clean + 1 : 0; if (clean >= 3 || performance.now() - t0 > 30000 || document.hidden) done(); else setTimeout(check, 30); }; check(); });
   g.loading.report('shaders', 1); gate.loading = false; gate.budget = 6;
-  (window as any).__ready = true; return g;
+  mark('ready'); (window as any).__ready = true; return g;
 }

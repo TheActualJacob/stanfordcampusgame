@@ -22,6 +22,8 @@ Patterns are computed from metres, so nothing repeats. Photographs only add grai
 
 Vertex attributes are listed in the header of that file. Near walls and the mid facade run the same wall function on the same attributes. Paired windows are one cell with a post in the middle (bit 128 of the window flags, `fr_fold` in the mid shader). Near glass and mid windows run the same room function and use the same random number, so lights and curtains stay the same when the level changes. The far level guesses storeys from the world position.
 
+`outskirts.ts` draws the houses and road ends past the north and east border: about 60,000 triangles in 30 meshes with the material of the far level, shown within 1.5 km. They have no colliders and are not counted in `stats()`.
+
 ## Tuning
 
 - `LOOK` in `buildings/materials.ts`: `weather` (dirt), `glass` (reflectance of homes and of other buildings), `lamps` (night interiors).

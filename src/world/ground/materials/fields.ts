@@ -49,9 +49,10 @@ export class Fields {
   private small = new THREE.WebGLRenderTarget(COARSE, COARSE, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); private copyScene = new THREE.Scene(); private copy: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
   constructor(private g: Game, private net: Net, private height: THREE.Texture, splat: THREE.Texture) {
-    this.cover = new THREE.WebGLRenderTarget(COVER_RES, COVER_RES, { samples: 4 /* coverage at the borders gives their place to a few centimetres */, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.cover.texture.anisotropy = 4;
-    this.ways = new THREE.WebGLRenderTarget(WAYS_RES, WAYS_RES, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.kerb = new THREE.WebGLRenderTarget(KERB_RES, KERB_RES, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.cover = new THREE.WebGLRenderTarget(COVER_RES, COVER_RES, { samples: g.settings.quality === 'low' ? 2 : 4 /* coverage at the borders gives their place to a few centimetres */, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); this.cover.texture.anisotropy = 4;
+    const z = WAYS_RES === KERB_RES ? new THREE.DepthTexture(WAYS_RES, WAYS_RES, THREE.UnsignedIntType) : undefined; // only needed while one of them is drawn, so they share it
+    this.ways = new THREE.WebGLRenderTarget(WAYS_RES, WAYS_RES, { depthTexture: z, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.kerb = new THREE.WebGLRenderTarget(KERB_RES, KERB_RES, { depthTexture: z, type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const flat = { side: THREE.DoubleSide, depthTest: false, depthWrite: false } as const;
     this.wallMat = new THREE.ShaderMaterial({ ...flat, uniforms: { uRect: this.coverRect }, vertexShader: WALL_VERT, fragmentShader: WALL_FRAG, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor, blendEquation: THREE.AddEquation, blendEquationAlpha: THREE.MaxEquation });
     this.fillMat = new THREE.ShaderMaterial({ ...flat, uniforms: { uRect: this.coverRect }, vertexShader: 'uniform vec4 uRect; void main() { gl_Position = vec4((position.xz - uRect.xy) * uRect.z * 2. - 1., 0., 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(0., 0., 0., 1.); }', transparent: true, blending: THREE.NoBlending });
