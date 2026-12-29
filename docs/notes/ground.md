@@ -7,7 +7,7 @@ Everything lives in `src/world/ground/`. Installs `g.ground`. No shared file was
 | Part | File |
 |---|---|
 | System: streaming, levels of detail, colliders, `g.ground` | `index.ts` |
-| Worker pool and worker | `pool.ts`, `worker.ts` |
+| Worker pool and worker; the slim map they work from | `pool.ts`, `worker.ts`, `gen/slim.ts` |
 | `surfaceAt`, `waterAt` | `query.ts` |
 | Looks, see `ground-visual.md` | `materials.ts`, `materials/`, `grass/` |
 | Road graph → streets, junction corners, sidewalks, ramps | `gen/net.ts` |
@@ -21,6 +21,10 @@ Everything lives in `src/world/ground/`. Installs `g.ground`. No shared file was
 | Checker used by the tests, SVG plotter | `debug/check.ts`, `debug/plot.ts` |
 
 Three levels: full detail on the 4 m physics grid with colliders (radius 225 m at `high`), the same surfaces on a 16 m grid without curbs or markings (1 km), and one 32 m sheet for the whole map plus a ring of made-up hills and bay beyond the border. Skirts hide the seams between levels.
+
+The workers never load the map. The main thread packs what the generator needs into flat arrays (`packMap`, about 12 MB) and hands them over. Something new that the generator reads from the map must be added to `gen/slim.ts`; `tests/ground.slim.test.ts` compares chunks made from both maps. There are two workers, one on machines with little memory or few cores or a touch screen, and one goes when nothing was asked for 12 s.
+
+A chunk always arrives: after an error another worker tries, then the main thread, and at last it comes as bare terrain (`plainChunk`). A worker that stays silent for 30 s is replaced by the others.
 
 The generator is pure: `generateChunk(makeSource(map), chunkAt(i, j), lod)` gives typed arrays per material slot, in Node or in a worker.
 

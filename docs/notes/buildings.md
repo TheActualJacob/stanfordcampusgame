@@ -10,7 +10,7 @@ Turns the baked footprints into detailed, individually shaped buildings at runti
 - **Volumes** give every larger building its own outline: entrance bays with arches or columns, corner pavilions, stair towers, lean-to arcades, window bays, oriels, dormers, chimneys, cupolas, clerestory halls, service shafts, church towers, mission gables, terraces with balustrades. See "How a building is put together".
 - **Window rhythm** changes along a facade: end bays, centre bays, stair windows over several storeys, blank bays, pairs, triples, another ground floor, another top floor.
 - **Levels.** Near: up to 6 draw calls per 128 m tile, full relief. Mid: 2 draw calls per chunk, windows drawn in the shader, all projecting parts in plain form. Far: the whole map in 1 draw call, with towers and plant rooms of large buildings. Every quarter of a chunk shows exactly one level.
-- **Colliders** are trimeshes within 330 m. You can stand on roofs, balconies, terraces, porches and landings, climb the outside stairs, and walk through arcades and entrance bays.
+- **Colliders** are trimeshes within 330 m. You can stand on roofs, balconies, terraces, porches and landings, and walk through arcades and entrance bays.
 - **Landmarks.** Ids in `g.landmarks.replaces` disappear with their parts, in every level and in the colliders, also when the list grows later.
 - Same map and skip list give the same bytes on every client.
 
@@ -23,7 +23,7 @@ Turns the baked footprints into detailed, individually shaped buildings at runti
 | Site | `site.ts` | clean outline, ground line, party walls, street side, front door |
 | Style | `styles.ts`, `rhythm.ts` | materials, sizes, ornament; which windows go where |
 | Roof | `roof.ts`, `skeleton.ts` | main roof |
-| Volumes | `massing.ts` | what stands in front of, on and in the main body; checked against neighbours, streets, slopes and roof planes |
+| Volumes | `massing.ts` | what stands in front of, on and in the main body; checked against neighbours, roads, paths, trees, slopes and roof planes |
 | Facade | `facade.ts` | storeys, bays, doors, openings |
 | Drawing | `volume.ts`, `openings.ts`, `details.ts`, `rooftop.ts`, `signs.ts` | geometry for each level |
 
@@ -79,7 +79,7 @@ Near meshes do not cast. Each tile has one more mesh, `buildings-cast-<tile>`, w
 - `roof`: every footprint is covered exactly once by the skeleton, checked by independent point sampling.
 - `near`: finite, front-facing, closed shell, roof covers the footprint within 2 % and stays inside it plus eaves.
 - `levels`: measured height of the main body, walls without gaps, time, memory, determinism.
-- `parts`: near, mid and the shadow hull have the same outline (every second or third building), light gets into arcades, far keeps the skyline, every near window exists in the mid grid with the same lamp, zones tile the walls, volumes stay in bounds, doors stay free, porches can be walked under and stood on.
+- `parts`: near, mid and the shadow hull have the same outline (every second or third building), light gets into arcades, far keeps the skyline, every near window exists in the mid grid with the same lamp, zones tile the walls, volumes stay in bounds and off roads and trees, doors stay free, porches can be walked under and stood on.
 - `runtime`: budget of all levels together, one level per tile, landmark skipping, colliders created and freed, doors (every 7th building).
 - `export`: one OBJ per style. `OBJ=1 npx vitest run tests/buildings.export` writes them to `shots/buildings/` (not committed).
 
@@ -102,6 +102,8 @@ Near meshes do not cast. Each tile has one more mesh, `buildings-cast-<tile>`, w
 
 ## Known gaps
 
+- Outside stairs have ramp colliders of about 38 degrees; nobody has climbed them with the player yet.
+- The frame time of buildings was measured once (downtown, `high`) and the noise was larger than the effect.
 - 116 of 10,623 buildings that should have a main door have none, mostly on steep slopes where the wall is too low for one.
 - Parking structures have open decks but no ramps, and cannot be driven into.
 - Awnings, signs, brackets, dormers and window bays above the ground have no colliders.

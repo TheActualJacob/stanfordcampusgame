@@ -7,13 +7,22 @@ Realistic people with one shared skeleton (64 bones), one animation pack and thr
 
 - `index.ts` lists, per-frame budget, level of detail, loading. `person.ts` the `Character`. `boarding.ts` walking to a door, climbing in and out.
 - `body/motor.ts` capsule movement: full controller near the player, cheap ground following elsewhere. Kerbs and stairs up to 0.44 m use our own step-up; Rapier's stepping stops below a brisk walk.
-- `body/ragdoll.ts` eleven parts, joints with muscle tone set on velocities. At most 7 at once, the calmest one freezes first. Further than 90 m a falling clip is used.
-- `anim/animator.ts` gaits matched to speed, foot planting and foot IK, lean, look-at, blinking, action layers (`anim/actions.ts`), get-up from back and front.
+- `body/evade.ts` getting out of the way: `dodge(dir, 'step' | 'dive')` and the tumble that `knock()` gives everybody except players. It moves the capsule itself, slides it off an approaching bumper, and never lets anybody end under a car.
+- `body/ragdoll.ts` eleven parts, joints with muscle tone set on velocities. Only for players (falls, crashes, bailing out). At most 7 at once, the calmest one freezes first. Further than 90 m a falling clip is used.
+- `anim/animator.ts` gaits matched to speed, foot planting and foot IK, lean, look-at, blinking, action layers (`anim/actions.ts`), get-up from back and front, the dives and rolls (`stunt`), sitting out of breath (`spent`).
+- `anim/gestures.ts` poses made in code: high five, annoyed, photo, study, carry, glide, kite, bow, shrug. `anim/climb.ts` vault, mantle and climb, with hands and feet on the real edge from `c.data.climb`.
 - `anim/seat.ts` seated and riding poses built from contact points (wheel, bars, pedals, deck), so they fit any vehicle spec.
-- `render/crowd.ts` + `shader.ts` skinning from one bone texture, instanced per person model. `render/strollers.ts` distant walkers. `render/extras.ts` contact shadows, phone, cup. `render/preview.ts` one person for menus.
+- `render/crowd.ts` + `shader.ts` skinning from one bone texture, instanced per person model. `render/strollers.ts` distant walkers. `render/extras.ts` contact shadows, phone, cup, book, box. `render/preview.ts` one person for menus.
 - `looks.ts` all outfits: base model, colours, tags, price, chance.
 - `tools/assets/characters/` bakes everything: `fetch.mjs`, `people.mjs [ids]`, `anims.mjs`, `rest.mjs`.
 - Lab page: `/dev/characters.html`.
+
+## Nobody gets hurt
+
+- `dodge(dir, how)` returns false when the person cannot do it (in the air, seated, down, swimming, climbing, getting up). A dive is 2.2 m clear after 0.6 s, a step 1 m. The caller emits `dodged`, because only the caller knows the vehicle and the gap.
+- `knock()` on anybody but a player: thrown to the side of the car, one or two rolls, standing within 1.5 s, dusts off, then `annoyed`.
+- `punch` plays a wave and `kick` a low ball kick. The names stay for old callers.
+- Health of anybody but a player never drops below 1. A player at 0 sits down and catches their breath; `ko` is still sent, and gameplay decides where they get up. `c.data.dizzy` shows the same pose for a moment after a long fall.
 
 ## Numbers
 

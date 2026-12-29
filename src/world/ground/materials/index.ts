@@ -28,6 +28,9 @@ const LAND = `uniform sampler2D gSplat; uniform sampler2D gAerial;\n${body.LAND_
 /** Out to how many metres surfaces have normal maps, and how many texture copies hide the tiling. */
 const DETAIL = { low: [0, 1], medium: [13, 2], high: [20, 2], ultra: [40, 2] } as const;
 
+/** Surfaces without any gloss while they are dry. */
+const DULL = new Set<string>(['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel', 'distant']);
+
 function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, number], uniforms: Uniforms, o: Options): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, ...o.params }); m.name = `ground:${layer}`; m.defines = { ...m.defines, G_TAPS: taps, G_FINE: Math.max(fine, 0.001).toFixed(3) };
   m.onBeforeCompile = shader => {
@@ -45,7 +48,7 @@ function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, numbe
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix) * gN);')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO; reflectedLight.directDiffuse *= mix(1., gAO, .4);');
-    if (layer !== 'water') lean(shader, true);
+    if (layer !== 'water') lean(shader, { matte: DULL.has(layer) ? 'rough' : 'never' });
   };
   m.customProgramCacheKey = () => `ground:${layer}:${taps}:${fine}`;
   return m;

@@ -20,6 +20,7 @@ export interface ChunkJob {
   key: number; /** Chunk origin: vertices are relative to it. */ ox: number; oz: number; buildings: Bld[]; /** How many buildings each quarter of the chunk has; the list is in that order. */ parts?: number[];
   /** Outer rings of other buildings nearby (map x,z, closed) with their id. */ around: { id: string; bbox: [number, number, number, number]; rings: Float32Array[]; top: number }[];
   /** x0, z0, x1, z1, half width, class per road segment. */ roads: Float32Array;
+  /** Tree trunks nearby as x, z: nothing is built onto them. */ trees: Float32Array;
   /** Pitches and tracks: stands face them. */ fields?: { x: number; z: number; r: number }[];
   /** Patch of the terrain grid. */ ground: { i0: number; j0: number; w: number; h: number; data: Float32Array };
 }

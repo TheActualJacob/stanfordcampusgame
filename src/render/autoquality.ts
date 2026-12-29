@@ -33,7 +33,7 @@ const KEEP = 21, UP = 15;
 /** Where to go after a frame at tier `now` took `ms`. */
 export function settle(now: Quality, ms: number, mp: number, cap: Quality, fell?: Quality): Quality {
   const at = (q: Quality) => ms * cost(q, mp) / cost(now, mp); if (ms > KEEP) { let q = now; while (rank(q) > 0 && at(q) > KEEP - 2) q = ORDER[rank(q) - 1]; return q; }
-  const next = ORDER[Math.min(rank(now) + 1, rank(cap))]; return rank(next) > rank(now) && at(next) < (fell === next ? UP - 3 : UP) ? next : now;
+  const next = ORDER[Math.min(rank(now) + 1, rank(cap))]; return rank(next) > rank(now) && at(next) < (fell === next ? UP - 1 : UP) ? next : now;
 }
 /** One step down when play stays slow with every saving already in use and drawing alone takes most of a frame. */
 export const relief = (now: Quality, ms: number): Quality => (ms > 16 ? ORDER[Math.max(0, rank(now) - 1)] : now);

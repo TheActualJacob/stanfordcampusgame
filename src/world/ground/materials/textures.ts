@@ -57,10 +57,16 @@ const ANISO = { low: [2, 1], medium: [2, 1], high: [4, 2], ultra: [8, 4] } as co
 export interface GroundTextures { albedo: THREE.DataArrayTexture; detail: THREE.DataArrayTexture; noise: THREE.Texture; waves: THREE.Texture; marks: THREE.Texture; aerial: THREE.Texture; splat: THREE.Texture; macro: THREE.Texture; foliage: THREE.Texture; height: THREE.DataTexture }
 export async function loadTextures(g: Game): Promise<GroundTextures> {
   const q = g.settings.quality ?? 'high', size = q === 'low' || q === 'medium' ? 512 : 1024, [colour, fine] = ANISO[q].map(a => Math.min(g.assets.maxAniso, a));
-  const load = async (p: string, plain: number[], o: { srgb?: boolean; repeat?: boolean; aniso?: number }) => { try { return await g.assets.texAsync(p, o); } catch (e) { warn(p, e); return plainTexture(plain, !!o.srgb); } };
+  // straight to the GPU, first row at v = 0; the unpacked picture (64 MB for the aerial photo) is let go at once instead of staying in memory with the texture
+  const load = async (p: string, plain: number[], o: { srgb?: boolean; repeat?: boolean; aniso: number; most?: number }) => {
+    try {
+      const r = await fetch(g.assets.url(p)); if (!r.ok) throw new Error(`status ${r.status}`); const file = await r.blob(), as = { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } as const; let image = await createImageBitmap(file, as); if (o.most && image.width > o.most) { image.close(); image = await createImageBitmap(file, { ...as, resizeWidth: o.most, resizeHeight: o.most, resizeQuality: 'high' }); }
+      const t = new THREE.Texture(image); t.flipY = false; if (o.srgb) t.colorSpace = THREE.SRGBColorSpace; if (o.repeat !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(g.assets.maxAniso, o.aniso); t.name = p; t.needsUpdate = true; g.renderer.initTexture(t); image.close(); return t;
+    } catch (e) { warn(p, e); return plainTexture(plain, !!o.srgb); }
+  };
   // the world maps are addressed by (x - x0, z - z0) / size, north at v = 0
-  const unflip = (t: THREE.Texture) => { t.flipY = false; t.needsUpdate = true; return t; }, world = async (p: string, plain: number[], srgb: boolean) => unflip(await load(p, plain, { srgb, repeat: false, aniso: 4 })), straw = [142, 127, 99, 255];
-  const [albedo, detail, marks, aerial, splat, macro, foliage] = await Promise.all([loadArray(g, '_c', size, true, colour), loadArray(g, '_n', size, false, fine), load(DIR + 'marks.webp', [0, 0, 0, 255], { aniso: colour }), world('world/ground.webp', straw, true), world(DIR + 'splat.webp', [0, 0, 0, 255], false), world(DIR + 'macro.webp', straw, true), load(DIR + 'foliage.webp', [128, 100, 70, 0], { srgb: true, repeat: false, aniso: 2 })]);
+  const world = (p: string, plain: number[], srgb: boolean, most?: number) => load(p, plain, { srgb, repeat: false, aniso: 4, most }), straw = [142, 127, 99, 255];
+  const [albedo, detail, marks, aerial, splat, macro, foliage] = await Promise.all([loadArray(g, '_c', size, true, colour), loadArray(g, '_n', size, false, fine), load(DIR + 'marks.webp', [0, 0, 0, 255], { aniso: colour }), world('world/ground.webp', straw, true, size === 512 ? 2048 : undefined), world(DIR + 'splat.webp', [0, 0, 0, 255], false), world(DIR + 'macro.webp', straw, true), load(DIR + 'foliage.webp', [128, 100, 70, 0], { srgb: true, repeat: false, aniso: 2 })]);
   const height = new THREE.DataTexture(g.map.heights as Float32Array<ArrayBuffer>, WORLD.n, WORLD.n, THREE.RedFormat, THREE.FloatType); height.needsUpdate = true;
-  return { albedo, detail, noise: noiseTexture(), waves: waveTexture(), marks: unflip(marks), aerial, splat, macro, foliage: unflip(foliage), height };
+  return { albedo, detail, noise: noiseTexture(), waves: waveTexture(), marks, aerial, splat, macro, foliage, height };
 }

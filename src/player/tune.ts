@@ -4,7 +4,7 @@ export const MOVE = {
   /** m/s² */ accel: 15, sprintAccel: 8.5, brake: 19, air: 4.5,
   /** Turn rate of the direction of travel at a walk and at a sprint, rad/s. */ turnSlow: 13, turnFast: 4.6,
   /** Seconds of sprint in a full lungful, seconds to refill, wait before refilling. */ breath: 11, refill: 6, rest: .8, jumpCost: .05,
-  jumpBuffer: .14, /** landing speed that hurts, m/s */ hurtFall: 10.5, knockFall: 13.5,
+  jumpBuffer: .14, /** landing speed that costs Cool and ends in a roll, and the speed after which the player sits there dizzy, m/s */ hurtFall: 10.5, knockFall: 13.5, /** seconds of that */ dizzy: 1.7,
 };
 export const VAULT = { /** wall height for a vault, a mantle, a climb */ min: .42, vault: 1.15, climb: 2.05, reach: .75, /** wall thicker than this is climbed onto */ thick: .95 };
 /** Empty hands. Metres: how close for a high five, a door, a wave. `clap`: seconds until the hands meet. `again`: before the same person wants another one. `thanks`: between goodwill for it. */

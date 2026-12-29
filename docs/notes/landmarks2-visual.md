@@ -43,7 +43,7 @@ The shared parts are in `kit/`: `builder.ts` (geometry per material), `arch.ts` 
 - The concert hall terrace has flower strips from the vegetation system growing through the paving.
 - A ring sculpture from the props system stands in front of the museum steps, and a tree hides part of the museum sign.
 - Trees hide the fountain in the `plaza` hero view and most of the stadium in the `stadium` one.
-- Lawns that are green and brick areas that are paved in reality follow the ground system: dry grass at Old Union, lawn by the bookstore.
+- The ground system draws dry grass in the Old Union courtyard, which is a green lawn in reality, and lawn by the bookstore where the real plaza is brick.
 - Buildings have no interiors. Walls are drawn from outside only, so a camera inside a footprint sees loose trim.
 - Downtown has one modelled building, the picture house. The rest of University Avenue is generic.
 - The footpath under the tracks at the station meets the platforms at street level.
