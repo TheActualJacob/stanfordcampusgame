@@ -32,8 +32,8 @@ function frame(op, payload) {
 }
 
 /** Server side of one WebSocket connection (RFC 6455, no extensions). */
-class Connection {
-  onBinary = () => {}; onClose = () => {}; alive = true;
+export class Connection {
+  onBinary = () => {}; /** The game protocol ignores text from clients. */ onText = () => {}; onClose = () => {}; alive = true;
   #input = Buffer.alloc(0); #parts = []; #size = 0; #op = 0; #closed = false;
   constructor(socket, head) {
     this.socket = socket; socket.setNoDelay(true); socket.setTimeout(0);
@@ -56,9 +56,15 @@ class Connection {
       if (op >= 8) { if (!fin || n > 125) return this.close(1002); if (op === OP.close) return this.close(1000); if (op === OP.ping) this.send(OP.pong, body); continue; }
       if (op === OP.more ? !this.#op : this.#op) return this.close(1002); // continuation without a start, or a new start inside one
       if (op !== OP.more) this.#op = op; this.#parts.push(body); this.#size += n;
-      if (fin) { const whole = this.#parts.length === 1 ? body : Buffer.concat(this.#parts), kind = this.#op; this.#parts = []; this.#size = 0; this.#op = 0; if (kind === OP.binary) this.onBinary(whole); }
+      if (fin) { const whole = this.#parts.length === 1 ? body : Buffer.concat(this.#parts), kind = this.#op; this.#parts = []; this.#size = 0; this.#op = 0; if (kind === OP.binary) this.onBinary(whole); else this.onText(whole.toString()); }
     }
   }
+}
+
+/** Completes the opening handshake. */
+export function accept(key, socket, head) {
+  const hash = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${hash}\r\n\r\n`); return new Connection(socket, head);
 }
 
 /** Starts a relay. Resolves with its port and a close function. `origins`: allowed page origins, empty = any. */
@@ -74,9 +80,7 @@ export function startRelay({ port = 8787, host, origins = [], limits = {} } = {}
     if (req.headers.upgrade?.toLowerCase() !== 'websocket' || !key || req.headers['sec-websocket-version'] !== '13' || !ROOM.test(room)) return refuse('400 Bad Request');
     if (origins.length && !origins.includes(req.headers.origin ?? '')) return refuse('403 Forbidden');
     if ((addresses.get(address) ?? 0) >= max.perAddress || (!rooms.has(room) && rooms.size >= max.rooms)) return refuse('503 Service Unavailable');
-    const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-    socket.write(`HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\n\r\n`);
-    enter(new Connection(socket, head), room, address);
+    enter(accept(key, socket, head), room, address);
   });
 
   function enter(c, name, address) {
