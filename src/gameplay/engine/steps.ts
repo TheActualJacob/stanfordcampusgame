@@ -1,6 +1,7 @@
 /** Everyday steps: go, enter, talk, pick up, drop off, look for, photograph, race the clock. */
 import * as THREE from 'three';
 import { MASK } from '../../core/mapdata';
+import { G as GROUP } from '../../core/physics';
 import { rng } from '../../core/rng';
 import type { Character, CharacterAction, Vehicle } from '../../core/types';
 import { angDiff, dist, headingTo, PLACES, type PlaceId, type XZ } from '../places';
@@ -97,10 +98,12 @@ export class Steps extends Scene {
   onlookers(c: XZ, n: number, acts: CharacterAction[] = ['laugh', 'photo', 'point', 'clap']): Character[] {
     return this.around(c, n, 9, 14, 'crowd').map((p, i) => { const q = this.person('crowd' + i, { name: 'Passer-by', seed: `crowd${Math.round(c.x)}:${i}` }, p), a = headingTo(p, c), stop = { x: c.x - Math.cos(a) * (3.5 + (i % 3)), z: c.z - Math.sin(a) * (3.5 + (i % 3)) }; this.walk(q, this.places.open(stop.x, stop.z) ? stop : p, { onArrive: () => { q.face(a); q.play(acts[i % acts.length], { hold: true }); } }); return q; });
   }
+  /** Is a tree, a statue or a wall within arm's reach? Only sees what physics has loaded near the player. */
+  private trunk(p: XZ): boolean { const y = this.g.map.height(p.x, p.z) + 0.9; for (let i = 0; i < 6; i++) { const a = i * 1.047; if (this.g.physics.raycast(new THREE.Vector3(p.x, y, p.z), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 1.1, GROUP.STATIC)) return true; } return false; }
   /** `n` open spots around a point, on level ground off the road, at least 3 m apart. The same seed gives the same spots. */
   around(c: XZ, n: number, near: number, far: number, seed: string): XZ[] {
     const { map } = this.g, r = rng(`${seed}:${Math.round(c.x)},${Math.round(c.z)}`), h = map.height(c.x, c.z), out: XZ[] = [];
-    for (let i = 0; out.length < n && i < n * 40; i++) { const wide = i > n * 20 ? 1.5 : 1, a = r() * Math.PI * 2, d = near + (far * wide - near) * r(), p = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d }; if (this.places.open(p.x, p.z, 1.2) && Math.abs(map.height(p.x, p.z) - h) < 2.5 && !map.onEdge(p.x, p.z, MASK.street, 0.5) && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, b]) => !map.areasAt(p.x + a, p.z + b).some(q => /water|pool|fountain/.test(q.kind))) && playful(map, p, 12) && out.every(q => dist(q, p) > 3)) out.push(p); }
+    for (let i = 0; out.length < n && i < n * 40; i++) { const wide = i > n * 20 ? 1.5 : 1, a = r() * Math.PI * 2, d = near + (far * wide - near) * r(), p = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d }; if (this.places.open(p.x, p.z, 1.2) && !this.trunk(p) && Math.abs(map.height(p.x, p.z) - h) < 2.5 && !map.onEdge(p.x, p.z, MASK.street, 0.5) && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, b]) => !map.areasAt(p.x + a, p.z + b).some(q => /water|pool|fountain/.test(q.kind))) && playful(map, p, 12) && out.every(q => dist(q, p) > 3)) out.push(p); }
     while (out.length < n) { const a = (out.length / n) * Math.PI * 2; out.push(this.places.nearFoot(c.x + Math.cos(a) * near, c.z + Math.sin(a) * near)); } return out;
   }
 

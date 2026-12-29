@@ -36,7 +36,7 @@ export class Wildlife {
   likes(s: Species, p: XZ): boolean { const { map } = this.g; if (isQuiet(p.x, p.z, 20) || (s.near && !s.near.at.some(q => dist(q, p) < s.near!.r))) return false; if (s.on && !map.areasAt(p.x, p.z).some(a => s.on!.test(a.kind))) return false; return !!s.up || (this.places.open(p.x, p.z, 1) && !map.onEdge(p.x, p.z, MASK.drive, 1)); }
   private rnd() { this.n = (this.n * 1103515245 + 12345) & 0x7fffffff; return (this.n / 0x7fffffff + Math.random()) % 1; }
   spawn(s: Species, p: XZ): Animal {
-    const o = makeThing(s.kind, { tint: s.tint }); o.scale.setScalar(s.scale); this.g.scene.add(o); const a: Animal = { s, o, home: { ...p }, goal: { ...p }, h: this.rnd() * 6.28, t: this.rnd() * 20, wait: 1, run: false, off: () => {} }, half = (s.kind === 'deer' ? 0.9 : s.kind === 'egret' ? 0.7 : 0.18) * s.scale; this.place(a, p.x, p.z);
+    const o = makeThing(s.kind, { tint: s.tint }); o.scale.setScalar(s.scale); this.g.scene.add(o); const a: Animal = { s, o, home: { ...p }, goal: { ...p }, h: this.rnd() * 6.28, t: this.rnd() * 20, wait: 1, run: false, off: () => {} }, half = (s.kind === 'deer' ? 0.9 : s.kind === 'egret' ? 0.7 : 0.18) * s.scale; this.place(a, p.x, p.z); if (s.kind === 'bird' && !s.up) for (const w of o.children.slice(-2)) w.visible = false; // folded on the ground
     a.off = this.g.gadgets.photo?.add({ id: 'animal:' + s.id, kind: 'animal', name: s.name, h: half, w: half * 1.3, rare: s.rare, at: out => out.copy(o.position).setY(o.position.y + half) }) ?? a.off; this.all.push(a); return a;
   }
   private place(a: Animal, x: number, z: number, y = 0) { a.o.position.set(x, this.g.map.height(x, z) + y, z); a.o.rotation.y = -a.h; }

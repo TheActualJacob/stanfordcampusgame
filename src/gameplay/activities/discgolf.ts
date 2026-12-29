@@ -1,4 +1,4 @@
-/** Eighteen holes of disc golf around the Oval and the lawns behind the museum. The flight comes from `g.player.disc`; this is the course, the rules and the card. */
+/** Eighteen holes of disc golf on and around the Oval. The flight comes from `g.player.disc`; this is the course, the rules and the card. */
 import * as THREE from 'three';
 import type { DiscApi } from '../contract';
 import type { Mission } from '../engine/pursuit';
@@ -6,11 +6,11 @@ import type { Kit } from '../engine/scene';
 import { stage, type ScriptDef } from '../engine/types';
 import { dist, headingTo, type XZ } from '../places';
 
-/** tee x z, basket x z. Found by a search over the map: lawns only, clear lines, no quiet places, short walks, back where it began. */
+/** tee x z, basket x z. Found by a search over the map and every planted tree: lawns only, at most one trunk near a line, no quiet places, short walks, back where it began. */
 const HOLES: [number, number, number, number, string][] = [
-  [-2, -262, 53, -218, 'Office Hours'], [42, -207, -68, -196, 'Syllabus Week'], [-79, -207, -68, -262, 'Drop Deadline'], [-79, -273, -35, -383, 'Long Reading List'], [-24, -394, 9, -471, 'Peer Pressure'], [31, -471, 141, -471, 'Straight A'],
-  [152, -449, 163, -515, 'Pop Quiz'], [152, -504, 9, -537, 'The Dissertation'], [-13, -537, 64, -537, 'Museum Voice'], [53, -526, -24, -504, 'Guest Lecture'], [-35, -493, -90, -383, 'Prerequisite'], [-68, -394, -68, -328, 'Free Lunch'],
-  [-90, -328, -123, -207, 'Group Project'], [-112, -229, -68, -152, 'Extra Credit'], [-57, -163, 9, -141, 'Grade Curve'], [31, -141, 141, -240, 'All-Nighter'], [130, -229, 75, -163, 'Late Submission'], [64, -174, 108, -262, 'Commencement'],
+  [21, -319, 30, -265, 'Office Hours'], [21, -283, 3, -202, 'Syllabus Week'], [12, -220, 57, -220, 'Drop Deadline'], [57, -238, 39, -346, 'Long Reading List'], [48, -355, 30, -427, 'Peer Pressure'], [12, -427, -78, -382, 'Straight A'],
+  [-87, -391, -96, -328, 'Pop Quiz'], [-96, -346, -132, -220, 'The Dissertation'], [-123, -229, -78, -292, 'Museum Voice'], [-87, -301, -51, -364, 'Guest Lecture'], [-42, -355, -96, -256, 'Prerequisite'], [-87, -265, -96, -202, 'Free Lunch'],
+  [-78, -202, -195, -202, 'Group Project'], [-204, -193, -123, -175, 'Extra Credit'], [-105, -175, -51, -166, 'Grade Curve'], [-69, -166, 84, -166, 'All-Nighter'], [66, -175, 102, -274, 'Late Submission'], [75, -283, 57, -382, 'Commencement'],
 ];
 export interface Hole { tee: XZ; basket: XZ; metres: number; par: number; name: string }
 export const COURSE: Hole[] = HOLES.map(([a, b, c, d, name]) => { const tee = { x: a, z: b }, basket = { x: c, z: d }, metres = Math.round(dist(tee, basket)); return { tee, basket, metres, par: metres < 100 ? 3 : metres < 142 ? 4 : 5, name }; });

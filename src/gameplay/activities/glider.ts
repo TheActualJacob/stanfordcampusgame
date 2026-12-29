@@ -8,10 +8,10 @@ import { playful } from '../peace';
 import { dist, headingTo, type Spot, type XZ } from '../places';
 
 export const GLIDE = { /** metres from the middle for gold, silver, bronze */ medals: [5, 14, 32], reward: [0, 160, 340, 700], /** a parcel counts within this of the door */ door: 16, post: 210 };
-/** Open ground to land on: middle, and what people call it. */
-const LANDINGS: { at: XZ; name: string }[] = [{ at: { x: -560, z: 430 }, name: 'the dry lake' }, { at: { x: -62, z: -330 }, name: 'the Oval' }, { at: { x: 330, z: -640 }, name: 'the grass amphitheatre' }];
+/** Open ground to land on, clear of every planted tree: middle, and what people call it. */
+const LANDINGS: { at: XZ; name: string }[] = [{ at: { x: -566, z: 364 }, name: 'the meadow by the lake' }, { at: { x: 34, z: -307 }, name: 'the Oval' }, { at: { x: 308, z: -658 }, name: 'the lawn by the amphitheatre' }];
 const POST: { at: XZ; what: string; who: string; thanks: string }[] = [
-  { at: { x: 530, z: 1190 }, what: 'a birthday card', who: 'the house on the hill', thanks: 'It says "To Whom". She says that is close enough.' }, { at: { x: -240, z: 760 }, what: 'a jar of honey', who: 'The Knoll', thanks: 'They hummed a thank-you. All of them. The house joined in.' }, { at: { x: -560, z: 400 }, what: 'a very small anchor', who: 'the lake', thanks: 'For when the water comes back, they said. They sounded sure.' },
+  { at: { x: 500, z: 1172 }, what: 'a birthday card', who: 'the house on the hill', thanks: 'It says "To Whom". She says that is close enough.' }, { at: { x: -238, z: 766 }, what: 'a jar of honey', who: 'The Knoll', thanks: 'They hummed a thank-you. All of them. The house joined in.' }, { at: { x: -570, z: 366 }, what: 'a very small anchor', who: 'the lake', thanks: 'For when the water comes back, they said. They sounded sure.' },
 ];
 const tops = new WeakMap<object, Spot>();
 /** The highest spot with a path to it: up behind the campus. */

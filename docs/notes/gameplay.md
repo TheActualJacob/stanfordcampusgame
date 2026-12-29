@@ -73,6 +73,8 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - Drivers in missions ask `g.ai` first. If the vehicle has not moved after 2.5 s, a small built-in path follower takes over, so no mission can hang on a jammed car or on the AI stub.
 - A stolen vehicle sells for scrap value, at most $220. Otherwise theft would beat every job.
 - Being knocked out by another player costs nothing and keeps the mission (asked for in the net notes).
+- Event sites, golf tees and baskets, and landing circles were chosen against the planted trees in `veg.bin`; a test repeats the check. Objects scattered at run time feel for trunks and walls with short rays. Landmark models that are not in the map data can still be in the way.
+- `oval` in `places.ts` is the roadside under the oaks, where the story and races were tuned. The open lawn is `lawn`.
 - Races drop parts of a route that go up a street and straight back down, so nobody meets the field head-on.
 - In the ice cream escort (s07) Dot slows down once the player is 100 m behind, and more past 150 m. The mission fails after 25 s beyond 300 m. Before this the truck never waited and the limit was 14 s beyond 240 m, so one corner missed by 9 s failed 5 of 21 runs, and the countdown could not be beaten from further back. Now none of 21 fail, and the mistake costs ice cream instead. Driving off for good still fails.
 - When couriers hunt the player (s11, s12), one of them close by counts half towards being boxed in, so it takes 8 s instead of 4, and a hint says to back out.
@@ -132,10 +134,13 @@ Things this relies on from others:
 
 ## Not verified
 
+- **The new models are plain.** Small objects and animals (`engine/things.ts`) are built from boxes, balls and cones. They read well from a few metres, but next to the rest of the world they look simple. Replacing one means changing one entry. Market, club fair, dance, picnic, concert, film night, cargo and flamingos were looked at in still pictures; pranks in progress, the disc golf course and the glider targets were not.
+- `sit` is a chair pose, so seated crowds get a stool. A pose for sitting on the ground would suit the rugs.
 - **How any of it looks.** No GPU here. This branch and the full merge were both booted in a software renderer: they start, mission 1 begins, and there are no errors. The opening conversation was looked at in still frames, on the merge, and is framed properly. The other scenes, markers and movement need a look on a real screen.
 - **How hard it feels to a person.** The bots do not get lost, distracted or impatient. The clocks and gold times are a starting point.
 - **Real wanted level and campus safety.** Missions that raise heat were tested with a fake. Only s07 was driven with the real one.
 - **Real gadgets.** Gadget hits were sent as events, not thrown. The gadget system is still the stub.
 - **Real network play.** Shared races were tested with two worlds joined by a fake connection.
 - **Playing for hours.** The longest single run was about 18 minutes of game time.
+- **Disc golf and glider jobs** were played with a stand-in for the flight, because the real one does not exist yet.
 - `net` has its own races behind chat commands. Keep whichever feels better; both can be present.
