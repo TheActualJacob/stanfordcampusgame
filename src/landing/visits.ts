@@ -8,7 +8,8 @@ export function parseVisit(v: unknown): Visit | null { if (!v || typeof v !== 'o
 /** Fold the live game into the stored entry. */
 export function snapshot(g: Pick<Game, 'economy' | 'missions'>, prev: Visit | null, addSeconds: number, now = Date.now()): Visit {
   let story: { done: boolean }[] = []; try { story = g.missions.list().filter(m => m.kind === 'story'); } catch { /* missions not up yet */ }
-  return { seconds: (prev?.seconds ?? 0) + addSeconds, last: now, cash: Math.round(num(g.economy.cash)), done: story.filter(m => m.done).length, total: story.length };
+  const seconds = (prev?.seconds ?? 0) + addSeconds, cash = Math.round(num(g.economy.cash)); if (prev && !cash && !story.length) return { ...prev, seconds, last: now }; // gameplay system absent: keep what we knew
+  return { seconds, last: now, cash, done: story.filter(m => m.done).length, total: story.length };
 }
 /** A visit counts as a save worth continuing after half a minute of play. */
 export const isReturning = (v: Visit | null) => !!v && v.seconds >= 30;

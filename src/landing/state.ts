@@ -37,13 +37,14 @@ export function reduce(m: Model, a: Action): [Model, Effect] {
 }
 function act(m: Model, intent: Intent): [Model, Effect] { return intent === 'join' && m.code ? [{ ...m, joining: true, message: null }, 'join'] : [{ ...m, phase: 'leaving', message: null }, 'start']; }
 
-export interface Labels { play: string; sub: string | null; friends: string; /** 0..1 */ fill: number; busy: boolean; summary: string | null; live: string; notice: { title: string; body: string; retry: boolean } | null; showName: boolean }
+export interface Labels { play: string; sub: string | null; friends: string; /** 0..1 */ fill: number; busy: boolean; summary: string | null; live: string; /** Quiet line under the buttons. */ hint: string | null; notice: { title: string; body: string; retry: boolean } | null; showName: boolean }
 export function describe(m: Model): Labels {
   const main: Intent = m.code ? 'join' : 'play', verb = m.code ? `Join room ${m.code}` : m.returning ? 'Continue' : 'Play', queuedMain = m.queued === main, queuedOther = !!m.queued && !queuedMain;
-  const loading = m.phase === 'loading', step = m.slow ? `Still loading, ${m.percent}%. Slow connections can take a minute` : `${m.label}, ${m.percent}%`;
+  const loading = m.phase === 'loading';
   return {
     play: m.joining ? `Joining room ${m.code}` : loading && queuedMain ? (m.code ? 'Joining when ready' : 'Starting when ready') : verb,
-    sub: loading ? step : m.joining ? 'Connecting to your friends' : null,
+    hint: loading && m.slow ? 'Still loading. This can take a minute on a slow connection.' : null,
+    sub: loading ? `${m.label}, ${m.percent}%` : m.joining ? 'Connecting to your friends' : null,
     friends: m.code ? (loading && queuedOther ? 'Starting when ready' : 'Play alone') : 'Play with friends',
     fill: loading ? m.percent / 100 : 1, busy: m.joining || m.phase === 'leaving',
     summary: m.code ? 'You have been invited to a room.' : m.summary,

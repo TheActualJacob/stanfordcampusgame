@@ -49,7 +49,7 @@ export class Landing implements SheetHost {
     const d = describe(this.m), play = $<HTMLButtonElement>('play'), friends = $<HTMLButtonElement>('friends'), show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on; }; this.root.dataset.phase = this.m.phase;
     text($('play-text'), d.play); text($('play-sub'), d.sub ?? ''); show($('play-sub'), !!d.sub); text($('friends-text'), d.friends); $('fill').style.transform = `scaleX(${d.fill})`; play.classList.toggle('loading', this.m.phase === 'loading'); play.classList.toggle('queued', !!this.m.queued);
     play.setAttribute('aria-busy', String(d.busy)); friends.dataset.do = this.m.code ? 'alone' : 'friends'; play.dataset.do = this.m.code ? 'join' : 'play';
-    show($('summary'), !!d.summary); text($('summary'), d.summary ?? ''); show($('message'), !!this.m.message); text($('message'), this.m.message ?? ''); show($('name-row'), d.showName); show($('restart'), this.m.returning && this.m.phase === 'ready'); show($('buttons'), !d.notice); show($('notice'), !!d.notice);
+    show($('summary'), !!d.summary); text($('summary'), d.summary ?? ''); show($('hint'), !!d.hint); text($('hint'), d.hint ?? ''); show($('message'), !!this.m.message); text($('message'), this.m.message ?? ''); show($('name-row'), d.showName); show($('restart'), this.m.returning && this.m.phase === 'ready'); show($('buttons'), !d.notice); show($('notice'), !!d.notice);
     if (d.notice) { text($('notice-title'), d.notice.title); text($('notice-body'), d.notice.body); show($('retry'), d.notice.retry); } text($('live'), d.live);
   }
 

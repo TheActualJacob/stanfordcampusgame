@@ -28,7 +28,7 @@ export function settingsSheet(host: SheetHost) {
   const quality = el('select', { onchange: (e: Event) => p.set('quality', (e.target as HTMLSelectElement).value as Quality) }, ...(['low', 'medium', 'high', 'ultra'] as Quality[]).map(q => el('option', { value: q, selected: p.get('quality', 'high') === q }, q[0].toUpperCase() + q.slice(1))));
   const volume = (k: keyof typeof vol) => range(vol[k], 0, 1, .05, v => { vol[k] = v; p.set('volume', { ...vol }); });
   sheet(host, 'Settings', el('div', { className: 'grid' },
-    field('Display name', el('input', { type: 'text', maxLength: 20, value: p.get('name', ''), autocomplete: 'nickname', spellcheck: false, onchange: (e: Event) => host.setName(cleanName((e.target as HTMLInputElement).value)) }), 'shown to friends'), field('Graphics quality', quality),
+    field('Display name', el('input', { type: 'text', maxLength: 20, value: p.get('name', ''), autocomplete: 'nickname', spellcheck: false, onchange: (e: Event) => host.setName(cleanName((e.target as HTMLInputElement).value)) }), '(shown to friends)'), field('Graphics quality', quality),
     field('Overall volume', volume('master')), field('Music volume', volume('music')), field('Look sensitivity', range(p.get('mouseSensitivity', 1), .2, 3, .1, v => p.set('mouseSensitivity', v))), field('Field of view', range(p.get('fov', 62), 50, 90, 1, v => p.set('fov', v)))),
     el('div', { className: 'checks' }, check('Shadows', 'shadows', true), check('Invert vertical look', 'invertY', false), check('Metric units', 'metric', false)));
 }
@@ -62,7 +62,7 @@ export function friendsSheet(host: SheetHost, code: string | null) {
     lobby.replaceChildren(el('p', {}, 'Your room is open. Share this code or the link.'), out, el('div', { className: 'buttons' }, btn('Start playing', () => { d.close(); host.start(); }, 'play'), copied)); (lobby.querySelector('button') as HTMLElement).focus();
   });
   lobby.append(el('section', {}, el('h3', {}, 'Join a room'), el('div', { className: 'inline' }, input, btn('Join', () => void join(), 'play'))), el('section', {}, el('h3', {}, 'Start a new room'), el('p', {}, 'You get a code to share. Friends can come and go while you play.'), btn('Host a room', () => void hostRoom())));
-  const d = sheet(host, 'Play with friends', field('Your name', name, 'optional, shown to friends'), lobby, status); (code ? name : input).focus({ preventScroll: true });
+  const d = sheet(host, 'Play with friends', field('Your name', name, '(optional, shown to friends)'), lobby, status); (code ? name : input).focus({ preventScroll: true });
 }
 export function confirmSheet(host: SheetHost, title: string, text: string, yes: string, act: () => void) { const d = sheet(host, title, el('p', {}, text), el('div', { className: 'buttons' }, btn('Keep my progress', () => d.close()), btn(yes, () => { d.close(); act(); }, 'play'))); (d.querySelector('.sheet-body button') as HTMLElement).focus(); }
 

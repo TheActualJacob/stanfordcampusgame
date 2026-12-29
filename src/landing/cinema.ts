@@ -3,13 +3,17 @@ import type { Game } from '../core/types';
 
 /** Slow camera moves over the live campus for HERO_MODE 'world'. Heights are metres above the ground below the point. */
 interface Move { from: [number, number, number]; to: [number, number, number]; look: [number, number, number]; lookTo?: [number, number, number]; seconds: number }
+/** Point on Palm Drive nearest a given z, read from the road data so the camera really is above the avenue. */
+export function avenue(g: Pick<Game, 'map'>, z: number): { x: number; z: number } {
+  let best = { x: 68, z: -440 }, d = Infinity; for (const e of g.map.edges) if (e.name === 'Palm Drive') for (let i = 0; i < e.pts.length; i += 2) { const q = Math.abs(e.pts[i + 1] - z); if (q < d) { d = q; best = { x: e.pts[i], z: e.pts[i + 1] }; } } return best;
+}
 export function moves(g: Pick<Game, 'map'>): Move[] {
-  const at = (re: RegExp, x: number, z: number) => { const p = g.map.poi(re); return p ? { x: p.x, z: p.z } : { x, z }; }, quad = at(/^Main Quad$/, -44, 17), tower = at(/Hoover Tower/, 242, -27), oval = { x: -62, z: -330 };
+  const at = (re: RegExp, x: number, z: number) => { const p = g.map.poi(re); return p ? { x: p.x, z: p.z } : { x, z }; }, quad = at(/^Main Quad$/, -44, 17), tower = at(/Hoover Tower/, 242, -27), green = g.map.areas.find(a => a.name === 'The Oval')?.bbox, oval = green ? { x: (green[0] + green[2]) / 2, z: (green[1] + green[3]) / 2 } : { x: 22, z: -283 }, far = avenue(g, -790), near = avenue(g, -560);
   return [
-    { from: [oval.x - 6, 7, oval.z - 330], to: [oval.x - 6, 9, oval.z - 250], look: [oval.x + 4, 9, quad.z], seconds: 18 }, // down Palm Drive to the Oval
-    { from: [oval.x - 95, 26, oval.z + 60], to: [oval.x + 10, 30, oval.z + 40], look: [quad.x, 8, quad.z - 60], lookTo: [quad.x + 20, 10, quad.z - 40], seconds: 18 }, // across the Oval to the Quad
-    { from: [tower.x - 210, 34, tower.z - 170], to: [tower.x - 150, 52, tower.z - 205], look: [tower.x, 46, tower.z], seconds: 18 }, // the tower
-    { from: [quad.x + 40, 95, quad.z - 330], to: [quad.x - 60, 110, quad.z - 300], look: [quad.x - 20, 20, quad.z + 420], seconds: 20 }, // over the roofs to the foothills
+    { from: [far.x, 9, far.z], to: [near.x, 12, near.z], look: [oval.x, 9, oval.z], seconds: 20 }, // down Palm Drive towards the Oval
+    { from: [oval.x - 70, 30, oval.z - 110], to: [oval.x + 40, 34, oval.z - 120], look: [quad.x, 8, quad.z - 60], lookTo: [quad.x + 20, 10, quad.z - 40], seconds: 18 }, // over the Oval to the Quad
+    { from: [tower.x - 230, 44, tower.z - 190], to: [tower.x - 160, 62, tower.z - 225], look: [tower.x, 46, tower.z], seconds: 18 }, // the tower
+    { from: [quad.x + 60, 105, quad.z - 330], to: [quad.x - 60, 120, quad.z - 300], look: [quad.x - 20, 20, quad.z + 420], seconds: 20 }, // over the roofs to the foothills
   ];
 }
 export class Cinema {
