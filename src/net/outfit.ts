@@ -3,7 +3,7 @@ import type { Context } from './context';
 
 export const FIRST = 'cardinal-hoodie';
 /** One per place in the session, in the order of COLORS in players.ts. */
-export const OUTFITS = [FIRST, 'blue-windbreaker', 'mustard-tee', 'forest-hoodie', 'plum-hoodie', 'pink-blouse', 'teal-windbreaker', 'striped-polo-olive', 'denim-shirt', 'rust-top', 'sage-blouse', 'white-blouse'] as const;
+export const OUTFITS = [FIRST, 'blue-windbreaker', 'mustard-tee', 'forest-hoodie', 'plum-hoodie', 'pink-blouse', 'teal-windbreaker', 'striped-polo-olive', 'denim-shirt', 'rust-top', 'sage-blouse', 'grey-hoodie'] as const;
 
 export class Outfit {
   private lent = ''; private done = false;

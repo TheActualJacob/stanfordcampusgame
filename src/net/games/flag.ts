@@ -7,7 +7,7 @@ import { THROW, type Kit, type Play } from './kit';
 import { levelTeams, makeTeams, set, smallerTeam, type Referee, type Rules } from './rules';
 import { TEAM } from './stage';
 
-export const SPLASH = { ready: 5, time: 300, golden: 90, toWin: 3, /** reach of a hand, size of a base */ grab: 2, base: 5, /** seconds at the base until dry, and safe afterwards */ dry: 2, safe: 2.5, /** a dropped flag goes home by itself */ home: 20, /** how far a balloon can be thrown, and how wide it splashes */ range: 45, wide: 1.4, refill: 24, /** seconds outside before a carrier loses the flag */ away: 3 };
+export const SPLASH = { ready: 10, time: 300, golden: 90, toWin: 3, /** reach of a hand, size of a base */ grab: 2, base: 5, /** seconds at the base until dry, and safe afterwards */ dry: 2, safe: 2.5, /** a dropped flag goes home by itself */ home: 20, /** how far a balloon can be thrown, and how wide it splashes */ range: 45, wide: 1.4, refill: 24, /** seconds outside before a carrier loses the flag */ away: 3 };
 /** Orange has its base at the near end, Blue at the far end. */
 export const baseOf = (f: NetGameField, team: number) => toWorld(f, (team ? 1 : -1) * (f.l - 5), 0);
 const wet = (g: NetGame, id: string) => g.players[id]?.state === 'soaked', on = (g: NetGame) => g.phase === 'play' || g.phase === 'golden';
@@ -19,7 +19,7 @@ function drop(r: Referee, g: NetGame, id: string) { for (const f of g.items) if 
 export const flagRules: Rules = {
   title: 'Splash flag', about: 'Two teams, two flags, water balloons. Soaked players walk back to base to dry off.', lobby: 20, teams: true,
   setup(r, g, by) { g.field = r.field('run', by); return !!g.field; },
-  start(r, g) { makeTeams(r, g); g.items = [0, 1].map(team => ({ team, x: 0, z: 0, by: '', home: true, since: 0 })); sendHome(r, g, 0); sendHome(r, g, 1); r.phase(g, 'ready', SPLASH.ready + 3); },
+  start(r, g) { makeTeams(r, g); g.items = [0, 1].map(team => ({ team, x: 0, z: 0, by: '', home: true, since: 0 })); sendHome(r, g, 0); sendHome(r, g, 1); r.phase(g, 'ready', SPLASH.ready); },
   timeout(r, g) { if (g.phase === 'ready') r.phase(g, 'play', SPLASH.time); else if (g.phase === 'play' && g.teams[0] === g.teams[1]) r.phase(g, 'golden', SPLASH.golden); else r.finish(g); },
   tick(r, g) {
     if (!on(g)) return; g.items.forEach((f, i) => {

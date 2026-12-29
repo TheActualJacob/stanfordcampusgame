@@ -11,6 +11,7 @@ import { nearestField, type FieldUse } from './fields';
 import { ASK, MAX_GAMES, MAX_ORDERS, MAX_POINTS, UPDATE, changeOf, difference, isParty, newGame, newPlayer, patched, snapshot, type Ask } from './model';
 import type { Referee, Rules } from './rules';
 
+export const CALLED_OFF = 'Called off';
 /** Seconds that a finished party game stays on screen. */ const RESULTS = 25;
 /** Slack for the host's view of where people are: everybody is seen up to half a second late (metres). */ const NEAR = 5, TOUCH = 9;
 
@@ -85,7 +86,7 @@ export class Games implements Referee {
     if (a.op === 'race' || a.op === 'tag' || a.op === 'delivery') return this.classic.open(from, a, a.op); if (a.op === 'open') return this.open(from, a);
     const g = this.all.get(a.id); if (a.op === 'sync') { this.c.json(Msg.Game, g ? { set: this.sent.get(g.id) ?? this.keep(g) } : { del: a.id }, from); return; }
     if (!g || g.state === 'done') return; const p = g.players[from], rules = this.ruleOf(g), starter = from === g.by || from === this.c.selfId;
-    if (a.op === 'cancel') { if (starter) { if (rules && g.state === 'running') this.finish(g, 'Called off'); else this.remove(g); } }
+    if (a.op === 'cancel') { if (starter) { if (rules && g.state === 'running') this.finish(g, CALLED_OFF); else this.remove(g); } }
     else if (a.op === 'join') { if (!p && (rules || this.classic.mayJoin(g))) { g.players[from] = newPlayer(); if (rules && g.state === 'running') rules.join?.(this, g, from); this.publish(g); } }
     else if (a.op === 'quit') { if (p) this.dropPlayer(g, from); }
     else if (a.op === 'go') { if (rules && starter && g.state === 'lobby' && Object.keys(g.players).length > 1) { g.startAt = Math.min(g.startAt, this.shared() + 3); this.publish(g); } }

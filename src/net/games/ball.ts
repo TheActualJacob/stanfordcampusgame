@@ -8,7 +8,7 @@ import { levelTeams, makeTeams, smallerTeam, type Referee, type Rules } from './
 import { BALL, SharedBall } from './shared-ball';
 import { TEAM } from './stage';
 
-export const PITCH = { /** half the goal's width, its height, and how deep the net is */ goal: 6.5, height: 4.5, net: 2.5, time: 240, golden: 90, toWin: 5, ready: 4, cheer: 3 };
+export const PITCH = { /** half the goal's width, its height, and how deep the net is */ goal: 6.5, height: 4.5, net: 2.5, time: 240, golden: 90, toWin: 5, ready: 4, /** the first time, with the rules */ first: 10, cheer: 3 };
 
 function goal(r: Referee, g: NetGame, team: number) {
   g.teams[team]++; const by = r.ball?.lastTouch, p = by ? g.players[by] : undefined; if (p) p.score += p.team === team ? 1 : 0; g.holder = p && by ? by : ''; g.goal = g.phase === 'golden' ? 0 : Math.max(0, g.phaseEnd - r.now); r.phase(g, 'goal', PITCH.cheer); r.publish(g);
@@ -16,7 +16,7 @@ function goal(r: Referee, g: NetGame, team: number) {
 export const ballRules: Rules = {
   title: 'Cart ball', about: 'Two teams, golf carts and one huge ball. First to five.', lobby: 20, teams: true,
   setup(r, g, by) { g.field = r.field('ball', by); return !!g.field; },
-  start(r, g) { makeTeams(r, g); g.goal = PITCH.time; r.phase(g, 'ready', PITCH.ready + 4); },
+  start(r, g) { makeTeams(r, g); g.goal = PITCH.time; r.phase(g, 'ready', PITCH.first); },
   timeout(r, g) {
     const level = g.teams[0] === g.teams[1];
     if (g.phase === 'ready') { if (g.goal > 0) r.phase(g, 'play', g.goal); else r.phase(g, 'golden', PITCH.golden); }
