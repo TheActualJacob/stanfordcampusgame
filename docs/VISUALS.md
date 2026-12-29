@@ -36,6 +36,24 @@ Street level was not captured, so judge that against real photos of the campus a
 - **Architecture materials** come from `src/materials/index.ts` so stone and tile match across generic buildings and landmarks.
 - **Night lights:** emissive bulbs plus a pool of at most 8 real point/spot lights near the camera per system that needs them (props: street lamps; vehicles: headlights), no shadows.
 
+## Frame time limits
+
+Measured on the M5 Pro at `high`, full Retina screen (3024 x 1720), Palm Drive, with other browsers held back. One frame took about 31 ms; the goal is **14 ms**, which leaves room for busier views. The machine that most players have is slower than this one.
+
+| System | Costs now | Limit at `high` |
+|---|---|---|
+| env (sky, light, effects, no scene) | 4.4 ms | 4 ms |
+| vegetation, shadows included | 13 ms | 4.5 ms |
+| ground and grass | 7.5 ms | 3 ms |
+| props | 4 ms | 1 ms |
+| vehicles | 3 ms | 1 ms |
+| characters | 2.5 ms | 1 ms |
+| buildings and landmarks | under 1 ms each | 1 ms each |
+
+- Costs are the frame time saved by leaving a system out, so they overlap and do not add up exactly. Anything under 1.5 ms is within the noise.
+- `medium` should cost about half of `high`, and `low` about a quarter, through fewer triangles, simpler shaders and shorter distances, not only through resolution. `low` still draws over a million triangles today.
+- To measure: `node tools/perf.mjs --tiers high --place palm --vary "base;no=<your system>;base"`. It stops everybody's browsers while it runs, so use it for a before and an after, not for tuning. In between, count draw calls, triangles, texture reads per pixel and overdraw.
+
 ## Budgets (high quality, worst view)
 
 | System | Draw calls | Triangles | Download |
