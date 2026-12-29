@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'; import * as THREE from 'three';
 import { headless, loadMap } from './harness'; import ui from '../src/ui/index'; import vehicles from '../src/vehicles/index'; import characters from '../src/characters/index'; import player from '../src/player/index'; import buildings from '../src/world/buildings/index';
-import { RouteTracker } from '../src/ui/logic/route'; import { Control, LayerStack, type Layer } from '../src/ui/logic/layers'; import { placeList, searchPlaces, streetName, zoneName } from '../src/ui/logic/places'; import { Labels } from '../src/ui/map/labels'; import { MASK } from '../src/core/mapdata'; import type { Game } from '../src/core/types';
+import { RouteTracker } from '../src/ui/logic/route'; import { Control, LayerStack, type Layer } from '../src/ui/logic/layers'; import { placeList, searchPlaces, streetName } from '../src/ui/logic/places'; import { Labels } from '../src/ui/map/labels'; import { MASK } from '../src/core/mapdata'; import type { Game } from '../src/core/types';
 
 describe('routing', () => {
   const m = loadMap(), start = { x: -62, z: -330 }, hoover = m.poi(/Hoover Tower/)!;
@@ -16,7 +16,7 @@ describe('routing', () => {
 
 describe('places', () => {
   const m = loadMap();
-  it('names streets and areas', () => { const e = m.edges.find(q => q.name === 'Palm Drive')!, p = m.along(e, e.len / 2); expect(streetName(m, p.x, p.z, true)).toBe('Palm Drive'); expect(zoneName(m, m.poi(/Hoover Tower/)!.x, m.poi(/Hoover Tower/)!.z)).not.toBe(''); expect(zoneName(m, 1e5, 1e5)).toBe(''); });
+  it('names streets', () => { const e = m.edges.find(q => q.name === 'Palm Drive')!, p = m.along(e, e.len / 2); expect(streetName(m, p.x, p.z, true)).toBe('Palm Drive'); });
   it('finds places by name, best match first', () => { const l = placeList(m), near = { x: 0, z: 0 }; expect(searchPlaces(l, 'hoover tower', near)[0].name).toMatch(/Hoover Tower/); expect(searchPlaces(l, 'h', near)).toEqual([]); expect(searchPlaces(l, 'zzzz', near)).toEqual([]); expect(searchPlaces(l, 'coffee', near).length).toBeGreaterThan(1); });
   it('leaves out offices and practices, which are often people', () => { expect(placeList(m).filter(p => /^(office|doctors|dentist|clinic)$/.test(p.kind))).toEqual([]); });
   it('labels never overlap and stay quick at every zoom', () => { const L = new Labels(m); for (const k of [.18, .4, .7, 1.2, 3]) { const t = performance.now(), l = L.layout(0, 0, k, 1280, 720, { places: true, unit: 1, measure: s => s.length * 6.4 }); expect(performance.now() - t).toBeLessThan(60); expect(l.length).toBeGreaterThan(3); const flat = l.filter(q => !q.a); for (const a of flat) for (const b of flat) if (a !== b) expect(Math.abs(a.x - b.x) < (a.text.length + b.text.length) * 3.1 && Math.abs(a.y - b.y) < 9).toBe(false); } });

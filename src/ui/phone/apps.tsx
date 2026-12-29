@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { MissionInfo } from '../../core/types';
 import type { PhoneApp } from '../core';
 import { cash, clock, distance, duration, humanise, initials } from '../logic/format';
+import { statName } from '../logic/words';
 import { useEnv, useSignal, useTick } from '../menus/host';
 import { Btn, Icon, Slider } from '../menus/kit';
 import { setSetting } from '../logic/settings';
@@ -53,9 +54,9 @@ export function Garage() {
 }
 
 export function Stats() {
-  const { g } = useEnv(); useTick(1000); const s = g.economy.stats, list = g.missions.list(), done = list.filter(m => m.done).length;
+  const { g, core } = useEnv(); useTick(1000); const s = g.economy.stats, list = g.missions.list(), done = list.filter(m => m.done).length;
   const fmt = (k: string, v: number) => (/cash|money|earned|spent|income|tips/i.test(k) ? cash(v) : /dist|metres|meters|driven|walked/i.test(k) ? distance(v, g.settings.metric) : /time|seconds|played/i.test(k) ? duration(v) : Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(1));
-  const rows: [string, string][] = [['Cash', cash(g.economy.cash)], ...(list.length ? [['Jobs done', `${done} of ${list.length}`] as [string, string]] : []), ...Object.entries(s).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [humanise(k), fmt(k, v)] as [string, string])];
+  const rows: [string, string][] = [['Cash', cash(g.economy.cash)], ...(core.goodwill === null ? [] : [['Goodwill', `${Math.round(core.goodwill)} of 100`] as [string, string]]), ...(list.length ? [['Jobs done', `${done} of ${list.length}`] as [string, string]] : []), ...Object.entries(s).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)).flatMap(([k, v]) => { const n = statName(k); return n ? [[n, fmt(k, v)] as [string, string]] : []; }).sort(([a], [b]) => a.localeCompare(b))];
   return <div class="scroll"><dl class="stats">{rows.map(([a, b]) => <div key={a}><dt>{a}</dt><dd class="num">{b}</dd></div>)}</dl></div>;
 }
 
