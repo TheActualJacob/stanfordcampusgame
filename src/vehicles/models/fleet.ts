@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { fleetMaterials, fleetUniforms, ROW, SLOTS } from './material';
 import { Contact } from './contact';
-import { LampGlow } from './lamps'; import { beforeView, freshList } from '../../render/batches';
+import { LampGlow } from './lamps'; import { beforeView, freshList, type Ring } from '../../render/batches';
 import type { Asset, FleetAssets, Range } from './load';
 
 /** What the fleet needs from a model. */
@@ -30,7 +30,7 @@ class Batch extends THREE.Mesh {
   private table(n: number) { this.ids = new Uint32Array(n * n); const t = new THREE.DataTexture(this.ids, n, n, THREE.RedIntegerFormat, THREE.UnsignedIntType); t.needsUpdate = true; return t; }
   begin() { this._multiDrawCount = 0; }
   put(r: readonly [number, number], slot: number) { let n = this._multiDrawCount; if (n >= this.ids.length) { const old = this.ids, s = this._multiDrawStarts, c = this._multiDrawCounts; this._indirectTexture.dispose(); this._indirectTexture = this.table(Math.sqrt(old.length) * 2); this.ids.set(old); this._multiDrawStarts = new Int32Array(this.ids.length); this._multiDrawStarts.set(s); this._multiDrawCounts = new Int32Array(this.ids.length); this._multiDrawCounts.set(c); } this._multiDrawStarts[n] = r[0] * 4; this._multiDrawCounts[n] = r[1]; this.ids[n] = slot; this._multiDrawCount = n + 1; }
-  /** A texture of its own for every view: rewriting one that the shadows of this frame still read makes Safari wait for them. */ end() { freshList(this); } __ring?: { data: unknown; all: THREE.Texture[]; next: number };
+  /** A texture of its own for every view: rewriting one that the shadows of this frame still read makes Safari wait for them. */ end(view: THREE.Camera) { freshList(this, view); } __ring?: Ring;
   override raycast() { /* physics does the picking */ }
 }
 const fleets = new Map<THREE.Object3D, Fleet>();
@@ -46,9 +46,9 @@ export class Fleet {
   constructor(readonly top: THREE.Object3D, readonly assets: FleetAssets) {
     this.game = (globalThis as any).__game?.scene === top; const env = ((globalThis as any).__game?.scene === top ? (globalThis as any).__game?.env?.uniforms : undefined) ?? (top.userData.fleetEnv as any); this.U = fleetUniforms(assets, env); const m = fleetMaterials(this.U);
     this.solid = new Batch(assets.geometry, m.solid); this.plain = new Batch(assets.geometry, m.plain); this.glass = new Batch(assets.geometry, m.glass); this.plain.name = 'vehicles:plain'; this.plain.castShadow = this.plain.receiveShadow = true; this.solid.name = 'vehicles:solid'; this.glass.name = 'vehicles:glass'; this.solid.receiveShadow = this.glass.receiveShadow = true; this.glass.renderOrder = 2; this.mats = this.rows = null!; this.grow(64);
-    for (const b of [this.solid, this.plain, this.glass]) b.onBeforeRender = (r, _s, cam) => { if (this.fed === cam && this.planned === r.info.render.frame) return; if (this.planned !== r.info.render.frame || this.view !== cam) { this.planned = r.info.render.frame; this.view = cam; this.plan(cam); } this.list(b); };
+    for (const b of [this.solid, this.plain, this.glass]) b.onBeforeRender = (r, _s, cam) => { if (this.fed === cam && this.planned === r.info.render.frame) return; if (this.planned !== r.info.render.frame || this.view !== cam) { this.planned = r.info.render.frame; this.view = cam; this.plan(cam); } this.list(b, cam); };
     // Lists are filled before a pass begins (render/batches.ts); the hooks do it only for views that did not come that way.
-    this.unhook = beforeView(top, (r, cam, sun) => { if (!this.models.length) return; if (sun) { this.shadow(cam); this.fed = cam; } else { this.planned = r.info.render.frame; this.view = this.fed = cam; this.plan(cam); for (const b of [this.solid, this.plain, this.glass]) this.list(b); } });
+    this.unhook = beforeView(top, (r, cam, sun) => { if (!this.models.length) return; if (sun) { this.shadow(cam); this.fed = cam; } else { this.planned = r.info.render.frame; this.view = this.fed = cam; this.plan(cam); for (const b of [this.solid, this.plain, this.glass]) this.list(b, cam); } });
     (this.plain as any).onBeforeShadow = (_r: unknown, _o: unknown, _c: unknown, sc: THREE.Camera) => { if (this.fed !== sc) this.shadow(sc); this.fed = null; }; this.lamps = new LampGlow(this); this.contact = new Contact(this); top.add(this.solid, this.plain, this.glass, this.contact.mesh, ...this.lamps.objects); this.solid.updateMatrixWorld = () => { this.lamps.update(this.eye); this.contact.update(); };
   }
   private grow(n: number) {
@@ -84,14 +84,14 @@ export class Fleet {
     const base = m.row * SLOTS, a = m.asset, l = m.level === 1 ? a.mid : a.far; if ((m.level !== 1 || m.still) && !m.missing) return this.put(b, panes ? l.all : l.hull, base);
     let t = this.put(b, l.body, base) + (panes ? this.put(b, l['body:glass'], base) : 0); for (let i = 0; i < a.wheelAt.length; i++) if (a.wheelAt[i] && !(m.missing >> i & 1)) t += this.put(b, l[a.wheelAt[i]] ?? a.mid[a.wheelAt[i]], base + SLOT.wheel + i); return t;
   }
-  private list(b: Batch) {
+  private list(b: Batch, cam: THREE.Camera) {
     b.begin(); const o = this.order, s = this.stats, glass = b === this.glass, near = glass || b === (this.now.coat ? this.solid : this.plain), rest = b === this.plain;
-    for (let j = 0; j < o.length; j++) { const m = o[glass ? o.length - 1 - j : j]; if (m.level === 0) { if (near) s.triangles += this.pieces(b, m, glass ? ':glass' : ''); if (rest) s.near++; } else if (rest) { s.triangles += this.whole(b, m, true); if (m.level === 1) s.mid++; else s.far++; } } if (rest) s.drawn = o.length; s.draws += b._multiDrawCount; b.end();
+    for (let j = 0; j < o.length; j++) { const m = o[glass ? o.length - 1 - j : j]; if (m.level === 0) { if (near) s.triangles += this.pieces(b, m, glass ? ':glass' : ''); if (rest) s.near++; } else if (rest) { s.triangles += this.whole(b, m, true); if (m.level === 1) s.mid++; else s.far++; } } if (rest) s.drawn = o.length; s.draws += b._multiDrawCount; b.end(cam);
   }
   /** Shadow casters of one cascade: the finest one uses the middle meshes (the nearest vehicle its real ones, so open doors show), the others the far meshes. */
   private shadow(sc: THREE.Camera) {
     PV.multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse); F.setFromProjectionMatrix(PV, sc.coordinateSystem, (sc as any).reversedDepth); const b = this.plain, T = this.now, wide = (sc as THREE.OrthographicCamera).right, first = this.order[0]; b.begin(); let t = 0;
-    for (const m of this.models) { if (m.dist > T.shadow || (wide > 150 && m.radius < 1.6) || !F.intersectsSphere(this.sphere(m))) continue; const base = m.row * SLOTS; if (wide < 40 && m === first && m.level === 0 && m.dist < 7) t += this.pieces(b, m, ''); else t += this.put(b, (wide < 40 && m.level < 2 && m.dist < 24 ? m.asset.mid : m.asset.far).hull, base); } b.end(); this.stats.shadowTriangles = t; this.stats.shadowDraws = b._multiDrawCount;
+    for (const m of this.models) { if (m.dist > T.shadow || (wide > 150 && m.radius < 1.6) || !F.intersectsSphere(this.sphere(m))) continue; const base = m.row * SLOTS; if (wide < 40 && m === first && m.level === 0 && m.dist < 7) t += this.pieces(b, m, ''); else t += this.put(b, (wide < 40 && m.level < 2 && m.dist < 24 ? m.asset.mid : m.asset.far).hull, base); } b.end(sc); this.stats.shadowTriangles = t; this.stats.shadowDraws = b._multiDrawCount;
   }
   get empty() { return !this.models.length; }
   /** the view the lists were already filled for */ private fed: THREE.Camera | null = null; private unhook = () => {};
