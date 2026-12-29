@@ -19,6 +19,8 @@ export interface Events {
   weather: { weather: Weather }; radio: { station: string | null; name: string }; zone: { name: string }; interior: { id: string | null }; collect: { kind: string; id: string; count: number; total: number };
   chat: { from: string; name: string; text: string }; playerJoin: { id: string; name: string }; playerLeave: { id: string; name: string };
   settings: { key: string };
+  /** Someone jumped clear of a vehicle (docs/PLAY.md). */ dodged: { char: Character; vehicle: Vehicle; /** metres at the closest point */ gap: number }; goodwill: { value: number; delta: number; reason?: string };
+  photo: { score: number; subjects: { kind: string; id: string; name: string; score: number }[]; pos: THREE.Vector3 }; /** a clean driving run ended */ flow: { vehicle: Vehicle; score: number; ended: 'banked' | 'crash' | 'scare' }; caught: { how: 'fine' | 'talk' | 'service' };
 }
 type Cb<T> = (e: T) => void;
 export class EventBus {

@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+/** Graphics memory by allocation: node tools/gpumem.mjs ["extra query"]. Counts every live texture, buffer and render buffer the page asks WebGL for. */
+import { chromium } from 'playwright-core';
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+const p = await b.newPage({ viewport: { width: 1512, height: 860 }, deviceScaleFactor: 2 });
+await p.addInitScript(() => { const G = WebGL2RenderingContext.prototype, live = window.__mem = new Map(), bound = { t: new Map(), b: new Map(), r: null }, unit = { u: 0 };
+  const B = { 0x8058: 4, 0x8C43: 4, 0x1908: 4, 0x1907: 4, 0x8051: 4, 0x8C41: 4, 0x881A: 8, 0x8814: 16, 0x8229: 1, 0x822B: 2, 0x822D: 2, 0x822E: 4, 0x822F: 4, 0x8230: 8, 0x8C3A: 4, 0x8059: 4, 0x81A5: 2, 0x81A6: 4, 0x8CAC: 4, 0x88F0: 4, 0x8CAD: 8, 0x8D70: 16, 0x8236: 4, 0x8033: 2, 0x8056: 2, 0x8D62: 2 };
+  const bytes = f => B[f] ?? 4, wrap = (n, f) => { const o = G[n]; G[n] = function (...a) { f.call(this, a); return o.apply(this, a); }; }, key = t => (t >= 0x8515 && t <= 0x851A ? 0x8513 : t);
+  wrap('activeTexture', a => { unit.u = a[0]; }); wrap('bindTexture', a => { bound.t.set(unit.u + ':' + a[0], a[1]); }); wrap('bindBuffer', a => { bound.b.set(a[0], a[1]); }); wrap('bindRenderbuffer', a => { bound.r = a[1]; });
+  const tex = t => bound.t.get(unit.u + ':' + key(t)), put = (o, k, n, d) => { if (o) live.set(o, { k, n, d }); };
+  wrap('texStorage2D', a => { let s = 0; for (let l = 0; l < a[1]; l++) s += Math.max(1, a[3] >> l) * Math.max(1, a[4] >> l); put(tex(a[0]), 'texture', s * bytes(a[2]) * (a[0] === 0x8513 ? 6 : 1), `${a[3]}x${a[4]} 0x${a[2].toString(16)} mips ${a[1]}`); });
+  wrap('texStorage3D', a => { let s = 0; for (let l = 0; l < a[1]; l++) s += Math.max(1, a[3] >> l) * Math.max(1, a[4] >> l); put(tex(a[0]), 'texture array', s * a[5] * bytes(a[2]), `${a[3]}x${a[4]}x${a[5]} 0x${a[2].toString(16)} mips ${a[1]}`); });
+  wrap('texImage2D', a => { if (a[1]) return; const o = tex(a[0]), im = a[5], w = a.length > 7 ? a[3] : im?.width, h = a.length > 7 ? a[4] : im?.height; if (w && h) put(o, 'texture', w * h * bytes(a[2]) * (a[0] !== key(a[0]) ? 6 : 1), `${w}x${h} 0x${a[2].toString(16)}`); });
+  wrap('generateMipmap', a => { const v = live.get(tex(a[0])); if (v && !/mips/.test(v.d)) { v.n *= 4 / 3; v.d += ' mips gen'; } });
+  wrap('bufferData', a => { put(bound.b.get(a[0]), 'buffer', typeof a[1] === 'number' ? a[1] : a[1]?.byteLength ?? 0, 'buffer'); });
+  wrap('renderbufferStorage', a => { put(bound.r, 'renderbuffer', a[2] * a[3] * bytes(a[1]), `${a[2]}x${a[3]} 0x${a[1].toString(16)}`); }); wrap('renderbufferStorageMultisample', a => { put(bound.r, 'renderbuffer', a[3] * a[4] * bytes(a[2]) * Math.max(1, a[1]), `${a[3]}x${a[4]} 0x${a[2].toString(16)} x${a[1]}`); });
+  for (const n of ['deleteTexture', 'deleteBuffer', 'deleteRenderbuffer']) wrap(n, a => { live.delete(a[0]); }); });
+await p.goto('http://localhost:5199/?auto=1&tod=17&' + (process.argv[2] || ''), { waitUntil: 'domcontentloaded' }); await p.waitForFunction('window.__ready', null, { timeout: 60000 }); await p.waitForTimeout(12000);
+console.log(await p.evaluate(() => { const v = [...window.__mem.values()], sum = {}, g = {}; for (const x of v) { (sum[x.k] ??= [0, 0]); sum[x.k][0] += x.n; sum[x.k][1]++; const q = (g[x.k + ' ' + x.d] ??= [0, 0]); q[0] += x.n; q[1]++; } const mb = n => (n / 1e6).toFixed(0) + ' MB'; const N = {}; window.__game.scene.traverse(o => { for (const m of [].concat(o.material ?? [])) for (const [k, t] of Object.entries(m)) if (t?.isTexture && t.image) { const i = t.image; (N[`${i.width}x${i.height}${i.depth ? 'x' + i.depth : ''}`] ??= new Set()).add((m.name || o.name || m.type) + '.' + k); } });
+  return 'total ' + mb(v.reduce((s, x) => s + x.n, 0)) + '\n' + Object.entries(sum).map(([k, [n, c]]) => `  ${k}: ${mb(n)} in ${c}`).join('\n') + '\nlargest groups:\n' + Object.entries(g).sort((a, b) => b[1][0] - a[1][0]).slice(0, 26).map(([k, [n, c]]) => { const d = k.match(/\d+x\d+(x\d+)?/)?.[0]; return `  ${mb(n).padStart(8)}  ${c} x ${k}   ${d && N[d] ? [...N[d]].slice(0, 4).join(', ') : ''}`; }).join('\n') + '\nheap ' + mb(performance.memory.usedJSHeapSize); }));
+await b.close();
