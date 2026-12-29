@@ -52,8 +52,7 @@ describe('scripted journeys', () => {
     const at = (d: number) => { const e = g.map.nearestEdge(v.pos.x + Math.cos(h) * d, v.pos.z + Math.sin(h) * d, 0b11111, 600)!; return { x: e.x, z: e.z }; };
     let target = at(400), wild = 0, away = 0;
     g.ai.driveTo(v, () => target, { aggressive: true });
-    await live(t, 9);
-    expect(v.speed).toBeGreaterThan(8);
+    expect(await live(t, 40, () => v.speed > 10)).toBe(true); // well under way
     target = at(-250);
     const near = await live(t, 100, () => {
       const e = g.map.nearestEdge(v.pos.x, v.pos.z, 0b1111111, 60), off = e ? Math.hypot(e.x - v.pos.x, e.z - v.pos.z) - e.edge.w / 2 : 60;

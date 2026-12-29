@@ -1,21 +1,23 @@
 import type * as THREE from 'three';
 import { Cls } from '../../core/mapdata';
-import type { Character, Vehicle } from '../../core/types';
+import type { Character } from '../../core/types';
 import { PEDS } from '../config';
 import type { Ctx } from '../context';
 import { isDrive } from '../road/graph';
-import { RoadDriver } from '../traffic/driver';
 import { Ped, type Spot } from './ped';
+import { Tours } from './tours';
 import { FOOT_MASK } from './walker';
 
 /** The crowd around the player: numbers, gatherings, and who notices what. */
 export class People {
   readonly peds = new Map<Character, Ped>();
+  readonly tours: Tours;
   private target = 0; private weights: { i: number; w: number }[] = []; private spots: Spot[] = []; private allSpots: Spot[] | null = null;
-  private nextCensus = 0; private nextSpawn = 0; private nextThreat = 0; private fill = 0; private last = { x: 1e9, z: 1e9 }; private foreign = new WeakSet<Character>(); private struck = new Map<Character, number>();
+  private nextCensus = 0; private nextSpawn = 0; private fill = 0; private last = { x: 1e9, z: 1e9 }; private foreign = new WeakSet<Character>();
 
   constructor(readonly ctx: Ctx) {
     const ev = ctx.g.events;
+    this.tours = new Tours(ctx, (x, z, h) => this.make(x, z, h));
     ev.on('characterSpawn', c => { if (c.remote) this.foreign.add(c); });
     ev.on('characterRemove', c => { const p = this.peds.get(c); if (p) { p.dispose(); this.peds.delete(c); } });
     ev.on('knocked', e => this.alarm(e.char.pos.x, e.char.pos.z, 22, 0.55, e.char));
@@ -34,7 +36,7 @@ export class People {
     const p = new Ped(this.ctx, c), f = this.ctx.focus;
     this.peds.set(c, p);
     if (!p.rejoin()) p.settle('idleLook', 6);
-    if (scared) { if (p.nerve > 0.5) p.complain(f.x, f.z, 4); else p.flee(f.x, f.z, 6); }
+    if (scared) p.complain(f.x, f.z, 4);
   }
 
   /** Stop directing somebody without removing them. */
@@ -72,12 +74,11 @@ export class People {
       p.update(step);
       p.think = Math.max(0, p.think + step);
     }
-    if ((this.nextThreat -= dt) <= 0) { this.nextThreat = 0.1; this.threats(); }
     if (ctx.now >= this.nextCensus) {
       this.nextCensus = ctx.now + 1.7;
       if (Math.hypot(f.x - this.last.x, f.z - this.last.z) > 70) this.fill = 90;
       this.last = { x: f.x, z: f.z };
-      this.census(); this.retire(); this.adopt();
+      this.census(); this.retire(); this.adopt(); this.tours.update();
     }
     if (!ctx.g.ai.enabled || ctx.g.interiors.current) return;
     if (this.fill > 0 || ctx.now >= this.nextSpawn) {
@@ -86,38 +87,6 @@ export class People {
       for (let i = 0; i < tries; i++) { if (this.population() >= this.target) { this.fill = 0; break; } this.fill = Math.max(0, this.fill - 1); this.spawn(this.fill > 0); }
     }
   }
-
-  // ── cars about to hit people ──
-  private threats() {
-    const { ctx } = this, list = ctx.obstacles;
-    for (const v of ctx.g.vehicles.all) {
-      const sp = Math.hypot(v.vel.x, v.vel.z);
-      if (sp < 1.6 || ctx.playerDistance(v.pos.x, v.pos.z) > 130) continue;
-      const d = RoadDriver.of.get(v), lawful = d?.style.lawful && d.mode === 'car';
-      const ux = v.vel.x / sp, uz = v.vel.z / sp, hl = v.spec.size[0] / 2, hw = v.spec.size[2] / 2, small = v.spec.size[2] < 0.9, reach = sp * 1.15 + 1;
-      for (const o of list.near(v.pos.x + ux * reach * 0.5, v.pos.z + uz * reach * 0.5, reach * 0.5 + hl + 2)) {
-        const c = o.char;
-        if (!c || Math.abs(o.y - v.pos.y) > 2.5) continue;
-        const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * ux + rz * uz, side = -rx * uz + rz * ux, p = this.peds.get(c);
-        if (p && !lawful && !small && sp > PEDS.diveSpeed && along > hl * 0.5 && along - hl < sp * 1.05 && Math.abs(side) < hw + 1.15 && p.free) {
-          // reaction time: the bold leave it late, and nobody is perfect at close range
-          const eta = (along - hl) / sp;
-          if (eta < 0.95 - p.nerve * 0.35 && (eta > 0.22 || ctx.rnd() < 0.25)) { p.dive(v.vel.x, v.vel.z, side >= 0 ? 1 : -1); if (v.driver?.kind === 'player') ctx.g.events.emit('nearMiss', { vehicle: v }); }
-        }
-        // fallback if the characters system has not already knocked them over
-        if (c.kind !== 'player' && !c.remote && !c.down && sp > (small ? 4 : 3) && !lawful) {
-          const h = v.heading, fx = rx * Math.cos(h) + rz * Math.sin(h), fz = -rx * Math.sin(h) + rz * Math.cos(h);
-          if (Math.abs(fx) < hl + 0.35 && Math.abs(fz) < hw + 0.3) {
-            const n = (this.struck.get(c) ?? 0) + 1;
-            this.struck.set(c, n);
-            if (n >= 2) { this.struck.delete(c); c.knock(v.vel.clone().multiplyScalar(0.55).setY(Math.min(4.5, 1.5 + sp * 0.18)), Math.min(5, 2 + sp * 0.12)); this.onStruck?.(c, v, sp); }
-          } else this.struck.delete(c);
-        }
-      }
-    }
-  }
-  /** A vehicle knocked somebody down and nobody else reported it. */
-  onStruck: ((c: Character, v: Vehicle, speed: number) => void) | null = null;
 
   // ── population ──
   private spawn(arriving: boolean): boolean {
@@ -135,7 +104,9 @@ export class People {
     const w = ctx.pick(this.weights, q => q.w);
     if (!w) return false;
     const e = g.map.edges[w.i], d = e.i * 2 + (ctx.rnd() < 0.5 ? 1 : 0), s = ctx.jitter(0.05, 0.95) * e.len, side = ctx.rnd() < 0.5 ? 1 : -1, off = isDrive(e.cls) ? side * (e.w / 2 + 0.95) : ctx.jitter(-0.3, 0.3) * e.w, q = graph.point(d, s, off, { x: 0, z: 0 });
-    if (!place(q.x, q.z)) return false;
+    if (!place(q.x, q.z) || g.map.onEdge(q.x, q.z, 0b11_1111, 0)) return false; // never in the road
+    // on campus by day, visitors are shown around
+    if (!isDrive(e.cls) && !e.bridge && this.target > 24 && ctx.g.env.tod > 9 && ctx.g.env.tod < 18 && ctx.zones.at(f.x, f.z) !== 'downtown' && this.tours.spawn(q.x, q.z, graph.heading(d, s))) return true;
     const p = this.make(q.x, q.z, graph.heading(d, s), e.bridge ? undefined : g.map.height(q.x, q.z) + 0.05);
     p.walker.wander(d, s);
     // some people walk together
@@ -158,7 +129,7 @@ export class People {
       else if (c.dead && !ctx.visible(c.pos.x, c.pos.y, c.pos.z, 60)) this.remove(c);
     }
   }
-  remove(c: Character) { const p = this.peds.get(c); if (p) { p.dispose(); this.peds.delete(c); } this.struck.delete(c); this.ctx.g.characters.remove(c); }
+  remove(c: Character) { const p = this.peds.get(c); if (p) { p.dispose(); this.peds.delete(c); } this.ctx.g.characters.remove(c); }
   private adopt() {
     for (const c of this.ctx.g.characters.all) if (!c.remote && c.kind === 'ped' && !c.vehicle && !this.peds.has(c) && this.foreign.has(c)) { this.foreign.delete(c); this.take(c, false); }
   }

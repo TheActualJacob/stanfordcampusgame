@@ -6,6 +6,7 @@ import { clamp, settled } from '../geom';
 import { maskOf, type Mode } from '../road/graph';
 import { TrafficCar } from './car';
 import { RoadDriver } from './driver';
+import { Stops } from './stops';
 
 const PER_METRE: Record<number, number> = {
   [Cls.Motorway]: TRAFFIC.perMetre.motorway, [Cls.Trunk]: TRAFFIC.perMetre.primary, [Cls.Primary]: TRAFFIC.perMetre.primary, [Cls.Secondary]: TRAFFIC.perMetre.secondary, [Cls.Tertiary]: TRAFFIC.perMetre.tertiary,
@@ -23,7 +24,10 @@ export class Traffic {
   /** Vehicles that arrived over the network and may later be handed to us. */
   private foreign = new WeakSet<Vehicle>();
 
+  private stops: Stops;
+
   constructor(readonly ctx: Ctx) {
+    this.stops = new Stops(ctx);
     const ev = ctx.g.events;
     ev.on('vehicleEnter', e => { const c = this.cars.get(e.vehicle); if (c && e.seat === 0 && e.char !== c.person) this.forget(e.vehicle, true); });
     ev.on('vehicleRemove', v => { this.strays.delete(v); const c = this.cars.get(v); if (c) { c.dispose(); this.cars.delete(v); if (c.person && !c.person.vehicle) this.release(c.person); } });
@@ -44,6 +48,14 @@ export class Traffic {
     c.bumped(amount * 60, src?.pos ? { x: src.pos.x, z: src.pos.z } : null, !!mine && this.ctx.g.wanted.stars >= 2);
   }
 
+  /** The polite way to get a car: its driver pulls up, gets out, waves and walks off. */
+  askOut(v: Vehicle): Promise<boolean> {
+    const c = this.cars.get(v);
+    if (!c || c.mode !== 'car') return Promise.resolve(false);
+    return new Promise(res => c.askOut(ok => { if (ok && this.cars.has(v)) { const p = c.person; this.forget(v); if (p) this.onWave?.(p); } res(ok); }));
+  }
+  /** Somebody handed over their car. */
+  onWave: ((c: Character) => void) | null = null;
   /** Stop driving a vehicle without removing it. */
   forget(v: Vehicle, stolen = false) {
     const c = this.cars.get(v);
@@ -87,7 +99,7 @@ export class Traffic {
     const think = 1 / TRAFFIC.thinkHz;
     for (const c of this.cars.values()) {
       if (c.v.remote) { c.dispose(); this.cars.delete(c.v); this.foreign.add(c.v); continue; }
-      if ((c.think -= dt) <= 0) { const far = ctx.playerDistance(c.v.pos.x, c.v.pos.z) > 120; c.update(far ? think * 1.6 : think); c.think += far ? think * 1.6 : think; if (c.think < 0) c.think = 0; }
+      if ((c.think -= dt) <= 0) { const far = ctx.playerDistance(c.v.pos.x, c.v.pos.z) > 120; if (c.v.spec.cls === 'bus') this.stops.update(c); c.update(far ? think * 1.6 : think); c.think += far ? think * 1.6 : think; if (c.think < 0) c.think = 0; }
     }
     if (ctx.now >= this.nextCensus) {
       this.nextCensus = ctx.now + 1.5;
