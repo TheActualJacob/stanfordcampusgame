@@ -1,4 +1,6 @@
 import type { SystemFactory } from '../core/types';
-/** PLACEHOLDER: replaced by the owning system. */
-const factory: SystemFactory = () => ({ id: 'net' });
+import { createNet } from './net';
+
+/** Optional peer-to-peer multiplayer. Idle (and without any network traffic) until the player hosts or joins. */
+const factory: SystemFactory = g => createNet(g);
 export default factory;
