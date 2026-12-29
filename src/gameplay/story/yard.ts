@@ -33,7 +33,7 @@ const talk = (l: [string, string][][]) => l;
 
 /** Get to the cart and away with it. Sets `m.data.way`. */
 export async function yard(m: Mission): Promise<void> {
-  const { g } = m; dress(m); const cart = m.car('cart', 'golfcart', YARD.cart); let way = 'quiet' as Way, seen = false, polite = false; m.vital(cart, 'The evidence broke down');
+  const { g } = m; dress(m); m.letGo('ride'); /* Juno fetches her car, it would stand in the way out */ const cart = m.car('cart', 'golfcart', YARD.cart); let way = 'quiet' as Way, seen = false, polite = false; m.vital(cart, 'The evidence broke down');
   const loud = () => { if (seen) return; seen = true; m.banter([['Officer Pell', 'Hey. Hey! That cart is evidence!']]); m.sound('whistle'); if (!m.calm) g.wanted.set(Math.max(2, g.wanted.stars)); };
   const watch = new Watch(m, { guards: [PELL, DUNN], talk: { at: { x: 1044.5, z: -46.5 }, lines: TALK, every: 24 }, onFull: loud }), [pell] = watch.guards, offs: (() => void)[] = []; m.own(() => watch.stop());
   m.help('Crouching makes you harder to see. Officers who talk look at each other', 7000); const aim = (text: string) => { m.objective(text); m.hint = { kind: 'enter', vehicle: cart }; }; aim(GOAL);
