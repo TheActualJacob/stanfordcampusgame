@@ -9,12 +9,12 @@ import { Btn, Field, Icon, Page } from './kit';
 /** Host or join a session, share the link, see who is here. */
 export function Lobby({ code: given }: { code?: string }) {
   const { g, core, close } = useEnv(), n = g.net; useTick(400);
-  const [code, setCode] = useState(parseCode(given ?? '')), [busy, setBusy] = useState<null | 'host' | 'join'>(null), [err, setErr] = useState(''), [copied, setCopied] = useState(''), [open, setOpen] = useState(false), alive = useRef(true);
+  const [code, setCode] = useState(parseCode(given ?? '')), [busy, setBusy] = useState<null | 'host' | 'join'>(null), [err, setErr] = useState(''), [copied, setCopied] = useState(''), alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const run = async (what: 'host' | 'join', f: () => Promise<unknown>) => { setErr(''); setBusy(what); try { await f(); if (n.status === 'error') throw new Error('connect'); if (what === 'join' && alive.current && !n.active) throw new Error('not found'); } catch (e) { if (alive.current) setErr(joinError(e)); } finally { if (alive.current) setBusy(null); } };
-  const host = () => run('host', async () => { const c = await n.host({ name: g.settings.name || 'Player', public: open }); if (!c && !n.room) throw new Error('unavailable'); });
+  const host = () => run('host', async () => { const c = await n.host({ name: g.settings.name || 'Player' }); if (!c && !n.room) throw new Error('unavailable'); });
   const join = () => { const c = parseCode(code); if (c.length < 3) { setErr('Enter the code the host gave you.'); return; } void run('join', () => n.join(c)); };
-  const link = n.room ? shareLink(location.href, n.room) : '';
+  const link = n.room ? n.link?.() || shareLink(location.href, n.room) : '';
   const copy = async (what: string, text: string) => { try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied('failed'); } setTimeout(() => alive.current && setCopied(''), 1800); };
   const list = [...n.players.values()];
 
@@ -28,7 +28,7 @@ export function Lobby({ code: given }: { code?: string }) {
   return <Page title="Multiplayer" kicker="Optional, up to 12 players"><div class="lobby">
     <Field label="Your name" value={g.settings.name} max={20} placeholder="Player" onInput={v => setSetting(g, 'name', clean(v, 20))} />
     <section><h2>Join a friend</h2><Field first label="Room code or link" value={code} max={200} placeholder="ABCDE" mono upper onInput={setCode} onEnter={join} /><Btn kind="primary" disabled={!!busy} onClick={join}>{busy === 'join' ? 'Joining' : 'Join'}</Btn></section>
-    <section><h2>Host a session</h2><p class="muted">You get a code and a link to send. Your saved game stays yours.</p><label class="check"><input type="checkbox" checked={open} onChange={e => setOpen((e.currentTarget as HTMLInputElement).checked)} /><span>List it publicly, so strangers can join</span></label><Btn icon="people" disabled={!!busy} onClick={host}>{busy === 'host' ? 'Opening the session' : 'Host'}</Btn></section>
+    <section><h2>Host a session</h2><p class="muted">You get a code and a link to send. Your saved game stays yours.</p><Btn icon="people" disabled={!!busy} onClick={host}>{busy === 'host' ? 'Opening the session' : 'Host'}</Btn></section>
     <div class="status" role="status">{busy && <span class="wait"><Icon n="hourglass" />Connecting. This can take up to 20 seconds.</span>}</div>{err && <p class="err" role="alert">{err}</p>}
   </div></Page>;
 }

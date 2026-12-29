@@ -11,21 +11,27 @@ import { Host } from './menus/host';
 import { Screens } from './menus/screens';
 import { Nav } from './nav';
 import { Touch } from './touch/touch';
+import { installRemap } from './remap';
+import { Pictures } from './phone/pictures';
+import { shoot } from './phone/photo';
 import { Crowd } from './hud/crowd';
 
 /** Everything in the browser: builds the DOM, owns the frame order, and turns input into screens. */
 export function mount(g: Game, core: UiCore) {
   const parent = document.getElementById('ui') ?? document.body, root = el('div', 'fr-ui'), tiles = new TileCache(g.map), hud = new Hud(g, core, tiles), over = new Overlays(g, core), host = new Host(g, core, tiles), screens = new Screens(g, core, host, over), touch = new Touch(g, core, s => screens.open(s)), nav = new Nav(g, core.stack, host.top, root), fps = new Txt(el('div', 'fps')), hint = el('div', 'lockhint', 'Click to look around');
+  installRemap(g, core, document.getElementById('game') ?? g.renderer.domElement);
+  // Album pictures: taken after the frame in which the photo was filed, so nothing renders twice inside one update.
+  core.onPhoto = (id, dropped) => { for (const d of dropped) void Pictures.remove(d); setTimeout(() => void shoot(g, 'none', 480).then(b => b && Pictures.put(id, b)).then(() => core.changed.emit()).catch(() => {}), 0); };
   host.nav = nav; nav.onMove = () => core.sound('ui_move'); core.view = screens;
   root.append(over.tags, touch.pad, hud.el, touch.el, over.chat, over.bars, over.cards, over.subs, hint, over.black, host.el, fps.el); parent.append(root);
-  const touchy = new Cls(root, 'touching'), calm = new Cls(root, 'calm'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
+  const touchy = new Cls(root, 'touching'), still = new Cls(root, 'still'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
 
   /** Sizes: --s scales layout, --t scales text. Phones keep 1:1, large screens grow. */
   const layout = () => {
     const w = innerWidth, h = innerHeight, p = core.prefs, phone = Math.min(w, h) < 500, base = phone ? 1 : Math.min(2.6, Math.max(.92, Math.min(w / 1440, h / 810))); core.unit = base * p.hudSize; root.classList.toggle('narrow', w < 620); root.classList.toggle('short', h < 480); root.classList.toggle('tight', w / core.unit < 1240);
     root.style.setProperty('--s', `${base}px`); root.style.setProperty('--h', `${core.unit}px`); root.style.setProperty('--t', `${base * p.textSize}px`); root.style.setProperty('--th', `${base * Math.min(p.textSize, phone ? (h < 480 ? 1.2 : 1.4) : 2)}px`); root.style.setProperty('--k', `${base * p.touchSize}px`);
     const u = core.unit * (phone ? .62 : device === 'touch' ? .8 : 1); hud.radar.resize(Math.round(186 * u), Math.round(208 * u), Math.min(2, devicePixelRatio || 1), Math.max(.72, u));
-    calm.set((core.calm = p.motion === 'reduced' || (p.motion === 'auto' && reduce.matches)));
+    still.set((core.still = p.motion === 'reduced' || (p.motion === 'auto' && reduce.matches)));
   };
   const chooseDevice = () => { if (g.params.has('touch') || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches)) g.input.device = 'touch'; };
   const pause = () => { if (g.state === 'playing' && !core.stack.captured) screens.open('pause'); };
