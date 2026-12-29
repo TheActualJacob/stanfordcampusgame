@@ -106,5 +106,5 @@
 .short.touching .wallet{gap:calc(var(--h)*3)}.short.touching .good{font-size:calc(var(--t)*12.5)}
 .short .card.slip{padding-top:calc(var(--s)*26)}.short .paper{padding:calc(var(--s)*28) calc(var(--s)*24) calc(var(--s)*18)}.hud-bc:has(.story.on) .bust{display:none}
 .short .cards:has(.slip){padding:0}.fr-ui.slipped:is(.short,.narrow) .subs,.touching .hud:has(.story.on) .counters{visibility:hidden}
-/* Through the camera there is only the picture, and what helps to take it. */
-.lens .hud>:is(.hud-tl,.hud-tr,.hud-bl,.hud-br,.objective,.place,.wallet,.radar,.counters,.feed,.hand,.roster),.lens :is(.wallet,.radar,.counters,.feed,.hand,.objective,.place,.roster),.lens .tags{visibility:hidden}.fr-ui.lens{--b0:calc(7vh + 88px)}
+/* Through the camera there is only the picture and its own marks and score card. Thumbs keep their buttons. */
+.lens :is(.wallet,.radar,.counters,.feed,.hand,.objective,.place,.roster,.hud-bc,.tags,.chatlog,.ttop){visibility:hidden}

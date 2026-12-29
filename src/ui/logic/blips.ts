@@ -1,4 +1,5 @@
 import type { Blip } from '../../core/types';
+import { mapIcon } from '../icons';
 /** Blip registry, legend categories and palettes. No DOM. */
 export type Category = 'target' | 'job' | 'race' | 'delivery' | 'activity' | 'shop' | 'home' | 'vehicle' | 'people' | 'police' | 'place';
 export const CATEGORIES: { id: Category; name: string }[] = [
@@ -7,7 +8,7 @@ export const CATEGORIES: { id: Category; name: string }[] = [
 const RULES: [RegExp, Category][] = [
   [/^(enemy|guard)$/, 'police'], [/^(gate|finish|racer)$/, 'race'], [/^(drop|pickup)$/, 'delivery'], [/^venture$/, 'home'], [/target|objective|waypoint|marker|checkpoint|goal|destination/, 'target'], [/police|cop|safety|officer/, 'police'], [/race|trial|lap/, 'race'], [/deliver|box|package|parcel|order|food_order/, 'delivery'],
   [/shop|store|dealer|cloth|shirt|snack|cafe|coffee|food|mechanic|wrench|spray|paint|bag|gadget/, 'shop'], [/home|house|dorm|safehouse|bed/, 'home'], [/^player|friend|people|person/, 'people'],
-  [/stunt|drift|photo|camera|fountain|collect|activity|challenge|golf|taxi|trophy|jump|fun|tag/, 'activity'], [/mission|job|story|side|star|contact|giver|phone/, 'job'], [/car|vehicle|garage|bike|bus|truck|cart/, 'vehicle'],
+  [/balloon|hot.?air|view|lookout|vista|glider|kite|disc|photo|camera|fountain|collect|activity|challenge|golf|taxi|trophy|jump|fun|tag/, 'activity'], [/mission|job|story|side|star|contact|giver|phone/, 'job'], [/car|vehicle|garage|bike|bus|truck|cart/, 'vehicle'],
 ];
 export function categoryOf(icon: string): Category { const k = icon.toLowerCase(); for (const [r, c] of RULES) if (r.test(k)) return c; return 'place'; }
 
@@ -28,9 +29,9 @@ export interface BlipRec extends Blip { cat: Category; n: number }
 export class BlipRegistry {
   all = new Map<string, BlipRec>(); version = 0; private n = 1;
   add(b: Blip): { update(p: Partial<Blip>): void; remove(): void } {
-    const rec: BlipRec = { ...b, cat: categoryOf(b.icon), n: this.n++ }; this.all.set(b.id, rec); this.version++;
+    const rec: BlipRec = { ...b, icon: mapIcon(b.icon), cat: categoryOf(b.icon), n: this.n++ }; this.all.set(b.id, rec); this.version++;
     return {
-      update: p => { if (this.all.get(rec.id) !== rec) return; const { id: _id, ...rest } = p; Object.assign(rec, rest); if (p.icon) rec.cat = categoryOf(p.icon); this.version++; },
+      update: p => { if (this.all.get(rec.id) !== rec) return; const { id: _id, ...rest } = p; Object.assign(rec, rest); if (p.icon) { rec.icon = mapIcon(p.icon); rec.cat = categoryOf(p.icon); } this.version++; },
       remove: () => { if (this.all.get(rec.id) === rec) { this.all.delete(rec.id); this.version++; } },
     };
   }
