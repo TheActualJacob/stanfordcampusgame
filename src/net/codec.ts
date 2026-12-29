@@ -11,7 +11,8 @@ export type Kind = 'v' | 'c';
 export interface CharState extends CharacterNetState { seated: boolean }
 
 /** Order is part of the protocol: append only. */
-const ACTIONS: CharacterAction[] = ['punch', 'kick', 'throw', 'aim', 'shoot', 'wave', 'talk', 'phone', 'cheer', 'dance', 'sit', 'scared', 'point', 'pickup', 'handsup', 'drink', 'yell', 'enterCar', 'exitCar', 'clap', 'laugh', 'idleLook'];
+const ACTIONS: CharacterAction[] = ['punch', 'kick', 'throw', 'aim', 'shoot', 'wave', 'talk', 'phone', 'cheer', 'dance', 'sit', 'scared', 'point', 'pickup', 'handsup', 'drink', 'yell', 'enterCar', 'exitCar', 'clap', 'laugh', 'idleLook',
+  'dive', 'tumble', 'highfive', 'annoyed', 'photo', 'study', 'carry', 'glide', 'kite', 'bow', 'shrug'];
 const ROLES: VehicleRole[] = ['player', 'traffic', 'parked', 'police', 'mission', 'remote'];
 const KINDS: CharacterKind[] = ['player', 'ped', 'cop', 'npc', 'remote'];
 const LIGHTS = ['auto', 'on', 'off'] as const;
@@ -53,7 +54,7 @@ export function writeCharacter(w: BitWriter, s: CharState) {
     if (moving) { w.signed(s.v[0], 64, 11).signed(s.v[2], 64, 11); const up = Math.abs(s.v[1]) >= .3; w.bool(up); if (up) w.signed(s.v[1], 64, 9); }
   }
   w.flags(s.f);
-  const a = s.a ? ACTIONS.indexOf(s.a as CharacterAction) : -1; w.bool(a >= 0); if (a >= 0) w.uint(a, 5).uint(s.n & 255, 8);
+  const a = s.a ? ACTIONS.indexOf(s.a as CharacterAction) : -1; w.bool(a >= 0); if (a >= 0) w.uint(a, 6).uint(s.n & 255, 8);
   w.quant(s.hp, 0, 127, 7); const pitch = Math.abs(s.ap) > .01; w.bool(pitch); if (pitch) w.signed(s.ap, 1.6, 7);
   w.align();
 }
@@ -75,7 +76,7 @@ export function readState(r: BitReader): { kind: 'v'; s: VehicleNetState } | { k
     readPos(r, s.p); s.h = (r.uint(9) / 512) * 2 * Math.PI; if (s.h > Math.PI) s.h -= 2 * Math.PI;
     if (r.bool()) { s.v[0] = r.signed(64, 11); s.v[2] = r.signed(64, 11); if (r.bool()) s.v[1] = r.signed(64, 9); }
   }
-  s.f = r.flags(); if (r.bool()) { s.a = ACTIONS[r.uint(5)] ?? ''; s.n = r.uint(8); }
+  s.f = r.flags(); if (r.bool()) { s.a = ACTIONS[r.uint(6)] ?? ''; s.n = r.uint(8); }
   s.hp = r.quant(0, 127, 7); if (r.bool()) s.ap = r.signed(1.6, 7);
   r.align(); return { kind: 'c', s };
 }

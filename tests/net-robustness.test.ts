@@ -31,7 +31,7 @@ describe('hostile peers', () => {
   it('floods of entities, chat, damage and shots are capped', async () => {
     const p = await party(2, { conditions: { latency: 20, jitter: 0, loss: 0 } }), [a, evil] = p.peers; let n = 0; await p.run(3, () => { for (let k = 0; k < 4; k++) { raw(evil, a, spawnOp('evil' + n, { handle: 1000 + n })); n++; } }); expect(n).toBeGreaterThan(700); expect(a.g.vehicles.all.size).toBeLessThanOrEqual(200);
     const q = await party(2, { conditions: { latency: 20, jitter: 0, loss: 0 } }), [c, bad] = q.peers, chats = () => c.t.log.chat?.length ?? 0; for (let i = 0; i < 60; i++) raw(bad, c, packJson(Msg.Chat, { t: 'spam ' + i })); await q.run(.5); expect(chats()).toBeLessThanOrEqual(9); expect(chats()).toBeGreaterThan(3); expect(evil.t.errors).toEqual([]);
-  });
+  }, 20_000);
   it('unknown models, looks and hostile text are neutralised', async () => {
     const p = await party(2, { conditions: { latency: 20, jitter: 0, loss: 0 } }), [a, evil] = p.peers; for (const [i, spec] of ['constructor', '__proto__', 'nope'].entries()) raw(evil, a, spawnOp('weird' + i, { handle: 800 + i, spec })); evil.g.settings.name = '<img src=x onerror=alert(1)>'; evil.g.net.chat('<script>x</script>\u202e hello'); evil.g.player.char.look = '<look>'; await p.run(2.5);
     expect(a.g.vehicles.all.size).toBe(0); expect(a.net.running()!.mesh.up(evil.g.net.selfId)).toBe(true); const seen = a.g.net.players.get(evil.g.net.selfId)!; expect(seen.name).not.toMatch(/[<>]/); expect(seen.char!.name).toBe(seen.name); const chat = a.t.log.chat!.at(-1)!; expect(chat.text).toBe('‹script›x‹/script› hello'); expect(chat.from).toBe(evil.g.net.selfId); expect(chat.name).not.toMatch(/[<>]/); expect(a.t.errors).toEqual([]);

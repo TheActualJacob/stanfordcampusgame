@@ -1,4 +1,5 @@
 import type { Action } from '../../core/input';
+import { bindings } from './bindings';
 /** Key names, prompt parsing and per-device glyphs. Must match KEYS and PAD in core/input.ts. */
 export type Device = 'kbm' | 'pad' | 'touch';
 
@@ -9,7 +10,7 @@ export const BINDS: Bind[] = [
   { action: 'crouch', label: 'Crouch', key: 'Ctrl', pad: 'L3', where: 'foot' },
   { action: 'interact', label: 'Interact', key: 'E', pad: 'B', where: 'foot' },
   { action: 'enter', label: 'Get in or out', key: 'F', pad: 'Y', where: 'both' },
-  { action: 'attack', label: 'Use gadget', key: 'Left click', pad: 'RT', where: 'foot' },
+  { action: 'attack', label: 'Wave or use gadget', key: 'Left click', pad: 'RT', where: 'foot' },
   { action: 'aim', label: 'Aim', key: 'Right click', pad: 'LT', where: 'foot' },
   { action: 'wheel', label: 'Show gadgets (hold)', key: 'Tab', pad: 'LB', where: 'both' },
   { action: 'emote', label: 'Emote', key: 'B', pad: '', where: 'foot' },
@@ -34,7 +35,7 @@ export const MOVE_KEYS = { foot: { label: 'Walk', key: 'W A S D', pad: 'Left sti
 const TOUCH: Record<string, string> = { E: 'hand', F: 'car', Space: 'jump', M: 'map', P: 'phone', V: 'eye', Q: 'radio', R: 'wrench', T: 'chat', Esc: 'pause' };
 const TOUCH_WORDS: Record<string, string> = { Shift: 'the stick all the way', Mouse: 'the right side of the screen' };
 export function touchKey(key: string, vehicle = false): { icon: string } | { text: string } {
-  const up = title(norm(key)); if (/^(left )?click$/i.test(up)) return { icon: 'fist' }; if (/^right click$/i.test(up)) return { icon: 'target' };
+  const up = title(norm(key)); if (/^(left )?click$/i.test(up)) return { icon: 'wave' }; if (/^right click$/i.test(up)) return { icon: 'throw' };
   if (vehicle && up === 'Space') return { icon: 'brake' }; if (vehicle && up === 'E') return { icon: 'horn' }; if (vehicle && up === 'F') return { icon: 'door' }; if (vehicle && up === 'Shift') return { icon: 'bolt' };
   return TOUCH[up] ? { icon: TOUCH[up] } : { text: TOUCH_WORDS[up] ?? up };
 }
@@ -43,10 +44,13 @@ const norm = (k: string) => k.trim().replace(/^escape$/i, 'Esc').replace(/^contr
 const KNOWN = new Set([...BINDS.map(b => b.key.toLowerCase()), 'enter', 'w', 'a', 's', 'd', 'g', 'x', 'z', 'l', 'n', 'k', 'j', 'click', 'mouse']);
 const isKey = (k: string) => KNOWN.has(norm(k).toLowerCase());
 
-/** Glyph for a keyboard key on the device in use. `vehicle` disambiguates shared keys. */
+/** Key name as written in prompts → the physical key the game reads. */
+const codeOf = (k: string): string | null => (/^[A-Z]$/.test(k) ? 'Key' + k : { Space: 'Space', Shift: 'ShiftLeft', Ctrl: 'ControlLeft', Tab: 'Tab', 'Left click': 'Mouse0', Click: 'Mouse0', 'Right click': 'Mouse2' }[k] ?? null);
+
+/** Glyph for a keyboard key on the device in use, as the player has bound it. `vehicle` disambiguates shared keys. */
 export function glyph(key: string, device: Device, vehicle = false): string {
   const k = norm(key), up = title(k);
-  if (device === 'kbm') return up;
+  if (device === 'kbm') { const c = codeOf(up); return c ? bindings.name(bindings.key(c)) : up; }
   if (device === 'touch') return '';
   const m = BINDS.filter(b => b.key.toLowerCase() === k.toLowerCase());
   // "E" prompts inside a vehicle still come from the interact action (pad B), not the horn.

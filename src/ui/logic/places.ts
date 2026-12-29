@@ -1,18 +1,6 @@
-import { MASK, type AreaKind, type MapData, type Poi } from '../../core/mapdata';
-/** "Where am I": street, area and place names from the map. No DOM. */
-const NAMED: Partial<Record<AreaKind, number>> = { plaza: 6, park: 5, stadium: 6, pitch: 5, cemetery: 5, golf: 4, fountain: 6, pool: 5, grass: 5, wood: 4, zone_school: 3, zone_retail: 3, zone_hospital: 3, zone_residential: 3, zone_university: 1 };
+import { MASK, type MapData, type Poi } from '../../core/mapdata';
+/** Street and place names from the map. Areas are in areas.ts. No DOM. */
 const tidy = (s: string) => s.split(/[;:|]/)[0].replace(/\s*\([^)]*\)\s*/g, ' ').trim();
-
-export function zoneName(map: MapData, x: number, z: number): string {
-  let best = '', score = 0, size = Infinity;
-  for (const a of map.areasAt(x, z)) {
-    const p = a.name ? NAMED[a.kind] ?? 0 : 0; if (!p) continue;
-    const s = (a.bbox[2] - a.bbox[0]) * (a.bbox[3] - a.bbox[1]); if (p > score || (p === score && s < size)) { best = tidy(a.name!); score = p; size = s; }
-  }
-  if (score > 1) return best;
-  const b = map.buildingAt(x, z); if (b?.name) return tidy(b.name);
-  return best;
-}
 
 export function streetName(map: MapData, x: number, z: number, driving: boolean): string {
   const h = map.nearestEdge(x, z, driving ? MASK.drive : MASK.all, driving ? 28 : 22, e => !!e.name);

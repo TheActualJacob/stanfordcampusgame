@@ -1,4 +1,4 @@
-/** Horns and sirens: seamless loops, so holding the button works. */
+/** Horns, and campus safety's manners: short chirps with long pauses instead of sirens. All loops are seamless, so holding a button works. */
 import { Sketch, points } from './kit';
 import { sin1, softClip } from '../dsp/core';
 import type { SoundBank } from './types';
@@ -10,28 +10,23 @@ const horn = (freqs: number[], bright: number, o: { air?: boolean; vib?: number 
   if (o.vib) s.each((x, t) => x * (1 - o.vib! * .5 + o.vib! * .5 * Math.cos(t * 6.2831853 * 6)));
   s.normalize(1); return s.each(x => softClip(x * 1.6)).normalize(.75).out;
 };
-/** Siren sweep with speaker colouring. f(t) must return to its start at t = d. */
-const siren = (d: number, f: (t: number) => number, o: { rough?: number } = {}) => (sr: number) => {
-  const s = new Sketch(sr, d, 'siren' + d); let cycles = 0; for (let i = 0; i < s.out.length; i++) cycles += f(i / sr) / sr; const fix = Math.round(cycles) / cycles; let p = 0; // whole cycles per loop → no click
-  for (let i = 0; i < s.out.length; i++) { p += (f(i / sr) * fix) / sr; const x = softClip(3 * sin1(p) + .7 * sin1(2 * p + .1)); s.out[i] = x * .8 + .25 * sin1(3 * p) + .12 * sin1(5 * p) + (o.rough ?? 0) * sin1(p * .5); }
-  // Horn-loaded speaker: a fixed resonance that the sweep moves through.
-  s.peak(1150, 1.2, 7).peak(2600, 1.5, 4); return s.normalize(.8).out;
-};
-const tri = (t: number, d: number) => 1 - Math.abs(((t / d) % 1) * 2 - 1);
-const curve = (u: number) => u * u * (3 - 2 * u);
+/** One polite chirp. */
+const chirp = (s: Sketch, t: number, f = 620, a = .5) => { const up = points([0, f], [.1, f * 1.5], [.13, f * 1.42]); s.tone(t, up, a, 9, { dur: .13, env: points([0, 0], [.02, 1], [.1, .9], [.13, 0]) }); s.tone(t, q => up(q) * 2, a * .2, 9, { dur: .13, env: points([0, 0], [.02, 1], [.13, 0]) }); };
+/** A loop that is mostly silence: something short, then room for everybody to react. */
+const every = (d: number, fn: (s: Sketch) => void) => (sr: number) => { const s = new Sketch(sr, d, 'every' + d); fn(s); return s.lp(3200).room(.2, .35).normalize(.6).fade(.001, .15).out; };
+const handbell = (s: Sketch, t: number, a = .8) => s.modes(t, [{ f: 880, a: .8, d: .8 }, { f: 1766, a: .4, d: .5 }, { f: 2660, a: .25, d: .3 }, { f: 4210, a: .1, d: .16 }], a, { jitter: .001 });
 
+const S = { loop: true, priority: 7, limit: 2, ref: 11, max: 200, wet: .4 } as const;
 const H = { loop: true, priority: 7, limit: 4, ref: 9, max: 260, wet: .35 } as const;
 export const HORNS: SoundBank = {
   'horn.compact': { recipe: horn([415, 523], .95), volume: .42, ...H }, 'horn.sedan': { recipe: horn([349, 440], .9), volume: .45, ...H }, 'horn.sports': { recipe: horn([392, 494], .8), volume: .45, ...H },
   'horn.suv': { recipe: horn([311, 392], .9), volume: .47, ...H }, 'horn.pickup': { recipe: horn([277, 349], .85), volume: .5, ...H }, 'horn.van': { recipe: horn([330, 415], .95), volume: .45, ...H },
   'horn.bus': { recipe: horn([185, 233, 277], .8, { air: true }), volume: .55, ...H }, 'horn.truck': { recipe: horn([147, 185, 220], .75, { air: true }), volume: .6, ...H }, 'horn.fire': { recipe: horn([139, 175, 208, 277], .7, { air: true }), volume: .7, ...H, ref: 16 },
-  'horn.police': { recipe: horn([330, 392], .85), volume: .45, ...H }, 'horn.cart': { recipe: horn([587], 1.3, { vib: .3 }), volume: .35, ...H, ref: 6 }, 'horn.motorcycle': { recipe: horn([466], .95), volume: .4, ...H },
+  'horn.cruiser': { recipe: horn([330, 392], .85), volume: .45, ...H }, 'horn.cart': { recipe: horn([587], 1.3, { vib: .3 }), volume: .35, ...H, ref: 6 }, 'horn.motorcycle': { recipe: horn([466], .95), volume: .4, ...H },
   'horn.scooter': { recipe: horn([784], 1.5, { vib: .5 }), volume: .3, ...H, ref: 5 }, 'horn.train': { recipe: horn([311, 370, 415, 494, 622], .85, { air: true }), volume: .7, ...H, ref: 60, max: 4000 },
-  'siren.wail': { recipe: siren(4.6, t => 640 + 760 * curve(tri(t, 4.6))), volume: .5, loop: true, priority: 8, limit: 3, ref: 16, max: 520, wet: .5 },
-  'siren.yelp': { recipe: siren(1.2, t => 660 + 740 * curve(tri(t, .3))), volume: .5, loop: true, priority: 8, limit: 3, ref: 16, max: 520, wet: .5 },
-  'siren.fire': { recipe: siren(6, t => 330 + 560 * Math.pow(tri(t, 6), .7), { rough: .35 }), volume: .6, loop: true, priority: 8, limit: 2, ref: 20, max: 700, wet: .5 },
-  'siren.hilo': { recipe: siren(1.2, t => (t < .6 ? 720 : 960)), volume: .45, loop: true, priority: 8, limit: 2, ref: 14, max: 450, wet: .5 },
-  'siren.whoop': { recipe: sr => { const s = new Sketch(sr, .75, 'whoop'); s.tone(0, points([0, 520], [.28, 1450], [.38, 1300], [.7, 700]), 1, 9, { drive: 2.5, dur: .7, env: points([0, 0], [.02, 1], [.55, 1], [.7, 0]) }); return s.peak(1200, 1.2, 6).room(.3, .5).done(.8, .04); }, volume: .5, priority: 7, limit: 2, gap: .5, ref: 14, max: 300 },
-  'alarm.car': { recipe: sr => { const s = new Sketch(sr, 3.2, 'alarm'); for (let i = 0; i < 4; i++) s.tone(i * .4, points([0, 700], [.18, 1700], [.36, 700]), .8, 9, { drive: 2, dur: .37, env: points([0, 0], [.01, 1], [.35, 1], [.37, 0]) }); for (let i = 0; i < 8; i++) s.tone(1.6 + i * .2, i % 2 ? 1250 : 940, .8, 9, { drive: 2, dur: .18, env: points([0, 0], [.01, 1], [.17, 1], [.18, 0]) }); return s.peak(1500, 1, 5).lp(6000).normalize(.7).out; }, volume: .35, loop: true, priority: 4, limit: 1, ref: 8, max: 160 },
+  'siren.chirp': { recipe: (sr, v) => { const s = new Sketch(sr, .55, 'chirp' + v); chirp(s, .01, 600 + v * 30); chirp(s, .19, 600 + v * 30, .42); return s.lp(3200).room(.25, .4).done(.6, .06); }, variants: 2, volume: .3, priority: 7, limit: 2, gap: .4, ref: 11, max: 170 },
+  'siren.wail': { recipe: every(5, s => { chirp(s, .02); chirp(s, .22, 620, .42); }), volume: .28, ...S }, 'siren.yelp': { recipe: every(3.4, s => { for (let i = 0; i < 3; i++) chirp(s, .02 + i * .17, 640 + i * 40, .45); }), volume: .28, ...S },
+  'siren.hilo': { recipe: every(4.2, s => { for (const [t, f] of [[.02, 659.3], [.34, 523.3]] as const) { s.tone(t, f, .5, .5, { attack: .01 }); s.tone(t, f * 2, .1, .3, { attack: .01 }); } }), volume: .26, ...S }, 'siren.fire': { recipe: every(3, s => { for (let i = 0; i < 4; i++) handbell(s, .01 + i * .3, i % 2 ? .6 : .85); }), volume: .35, ...S },
+  'alarm.car': { recipe: every(3.4, s => { for (let i = 0; i < 3; i++) for (const f of [415, 523]) s.tone(.02 + i * .32, f, .3, 9, { wave: 'saw', dur: .16, env: points([0, 0], [.012, 1], [.14, .9], [.16, 0]) }); }), volume: .22, loop: true, priority: 4, limit: 1, ref: 7, max: 110 },
   'truck.reverse': { recipe: sr => { const s = new Sketch(sr, 1, 'rev'); s.tone(0, 1245, .7, 9, { drive: .6, dur: .5, env: points([0, 0], [.01, 1], [.49, 1], [.5, 0]) }); return s.lp(5000).normalize(.6).out; }, volume: .3, loop: true, priority: 3, limit: 1, ref: 7, max: 70 },
 };

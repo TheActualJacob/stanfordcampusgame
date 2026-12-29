@@ -23,6 +23,10 @@ export class Walker {
   stuck = 0;
   waiting = false;
   arrived = false;
+  /** Metres of the route behind us. */
+  get done() { return this.at; }
+  /** The path a few metres further on. */
+  ahead(m: number) { this.sample(this.at + m); return this.look; }
   private buf: number[] = [];
 
   constructor(readonly ctx: Ctx, readonly c: Character) { this.bias = 0.12 + ctx.rnd() * 0.3; }

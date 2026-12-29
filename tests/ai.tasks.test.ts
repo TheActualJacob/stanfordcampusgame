@@ -47,6 +47,50 @@ describe('scripted journeys', () => {
     expect(t.errors).toEqual([]);
   }, 60000);
 
+  it('driveTo turns round without leaving the road at speed, then keeps to its side', async () => {
+    const t = await boot(PLACES.westCampus), { g } = t, v = spawnCar(t), h = v.heading;
+    const at = (d: number) => { const e = g.map.nearestEdge(v.pos.x + Math.cos(h) * d, v.pos.z + Math.sin(h) * d, 0b11111, 600)!; return { x: e.x, z: e.z }; };
+    let target = at(400), wild = 0, away = 0;
+    g.ai.driveTo(v, () => target, { aggressive: true });
+    await live(t, 9);
+    expect(v.speed).toBeGreaterThan(8);
+    target = at(-250);
+    const near = await live(t, 100, () => {
+      const e = g.map.nearestEdge(v.pos.x, v.pos.z, 0b1111111, 60), off = e ? Math.hypot(e.x - v.pos.x, e.z - v.pos.z) - e.edge.w / 2 : 60;
+      away = Math.max(away, off);
+      if (off > 3) wild = Math.max(wild, v.speed);
+      return Math.hypot(v.pos.x - target.x, v.pos.z - target.z) < 25;
+    });
+    expect(near).toBe(true);
+    expect(away).toBeLessThan(14);
+    expect(wild).toBeLessThan(9);
+    expect(v.health).toBeGreaterThan(0.8);
+    expect(t.errors).toEqual([]);
+  }, 120000);
+
+  it('driveTo finds the way out of a courtyard when the closest road is behind a building', async () => {
+    const t = await boot(PLACES.quad), { g } = t;
+    t.run(2);
+    const v = g.vehicles.spawn('cruiser', { x: 60, z: 86 }, 2.1, { role: 'mission' });
+    let arrived = 0;
+    g.ai.driveTo(v, { x: 51, z: 203 }, { aggressive: true, onArrive: () => { arrived++; } });
+    await live(t, 110, () => arrived > 0);
+    expect(arrived).toBe(1);
+    expect(v.health).toBeGreaterThan(0.6);
+    expect(t.errors).toEqual([]);
+  }, 120000);
+
+  it('walkTo stops trying when there is no way through', async () => {
+    const t = await boot(PLACES.westCampus), { g } = t, p = g.player.pos, c = g.characters.spawn({ kind: 'npc', pos: { x: p.x + 6, z: p.z } }), at = { x: c.pos.x, y: g.map.height(c.pos.x, c.pos.z), z: c.pos.z };
+    for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) g.physics.addBox({ x: at.x + dx, y: at.y, z: at.z + dz }, { x: dx ? 0.3 : 4.3, y: 5, z: dz ? 0.3 : 4.3 });
+    let arrived = 0, still = 0;
+    g.ai.walkTo(c, { x: p.x + 80, z: p.z + 30 }, { onArrive: () => { arrived++; } });
+    expect(await live(t, 60, () => { still = Math.hypot(c.vel.x, c.vel.z) < 0.05 ? still + 1 / 60 : 0; return still > 3; })).toBe(true);
+    expect(arrived).toBe(0);
+    expect(Math.hypot(c.pos.x - at.x, c.pos.z - at.z)).toBeLessThan(6);
+    expect(t.errors).toEqual([]);
+  }, 60000);
+
   it('clearArea empties the stage and enabled = false keeps it empty', async () => {
     const t = await boot(PLACES.downtown), { g } = t;
     t.run(8);

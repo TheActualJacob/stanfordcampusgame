@@ -22,7 +22,7 @@ describe('formatting', () => {
 describe('prompts', () => {
   it('splits a key from its label', () => { for (const s of ['E: Order a latte', 'E — Order a latte', '[E] Order a latte', 'E - Order a latte']) expect(parsePrompt(s)).toEqual({ key: 'E', text: 'Order a latte' }); expect(parsePrompt('Tip: look both ways').key).toBeNull(); expect(parsePrompt('Order a latte')).toEqual({ key: null, text: 'Order a latte' }); expect(parsePrompt('Space: jump')).toEqual({ key: 'Space', text: 'jump' }); });
   it('names keys for the device in use', () => { expect([glyph('E', 'kbm'), glyph('E', 'pad'), glyph('F', 'pad'), glyph('Space', 'pad', true), glyph('E', 'touch'), glyph('space', 'touch')]).toEqual(['E', 'B', 'Y', 'A', '', '']); });
-  it('turns keys into button icons or words on touch', () => { expect([touchKey('E'), touchKey('Space'), touchKey('Space', true), touchKey('left click'), touchKey('Shift'), touchKey('Shift', true)]).toEqual([{ icon: 'hand' }, { icon: 'jump' }, { icon: 'brake' }, { icon: 'fist' }, { text: 'the stick all the way' }, { icon: 'bolt' }]); });
+  it('turns keys into button icons or words on touch', () => { expect([touchKey('E'), touchKey('Space'), touchKey('Space', true), touchKey('left click'), touchKey('Shift'), touchKey('Shift', true)]).toEqual([{ icon: 'hand' }, { icon: 'jump' }, { icon: 'brake' }, { icon: 'wave' }, { text: 'the stick all the way' }, { icon: 'bolt' }]); });
   it('finds key caps inside a tip', () => { expect(segments('Hold [Shift] to run [now]')).toEqual([{ text: 'Hold ' }, { key: 'Shift' }, { text: ' to run [now]' }]); });
   it('lists every action once per situation', () => { const k = BINDS.map(b => b.action + b.where); expect(new Set(k).size).toBe(k.length); });
 });
