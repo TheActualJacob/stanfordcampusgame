@@ -1,0 +1,68 @@
+/** Our side of party games: invitations, joining and leaving, one Play while a game runs, the score table, and the way back afterwards. */
+import * as THREE from 'three';
+import type { GameChange, NetGame, PartyKind } from '../api';
+import type { Context } from '../context';
+import { isQuiet } from '../../core/quiet';
+import { Board, table, verdict } from './board';
+import type { Games } from './engine';
+import { Kit, type Play, type PlayMaker } from './kit';
+import { isParty } from './model';
+
+/** Seconds: how long after the start others are still invited, and how long the way back is offered. */ const INVITE = 45, RETURN = 40;
+interface Live { id: string; kit: Kit; play: Play; mine: boolean; key: string }
+
+export class Party {
+  private live: Live | null = null; private board = new Board(); private pos = new THREE.Vector3(); private off: (() => void)[] = []; private back: { x: number; z: number; h: number; until: number } | null = null; private ended: { g: NetGame; until: number } | null = null; private lobby = false;
+  constructor(private c: Context, private engine: Games, private plays: Record<PartyKind, PlayMaker>, private name: (id: string) => string) {}
+  private get g() { return this.c.g; }
+  /** The game we take part in, open or running. */ get mine(): NetGame | undefined { const p = this.engine.party; return p?.players[this.c.selfId] ? p : undefined; }
+
+  start(on: (cb: (g: NetGame, c: GameChange) => void) => () => void) {
+    const at = this.pos, { interact } = this.g; this.off = [on((g, c) => { if (isParty(g.kind)) this.changed(g, c); }),
+      // Follows the player, so it can be answered anywhere. Real prompts nearby come first.
+      interact.add({ pos: at, r: 6, when: 'any', priority: -1, label: () => this.invitation(), use: () => { const p = this.engine.party; if (p) this.engine.request({ op: 'join', id: p.id }); } }),
+      interact.add({ pos: at, r: 6, when: 'any', priority: -1, label: () => (this.back && !this.mine && !this.invitation() ? 'Go back to where you were' : null), use: () => this.goBack() })];
+  }
+  stop() { this.end(); for (const f of this.off) f(); this.off = []; this.board.show(null); this.ended = null; this.back = null; }
+
+  /** Why we cannot take part right now, or null. */
+  busy(): string | null { const { g } = this; return g.missions.active ? 'Finish your current job first.' : g.wanted.stars > 0 ? 'Shake off campus safety first.' : null; }
+  private invitation(): string | null {
+    const p = this.engine.party; if (!p || p.players[this.c.selfId] || this.busy()) return null; const now = this.engine.now; if (p.state === 'lobby') return `Join ${p.title.toLowerCase()}, starts in ${Math.max(0, Math.ceil(p.startAt - now))} s`; return now - p.startAt < INVITE ? `Join ${p.title.toLowerCase()}` : null;
+  }
+  private goBack() { const b = this.back; this.back = null; if (b) void this.g.player.teleport(b.x, b.z, b.h); }
+
+  private changed(g: NetGame, change: GameChange) {
+    const { ui } = this.g, by = this.name(g.by), here = !!g.players[this.c.selfId], where = g.field ? ` at ${g.field.name}` : '';
+    if (g.field && isQuiet(g.field.x, g.field.z, 40)) { if (here) this.engine.request({ op: 'quit', id: g.id }); return; } // no referee may send us there
+    if (change === 'new' && g.state === 'lobby') { this.ended = null; ui.notify(g.by === this.c.selfId ? `${g.title}${where}. Waiting for others to join.` : `${by} opens ${g.title.toLowerCase()}${where}. Press interact to join.`, { title: g.title, ms: 9000 }); }
+    if (g.state === 'done') { const was = this.live?.id === g.id && this.live.mine; if (was || (here && this.lobby)) this.result(g); if (this.live?.id === g.id) this.end(); }
+    else if (change === 'gone') { if (this.live?.id === g.id) this.end(); if (here && g.state === 'lobby') ui.notify(`${g.title} was called off.`); }
+    this.sync();
+  }
+  private result(g: NetGame) {
+    const v = verdict(g, this.name, this.c.selfId); if (this.lobby && !this.live) { this.g.ui.notify(g.note || 'The game was called off.', { title: g.title }); return; }
+    this.g.ui.big(v.title, g.note || undefined, v.mine ? 'pass' : 'info'); this.ended = { g, until: this.engine.now + 12 };
+  }
+  private end() { const l = this.live; if (!l) return; this.live = null; const h = l.kit.home; if (h && Math.hypot(h.x - this.g.player.pos.x, h.z - this.g.player.pos.z) > 120) this.back = { ...h, until: this.engine.now + RETURN }; this.guard(() => l.play.end?.()); l.kit.end(); }
+  private guard(f: () => void) { try { f(); } catch (e) { console.error('[net games]', e); } }
+  /** Bring our side in line with the latest state. */
+  private sync() {
+    const p = this.engine.party, here = !!p?.players[this.c.selfId]; if (this.live && (this.live.id !== p?.id || p.state !== 'running')) this.end(); if (!p || p.state !== 'running' || (p.field && isQuiet(p.field.x, p.field.z, 40))) return;
+    let l = this.live; if (!l) { const kit = new Kit(this.c, this.engine, p.id, this.name); l = this.live = { id: p.id, kit, play: this.plays[p.kind as PartyKind](kit), mine: here, key: '' }; this.guard(() => l!.play.begin?.()); if (here) this.back = null; }
+    if (l.mine !== here) { l.mine = here; this.guard(() => l!.play.mine?.(here)); if (!here) { this.g.ui.stat('net-game', null); this.back = l.kit.home ? { ...l.kit.home, until: this.engine.now + RETURN } : null; } else { l.key = ''; } }
+    const key = `${p.round}/${p.phase}`; if (key !== l.key) { l.key = key; this.guard(() => l!.play.phase?.()); }
+  }
+
+  /** About ten times per second. */
+  tick() {
+    const { g } = this, p = this.engine.party, now = this.engine.now; this.pos.copy(g.player.pos); if (this.back && now > this.back.until) this.back = null; this.sync();
+    if (this.live) this.guard(() => this.live!.play.tick?.()); this.lobby = !!p && p.state === 'lobby' && !!p.players[this.c.selfId];
+    if (this.lobby) { const n = Object.keys(p!.players).length; g.ui.stat('net-game', { label: `${p!.title}, ${n} ${n === 1 ? 'player' : 'players'}`, value: `${Math.max(0, Math.ceil(p!.startAt - now))} s` }); } else if (!this.live && this.shown) g.ui.stat('net-game', null); this.shown = this.lobby;
+    if (this.live?.mine) g.wanted.immune(2); // campus safety has better things to do
+    if (this.ended && now > this.ended.until) this.ended = null; const show = this.ended?.g ?? (this.live?.mine && p?.phase === 'break' ? p : null); this.board.show(show ? table(show, this.name, this.c.selfId) : null);
+  }
+  private shown = false;
+  frame(dt: number) { this.pos.copy(this.g.player.pos); if (this.live) this.guard(() => this.live!.play.frame?.(dt)); }
+  fixed(dt: number) { if (this.live) this.guard(() => this.live!.play.fixed?.(dt)); }
+}
