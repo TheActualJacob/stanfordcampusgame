@@ -1,5 +1,5 @@
 /** Green Library: the 1919 wing with its three great arched windows between buttresses, and the stepped modern east wing. */
-import { Frame, span, type Ground } from './frame';
+import { Frame, loc, span, type Ground } from './frame';
 import { CARVE, COL_H, type Kit } from './kit';
 import { roofHeight, roofs, type EavePiece, type Rect, type Wall } from './roof';
 import type { Opening } from './mesh';
@@ -56,4 +56,15 @@ export function gallery(kit: Kit, eaves: EavePiece[], g: Ground) {
       b.slot('tile').tint(1); const p = [[DU - k * (HW + .3), line(HW + .3) + .1, -126], [DU, ap + .1, -126], [DU, ap + .1, -114.5], [DU - k * (HW + .3), line(HW + .3) + .1, -114.5]]; b.poly(k < 0 ? p.reverse() : p, [-k * nx, ny, 0], q => [q[2] * k, (q[1] - ev) / nx]); const side = k > 0 ? Frame.facing(DU - HW, -126.3, -1, 0) : Frame.facing(DU + HW, -123, 1, 0); b.in(side).slot('wall').tint(1); b.face(0, 3.3, foot, ev); }
     kit.door(f, 0, F, 2 * (Q - .4), sp - F, { d: -1.1, deep: .35, arch: true }); if (kit.hi) for (const k of [-1, 1]) kit.medallion(f, k * 3.6, F + 6.4, .55, 0, k > 0 ? 1 : 2); f.at(0, 3); kit.steps(f, -4.4, 4.4, g(f.px, f.pz), F, Math.max(.7, Math.round((F - g(f.px, f.pz)) / .16) * .36), { d: .7, cheeks: .5 }); b.in(f).slot('trim').tint(.95, .94, .92); b.box(-4.4, 4.4, foot, F, -1.4, .7, 'bu'); b.solid.box(f, -4.4, 4.4, foot, F, -1.4, .7); b.solid.box(f, -Q, Q, foot, ev, -2, -1.2); }
   b.solid.rect(174, -123.5, 234, -105.2, top, top + 1.5); b.alias = {}; b.tint(1);
+}
+
+/** The round court in front of the 1919 wing: a stone bowl on a stout stem in a round basin, and two curved seat walls that leave the paths open. No new materials: the water is polished stone in the colour of a pool. */
+export function libraryCourt(kit: Kit, g: Ground) {
+  const b = kit.b, [cu, cv] = loc(119.4, 46.9), y = g(cu, cv), n = kit.hi ? 36 : 14, ring = (p: [number, number][], m = n) => b.lathe(cu, cv, p.map(([r, h]) => [r, y + h]), m); b.lamp = null; b.ao = 1; b.aoAt = null; b.alias = {};
+  b.slot('trim').tint(1.05, 1.03, 1); ring([[2.34, -.5], [2.34, .48], [2.42, .52], [2.42, .62], [1.88, .62], [1.88, .2]]); ring([[.95, .2], [.95, .5], [.82, .58], [.82, 1.12], [1, 1.22], [1.3, 1.36], [1.42, 1.6], [1.4, 1.66], [1.46, 1.7], [1.46, 1.84], [1.26, 1.84], [1.22, 1.6]]);
+  b.slot('marble').tint(.13, .4, .43); ring([[1.9, .42], [.8, .42]]); ring([[1.25, 1.74], [.05, 1.74]]); b.tint(1.3); if (kit.hi) { ring([[.1, 1.72], [.07, 1.98], [.13, 2.1], [.09, 2.24], [0, 2.3]], 8); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = cu + Math.cos(a) * 1.48, z = cv + Math.sin(a) * 1.48; b.lathe(x, z, [[.012, y + .42], [.018, y + 1.76]], 3); } }
+  for (const a0 of [.42, Math.PI + .42]) { const a1 = a0 + Math.PI - .84, m = kit.hi ? 26 : 9; b.slot('trim').tint(1.02); b.lathe(cu, cv, [[7.86, y - .5], [7.86, y + .92], [7.5, y + .92], [7.5, y + .47], [6.96, y + .47], [6.96, y + .39], [7.04, y + .37], [7.04, y - .5]], m, { a0, a1, flat: true });
+    for (const a of [a0, a1]) { const x = cu + Math.cos(a) * 7.42, z = cv + Math.sin(a) * 7.42; b.lathe(x, z, [[.72, y - .5], [.72, y + 1.02], [.8, y + 1.05], [.8, y + 1.2], [0, y + 1.2]], 4, { flat: true, facet: true, turn: a + Math.PI / 4 }); b.solid.rect(x - .5, z - .5, x + .5, z + .5, y - .5, y + 1.2); }
+    const f = Frame.arc(cu, cv, 7.42, a1), L = 7.42 * (a1 - a0); for (let i = 0; i < 10; i++) { b.solid.box(f, L * i / 10, L * (i + 1) / 10, y - .5, y + .47, -.44, .1); b.solid.box(f, L * i / 10, L * (i + 1) / 10, y - .5, y + .92, .08, .44); } }
+  const f = Frame.arc(cu, cv, 2.4, Math.PI * 2), L = 2.4 * Math.PI * 2; for (let i = 0; i < 12; i++) b.solid.box(f, L * i / 12, L * (i + 1) / 12, y - .5, y + .62, -.5, 0); b.solid.rect(cu - .9, cv - .9, cu + .9, cv + .9, y - .5, y + 1.84); b.tint(1);
 }

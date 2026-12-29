@@ -108,6 +108,8 @@ export function place(d: MapData, photo: Photo, log: (s: string) => void = () =>
   const plant = (b: typeof beds[number], sp: number, rc: number, seed: number) => { let best = -1, bx = 0, bz = 0; for (let q = 0; q < 60; q++) { const a = hash(seed, q, 101) * 6.2832, l = Math.sqrt(hash(seed, q, 102)) * (b.r - 1.9), x = b.x + Math.cos(a) * l, z = b.z + Math.sin(a) * l; let e = 9; near(x, z, 9, (_, w) => { e = Math.min(e, w); }); const v = e - l * .12; if (v > best) { best = v; bx = x; bz = z; } } if (best > 2.4) add(bx, bz, sp, rc); return best > 2.4; };
   strays.forEach(([x, z, ty], i) => { const b = beds.reduce((p, q) => (Math.hypot(q.x - x, q.z - z) < Math.hypot(p.x - x, p.z - z) ? q : p)); plant(b, ty === 1 ? SP.fanpalm : ty === 2 ? SP.oak : SP.olive, 3, i + 900); });
   const EXTRA: [string, number][] = [['datepalm', 5], ['fanpalm', 2.1], ['olive', 2.9], ['blossom', 2.4], ['fanpalm', 2.4], ['camphor', 3.6], ['datepalm', 4.8], ['olive', 3.2]]; beds.forEach((b, i) => { let n = 0; near(b.x, b.z, b.r, () => { n++; }); for (let k = 0; n < 4 && k < 5; k++) { const [id, rc] = EXTRA[(i * 3 + k) % EXTRA.length]; if (plant(b, SP[id], rc, i * 31 + k)) n++; } });
+  // trees in front of well-known buildings, placed from what photos show: palms at Computer Science, two dark conifers beside the museum's portico
+  for (const [id, x, z, rc] of [['datepalm', -342.7, -261.4, 4.6], ['datepalm', -336.9, -259.9, 4.4], ['datepalm', -321.9, -255.9, 4.5], ['redwood', -66.9, -586.2, 4.4], ['redwood', -57.1, -623, 4.4]] as const) if (!near(x, z, 6, (_, e) => e < 2.2)) add(x, z, SP[id], rc);
   const U = understory();
   return { trees: T, radius: R, under: U, occ, mask, can, N, M };
 

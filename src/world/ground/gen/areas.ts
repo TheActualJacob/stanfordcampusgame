@@ -14,8 +14,8 @@ const covers = (a: Area, x: number, z: number) => a.bbox[0] < x && a.bbox[2] > x
 /** The mapped "fountain" at White Plaza is the paved star around the pool; the pool itself is the unnamed water area inside it. */
 export const isStar = (a: Area) => a.kind === 'fountain' && a.name === 'White Memorial Fountain';
 export const isStarPool = (a: Area) => a.kind === 'water' && covers(a, 28, 281) && a.bbox[2] - a.bbox[0] < 20;
-/** Other fountains modelled there: a point inside, and how far the water stands above the highest ground along the outline. Old Union, the roundabout by Computer Science, Memorial Hall. */
-const MODELLED: [x: number, z: number, level: number][] = [[-22, 268, 0.3], [-295.5, -242.1, 0.36], [261.3, -93.9, 0.45]];
+/** Other fountains modelled there: a point inside, and how far the water stands above the highest ground along the outline. Old Union, the roundabout by Computer Science, Memorial Hall, the library court. */
+const MODELLED: [x: number, z: number, level: number][] = [[-22, 268, 0.3], [-295.5, -242.1, 0.36], [261.3, -93.9, 0.45], [119.4, 46.9, 0.42]];
 const modelled = (a: Area) => (a.kind === 'fountain' ? MODELLED.find(m => covers(a, m[0], m[1])) : undefined);
 const FOUNTAIN_LEVEL = 0.3;
 export const fountainLevel = (a: Area) => modelled(a)?.[2] ?? FOUNTAIN_LEVEL;

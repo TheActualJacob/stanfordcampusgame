@@ -43,6 +43,7 @@ export class Builder {
   constructor(/** 1 = close detail, 0 = simplified */ readonly hi: boolean, readonly solid: Solid = new Solid(), /** far away: flat windows, no wall thickness */ readonly plain = false) { this.b = this.buf('wall'); }
   private buf(s: Slot) { let b = this.bufs.get(s); if (!b) this.bufs.set(s, (b = new Buf())); return b; }
   /** Lets a building use another stone for the shared details. */ alias: Partial<Record<Slot, Slot>> = {};
+  /** Brightens the `pale` stone of one building. */ gain = 1;
   slot(s: Slot): this { s = this.alias[s] ?? s; if (s !== this.name) { this.name = s; this.b = this.buf(s); } return this; }
   tint(r: number, g = r, b = r): this { this.tr = r; this.tg = g; this.tb = b; return this; }
   in(f: Frame): this { this.f = f; return this; }
@@ -51,7 +52,7 @@ export class Builder {
   /** Raw vertex in the local grid. */
   xyz(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, ao = this.ao): number {
     const b = this.b; b.need(1, 0); const i = b.nv++, L = this.lamp; b.p[i * 3] = x; b.p[i * 3 + 1] = y; b.p[i * 3 + 2] = z; b.n[i * 4] = nx * 127; b.n[i * 4 + 1] = ny * 127; b.n[i * 4 + 2] = nz * 127; b.t[i * 2] = u; b.t[i * 2 + 1] = v;
-    const q = (k: number) => Math.max(0, Math.min(255, k * 170 + .5)); b.c[i * 4] = q(this.tr); b.c[i * 4 + 1] = q(this.tg); b.c[i * 4 + 2] = q(this.tb); b.c[i * 4 + 3] = Math.max(0, Math.min(255, ao * 255 + .5));
+    const w = this.name === 'pale' ? 170 * this.gain : 170, q = (k: number) => Math.max(0, Math.min(255, k * w + .5)); b.c[i * 4] = q(this.tr); b.c[i * 4 + 1] = q(this.tg); b.c[i * 4 + 2] = q(this.tb); b.c[i * 4 + 3] = Math.max(0, Math.min(255, ao * 255 + .5));
     if (L) { const k = 32767, along = L.axis ? z : x, cross = (L.axis ? x : z) - L.c, c = (t: number) => Math.max(-k, Math.min(k, Math.round(t * k))); b.l[i * 4] = c((along - L.phase) / L.pitch / 64); b.l[i * 4 + 1] = c(cross / 32); b.l[i * 4 + 2] = c((y - L.y) / 32); b.l[i * 4 + 3] = c((L.axis ? -1 : 1) * Math.min(1, (L.power ?? 1) * .25)); }
     return i;
   }

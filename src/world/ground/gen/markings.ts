@@ -1,4 +1,5 @@
 /** Painted road markings as flat convex polygons. US rules: yellow separates opposing traffic, white separates lanes going the same way. */
+import { isMall } from './fixes';
 import { Cls, pointInRings, type Area, type MapData } from '../../../core/mapdata';
 import { at, project } from './geom';
 import { area2, type Poly } from './convex';
@@ -157,6 +158,7 @@ export function roadMarks(net: Net, map: MapData, b: Bounds, pick?: (c: Chain) =
   let lots: Area[] | null = null, stalls: Area[] = [];
   for (const [id, [s0, s1]] of [...span].sort((p, q) => p[0] - q[0])) {
     const c = net.chains[id]; if (c.lift || (pick && !pick(c))) continue;
+    if (isMall(c.name)) continue;
     if (c.kind === 'drive' && c.cls <= Cls.Residential) streetLines(net, map, c, pen, s0, s1); else if (c.cls === Cls.Crossing) crosswalk(net, map, c, pen);
     else if (c.cls === Cls.ParkingAisle && c.len > 6) { if (!lots) { const near = [...map.areaGrid.query(b.x0 - 8, b.z0 - 8, b.x1 + 8, b.z1 + 8)]; lots = near.filter(a => a.kind === 'parking'); stalls = near.filter(a => a.kind === 'stall'); } if (lots.length) parkingBays(net, map, c, lots, stalls, lot, s0, s1); }
   }

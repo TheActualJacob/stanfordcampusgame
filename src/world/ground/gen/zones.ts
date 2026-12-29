@@ -2,6 +2,7 @@
 import type { MapData, PropPoint } from '../../../core/mapdata';
 import { hash2 } from '../../../core/rng';
 import { Buckets } from './geom';
+import { isMall } from './fixes';
 import { isStreet, type Net } from './net';
 
 export const ZONE = { none: 0, red: 1, yellow: 2 } as const;
@@ -24,6 +25,7 @@ function build(map: MapData, net: Net): Zones {
   for (const p of map.props) if (spotsOf(p)) list.push([p.x, p.z, p.kind === 'hydrant' ? HYDRANT : BUS, ZONE.red]);
   for (const q of net.corners) { if (q.rim.length < 6 || !isStreet(q.minCls) || !isStreet(q.maxCls) || chance(q.px, q.pz) > 0.3) continue; const k = Math.floor(q.rim.length / 4) * 2; list.push([q.rim[k], q.rim[k + 1], CORNER + q.r * 0.6, ZONE.red]); }
   const load = loadingSpots(map); for (let i = 0; i < load.length; i += 2) list.push([load[i], load[i + 1], LOADING, ZONE.yellow]);
+  const onMall = (x: number, z: number) => { const e = map.nearestEdge(x, z, undefined, 9, v => isStreet(v.cls)); return !!e && isMall(e.edge.name); }; for (let i = list.length - 1; i >= 0; i--) if (onMall(list[i][0], list[i][1])) list.splice(i, 1);
   list.forEach(([x, z, r], i) => grid.add(i, x - r, z - r, x + r, z + r)); return { list, grid };
 }
 

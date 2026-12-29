@@ -40,8 +40,11 @@ export class SurfaceIndex {
     if (this.count >= this.maxTiles) { const old = this.order.shift()!; this.tiles[old] = undefined; this.count--; }
     this.count++; this.order.push(k); return (this.tiles[k] = this.build(tx, tz));
   }
-  /** Builds the tiles under a chunk ahead of use. */
-  warm(x0: number, z0: number, x1: number, z1: number) { for (let z = z0 + TILE / 2; z < z1; z += TILE) for (let x = x0 + TILE / 2; x < x1; x += TILE) this.tile(x, z); }
+  /** Builds the tiles under a chunk ahead of use, one with every call of `work`: sixteen at once took 45 ms on a slow machine. Whoever asks for one earlier gets it at once. */
+  warm(x0: number, z0: number, x1: number, z1: number) { for (let z = z0 + TILE / 2; z < z1; z += TILE) for (let x = x0 + TILE / 2; x < x1; x += TILE) this.due.push(x, z); }
+  private due: number[] = [];
+  /** Makes one tile, if any is due. */
+  work() { while (this.due.length) { const z = this.due.pop()!, x = this.due.pop()!, k = Math.floor((z - WORLD.z0) / TILE) * TILES + Math.floor((x - WORLD.x0) / TILE); if (this.tiles[k]) continue; this.tile(x, z); return; } }
 
   /** `y` tells the levels of an underpass apart; without it the answer is for what one sees from above. */
   surfaceAt(x: number, z: number, y?: number): Surface {

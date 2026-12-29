@@ -11,10 +11,10 @@ import { column, cornice, ledge, pediment, ringOf, wall, type Rect } from '../ki
 import { sculpt, type Limb } from '../kit/sculpt';
 
 const S = 'granite', F = 'granitefine', W = 'marble', TAU = Math.PI * 2;
-const cache = new Map<string, ReturnType<typeof sculpt>>();
+type Carved = ReturnType<typeof sculpt> extends Generator<void, infer R> ? R : never; const cache = new Map<string, Carved>();
 function carved(b: Builder, id: string, limbs: () => Limb[], x: number, y: number, z: number, yaw: number, cell: number, blend = .06, size = 1) {
-  if (!b.visual) return; const k = `${id}:${b.lod}`; let q = cache.get(k); if (!q) cache.set(k, (q = sculpt(limbs(), b.lod ? cell * 2.6 : cell, blend, b.lod ? 0 : .003)));
-  b.withSolid(() => b.at(x, y, z, yaw, () => b.mesh(W, q!.p.map(p => [p[0] * size, p[1] * size, p[2] * size] as V3), q!.n, q!.uv, q!.tri)), false);
+  if (!b.visual) return; const k = `${id}:${b.lod}`, steps = function* () { let q = cache.get(k); if (!q) cache.set(k, (q = yield* sculpt(limbs(), b.lod ? cell * 2.6 : cell, blend, b.lod ? 0 : .003))); return q; };
+  b.costly(steps, q => b.withSolid(() => b.at(x, y, z, yaw, () => b.mesh(W, q.p.map(p => [p[0] * size, p[1] * size, p[2] * size] as V3), q.n, q.uv, q.tri)), false));
 }
 
 /** Lying lion body with a head cloth, looking ahead. Length about 1.9 m. */
@@ -22,23 +22,23 @@ const sphinx = (): Limb[] => { const L: Limb[] = [[[-.72, .34, 0], [.1, .4, 0], 
   for (const s of [-1, 1]) L.push([[.3, .28, s * .2], [.42, .1, s * .19], .12, .1], [[.4, .1, s * .19], [1.0, .08, s * .19], .09, .085], [[-.7, .3, s * .2], [-.42, .24, s * .3], .24, .15], [[-.5, .1, s * .31], [-.08, .08, s * .33], .1, .085], [[.42, 1.12, s * .1], [.4, .72, s * .23], .085, .1], [[.46, .74, s * .2], [.52, .52, s * .17], .085, .06]);
   L.push([[-.95, .2, .1], [-.9, .12, .34], .05, .045], [[-.9, .12, .34], [-.5, .1, .46], .045, .035]); return L; };
 
-function mausoleum(b: Builder, g: Game) {
+function* mausoleum(b: Builder, g: Game): Generator<void> {
   const X0 = -7.1, X1 = 4.7, H = 3.72; let lo = 1e9, hi = -1e9; for (const x of [X0, 0, 7.4]) for (const z of [-H, 0, H]) { const h = hAt(b, g, x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
   const base = hi + 1.05, top = base + 4.15, eave = top + 1.12, plinth: Rect = { x0: X0, x1: X1, z0: -H, z1: H }, cella: Rect = { x0: X0 + .95, x1: 3.35, z0: -2.72, z1: 2.72 };
-  b.withSolid(() => {
+  const was = b.solid; b.solid = true; {
     // stepped base, floor, walls
     b.box(F, X0 - .3, lo - .7, -H - .3, X1, hi + .26, H + .3, 'y'); b.box(S, X0, hi + .26, -H, X1, base, H, 'y');
     for (const s of ['E', 'W', 'S', 'N'] as const) { const c = cella, [p, q] = s === 'E' ? [[c.x1, c.z1], [c.x1, c.z0]] : s === 'W' ? [[c.x0, c.z0], [c.x0, c.z1]] : s === 'S' ? [[c.x0, c.z1], [c.x1, c.z1]] : [[c.x1, c.z0], [c.x0, c.z0]]; const pl = wall(b, S, p as P2, q as P2, base, top, s === 'E' ? [{ x: 2.72, w: 1.5, y0: base + .012, y1: base + 2.75, d: .42, fill: 'door', leaf: 'bronzepaint', trim: .26, trimMat: F, trimOut: .09 }] : []);
       if (!b.visual) continue; b.withSolid(() => { ledge(b, F, pl, 0, pl.len, base, [[.1, 0], [.1, .2], [.03, .27], [0, .29]]); if (s === 'E') { ledge(b, F, pl, 1.62, 3.82, base + 3.0, cornice(.2, .2)); b.slab(F, pl, 1.72, base + 3.34, 0, 3.72, base + 3.98, .07, 'n'); if (b.fine) b.slab(S, pl, 1.84, base + 3.44, .07, 3.6, base + 3.88, .078, 'n'); } }, false); }
-    // steps between two pedestals
+    yield; // steps between two pedestals
     const run = steps(b, F, 7.02, 1.85, hAt(b, g, 7.1, 0) - .02, base, Math.PI, 3.7, .33); void run; for (const s of [-1, 1]) { const z = s * 2.86; b.box(F, X1 - .02, lo - .7, z - 1.02, 7.5, base - .28, z + 1.02, 'yx'); b.box(F, X1 - .02, base - .28, z - 1.1, 7.6, base, z + 1.1, 'x'); b.box(F, 5.05, base, z - .52, 7.2, base + .14, z + .52, 'y'); b.blockBoxIf(5.1, base, z - .45, 7.1, base + 1, z + .45); }
-    // columns: seven along each side, two pairs in front
+    yield; // columns: seven along each side, two pairs in front
     for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const x = X0 + .42 + i * (X1 - .44 - X0 - .42) / 8; column(b, F, x, s * (H - .4), base, top, .27, 'ionic', Math.PI / 2, b.fine ? 16 : 0); } column(b, F, X1 - .44, s * (H - 1.36), base, top, .27, 'ionic', Math.PI / 2, b.fine ? 16 : 0); }
-    // entablature, ceiling and roof
+    yield; // entablature, ceiling and roof
     const r: Rect = { x0: X0 + .1, x1: X1 - .1, z0: -H + .08, z1: H - .08 }, R = ringOf(r); b.prism(F, R, top, eave, { bottom: true }); if (b.visual) { b.band(F, R, top, [[0, 0], [.05, 0], [.05, .2], [.09, .22], [.09, .42], [.14, .48], [.02, .52]]); b.band(F, R, eave - .36, cornice(.42, .36)); }
     const rise = 1.42, e = H + .36, x0 = r.x0 - .5, x1 = r.x1 + .5; for (const s of [-1, 1]) { const p: V3[] = [[x0, eave, s * e], [x1, eave, s * e], [x1, eave + rise, 0], [x0, eave + rise, 0]]; b.face(F, s > 0 ? p : p.reverse()); if (b.fine) for (let i = 1; i < 9; i++) { const x = x0 + (x1 - x0) * i / 9; b.tube(F, [[x, eave + .02, s * e], [x, eave + rise + .02, 0]], .035, 4); } }
     for (const [a, c] of [[[r.x1, r.z1], [r.x1, r.z0]], [[r.x0, r.z0], [r.x0, r.z1]]] as [P2, P2][]) { const pl = wallPlane(a, c); pediment(b, F, pl, 0, pl.len, eave - .3, rise - .06, .52, { h: .3, tympanum: S, level: false }); }
-  });
+  } b.solid = was; yield;
   if (b.fine) { const pl = wallPlane([3.35 - .4, 2.72], [3.35 - .4, -2.72]); b.withSolid(() => { for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const c = 2.72 + s * .37, y = base + .22 + i * 1.32; b.slab('bronzepaint', pl, c - .26, y, 0, c + .26, y + 1.12, .05, 'n'); b.slab('metal', pl, c - .2, y + .06, .05, c + .2, y + 1.06, .062, 'n'); } }, false); }
   for (const s of [-1, 1]) carved(b, 'sphinx', sphinx, 6.05, base + .13, s * 2.86, 0, .03, .07, 1.02);
   b.lamp(X1 + .6, base + 3.4, 0, 1.2); drapeQuad(b, g, 'gravel', [7.4, -4.1], [12.6, -2.0], [12.6, 2.0], [7.4, 4.1], .05);

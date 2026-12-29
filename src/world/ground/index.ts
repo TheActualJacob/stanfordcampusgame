@@ -91,7 +91,7 @@ const factory: SystemFactory = g => {
       arrange(); if (looks) { const f = looks.fields, first = () => f.redraw(x, z), gate = (g as { shaders?: { prepare(f: () => void): Promise<void> } }).shaders; if (gate) await gate.prepare(first); else first(); } // nine programs, built together
     },
     update() {
-      const { x, z } = g.focus; near.update(x, z); if (mid && near.ready(x, z, 120)) mid.update(x, z); if (dirty) arrange(); if (looks) { looks.update(); grass!.update(); }
+      const { x, z } = g.focus; near.update(x, z); if (mid && near.ready(x, z, 120)) mid.update(x, z); if (dirty) arrange(); else surfaces?.work(); if (looks) { looks.update(); grass!.update(); }
     },
     dispose() { pool?.dispose(); if (near) for (const e of near.loaded.values()) unload(e.v); if (mid) for (const e of mid.loaded.values()) unload(e.v); g.scene.remove(root); if (grass) { g.scene.remove(grass.group); grass.dispose(); } looks?.dispose(); },
   };

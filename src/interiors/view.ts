@@ -11,7 +11,7 @@ export class Views {
   private pool: Pane[] = []; private used = 0; private at = { sun: 1, sky: [1, 1, 1] }; tod = -1;
   constructor(private g: Game) {}
   /** Materials stay for the next room: a new program would cost a hitch. */
-  private take(): Pane { const [W, H] = SIZE[this.g.settings.quality] ?? SIZE.high; return (this.pool[this.used++] ??= { target: new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, /* half the bytes of half float, and nobody needs alpha outside */ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mat: paneMaterial(), mesh: null, n: [0, 0, 1], mid: new THREE.Vector3(), at: { sun: 1, sky: [1, 1, 1] } }); }
+  private take(): Pane { const [W, H] = SIZE[this.g.settings.quality] ?? SIZE.high; return (this.pool[this.used++] ??= { target: new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, /* the format of the main picture: in any other one Safari makes every program of the campus once more, 2.7 s in the first room */ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mat: paneMaterial(), mesh: null, n: [0, 0, 1], mid: new THREE.Vector3(), at: { sun: 1, sky: [1, 1, 1] } }); }
   /** One textured sheet per side of the house that has windows. */
   build(plan: Plan, root: THREE.Object3D, origin: THREE.Vector3) {
     const by = new Map<string, Portal[]>(); for (const p of plan.portals) { const k = p.n.map(v => Math.round(v * 2)).join(); by.set(k, [...(by.get(k) ?? []), p]); }

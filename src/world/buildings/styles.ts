@@ -24,7 +24,9 @@ const DOORS = [0x6b3f2a, 0x2f3b45, 0x7a2f2a, 0x3d4a38, 0x5a4632, 0x2a2a2c, 0x8a6
 const cssColor = (c?: string): RGB | null => { if (!c) return null; const named: Record<string, number> = { maroon: 0x85564a, black: 0x2c2c2e, darkgrey: 0x5a5a5a, red: 0x935f51, white: 0xf0eee8, brown: 0x6b4a35, grey: 0x8a8a8a, beige: 0xe0d3b5 }; if (c[0] === '#' && c.length === 7) return rgb(parseInt(c.slice(1), 16)); return c in named ? rgb(named[c]) : null; };
 
 /** Sandstone and tile whatever OSM calls their use. */
-const HISTORIC = /^(Main Quad|Old Union|Encina (Hall|Commons|Gym)|Memorial (Church|Hall|Auditorium)|Green Library|Toyon Hall|Branner Hall)/;
+const HISTORIC = /^(Main Quad|Old Union|Encina (Hall|Commons|Gym)|Memorial (Church|Hall|Auditorium)|Green Library)/;
+/** Halls of residence that the map files under other uses. Cream stucco under tiles, the two oldest with arched windows. */
+const RESIDENCE = /^(Toyon Hall|Branner Hall|Roble Hall|Florence Moore Hall|Wilbur Dining Hall|Ricker Dining Hall|Kappa Sigma|Sigma Chi|Sigma Nu|Xanadu)$/, ARCHED = /^(Toyon|Branner) Hall$/;
 
 export function pickStyle(site: Site): Style {
   const { b } = site, r = rng(site.hash ^ 0x51ed), H = site.top - site.floor, A = site.area;
@@ -35,7 +37,7 @@ export function pickStyle(site: Site): Style {
   const shingled = (slope: number, eave: number, kind: 'hip' | 'gable'): RoofStyle => ({ kind, slope, eave, slot: S.shingle, tint: tone(local, SHINGLE, .1), parapet: 0, rafters: false });
   let s: Style = { id: 'plain', form: 'block', wall: S.stucco, wallTint: tone(r, CREAM), plinth: null, trimTint: rgb(0xf1ebdc), doorTint: tone(r, DOORS), metalTint: rgb(0x55585a), fabricTint: tone(r, CLOTH), fh: 3.6, bay: 3.2, margin: .9, win: W({}), ground: null, roof: flat(), course: false, cornice: 0, corner: 'none', gutters: false, porch: 'none', garage: false, chimney: false, balcony: 0, awning: 0, equipment: 0, canopy: false, rhythm: PLAIN, cut: S.trim, piers: null, shelf: 0, blades: false, brackets: false, rail: 'iron' };
 
-  if (HISTORIC.test(b.name ?? '')) campus(); else switch (b.use) {
+  if (HISTORIC.test(b.name ?? '') || RESIDENCE.test(b.name ?? '')) campus(); else switch (b.use) {
     case 'campus': case 'dorm': case 'stadium': case 'church': campus(); break;
     case 'house': b.campus && (A > 260 || b.name || b.part) ? campus() : house(); break;
     case 'apartments': apartments(); break;
@@ -50,11 +52,11 @@ export function pickStyle(site: Site): Style {
 
   function campus() {
     const n = b.name ?? '', modern = /Engineering|Science|Clark|Packard|Gates|Lab|Bio|Chem|Medic|Cancer|Imaging|Research|Computing|Nano|Beckman|Lokey|Clinic|Pool|Sports|Athletic|Pavilion|Gym/i.test(n), big = A > 3600 || H > 18, y = parseInt(b.year ?? '') || 0;
-    const old = HISTORIC.test(n), mission = old || (b.use === 'dorm' ? !big || r.chance(.6) : b.use === 'church' || (y ? y < 1945 : modern || big ? r.chance(.35) : r.chance(.72)));
+    const old = HISTORIC.test(n), home = b.use === 'dorm' || RESIDENCE.test(n), mission = old || RESIDENCE.test(n) || (b.use === 'dorm' ? !big || r.chance(.6) : b.use === 'church' || (y ? y < 1945 : modern || big ? r.chance(.35) : r.chance(.72)));
     if (mission) {
-      const stone = b.use !== 'dorm' && (r.chance(.6) || old), arch = r.chance(b.use === 'dorm' ? .15 : .4);
-      s = { ...s, id: stone ? 'quad' : 'mission', wall: stone ? S.stone : S.stucco, wallTint: stone ? tone(r, SAND, .04) : tone(r, CREAM, .04), plinth: { h: H < 4.6 ? .4 : .75, slot: S.stone, tint: tone(r, [0xb9a27c, 0xc2ad88]) }, trimTint: stone ? rgb(0xe0cfaa) : rgb(0xd9c8a5), fh: b.use === 'dorm' ? 3.3 : 3.9, bay: b.use === 'dorm' ? 2.9 : 3.5, margin: 1.1,
-        win: W({ w: b.use === 'dorm' ? 1.25 : 1.45, h: arch ? 2.3 : 1.9, sill: .85, arch, reveal: stone ? .28 : .2, mx: 1, my: 1, lintel: !arch && stone }), ground: A > 420 && H > 5.5 && b.use !== 'dorm' ? { h: 4.3, bay: 3.8, loggia: true, streetOnly: false, win: W({ kind: Win.Arcade, w: 2.75, h: 3.45, sill: 0, arch: true, reveal: .5, frame: 0, mx: 0, sillBox: false }) } : null,
+      const stone = !home && (r.chance(.6) || old), arch = r.chance(home ? .15 : .4) || ARCHED.test(n);
+      s = { ...s, id: stone ? 'quad' : 'mission', wall: stone ? S.stone : S.stucco, wallTint: stone ? tone(r, SAND, .04) : tone(r, CREAM, .04), plinth: { h: H < 4.6 ? .4 : .75, slot: S.stone, tint: tone(r, [0xb9a27c, 0xc2ad88]) }, trimTint: stone ? rgb(0xe0cfaa) : rgb(0xd9c8a5), fh: home ? 3.3 : 3.9, bay: home ? 2.9 : 3.5, margin: 1.1,
+        win: W({ w: home ? 1.25 : 1.45, h: arch ? 2.3 : 1.9, sill: .85, arch, reveal: stone ? .28 : .2, mx: 1, my: 1, lintel: !arch && stone }), ground: A > 420 && H > 5.5 && !home ? { h: 4.3, bay: 3.8, loggia: true, streetOnly: false, win: W({ kind: Win.Arcade, w: 2.75, h: 3.45, sill: 0, arch: true, reveal: .5, frame: 0, mx: 0, sillBox: false }) } : null,
         roof: tiled(r.range(.42, .55), r.range(.8, 1.15)), course: H > 6.5, cornice: .3, corner: stone && r.chance(.5) ? 'quoin' : 'none', gutters: true, chimney: r.chance(.12), porch: 'slab' };
       if (b.use === 'church') { s = { ...s, id: 'church', win: W({ w: 1.3, h: 3.4, sill: 1.3, arch: true, reveal: .3, mx: 1, my: 2 }), fh: Math.max(4.5, Math.min(7, H * .8)), bay: 4.2, ground: null, roof: { ...tiled(.7, .5, 'gable'), slot: r.chance(.5) ? S.tile : S.shingle, rafters: false } }; if (s.roof.slot === S.shingle) s.roof.tint = tone(r, SHINGLE); }
     } else {

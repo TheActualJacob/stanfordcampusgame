@@ -47,7 +47,7 @@ function tower(b: Builder, z0: number, z1: number) {
   if (b.fine) for (let i = 0; i < 9; i++) { const a = i / 10 * 1.3 + .05; b.withTint([.72, .68, .66], () => b.lathe('clay', cx, cz, [[Math.cos(a) * Dr + .012, Dy + .12 + Math.sin(a) * Dr * .92], [Math.cos(a) * Dr + .02, Dy + .15 + Math.sin(a) * Dr * .92], [Math.cos(a + .02) * Dr, Dy + .16 + Math.sin(a + .02) * Dr * .92]], S)); }
   const L0 = Dy + .12 + Dr * .87; for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.box(m, cx + sx * .29 - .11, L0 - .1, cz + sz * .29 - .11, cx + sx * .29 + .11, L0 + 1.0, cz + sz * .29 + .11, 'yY'); if (b.visual) { b.box('caststone', cx - .46, L0 - .08, cz - .46, cx + .46, L0 + .08, cz + .46, 'y'); b.box(m, cx - .4, L0 + .92, cz - .4, cx + .4, L0 + 1.14, cz + .4); b.box('caststone', cx - .47, L0 + 1.12, cz - .47, cx + .47, L0 + 1.2, cz + .47); b.lathe('copper', cx, cz, [[.36, L0 + 1.2], [.32, L0 + 1.34], [.18, L0 + 1.46], [.04, L0 + 1.52], [.03, L0 + 1.85], [0, L0 + 1.9]], 14, { sharp: 1 }); }
 }
-function wings(b: Builder) {
+function* wings(b: Builder) {
   const e = F + 10.6, low = { ...sash, y0: F + 1.0, y1: F + 2.9 }, midw = { ...sash, y0: F + 4.6, y1: F + 6.5 }, up = { ...sash, y0: F + 7.8, y1: F + 9.6 }, small = { ...sash, w: .8 }, L3 = [low, midw, up], f = F - 1.3; b.withSolid(() => {
     const g = (r: Rect, s: 'S' | 'E' | 'N' | 'W', pitch = 2.9) => { const [p, q] = side(r, s); return grid(Math.hypot(q[0] - p[0], q[1] - p[1]), pitch, L3.map((l, i) => i === 0 && s === 'E' ? { ...l, w: 1.3, y0: F + .05, y1: F + 2.9, fill: 'glassdoor' as const, d: .2, lit: .9, room: .9 } : l)); };
     const N1: Rect = { x0: -63.3, z0: -28.9, x1: -48.5, z1: -7.6 }, N2: Rect = { x0: -50, z0: -21.8, x1: -38.3, z1: -8 }, N3: Rect = { x0: -50, z0: -26.4, x1: -42.2, z1: -20 }, S1: Rect = { x0: -52.1, z0: 8, x1: -38.8, z1: 29.1 }, S2: Rect = { x0: -64.3, z0: 8, x1: -51, z1: 22.6 }, W1: Rect = { x0: -78.6, z0: -5.6, x1: -56, z1: 6.5 }, core: Rect = { x0: -60, z0: -10.1, x1: -28.5, z1: 10.4 };
@@ -55,9 +55,9 @@ function wings(b: Builder) {
     block(b, 'stucco', S1, f, e, { N: null, E: g(S1, 'E', 2.75), S: g(S1, 'S'), W: grid(21.1, 2.9, L3) }); block(b, 'stucco', S2, f, e, { N: null, E: null, S: g(S2, 'S'), W: g(S2, 'W') }); block(b, 'stucco', W1, f, e - 2.2, { E: null, S: grid(22.6, 2.9, [low, { ...midw, y0: F + 5, y1: F + 6.9 }]), N: grid(22.6, 2.9, [low, { ...midw, y0: F + 5, y1: F + 6.9 }]), W: grid(12.1, 2.9, [low, { ...small, y0: F + 5, y1: F + 6.9 }]) });
     block(b, 'stucco', core, f, e, { E: null, W: null, S: null, N: null }); for (const s of [-1, 1]) { const z = s > 0 ? 10.4 : -10.1; wall(b, 'stucco', s > 0 ? [-60, z] : [-28.9, z], s > 0 ? [-28.9, z] : [-60, z], f, e, grid(31.1, 2.9, [midw, up]).filter(o => s > 0 ? o.x > 21.5 : o.x < 9.4)); }
   });
-  roof(b, { x0: -63.3, z0: -28.9, x1: -48.5, z1: -6, y: e, slope: .42, axis: 'z', hip: 'a', over: .75 }); roof(b, { x0: -56, z0: -21.8, x1: -38.3, z1: -8, y: e, slope: .42, axis: 'x', hip: 'b', over: .75 }); roof(b, { x0: -50, z0: -26.4, x1: -42.2, z1: -18, y: e - 1.2, slope: .42, axis: 'z', hip: 'a', over: .6 });
-  roof(b, { x0: -52.1, z0: 5, x1: -38.8, z1: 29.1, y: e, slope: .42, axis: 'z', hip: 'b', over: .75 }); roof(b, { x0: -64.3, z0: 8, x1: -46, z1: 22.6, y: e, slope: .42, axis: 'x', hip: 'a', over: .75 }); roof(b, { x0: -78.6, z0: -5.6, x1: -56, z1: 6.5, y: e - 2.2, slope: .42, axis: 'x', hip: 'a', over: .7 });
-  for (const s of [-1, 1]) { const z = s > 0 ? 11.1 : -10.8, y = e - .3, z1 = s * 6.7, y1 = y + (Math.abs(z) - 6.7) * .44, p: V3 = [s > 0 ? -38 : -28.9, y, z], q: V3 = [s > 0 ? -28.9 : -38, y, z]; lean(b, p, q, [p[0], y1, z1], [q[0], y1, z1]); }
+  yield; roof(b, { x0: -63.3, z0: -28.9, x1: -48.5, z1: -6, y: e, slope: .42, axis: 'z', hip: 'a', over: .75 }); roof(b, { x0: -56, z0: -21.8, x1: -38.3, z1: -8, y: e, slope: .42, axis: 'x', hip: 'b', over: .75 }); roof(b, { x0: -50, z0: -26.4, x1: -42.2, z1: -18, y: e - 1.2, slope: .42, axis: 'z', hip: 'a', over: .6 });
+  yield; roof(b, { x0: -52.1, z0: 5, x1: -38.8, z1: 29.1, y: e, slope: .42, axis: 'z', hip: 'b', over: .75 }); roof(b, { x0: -64.3, z0: 8, x1: -46, z1: 22.6, y: e, slope: .42, axis: 'x', hip: 'a', over: .75 }); roof(b, { x0: -78.6, z0: -5.6, x1: -56, z1: 6.5, y: e - 2.2, slope: .42, axis: 'x', hip: 'a', over: .7 });
+  yield; for (const s of [-1, 1]) { const z = s > 0 ? 11.1 : -10.8, y = e - .3, z1 = s * 6.7, y1 = y + (Math.abs(z) - 6.7) * .44, p: V3 = [s > 0 ? -38 : -28.9, y, z], q: V3 = [s > 0 ? -28.9 : -38, y, z]; lean(b, p, q, [p[0], y1, z1], [q[0], y1, z1]); }
   if (b.visual) for (const [x, z, h] of [[-45, -14, 2.6], [-58, 15, 2.4], [-46, 21, 2.7]] as const) { b.withSolid(() => { b.box('stucco', x - .55, e + 1, z - .4, x + .55, e + 2.2 + h, z + .4, 'yY'); b.box('caststone', x - .66, e + 2.2 + h, z - .5, x + .66, e + 2.36 + h, z + .5); if (b.fine) { for (const k of [-.24, .24]) b.cyl('clay', x + k, z, e + 2.36 + h, e + 2.8 + h, .13, .11, 10); } }, false); }
 }
 function gateway(b: Builder) {
@@ -104,14 +104,14 @@ export const oldunion: Site = {
   places: [{ id: 'old-union', name: 'Old Union', x: W(-20, 0, 0)[0], z: W(-20, 0, 0)[2], heading: PLAZA.yaw }],
   live(g, group) { const m = spray(g, JETS, POOL, 'court-spray'); group.add(m); return { update() { const c = g.camera.position; m.visible = Math.hypot(c.x - PLAZA.x, c.z - PLAZA.z) < 70; } }; },
   *build(b, g) {
-    hall(b); yield; tower(b, 5.6, 10.2); yield; tower(b, -10.1, -5.5); yield; wings(b); yield;
+    hall(b); yield; tower(b, 5.6, 10.2); yield; tower(b, -10.1, -5.5); yield; yield* wings(b); yield;
     // tower bays beside the gable carry the name
     const pl = wallPlane([-24.35, 10.2], [-24.35, 6.7]); lettering(b, pl, 1.7, F + 2.55, .34, 'OLD UNION'); if (b.fine) for (const z of [10.0, 7.0, -7.0, -10.0]) pilaster(b, 'stucco', wallPlane([-24.35, z + .3], [-24.35, z - .3]), .3, .5, F - 1, F + 11.6, .16);
     const A = { w: 2.2, top: 3.02, wallTop: F + 3.62, y: F, lamps: true } as const;
     arcade(b, { x0: -28, z0: 10.2, x1: -24, z1: 21 }, { ...A, n: 3, ends: ['open', 'open'] }); arcade(b, { x0: -28, z0: -21, x1: -24, z1: -10.1 }, { ...A, n: 3, ends: ['open', 'open'] }); yield;
     arcade(b, { x0: -39, z0: 20.6, x1: -8.8, z1: 24.6 }, { ...A, n: 8, ends: ['open', 'wall'] }); arcade(b, { x0: -39, z0: -24.6, x1: -16.7, z1: -20.6 }, { ...A, n: 6, ends: ['open', 'wall'] }); yield;
     arcade(b, { x0: 19.6, z0: -21.7, x1: 25.2, z1: -4.9 }, { ...A, y: FE, wallTop: FE + 3.7, mat: 'stuccowarm', w: 2.25, n: 5, ends: ['wall', 'open'], floor: 'paver' }); arcade(b, { x0: 19.6, z0: 4.9, x1: 25.2, z1: 25.2 }, { ...A, y: FE, wallTop: FE + 3.7, mat: 'stuccowarm', w: 2.25, n: 6, ends: ['open', 'wall'], floor: 'paver' }); yield;
-    gateway(b); yield; court(b, g); sideHalls(b); yield; terrace(b, g);
+    gateway(b); yield; court(b, g); yield; sideHalls(b); yield; terrace(b, g);
     for (const z of [-6.35, 6.35]) lanternPost(b, -22.4, hAt(b, g, -22.4, z), z, 4.3);
     b.withSolid(() => { b.box('caststone', -23.75, F - .8, -7.2, -21.2, F - .004, 7.2, 'yxY'); b.floor('paver', F - .004, [[-23.75, -7.2], [-21.2, -7.2], [-21.2, 7.2], [-23.75, 7.2]]); }); void ridge; void tileEnds; void row;
   },

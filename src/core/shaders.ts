@@ -57,8 +57,8 @@ export class ShaderGate {
   private need(p: Program) {
     if (this.gated && this.dry) throw WAIT; if (p.__go) return; if (this.gated) { if (this.mute) throw WAIT; /* `finish` asks */ if (this.asked > this.budget) throw WAIT; if (!this.ask(p)) throw WAIT; } p.__go = true; this.built++;
   }
-  /** Builds the materials of something that is not in the scene yet, as they will be drawn in the main pass. Call it from init(). `later`: not needed for the first minute, so the start does not wait for it. */
-  warm(o: THREE.Object3D, scene: THREE.Scene = this.scene, later = false) { if (!this.enabled) return; const list = later ? this.rest : this.queue; if (!o.children.length) { list.push({ o, scene }); return; } o.traverse(q => { if ((q as THREE.Mesh).material) list.push({ o: q, scene }); }); /* one by one, so that they can be spread */ }
+  /** Builds the materials of something that is not in the scene yet, as they will be drawn in the main pass. Call it from init(). `later`: not needed in the first picture, so the start does not wait for it (`'soon'`: first in that line). */
+  warm(o: THREE.Object3D, scene: THREE.Scene = this.scene, later: boolean | 'soon' = false) { if (!this.enabled) return; const list = later ? this.rest : this.queue; if (later === 'soon') { list.unshift({ o, scene }); return; } if (!o.children.length) { list.push({ o, scene }); return; } o.traverse(q => { if ((q as THREE.Mesh).material) list.push({ o: q, scene }); }); /* one by one, so that they can be spread */ }
   private like_ = new Set<string>();
   /** Hands over a whole family of materials once, drawn like `template`: surfaces of other districts are then ready before anybody gets there. */
   warmLike(family: string, template: THREE.Mesh, mats: Iterable<THREE.Material>) { if (!this.enabled || this.like_.has(family)) return; this.like_.add(family); for (const q of mats) if (q) { const m = new THREE.Mesh(template.geometry, q); m.name = `${family}:${q.name}`; m.receiveShadow = template.receiveShadow; m.castShadow = template.castShadow; this.warm(m, this.scene, true); } }
@@ -67,7 +67,7 @@ export class ShaderGate {
   private handed = new WeakSet<THREE.Material>();
   /** Starts building what was handed over, for a few ms. `target` is what the main scene is drawn into, because the output format is part of a program. */
   start(camera: THREE.Camera, target: THREE.WebGLRenderTarget | null, calm = false) {
-    if (!this.enabled) return; const now = performance.now(), until = now + (this.loading ? 25 : 4); let from = this.queue; if (!from.length) { if (this.loading || !this.rest.length || now - this.rested < (this.slow ? (calm ? 250 : 800) : 50)) return; this.rested = now; from = this.rest; }
+    if (!this.enabled) return; const now = performance.now(), until = now + (this.loading ? 25 : 4); let from = this.queue; if (!from.length) { const P = (this.r as any).properties; while (this.rest.length && [(this.rest[0].o as THREE.Mesh).material].flat().every(m => !m || P.get(m).currentProgram !== undefined)) this.rest.shift(); if (this.loading || !this.rest.length || now - this.rested < (this.slow ? (calm ? 120 : 250) : 50)) return; this.rested = now; from = this.rest; }
     const old = this.r.getRenderTarget(); this.r.setRenderTarget(target); do { const { o, scene } = from.shift()!; try { const kids = o.children; o.children = []; try { this.r.compile(o, camera, scene); } finally { o.children = kids; } } catch (e) { console.warn('[shaders] warm', o.name, e); } } while (this.queue.length && performance.now() < until && this.loading); this.r.setRenderTarget(old);
   }
   /** how many different things were asked for so far */ get asked_() { return this.seen.size; }

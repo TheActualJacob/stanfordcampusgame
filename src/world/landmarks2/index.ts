@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Game, System, SystemFactory } from '../../core/types';
 import { Builder } from './kit/builder';
 import { reseed } from './kit/arch';
-import { farMaterial, foldPaint, folds, look } from './materials';
+import { farMaterial, folding, folds, look } from './materials';
 import { setLamps, type Lamp } from './lights';
 import { SITES } from './sites/index';
 import { sendAway } from '../../core/free';
@@ -31,7 +31,7 @@ export const NEAR_ONLY = ['paintflat', 'sign', 'paint', 'standfloor', 'stepedge'
 const factory: SystemFactory = (g: Game): System => {
   for (const s of SITES) { for (const id of s.replaces ?? []) g.landmarks.replaces.add(id); for (const p of s.places ?? []) if (!g.landmarks.places.some(q => q.id === p.id)) g.landmarks.places.push(p); }
   const root = new THREE.Group(); root.name = 'landmarks2'; const page = typeof document !== 'undefined', states: State[] = SITES.map(site => { const c = Math.cos(site.yaw), s = Math.sin(site.yaw), cx = site.cx ?? 0, cz = site.cz ?? 0; return { site, near: null, far: null, live: null, job: null, x: site.x + cx * c - cz * s, z: site.z + cx * s + cz * c, wanted: false, ready: false }; });
-  const run = (site: Site, visual: boolean, lod: 0 | 1) => { const b = new Builder(visual, lod, [site.x, 0, site.z], site.yaw); reseed(7919 + site.id.length * 131); return { b, it: site.build(b, g) }; };
+  const run = (site: Site, visual: boolean, lod: 0 | 1, spread = false) => { const b = new Builder(visual, lod, [site.x, 0, site.z], site.yaw); b.spread = spread; reseed(7919 + site.id.length * 131); return { b, it: site.build(b, g) }; };
   const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, st: State) => { const m = new THREE.Mesh(sendAway(geo), mat); m.position.set(st.x, 0, st.z); m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
 
   const warmed = new Set<string>(), shape = new Map<string | null, THREE.BufferGeometry>();
@@ -48,7 +48,7 @@ const factory: SystemFactory = (g: Game): System => {
     const m = mesh(Builder.geometry(b.merged(k => look(g, k).far!), [st.x, 0, st.z], 'color'), farMaterial(g), st); m.castShadow = m.receiveShadow = true; m.name = `${st.site.id}:far`; st.far = m; root.add(m);
   }
   function* buildNear(st: State): Generator<void> {
-    const { b, it } = run(st.site, true, 0); if (it) for (const _ of it) yield; foldPaint(b); const group = new THREE.Group(); group.name = st.site.id; group.visible = false;
+    const { b, it } = run(st.site, true, 0, true); if (it) for (const _ of it) yield; yield* b.rest(); yield* folding(b); const group = new THREE.Group(); group.name = st.site.id; group.visible = false;
     for (const k of b.bufs.keys()) { const l = look(g, k), m = mesh(b.geometry(k, [st.x, 0, st.z], l.data), l.mat, st); m.castShadow = l.cast; m.receiveShadow = l.receive; m.renderOrder = l.order ?? 0; m.name = `${st.site.id}:${k}`; group.add(m); yield; }
     st.live = st.site.live?.(g, group) ?? null; root.add(group); st.near = group; st.ready = true; // core/shaders.ts shows each part once its program is built
   }

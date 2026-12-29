@@ -1,4 +1,4 @@
-/** Campus bookstore on the plaza's axis: low tiled roof with a white fascia over a row of concrete umbrella vaults, glazed shopfront, steps. */
+/** Campus bookstore on the plaza's axis: broad tiled roof, nearly as high as the walls, over a row of concrete umbrella vaults, glazed shopfront, steps. */
 import type { Site } from '../index';
 import { ridge, roof, steps, tileEnds, type Opening } from '../kit/arch';
 import { on, wallPlane, type Builder, type P2, type V3 } from '../kit/builder';
@@ -30,8 +30,8 @@ export const bookstore: Site = {
       const K = b.fine ? 14 : 4, pts: P2[] = [[0, EAVE - .02 - SPRING], [0, 0]]; for (let k = 1; k < K; k++) { const t = 1 - 2 * k / K; pts.push([p * k / K, RISE * Math.sqrt(1 - t * t)]); } pts.push([p, 0], [p, EAVE - .02 - SPRING]); b.shape('plaster', { o: [x0 - .02, SPRING, z1], X: [0, 0, -1], Y: [0, 1, 0], N: [-1, 0, 0] }, pts.map(q => [p - q[0], q[1]] as P2)); }
       for (let i = 0; i <= n; i += 2) b.lamp((x0 + x1) / 2, SPRING + .8, V0 + p * Math.min(n - .5, i + .5), 1.3); }
     // overhanging roof: white soffit and fascia, tiles above, flat middle strips
-    const o = { mat: 'tile', flat: 'concretefine', soffit: 'plaster', fascia: 'plaster', rafters: 0, thick: .34 } as const; roof(b, { x0: 82.3, x1: 109.8, z0: -24, z1: 27.1, y: EAVE + .34, slope: .34, axis: 'z', hip: 'ab', over: 1.3, cut: 3.4, ...o }); yield; roof(b, { x0: 98, x1: 147, z0: -15.2, z1: 18.4, y: EAVE + .34, slope: .34, axis: 'x', hip: 'b', over: 1.2, cut: 3.4, ...o });
-    if (b.visual) { b.band('metalwhite', [[80.95, 28.45], [111.15, 28.45], [111.15, -25.35], [80.95, -25.35]], EAVE - .16, [[0, 0], [.03, 0], [.03, .3], [0, .3]]); if (b.fine) { b.withSolid(() => { for (const [x, z, w] of [[96, 6, 2.4], [96, -4, 1.7], [120, 2, 2.6], [130, 3, 1.8]] as const) { b.box('metalgrey', x - w / 2, EAVE + 3.7, z - .8, x + w / 2, EAVE + 4.9, z + .8, 'y'); b.box('metalgrey', x - w / 2 - .06, EAVE + 4.9, z - .86, x + w / 2 + .06, EAVE + 4.97, z + .86); } }, false); } }
+    const o = { mat: 'tile', flat: 'concretefine', soffit: 'plaster', fascia: 'buff', rafters: 0, thick: .2 } as const; roof(b, { x0: 82.3, x1: 109.8, z0: -24, z1: 27.1, y: EAVE + .2, slope: .42, axis: 'z', hip: 'ab', over: 1.6, cut: 9, ...o }); yield; roof(b, { x0: 98, x1: 147, z0: -15.2, z1: 18.4, y: EAVE + .2, slope: .42, axis: 'x', hip: 'b', over: 1.2, cut: 9, ...o });
+    if (b.visual) { if (b.fine) { b.withSolid(() => { for (const [x, z, w] of [[96, 6, 2.4], [96, -4, 1.7], [120, 2, 2.6], [130, 3, 1.8]] as const) { b.box('metalgrey', x - w / 2, EAVE + 3.6, z - .8, x + w / 2, EAVE + 5, z + .8, 'y'); b.box('metalgrey', x - w / 2 - .06, EAVE + 5, z - .86, x + w / 2 + .06, EAVE + 5.07, z + .86); } }, false); } }
     lettering(b, wallPlane([SHOP - 3.4, V1], [SHOP - 3.4, 27.1]), 4.2, F + 3.0, .42, 'BOOKSTORE', [.05, .045, .04], { font: '600 44px "Inter Variable", Helvetica, Arial, sans-serif', spacing: 6 });
     for (const [z, a] of [[-11, .3], [-5.4, 1.2], [9.6, .5], [14.6, .9]] as const) cafeTable(b, 85.4, F, z, a, { umbrella: false }); bins(b, 83.4, F, 6.8, -Math.PI / 2, 3); for (const z of [-20, 22.5]) bikeRacks(b, 78.6, hAt(b, g, 78.6, z), z - 2.6, Math.PI / 2, 7, .85);
     void ridge; void tileEnds; void on;

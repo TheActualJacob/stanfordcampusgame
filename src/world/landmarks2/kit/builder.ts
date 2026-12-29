@@ -48,6 +48,11 @@ export class Builder {
   at(x: number, y: number, z: number, yaw: number, f: () => void, tilt?: THREE.Matrix4) { this.stack.push(this.m.clone()); this.m.multiply(new THREE.Matrix4().makeRotationY(-yaw).setPosition(x, y, z)); if (tilt) this.m.multiply(tilt); f(); this.m = this.stack.pop()!; }
   /** Frame on a wall plane at (a, h): x along the wall, y out of it, z down. For round ornaments. */
   onWall(pl: Plane, a: number, h: number, f: () => void) { this.stack.push(this.m.clone()); const o = on(pl, a, h), { X, Y, N } = pl; this.m.multiply(new THREE.Matrix4().set(X[0], N[0], -Y[0], o[0], X[1], N[1], -Y[1], o[1], X[2], N[2], -Y[2], o[2], 0, 0, 0, 1)); f(); this.m = this.stack.pop()!; }
+  /** True: costly shapes are only noted, and `rest` makes them bit by bit. For whoever can spread the work over frames. */
+  spread = false; private noted: { m: THREE.Matrix4; solid: boolean; tint: Builder['tint']; steps: () => Generator<void, unknown>; place: (shape: any) => void }[] = [];
+  /** A shape that takes long to work out. `steps` pauses often and must not draw; `place` draws the result in the frame that holds now. */
+  costly<T>(steps: () => Generator<void, T>, place: (shape: T) => void) { if (this.spread) { this.noted.push({ m: this.m.clone(), solid: this.solid, tint: this.tint, steps, place }); return; } const it = steps(); let r = it.next(); while (!r.done) r = it.next(); place(r.value); }
+  *rest(): Generator<void> { for (const n of this.noted.splice(0)) { const shape = yield* n.steps(), was = [this.m, this.solid, this.tint] as const; [this.m, this.solid, this.tint] = [n.m, n.solid, n.tint]; try { n.place(shape); } finally { [this.m, this.solid, this.tint] = was; } yield; } }
   withSolid(f: () => void, on = true) { const s = this.solid; this.solid = on; f(); this.solid = s; }
   withTint(t: number[] | number, f: () => void) { const s = this.tint; this.tint = typeof t === 'number' ? [t, t, t, 1] : [t[0], t[1], t[2], t[3] ?? 1]; f(); this.tint = s; }
   /** Local → world. */
