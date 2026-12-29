@@ -10,12 +10,12 @@ import { routeLength } from '../routes';
 import { FARES } from './passengers';
 
 export const LINES: { id: string; name: string; blurb: string; stops: PlaceId[] }[] = [
-  { id: 'shuttle-p', name: 'Shuttle: P line', blurb: 'Campus to the train station and back, with everybody who missed the last one', stops: ['oval', 'hoover', 'stadium', 'townCountry', 'caltrain', 'mausoleum', 'oval'] },
+  { id: 'shuttle-p', name: 'Shuttle: P line', blurb: 'Campus to the train station and back, with everybody who missed the last one', stops: ['oval', 'hoover', 'stadium', 'townCountry', 'caltrain', 'cantor', 'oval'] },
   { id: 'shuttle-x', name: 'Shuttle: X line', blurb: 'The loop. It goes round. People find that comforting', stops: ['tresidder', 'roble', 'huang', 'hospital', 'cantor', 'memhall', 'evgr', 'wilbur', 'tresidder'] },
 ];
 export function shuttleRun(kit: Kit, line: (typeof LINES)[0]): ScriptDef {
   const P = kit.places, run = async (m: Mission) => {
-    const { g } = kit, eco = g.economy, r = rng(`${line.id}:${eco.stat('passengers')}`), bus = m.car('bus', 'shuttle', P.road(line.stops[0])); await m.enter(bus, 'Get in the shuttle'); m.vital(bus, 'You wrecked the shuttle. Lorraine is reading the form aloud'); const ease = comfort(m, 'The passengers have formed a union and left'), aboard: { key: string; from: number }[] = []; let total = 0, riders = 0, n = 0, lateBy = 0; const pay = m.meter('fares', 'Fares');
+    const { g } = kit, eco = g.economy, r = rng(`${line.id}:${eco.stat('passengers')}`), bus = m.car('bus', 'shuttle', P.road(line.stops[0])); await m.enter(bus, 'Get in the shuttle'); m.vital(bus, 'The shuttle broke down. Lorraine is reading the form aloud'); const ease = comfort(m, 'The passengers have formed a union and left'), aboard: { key: string; from: number }[] = []; let total = 0, riders = 0, n = 0, lateBy = 0; const pay = m.meter('fares', 'Fares');
     for (let i = 0; i < line.stops.length; i++) {
       const id = line.stops[i], s = P.road(id), name = PLACES[id].name, here: string[] = []; if (i < line.stops.length - 1) for (let k = 0, want = 1 + r.int(3); k < want; k++) { const key = 'pax' + n++, a = s.heading + Math.PI / 2; m.person(key, { name: 'Passenger', seed: key + line.id }, P.nearFoot(s.x + Math.cos(a) * 5 + k * 1.1, s.z + Math.sin(a) * 5 + k * 0.4)); here.push(key); }
       const len = i ? routeLength(kit.g.map, P.road(line.stops[i - 1]), s) : dist(m.me, s), due = 25 + len / 9.5, c = m.meter('due', 'Due'); let t = due; const tick = m.every(dt => { t -= dt; c.set(t > 0 ? `in ${Math.ceil(t)} s` : `${Math.ceil(-t)} s late`, Math.max(0, t / due), t < 10); }), late = m.guard('timer', 'The passengers walked. They got there first', () => t < -150, { get left() { return t + 150; }, set left(v: number) { t = v - 150; } });

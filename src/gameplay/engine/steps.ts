@@ -1,7 +1,10 @@
 /** Everyday steps: go, enter, talk, pick up, drop off, look for, photograph, race the clock. */
 import * as THREE from 'three';
+import { MASK } from '../../core/mapdata';
+import { rng } from '../../core/rng';
 import type { Character, Vehicle } from '../../core/types';
 import { angDiff, dist, headingTo, type XZ } from '../places';
+import { playful } from '../peace';
 import { routeLength } from '../routes';
 import { posOf, Scene, type Line, type Target } from './scene';
 
@@ -20,10 +23,10 @@ export class Steps extends Scene {
   private okBy(by: By) { const v = this.ride; return by === 'any' || (by === 'foot' ? !v : by === 'vehicle' ? !!v : v === by); }
 
   // ── standing conditions ──
-  /** The script fails if this vehicle is wrecked. */
-  vital(v: Vehicle, reason = `You wrecked ${nameOf(v)}`) { return this.guard('wreck', reason, () => v.wrecked || v.health <= 0 || !this.g.vehicles.all.has(v), v); }
-  /** The script fails if this person is knocked out for good. */
-  alive(c: Character, reason = `${c.name} is out of the game`) { return this.guard('dead', reason, () => c.dead || !this.g.characters.all.has(c), c); }
+  /** The script fails if this vehicle breaks down. */
+  vital(v: Vehicle, reason = `${nameOf(v).replace(/^t/, 'T')} broke down`) { return this.guard('wreck', reason, () => v.wrecked || v.health <= 0 || !this.g.vehicles.all.has(v), v); }
+  /** The script fails if this person has had enough. */
+  alive(c: Character, reason = `${c.name} has had enough and is sitting down`) { return this.guard('dead', reason, () => c.dead || !this.g.characters.all.has(c), c); }
   /** The script fails if the player wanders this far from something. */
   stayNear(t: Target, r: number, reason: string, grace = 10) { let out = 0; return this.guard('left', reason, dt => { const far = dist(this.me, posOf(t)) > r; out = far ? out + dt : 0; if (far && out > 1) this.nudge(`Go back, ${Math.ceil(grace - out)} s`); else if (!far) this.nudge(null); return out > grace; }, t); }
   /** The script fails if the player stays out of any vehicle this long. */
@@ -76,6 +79,19 @@ export class Steps extends Scene {
   }
   /** Go to someone and start talking. */
   async greet(c: Character, text: string, lines: readonly Line[]): Promise<void> { await this.use(c, `Talk to ${c.name}`, text, { r: 3.2 }); await this.meet(c, lines); }
+
+  /** Offer several things at once and return the one the player used. `best` marks the sensible choice, for test bots. */
+  async pick<T>(list: { at: Target; label: string; item: T; best?: boolean }[], text: string, o: { r?: number; icon?: string; when?: 'foot' | 'any' } = {}): Promise<T> {
+    this.objective(text); let got: T | undefined, done = false; const r = o.r ?? 2.4, offs = list.flatMap(q => [this.prompt(this.v3(posOf(q.at), 0.2), r, q.label, () => { got = q.item; done = true; }, o.when), this.blip(q.at, { icon: o.icon ?? 'objective', scale: 0.7, edge: false })]);
+    const me = () => this.me, want = list.some(q => q.best) ? list.filter(q => q.best) : list; this.hint = { kind: 'use', get target() { return want.reduce((a, b) => (dist(me(), posOf(b.at)) < dist(me(), posOf(a.at)) ? b : a)).at; }, r, when: o.when ?? 'foot' };
+    await this.until(() => done); for (const f of offs) f(); if (!this.ride) this.g.player.char.play('pickup'); return got as T;
+  }
+  /** `n` open spots around a point, on level ground off the road, at least 3 m apart. The same seed gives the same spots. */
+  around(c: XZ, n: number, near: number, far: number, seed: string): XZ[] {
+    const { map } = this.g, r = rng(`${seed}:${Math.round(c.x)},${Math.round(c.z)}`), h = map.height(c.x, c.z), out: XZ[] = [];
+    for (let i = 0; out.length < n && i < n * 40; i++) { const wide = i > n * 20 ? 1.5 : 1, a = r() * Math.PI * 2, d = near + (far * wide - near) * r(), p = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d }; if (this.places.open(p.x, p.z, 1.2) && Math.abs(map.height(p.x, p.z) - h) < 2.5 && !map.onEdge(p.x, p.z, MASK.street, 0.5) && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, b]) => !map.areasAt(p.x + a, p.z + b).some(q => /water|pool|fountain/.test(q.kind))) && playful(map, p, 12) && out.every(q => dist(q, p) > 3)) out.push(p); }
+    while (out.length < n) { const a = (out.length / n) * Math.PI * 2; out.push(this.places.nearFoot(c.x + Math.cos(a) * near, c.z + Math.sin(a) * near)); } return out;
+  }
 
   /** Visit several targets in any order. onEach runs at each and may be async. */
   async visitAll(list: { at: Target; label: string }[], text: (left: number) => string, o: GoOpts & { use?: string; onEach?(i: number): Promise<void> | void } = {}): Promise<void> {

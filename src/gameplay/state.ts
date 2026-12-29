@@ -28,8 +28,9 @@ export function parseSave(raw: unknown): SaveData {
   if (r.v !== 1) return d;
   d.cash = Math.round(num(r.cash, d.cash, 0, 1e9));
   d.owned = [...new Set([...d.owned, ...strs(r.owned)])];
-  d.stats = nums(r.stats); d.choices = nums(r.choices);
+  d.stats = nums(r.stats); d.choices = nums(r.choices); delete d.stats.knockdowns; // no longer counted
   for (const [k, q] of Object.entries(rec(r.done))) { const e = rec(q); d.done[k] = { n: num(e.n, 1, 0) }; if (typeof e.best === 'number') d.done[k].best = num(e.best, 0); if (typeof e.medal === 'number') d.done[k].medal = num(e.medal, 1, 0, 3); }
+  delete d.done['t-mausoleum']; // the trial that used to run there
   if (Array.isArray(r.garage)) d.garage = r.garage.map(rec).filter(q => typeof q.spec === 'string').slice(0, 60).map((q, i) => ({ uid: str(q.uid, 'v' + i), spec: q.spec as string, color: num(q.color, 0xffffff, 0, 0xffffff), health: num(q.health, 1, 0, 1), upgrades: nums(q.upgrades), home: str(q.home, START_HOME), paid: q.paid === true }));
   for (const [k, q] of Object.entries(rec(r.found))) d.found[k] = strs(q);
   const y = rec(r.daily); d.daily = { date: str(y.date, ''), progress: Array.isArray(y.progress) ? y.progress.map(q => num(q, 0, 0)) : [], claimed: Array.isArray(y.claimed) ? y.claimed.map(Boolean) : [], streak: num(y.streak, 0, 0), last: str(y.last, '') };
