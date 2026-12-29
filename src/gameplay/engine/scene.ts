@@ -9,13 +9,14 @@ import type { Litter } from './litter';
 import type { Load } from './load';
 import { Driver, Walker, type Dest, type DriveOpts } from './driver';
 import type { Footing } from '../footing';
+import { BIKES } from '../tracker';
 import { MARKS } from './marks';
 import { Script } from './script';
 import { GOOD, type Sight, type Take } from './sight';
 import { dropThing, makeThing, type ThingKind } from './things';
 
 /** What scripts need from the rest of the gameplay system. */
-export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Seconds for which the title of a mission is still on screen. */ titleT: number; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
 export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
 export interface Person { name: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
 /** A small object in the world, see things.ts. */
@@ -108,13 +109,14 @@ export class Scene extends Script {
   sound(id: string, pos?: THREE.Vector3) { this.g.audio.play(id, { pos }); }
 
   // ── talk ──
+  private lineId = 0; private readId = 0; /** Is a line still on screen? */ private get unread() { return this.readId < this.lineId; }
   get you() { return this.g.settings.name?.trim() || 'You'; }
   private skipped() { const i = this.g.input; return this.skipping || (i.pressed('ui_ok') && (this.inScene || i.device !== 'pad')); }
   async say(who: string, text: string, quiet = false): Promise<void> {
     if (this.skipping) return this.check(); const ms = readMs(text); let t = 0, ui = false; if (!quiet) this.hint = { kind: 'say', who, text };
     const c = [...this.people.values()].find(p => p.name === who); if (c && !c.down && !c.vehicle) c.play('talk'); else if (who === 'you' && this.inScene && !this.g.player.vehicle) this.g.player.char.play('talk');
     // The UI may finish a line early (its own skip). An instant answer means it does not report timing, so time it here.
-    void this.g.ui.subtitle(who === 'you' ? this.you : who, text, ms).then(() => { if (t > 0.25) ui = true; }, () => {});
+    const n = ++this.lineId; void this.g.ui.subtitle(who === 'you' ? this.you : who, text, ms).then(() => { this.readId = Math.max(this.readId, n); if (t > 0.25) ui = true; }, () => {});
     await this.until(dt => { t += dt; return ui || t * 1000 > ms || (t > 0.12 && this.skipped()); });
   }
   /** Lines in order. A later talk() or banter() cuts an unfinished one off. */
@@ -124,7 +126,7 @@ export class Scene extends Script {
 
   /** Cutscene: letterbox, no HUD, no control, no crimes. Back/Backspace skips to the end. */
   async cutscene(play: () => Promise<void>): Promise<void> {
-    this.check(); const { ui, player, wanted } = this.g; this.inScene = true; this.skipping = false; ui.letterbox(true); ui.hud(false); player.lock('gameplay:scene'); wanted.immune(6); if (!player.vehicle) player.char?.move(0, 0);
+    this.check(); const { ui, player, wanted } = this.g; this.talkId++; this.inScene = true; this.skipping = false; ui.letterbox(true); ui.hud(false); player.lock('gameplay:scene'); wanted.immune(6); if (!player.vehicle) player.char?.move(0, 0);
     const stop = this.every(() => { if (this.g.input.pressed('ui_back')) this.skipping = true; });
     try { await play(); } finally { stop(); if (this.inScene) this.endScene(); }
   }
@@ -133,20 +135,28 @@ export class Scene extends Script {
   async beat(seconds: number) { let t = seconds; await this.until(dt => (t -= dt) <= 0 || this.skipping); }
   /** Camera at `from`, looking at `look`, heights above ground. */
   shot(from: XZ, look: XZ, o: { up?: number; lookUp?: number; fov?: number; blend?: number } = {}) { if (this.inScene) this.g.player.camera.shot({ pos: this.v3(from, o.up ?? 1.7), look: this.v3(look, o.lookUp ?? 1.4), fov: o.fov ?? 45, blend: o.blend ?? 0 }); }
-  private takes: { to: Take; from: Take } | null = null;
+  private takes: { side: 1 | -1; to: Take; from: Take; score: number } | null = null;
   /**
-   * Get a conversation ready to film: passers-by and parked cars out of the way, and both speakers somewhere the camera can see them.
-   * They only move if the picture would be bad where they are, or if the scene asks for a `mark` (see marks.ts), and only a few steps.
+   * Get a conversation ready to film: both people within arm's reach, passers-by and parked cars out of the way, and a spot where the camera sees both faces.
+   * They move a few steps if that makes the picture clearly better, or where the scene asks for a `mark` (see marks.ts). A scene starts with a cut, so nobody sees them move.
    */
   private compose(other: Character, mark?: PlaceId) {
-    const { player, ai } = this.g, me = player.char, { sight } = this.kit, pair = () => ({ a: me.pos, b: other.pos, in: [me.vehicle, other.vehicle] }), at = () => ({ x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 }), here = at(); ai.clearArea(this.v3(here), 7);
-    let best = sight.pair(pair()); const free = !me.vehicle && !other.vehicle && (mark || best.score < GOOD); if (free) {
-      const near = (mark ? [MARKS[mark]] : Object.values(MARKS)).filter(q => q && dist({ x: q[0], z: q[1] }, here) < 34).sort((p, q) => dist({ x: p![0], z: p![1] }, here) - dist({ x: q![0], z: q![1] }, here)).slice(0, 2), was = [me.pos.clone(), other.pos.clone()], put = (x: number, z: number, h: number) => { const f = (d: number) => this.v3({ x: x + Math.cos(h) * d, z: z + Math.sin(h) * d }); me.teleport(f(-0.85), h); other.teleport(f(0.85), h + Math.PI); };
-      const tries: [number, number, number][] = [...near.map(q => q!), ...(mark ? [] : [3, 6].flatMap(r => [0, 2.1, 4.2].map(a => [here.x + Math.cos(a) * r, here.z + Math.sin(a) * r, a] as [number, number, number])).filter(q => this.places.open(q[0], q[1], 1.4)))]; let keep = [me.pos.clone(), other.pos.clone()];
-      for (const [k, t] of tries.entries()) { put(...t); if (Math.abs(me.pos.y - other.pos.y) > 0.4 || Math.abs(me.pos.y - was[0].y) > 3) continue; const p = sight.pair(pair()); if (p.score > best.score || (mark && k === 0)) { best = p; keep = [me.pos.clone(), other.pos.clone()]; if (mark || p.score > GOOD + 0.6) break; } }
+    const { player, ai } = this.g, me = player.char, { sight } = this.kit, ride = me.vehicle, pair = () => ({ a: me.pos, b: other.pos, in: [ride, other.vehicle] }), at = () => ({ x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 });
+    if (dist(me.pos, other.pos) > 3.4 && !other.vehicle) { const spots = ride ? [Math.PI / 2, -Math.PI / 2, 0].map(a => { const h = ride.heading + a, d = (a ? ride.spec.size[2] : ride.spec.size[0]) / 2 + 0.95, c = a ? me.pos : ride.pos; return { x: c.x + Math.cos(h) * d, z: c.z + Math.sin(h) * d }; }) : [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.1].map(a => { const h = headingTo(me.pos, other.pos) + a; return { x: me.pos.x + Math.cos(h) * 1.7, z: me.pos.z + Math.sin(h) * 1.7 }; }); let top: { q: XZ; s: number } | null = null; for (const q of spots) { if (!this.places.open(q.x, q.z, 0.5)) continue; const p = this.v3(q); if (Math.abs(p.y - me.pos.y) > 1.2) continue; other.teleport(p, headingTo(p, me.pos)); const s = sight.pair(pair()).score; if (!top || s > top.s) top = { q, s }; } const q = top?.q ?? spots[0]; other.teleport(this.v3(q), headingTo(q, me.pos)); }
+    const here = at(); ai.clearArea(this.v3(here), 7); let best = sight.pair(pair()); if (!ride && !other.vehicle) {
+      const near = (mark ? [MARKS[mark]] : Object.values(MARKS)).filter(q => q && dist({ x: q[0], z: q[1] }, here) < (mark ? 40 : 18)).sort((p, q) => dist({ x: p![0], z: p![1] }, here) - dist({ x: q![0], z: q![1] }, here)).slice(0, 1).map(q => q!), y = me.pos.y, put = (x: number, z: number, h: number) => { const f = (d: number) => this.v3({ x: x + Math.cos(h) * d, z: z + Math.sin(h) * d }); me.teleport(f(-0.85), h); other.teleport(f(0.85), h + Math.PI); };
+      const steps = mark || best.score >= GOOD ? [] : [3, 6].flatMap(r => [0, 2.1, 4.2].map(a => [here.x + Math.cos(a) * r, here.z + Math.sin(a) * r, a] as [number, number, number])).filter(q => this.places.open(q[0], q[1], 1.4)); let keep = [me.pos.clone(), other.pos.clone()];
+      for (const [k, t] of [...near, ...steps].entries()) { put(...t); if (Math.abs(me.pos.y - other.pos.y) > 0.4 || Math.abs(me.pos.y - y) > 3) continue; const p = sight.pair(pair()), wanted = mark && k === 0; if (wanted || p.score > best.score + 0.4) { best = p; keep = [me.pos.clone(), other.pos.clone()]; if (wanted || p.score > GOOD + 0.6) break; } }
       me.teleport(keep[0], headingTo(keep[0], keep[1])); other.teleport(keep[1], headingTo(keep[1], keep[0])); if (dist(at(), here) > 1) ai.clearArea(this.v3(at()), 7);
     }
     this.takes = best;
+  }
+  /** Nobody talks while rolling away: whatever they came in stands still, and people get off anything with two wheels. */
+  private async standStill(c: Character) { const v = c.vehicle; if (!v) return; if (v.driver === c) v.teleport(v.pos.clone(), v.heading); if (BIKES.has(v.spec.cls) || v.spec.cls === 'motorcycle') await this.ext(this.g.characters.alight(c, { instant: true })); }
+  /** While the mission's title is up, or an earlier line is still being read, show the place instead of two half covered faces. */
+  private async establish(other: Character) {
+    const { player } = this.g, busy = () => this.kit.titleT > 0 || this.unread; if (!busy()) return; const w = this.kit.sight.wide({ a: player.char.pos, b: other.pos, in: [player.vehicle, other.vehicle] }, this.takes!.side); if (!w) return; const h = headingTo(player.char.pos, other.pos); if (!other.vehicle) other.face(h + Math.PI); if (!player.vehicle) player.char.face(h);
+    player.camera.shot({ pos: w.from.pos, look: w.from.look, fov: w.from.fov, blend: 0 }); await this.beat(0.05); player.camera.shot({ pos: w.to.pos, look: w.to.look, fov: w.to.fov, blend: 5 }); let t = 0; await this.until(dt => (t += dt) > 5 || !busy() || this.skipping || (t > 0.4 && this.skipped())); player.camera.shot(null); // so that the next shot is a cut and not the rest of this move
   }
   /** Two-shot of the player and someone else, from behind the player (1) or from behind them (-1). Always from the same side, so nobody swaps places on screen. */
   frame(other: Character, lean: 1 | -1 = 1) {
@@ -155,7 +165,7 @@ export class Scene extends Script {
   }
   /** Conversation cutscene with one person. `mark` says where to stand, for scenes that should look their best. */
   async meet(other: Character, lines: readonly Line[], mark?: PlaceId) {
-    await this.cutscene(async () => { this.takes = null; this.compose(other, mark); let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.takes = null; this.g.player.char?.face(null); other.face(null);
+    await this.cutscene(async () => { this.takes = null; await this.standStill(this.g.player.char); await this.standStill(other); this.compose(other, mark); await this.establish(other); let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.takes = null; this.g.player.char?.face(null); other.face(null);
   }
   async choose(prompt: string, options: string[], key?: string): Promise<number> { this.hint = { kind: 'choose', prompt, options }; let i = await this.ext(this.g.ui.choice(prompt, options)); if (!(i >= 0 && i < options.length)) i = 0; if (key) { this.kit.state.d.choices[key] = i; this.kit.state.touch(); } return i; }
 }
