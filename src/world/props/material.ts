@@ -1,4 +1,4 @@
-import * as THREE from 'three'; import type { Game } from '../../core/types';
+import * as THREE from 'three'; import type { Game } from '../../core/types'; import { picture, release, squeeze, stack, type Look } from '../../core/squeeze';
 /**
  * One shader for every prop. Instances live in a float texture (five texels each) and are fetched in the vertex shader, so all kinds
  * and levels of detail go out in a single multi-draw (see batch.ts). Layers and light slots match tools/assets/props/kit.ts.
@@ -29,7 +29,7 @@ const VARY = /* glsl */`
 varying vec2 vPuv; flat varying vec4 vPmat; varying vec4 vPcol; varying vec4 vPtone; flat varying vec4 vPtint; flat varying vec4 vPrect; varying vec4 vPloc;
 `;
 const FRAG = /* glsl */`
-uniform highp sampler2DArray uDetC; uniform highp sampler2DArray uDetN; uniform highp sampler2DArray uGfx; uniform sampler2D uNames; uniform float uTime; uniform float uNight; uniform float uWet;
+uniform highp sampler2DArray uDetC; uniform highp sampler2DArray uDetN; uniform highp sampler2DArray uGfx; uniform highp sampler2DArray uNames; uniform float uTime; uniform float uNight; uniform float uWet;
 const float P_TILE[16] = float[16]( 1.1, 1.6, 2.2, 1.1, 1.6, .7, .95, .8, 3., 2.5, 3., .55, .5, 1.6, .8, 1. );
 const float P_BUMP[16] = float[16]( .5, .35, .3, .8, .9, .8, .7, 1., .4, .8, .6, .9, 1.2, 1.2, 1., .15 );
 float pOcc = 1.; vec3 pBump = vec3( 0., 0., 1. ); float pRough = .5; float pMetal = 0.; vec3 pGlow = vec3( 0. );
@@ -45,7 +45,7 @@ const SHADE = /* glsl */`
 		if ( L < 16 ) {
 			float s = P_TILE[ L ]; vec3 q = vec3( vPuv * s + vec2( seed * 5.7, seed * 11.3 ), float( L ) ); vec3 c = textureGrad( uDetC, q, dx * s, dy * s ).rgb; base *= c * c * 2.; if ( fine ) { vec3 n = textureGrad( uDetN, q, dx * s, dy * s ).rgb; pBump = vec3( ( n.xy * 2. - 1. ) * P_BUMP[ L ] * ( 1. - smoothstep( P_FINE * .7, P_FINE, vViewPosition.z ) ), 1. ); rr = n.z * 2.; }
 		} else if ( L < 34 ) base *= .84 * textureGrad( uGfx, vec3( vPuv, float( L - 32 ) ), dx, dy ).rgb;
-		else if ( L == 34 ) { float pg = floor( vPrect.x * .5 ); vec2 r = vPrect.zw; float m = dot( textureGrad( uNames, vec2( vPrect.x - pg * 2., vPrect.y ) + vPuv * r, dx * r, dy * r ).rgb, vec3( pg == 0., pg == 1., pg == 2. ) ); base = mix( vPtint.rgb, vec3( .82 ), m ); }
+		else if ( L == 34 ) { float pg = floor( vPrect.x * .5 ); vec2 r = vPrect.zw; float m = textureGrad( uNames, vec3( vec2( vPrect.x - pg * 2., vPrect.y ) + vPuv * r, pg ), dx * r, dy * r ).r; base = mix( vPtint.rgb, vec3( .82 ), m ); }
 		else { vec2 r = vPrect.zw; base *= .84 * textureGrad( uGfx, vec3( vPrect.xy + vPuv * r, float( L - 35 ) ), dx * r, dy * r ).rgb; }
 		float up = vPtone.y; vec3 wn = inverseTransformDirection( normalize( vNormal ), viewMatrix ); float dirt = vPtone.w * ( .55 + .9 * pHash( seed + 2. ) ), h = max( vPloc.y, 0. );
 		base *= .93 + .14 * pHash( seed + 5. );
@@ -103,15 +103,9 @@ export function propMaterial(g: Game, u: PropUniforms, v: Variant): THREE.MeshSt
 }
 export function propDepth(u: PropUniforms): THREE.MeshDepthMaterial { const m = new THREE.MeshDepthMaterial(); m.name = 'props.depth'; (m as any).extensions = { multiDraw: true }; m.onBeforeCompile = s => { Object.assign(s.uniforms, u); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + FETCH).replace('void main() {', 'void main() {' + MAIN).replace('#include <begin_vertex>', BEGIN); }; m.customProgramCacheKey = () => 'props.depth'; return m; }
 
-const decode = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); };
-function pixels(b: ImageBitmap, w: number, h: number) { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingQuality = 'high'; x.drawImage(b, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; }
-const finish = (t: THREE.DataArrayTexture | THREE.DataTexture, aniso: number, repeat: boolean) => { t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t; };
-/** Detail strips and print atlases as texture arrays. half: smaller copies for low quality. */
-export async function loadTextures(url: (p: string) => string, half: boolean, aniso: number) {
-  const [c, n, a, b, nm] = await Promise.all(['detail_c', 'detail_n', 'gfx_a', 'gfx_b', 'names'].map(f => decode(url(`assets/props/${f}.webp`)))), d = half ? 256 : 512, q = half ? 1024 : 2048;
-  const arr = (px: Uint8ClampedArray, w: number, layers: number) => new THREE.DataArrayTexture(new Uint8Array(px.buffer as ArrayBuffer, px.byteOffset, px.length) as any, w, w, layers), ga = pixels(a, q, q), gb = pixels(b, q, q), both = new Uint8ClampedArray(ga.length * 2); both.set(ga); both.set(gb, ga.length);
-  const detC = finish(arr(pixels(c, d, d * 16), d, 16), Math.min(4, aniso), true), detN = finish(arr(pixels(n, d, d * 16), d, 16), Math.min(4, aniso), true), gfx = arr(both, q, 2); gfx.colorSpace = THREE.SRGBColorSpace; finish(gfx, aniso, false);
-  // the three greyscale name pages become the red, green and blue channels of one texture
-  const np = pixels(nm, 2048, 6144), out = new Uint8Array(2048 * 2048 * 4), M = 2048 * 2048; for (let i = 0; i < M; i++) { out[i * 4] = np[i * 4]; out[i * 4 + 1] = np[(i + M) * 4]; out[i * 4 + 2] = np[(i + 2 * M) * 4]; out[i * 4 + 3] = 255; }
-  const names = finish(new THREE.DataTexture(out, 2048, 2048), aniso, false); for (const x of [c, n, a, b, nm]) x.close(); return { detC, detN, gfx: gfx as THREE.Texture, names };
+/** Detail strips and print atlases as texture arrays, packed on the graphics chip (src/core/squeeze.ts). half: smaller copies for low quality. The lettering of names is a mask: only one channel, three pages. */
+export async function loadTextures(r: THREE.WebGLRenderer, url: (p: string) => string, half: boolean, exact: boolean, aniso: number) {
+  const d = half ? 256 : 512, q = half ? 1024 : 2048, strip = async (f: string, w: number, n: number, o: Look) => { const t = squeeze(r, w, w, n, { name: 'props.' + f, ...o }), p = await picture(url(`assets/props/${f}.webp`)); t.put(0, p, 'page'); release(p); return t.texture; }, fine = Math.min(4, aniso);
+  const [detC, detN, gfx, names] = await Promise.all([strip('detail_c', d, 16, { aniso: fine, opaque: true }), strip('detail_n', d, 16, { aniso: fine, opaque: true, raw: exact }), stack(r, q, ['a', 'b'].map(k => url(`assets/props/gfx_${k}.webp`)), { srgb: true, aniso, repeat: false, opaque: true, name: 'props.gfx' }, [128, 128, 128, 255]), strip('names', 2048, 3, { aniso, repeat: false, mask: true })]);
+  return { detC, detN, gfx, names };
 }

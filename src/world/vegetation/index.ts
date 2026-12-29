@@ -20,7 +20,7 @@ const factory: SystemFactory = g => {
     id: 'vegetation',
     async init() {
       const url = (p: string) => g.assets.url(p), say = (f: number, l: string) => g.loading?.report('vegetation', f, l); const place = loadPlacement(url('world/veg.bin'), g.map); if (!gpu) { V = await place; return; }
-      const q = TIER[g.settings.quality] ?? TIER.high, [v, p] = await Promise.all([place, loadPlants(g.renderer, url, g.settings.quality === 'low', f => say(f * .7, 'Growing trees'))]); V = v; tier = g.settings.quality;
+      const q = TIER[g.settings.quality] ?? TIER.high, [v, p] = await Promise.all([place, loadPlants(g.renderer, url, g.settings.quality === 'low', g.settings.quality === 'high' || g.settings.quality === 'ultra', f => say(f * .7, 'Growing trees'))]); V = v; tier = g.settings.quality;
       forest = new Forest(g.renderer, v, p, { tier: q.tier, detail: q.detail, tris: q.tris, fine: q.fine, shadows: true }, { frame: () => g.time.frame, wind: g.env.uniforms.uWind.value, time: () => g.time.now, wet: () => g.env.uniforms.uWet.value }); await bakeCards(g.renderer, p, q.card, async f => { say(.7 + f * .3, 'Growing trees'); await new Promise(r => setTimeout(r)); }); g.scene.add(forest.group);
       const fo = forest, before = g.scene.onBeforeRender; g.scene.onBeforeRender = function (...a) { before.apply(this, a); if ((a[2] as unknown) === g.camera) fo.prepare(g.camera as THREE.PerspectiveCamera, sun()); }; unhook = () => { g.scene.onBeforeRender = before; }; (globalThis as any).__veg = forest;
     },

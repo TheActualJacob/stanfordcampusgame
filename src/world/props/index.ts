@@ -48,7 +48,7 @@ const factory: SystemFactory = (g: Game) => {
     id: 'props',
     async init() {
       const plans = (async () => { let t = performance.now(); for (const _ of streets(plan)) if (browser && performance.now() - t > 10) { await new Promise(r => setTimeout(r, 0)); t = performance.now(); } idx = index(plan); })(); if (!browser) return plans;
-      const [pool, tex] = await Promise.all([loadPool(g.assets.url('assets/props/props.bin')), loadTextures(p => g.assets.url(p), Q === 'low', g.assets.maxAniso), plans]); batch.reach = DETAIL[Q]; batch.shadowReach = Math.min(1.2, DETAIL[Q]); batch.attach(g, pool, tex); if (g.params.get('propshadow') === '0') batch.meshes[0].castShadow = false; lights.setFar(plan.lamps, g.map, REACH[Q]);
+      const [pool, tex] = await Promise.all([loadPool(g.assets.url('assets/props/props.bin')), loadTextures(g.renderer, p => g.assets.url(p), Q === 'low', Q === 'high' || Q === 'ultra', g.assets.maxAniso), plans]); batch.reach = DETAIL[Q]; batch.shadowReach = Math.min(1.2, DETAIL[Q]); batch.attach(g, pool, tex); if (g.params.get('propshadow') === '0') batch.meshes[0].castShadow = false; lights.setFar(plan.lamps, g.map, REACH[Q]);
     },
     fixed(dt) { phys.fixed(dt); }, postFixed(dt) { phys.postFixed(dt); },
     update(dt) {
