@@ -26,7 +26,7 @@ export function shuttleRun(kit: Kit, line: (typeof LINES)[0]): ScriptDef {
     }
     const q = ease.value * Math.max(0, 1 - lateBy / 120); m.data.result = { title: 'Line complete', sub: `${riders} passengers, ${money(total)} in fares`, reward: Math.round(total * 0.35 * q), medal: q > 0.85 ? 3 : q > 0.6 ? 2 : 1, best: total, better: 'high' };
   };
-  return { id: line.id, name: line.name, giver: 'Lorraine', kind: 'side', needs: ['s02'], blurb: line.blurb, at: () => P.road(line.stops[0]), stages: [stage('Service', run)] };
+  return { id: line.id, name: line.name, giver: 'Lorraine', kind: 'side', needs: ['s05'], blurb: line.blurb, at: () => P.road(line.stops[0]), stages: [stage('Service', run)] };
 }
 
 const HAILS: PlaceId[] = ['tresidder', 'claw', 'hoover', 'quad', 'huang', 'cantor', 'memhall', 'stern', 'wilbur', 'roble', 'gsb', 'maples', 'lawSchool', 'flomo', 'mirrielees', 'evgr', 'bing', 'visitor', 'gates', 'knoll'];
@@ -41,5 +41,5 @@ export function golfTaxi(kit: Kit): ScriptDef {
     }
     m.data.result = { title: 'Taxi round done', sub: `4 fares, ${money(total)}`, reward: Math.round(total * 0.2), medal: total > 700 ? 3 : total > 520 ? 2 : 1, best: total, better: 'high' };
   };
-  return { id: 'taxi', name: 'Golf-cart taxi', giver: 'Farm Run', kind: 'side', needs: ['s02'], blurb: 'Four fares who need to be somewhere and would like to talk about it', at: () => P.road('claw'), stages: [stage('Round', run)] };
+  return { id: 'taxi', name: 'Golf-cart taxi', giver: 'Farm Run', kind: 'side', needs: ['s03'], blurb: 'Four fares who need to be somewhere and would like to talk about it', at: () => P.road('claw'), stages: [stage('Round', run)] };
 }

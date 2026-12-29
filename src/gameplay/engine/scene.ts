@@ -124,6 +124,9 @@ export class Scene extends Script {
   /** Talk in the background while the player gets on with it. */
   banter(lines: readonly Line[]) { void this.talk(lines, true).catch(() => {}); }
 
+  /** Small talk for a long drive: one exchange every so often, never on top of another, never in a scene. Ends with the stage. */
+  chatter(parts: readonly (readonly Line[])[], every = 38) { let t = 0, i = 0; this.every(dt => { if (i >= parts.length || this.inScene) return; t += dt; if (t < every || this.unread) return; t = 0; this.banter(parts[i++]); }); }
+
   /** Cutscene: letterbox, no HUD, no control, no crimes. Back/Backspace skips to the end. */
   async cutscene(play: () => Promise<void>): Promise<void> {
     this.check(); const { ui, player, wanted } = this.g; this.talkId++; this.inScene = true; this.skipping = false; ui.letterbox(true); ui.hud(false); player.lock('gameplay:scene'); wanted.immune(6); if (!player.vehicle) player.char?.move(0, 0);
