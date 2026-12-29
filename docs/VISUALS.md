@@ -53,6 +53,7 @@ Measured on the M5 Pro at `high`, full Retina screen (3024 x 1720), Palm Drive, 
 - Costs are the frame time saved by leaving a system out, so they overlap and do not add up exactly. Anything under 1.5 ms is within the noise.
 - `medium` should cost about half of `high`, and `low` about a quarter, through fewer triangles, simpler shaders and shorter distances, not only through resolution. `low` still draws over a million triangles today.
 - To measure: `node tools/perf.mjs --tiers high --place palm --vary "base;no=<your system>;base"`. It stops everybody's browsers while it runs, so use it for a before and an after, not for tuning. In between, count draw calls, triangles, texture reads per pixel and overdraw.
+- Main thread times of `tools/perf.mjs` include the wait for the graphics chip only indirectly: frames get longer, so more physics steps fall on each (1.3 instead of 0.85 on `low` at `--cpu 5`), which adds 2 to 3 ms. Runs at different times differ by much more than that, so compare only runs taken right after each other, with all four browser slots held.
 
 ### Never rewrite what this frame already used
 

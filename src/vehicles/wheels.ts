@@ -3,6 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { G, groups } from '../core/physics';
 import type { Game, Surface } from '../core/types';
 import type { WheelView } from './contract';
+import { known } from './tyres';
 
 export class Wheel implements WheelView {
   // view
@@ -33,6 +34,6 @@ export class Contacts {
     if (!h) { r.origin.x = ox += .0037; r.origin.z = oz += .0023; h = W.castRayAndGetNormal(r, max, true, NO_SENSORS, HIT); }
     if (!h || h.normal.y < .15) { w.has = false; return; }
     const t = h.timeOfImpact, n = h.normal; w.has = true; w.d = t; w.nx = n.x; w.ny = n.y; w.nz = n.z; w.px = ox + dx * t; w.py = oy + dy * t; w.pz = oz + dz * t;
-    if ((this.tick + phase) % (4 * every) === 0) { const tag = this.g.physics.tagOf(h.collider); w.surface = !tag || tag.kind === 'ground' ? this.g.ground.surfaceAt(w.px, w.pz, w.py) : (tag.surface as Surface) ?? 'concrete'; }
+    if ((this.tick + phase) % (4 * every) === 0) { const tag = this.g.physics.tagOf(h.collider); w.surface = !tag || tag.kind === 'ground' ? this.g.ground.surfaceAt(w.px, w.pz, w.py) : known(tag.surface); }
   }
 }

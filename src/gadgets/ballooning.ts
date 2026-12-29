@@ -25,7 +25,7 @@ export class Balloon {
   start() {
     const g = this.g, { x, z } = BALLOON.at; this.ground = g.map.height(x, z); this.place(0); const say = (pos: THREE.Vector3, r: number, priority: number, label: () => string | null, use: () => void) => this.offs.push(g.interact.add({ pos, r, priority, label, use }));
     say(this.spot, 3.2, 1, () => (this.leaving ? null : !this.in ? (this.mode === 'rest' && !g.player.vehicle ? 'Get in the balloon' : null) : this.in.t < 1 ? null : this.mode === 'rest' ? 'Get out' : this.led ? null : this.mode === 'down' ? 'Go up again' : 'Float down'), () => this.use()); say(this.gateAt, 2, 2, () => (this.in && !this.leaving && this.h > BALLOON.glide && this.in.x * Math.cos(BALLOON.gate) + this.in.z * Math.sin(BALLOON.gate) > .05 ? 'Glide off' : null), () => void this.glide());
-    const b = g.ui.blip({ id: 'balloon', pos: BALLOON.at, icon: 'flag', label: 'Hot-air balloon' }); this.offs.push(() => b.remove());
+    const b = g.ui.blip({ id: 'balloon', pos: BALLOON.at, icon: 'balloon', label: 'Hot-air balloon' }); this.offs.push(() => b.remove());
   }
   private use() { const g = this.g, c = g.player.char; if (!this.in) { if (!c || c.vehicle || c.down || c.dead || this.keys.body) return; this.keys.body = true; c.stopAction(); c.data.carried = true; this.in = { x: c.pos.x - this.pos.x, z: c.pos.z - this.pos.z, t: 0, from: c.pos.clone(), out: false }; g.audio.play('pickup', { pos: c.object, volume: .3 }); return; } if (this.mode === 'rest') { this.in.out = true; this.in.t = 0; this.in.from.set(this.in.x, 0, this.in.z); return; } this.mode = this.mode === 'down' ? 'up' : 'down'; this.t = 0; }
   /** The wing hangs ready beyond the gate. The change happens behind a short fade, so nobody ever steps into nothing. */
