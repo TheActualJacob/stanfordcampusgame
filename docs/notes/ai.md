@@ -32,7 +32,7 @@ Details other systems may rely on:
 - Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; knocking or scaring the caller stops the call. Hitting or ramming an officer always counts.
 - Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once.
 - Stars: 1 bike officers, 2 golf carts, 3 cruisers, 4 more cruisers and a roadblock, 5 the lot.
-- Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
+- Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. That clock runs at 40 % speed until an officer has actually looked at the last known position. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
 - Going indoors (`g.interiors.current`) counts as hiding.
 - After `busted` crimes are ignored for 8 seconds. `respawn` and `wasted` clear everything.
 

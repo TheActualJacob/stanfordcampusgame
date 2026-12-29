@@ -3,7 +3,7 @@ import { wrap } from '../geom';
 import { directed, type RoadGraph } from './graph';
 
 export interface Route { /** directed edges in order */ d: number[]; /** arc length on the first and last directed edge */ s0: number; s1: number; len: number }
-export interface RouteOptions { mask: number; oneway: boolean; /** heading of the traveller: starting the other way costs extra */ heading?: number; maxNodes?: number; /** edges found impassable: only used if there is no other way */ avoid?: ReadonlySet<number>; /** metres-equivalent multiplier per edge class */ cost?: (cls: number) => number; radius?: number }
+export interface RouteOptions { mask: number; oneway: boolean; /** heading of the traveller: starting the other way costs extra */ heading?: number; maxNodes?: number; /** cost of going up a one-way street when that is allowed: meeting everybody head-on is only worth it for a short cut */ wrongWay?: number; /** edges found impassable: only used if there is no other way */ avoid?: ReadonlySet<number>; /** metres-equivalent multiplier per edge class */ cost?: (cls: number) => number; radius?: number }
 
 /** A* over road nodes with typed arrays reused between calls: about ten times cheaper than the general map.findPath. */
 export class Router {
@@ -43,8 +43,7 @@ export class Router {
   private between(A: EdgeHit, B: EdgeHit, o: RouteOptions): Route | null {
     const { map } = this.graph, N = map.nodes, cost = o.cost ?? this.defaultCost, ea = A.edge, eb = B.edge, legal = (e: typeof ea, fwd: boolean) => e.oneway === 0 || (e.oneway === 1) === fwd, ok = (e: typeof ea, fwd: boolean) => !o.oneway || legal(e, fwd);
     const drive = !(o.mask & (1 << Cls.Footway)); // roads drawn through a building are walls to a car, but often an arcade to people
-    // those in a hurry may go up a one-way street, but meeting everybody head-on is only worth it for a short cut
-    const wrong = (e: typeof ea, fwd: boolean) => (drive && !legal(e, fwd) ? 4 : 1);
+    const wrong = (e: typeof ea, fwd: boolean) => (drive && !legal(e, fwd) ? o.wrongWay ?? 4 : 1);
     const against = (h: number) => (o.heading === undefined ? 0 : Math.abs(wrap(h - o.heading)) > 1.9 ? 45 : 0);
     // something is in the way on the street we are on: prefer to turn round
     const shut = o.heading !== undefined && o.avoid?.has(ea.i) ? 400 : 0;

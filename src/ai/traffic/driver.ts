@@ -178,7 +178,12 @@ export class RoadDriver {
       if (left < 2 + v.spec.size[0] / 4) { trail.shift(); this.hopBy = this.ctx.now + 14; }
       if (!trail.length || this.ctx.now > this.hopBy || left > 45 /* somebody moved us */) { this.trail = null; this.lost = true; }
     } else if (out < 1.6) { this.walled = 0; if (this.skew < 0.45) return; }
-    if (trail || out > 3) { const gap = bodyGap(this.ctx, v, sp + 4); if (gap < 1e9) stopAt(gap, 'blocked'); }
+    if (trail || out > 3) {
+      // people and cars where there is no lane: wait a moment, then creep past, and back off when nose to nose
+      const gap = bodyGap(this.ctx, v, sp + 4);
+      if (gap < (this.blocked > 2.5 ? 0.8 : 1e9)) stopAt(gap, 'blocked');
+      if (gap < 0.8 && this.blocked > 4 && sp < 0.3 && this.pilot.reversing <= 0 && this.backOut(1.2)) this.blocked = 0;
+    }
     if (this.pilot.reversing > 0) return;
     const gap = wallGap(this.ctx, this.v, (sp * sp) / (2 * this.style.brake) + sp * 0.5 + 3);
     if (gap === Infinity) return;

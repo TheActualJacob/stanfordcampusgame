@@ -96,10 +96,15 @@ export class Dispatch implements Force {
     return s;
   }
 
-  /** Until the first unit reaches the scene the search has not really begun, so the player gains little by standing still. */
+  /** Until somebody has looked at the last known position the search has not really begun, so the player gains little by standing still. */
   private arrive() {
     const { wanted } = this, k = wanted.known;
-    if (this.responding) for (const o of this.officers.values()) if (Math.hypot(o.c.pos.x - k.x, o.c.pos.z - k.z) < 40) { this.responding = false; break; }
+    if (wanted.state === 'pursuit') this.responding = true; // seen again: that spot comes first once they lose sight
+    else if (this.responding) for (const o of this.officers.values()) {
+      const c = o.c.pos, d = Math.hypot(c.x - k.x, c.z - k.z);
+      // passing by on the far side of a building, or looking the other way, does not count
+      if (d < 8 || (d < 40 && Math.abs(wrap(Math.atan2(k.z - c.z, k.x - c.x) - o.c.heading)) < 1.2 && this.ctx.clearSight(c.x, c.y + 1.6, c.z, k.x, k.y + 1.2, k.z))) { this.responding = false; break; }
+    }
     wanted.pace = this.responding ? 0.4 : 1;
   }
 
