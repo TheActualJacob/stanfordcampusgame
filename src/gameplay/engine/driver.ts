@@ -50,7 +50,8 @@ export class Driver {
 
 export class Walker {
   arrived = false; stopped = false; private ai: { stop(): void } | null; private line: Polyline | null = null; private s = 0; private manual = false; private still = 0; private clock = 0; private last: XZ;
-  constructor(private g: Game, readonly c: Character, private dest: Dest, private o: { run?: boolean; r?: number; onArrive?(): void } = {}) { this.last = { x: c.pos.x, z: c.pos.z }; this.ai = g.ai.walkTo(c, at(dest), { run: o.run }); }
+  constructor(private g: Game, readonly c: Character, private dest: Dest, private o: { run?: boolean; r?: number; /** across open ground instead of along the paths */ straight?: boolean; onArrive?(): void } = {}) { this.last = { x: c.pos.x, z: c.pos.z }; this.manual = !!o.straight; this.ai = o.straight ? null : g.ai.walkTo(c, at(dest), { run: o.run }); }
+  /** Seconds left of walking around something, and to which side. */ private around = 0; private side = 1;
   stop() { if (this.stopped) return; this.stopped = true; this.ai?.stop(); this.ai = null; if (this.g.characters.all.has(this.c) && !this.c.vehicle) this.c.move(0, 0); }
   update(dt: number) {
     const c = this.c; if (this.stopped || this.arrived || c.dead || c.vehicle || !this.g.characters.all.has(c)) return; const to = at(this.dest);
@@ -58,8 +59,8 @@ export class Walker {
     if ((this.clock += dt) >= 0.5) { const m = dist(c.pos, this.last); this.still = m < 0.25 ? this.still + this.clock : 0; this.last = { x: c.pos.x, z: c.pos.z }; this.clock = 0; }
     if (!this.manual && this.still > 1.4) { this.manual = true; this.still = 0; this.ai?.stop(); this.ai = null; }
     if (!this.manual) return;
-    if (!this.line) { const p = dist(c.pos, to) > 12 ? this.g.map.findPath(c.pos, to, MASK.all, { oneway: false }) : null; this.line = new Polyline([c.pos.x, c.pos.z, ...(p ? p.pts : []), to.x, to.z]); this.s = 0; }
-    this.s = Math.max(this.s, this.line.project(c.pos.x, c.pos.z, this.s - 2, this.s + 8).s); const q = this.line.at(this.s + 1.6), h = headingTo(c.pos, q), sp = this.o.run ? 5.2 : 1.6; c.move(Math.cos(h) * sp, Math.sin(h) * sp);
-    if (this.still > 5) { const p = this.line.at(this.s + 4); c.teleport(new THREE.Vector3(p.x, this.g.map.height(p.x, p.z) + 0.1, p.z)); this.s += 4; this.still = 0; this.last = p; }
+    if (!this.line) { const p = !this.o.straight && dist(c.pos, to) > 12 ? this.g.map.findPath(c.pos, to, MASK.all, { oneway: false }) : null; this.line = new Polyline([c.pos.x, c.pos.z, ...(p ? p.pts : []), to.x, to.z]); this.s = 0; }
+    this.s = Math.max(this.s, this.line.project(c.pos.x, c.pos.z, this.s - 2, this.s + 8).s); if (this.o.straight) { if (this.around > 0 && (this.around -= dt) <= 0) this.line = null; else if (this.around <= 0 && this.still > 0.9) { this.around = 1.3; this.side = -this.side; } } const q = this.line?.at(this.s + 1.6) ?? to, h = headingTo(c.pos, q) + (this.around > 0 ? this.side * 1.25 : 0), sp = this.o.run ? 5.2 : 1.6; c.move(Math.cos(h) * sp, Math.sin(h) * sp);
+    if (this.still > 5 && this.line) { const p = this.line.at(this.s + 4); c.teleport(new THREE.Vector3(p.x, this.g.map.height(p.x, p.z) + 0.1, p.z)); this.s += 4; this.still = 0; this.last = p; }
   }
 }

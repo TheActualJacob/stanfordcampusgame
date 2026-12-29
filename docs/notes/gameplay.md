@@ -51,9 +51,7 @@ What still feels thin after playing it through:
 1. **Stealth in mission 3** is two guards on fixed walks and nothing to hide behind or distract them with.
 2. **Mission 5's tail** is four minutes at one distance. The van never does anything surprising.
 3. **West campus** (the yard, the warehouse, the stunt session) has little to do between the missions there.
-4. **Customers are strangers.** They wave and catch, but nobody comes back, remembers you or orders twice.
-5. **Money has no goal in the first half hour.** The first home costs $2,000 and nothing points at it.
-6. **Small objects** (`engine/things.ts`) look plain next to the new vehicles, animals and rooms.
+4. **Small objects** (`engine/things.ts`) look plain next to the new vehicles, animals and rooms.
 
 After each story mission a notice says what is new on the map, and during act 1 the route to the next person is set by itself. Long drives have small talk (`m.chatter`). When a mission ends more than 450 m from the next person, Lorraine offers a lift for $5 in the Farm Run app (`town/lift.ts`).
 
@@ -120,6 +118,25 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - **Nobody jumps from a building** (docs/PLAY.md, rule 8). A glider job only counts a flight that began on a hill or in the balloon, and a landing on a roof pays nothing. A car jump scores only if it left the ground, not a deck, roof or bridge (`footing.ts`). A picture of somebody falling is no album goal.
 - No firearms anywhere.
 
+## Saving for something
+
+`economy/goal.ts`. One goal at a time (`state.d.goal`), written as `veh:ebike`, `home:coop`, `gad:glider`, `look:tweed` or `kit:bag`. A new game starts with the e-bike for $900: Dot says so in the first scene, the bar is on the HUD while roaming until two goals are reached, later only when money comes in, and the Savings app shows its picture, the bar and the way. Choosing something too expensive in any shop makes it the goal. After a purchase the game suggests one thing to drive, one to live in and one to play with (`suggest()`).
+
+- **Pictures:** `public/assets/gameplay/goals/*.webp`, taken in the game with `tools/assets/gameplay/goals.mjs` and cropped by `webp.py`. A vehicle without a picture still works.
+- **Courier kit** (`economy/kit.ts`): six small things for $30 to $80 that change tips, patience, grip, breath and what the radar shows. Sold in the Savings app and at the job board in the office.
+- **The shelf** at home fills by itself (rooms). Juno writes when the first, third, sixth and twelfth medal stand on it (`SHELF` in `town/inside.ts`).
+
+## Regulars
+
+`story/regulars.ts` is the text, `activities/regulars.ts` the machinery, `state.d.people` the memory.
+
+- Twelve people, five deliveries each. Nell is known after mission 1 and Teo after mission 2. The others are met through somebody (`meets`), or after a story mission at the latest (`from`).
+- One of them writes when the player has had `CALLING` seconds to themselves: 20 after the first mission, 30 after others, 70 after a delivery. One text at a time. The one who waited longest goes first, and only at an hour that suits the delivery (`hours`).
+- A delivery cannot fail by being late. It is remembered: the next greeting is `good`, `late` or `hurt`.
+- Between deliveries they stand at home or at one of their `haunts` by the hour. Saying hello is worth one goodwill, three times a day. A third of the orders in a shift come from people you know (`CALLING.shift`).
+- The fifth delivery leaves something for the shelf (`gift:<id>`, set "From people"). Mabel's stand stays open at White Plaza from 10 to 16. Ines's last one lights a comet over the hills.
+- To add a delivery, add a `Beat`. `tests/gameplay.people.test.ts` plays all of them and checks that everybody who speaks is there.
+
 ## What gameplay expects from others
 
 ### Rooms
@@ -134,8 +151,8 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 | `shop:clothes` | `outfit` | "Go in" | Clothes |
 | `food:corner` | `cafe` | no prompt of its own, only the mark on the map | Corner cafe |
 
-- The list is `ROOM_OF` in `town/doors.ts`. Gameplay moves these prompts to the real doors as soon as `g.interiors.list()` has them, and calls `g.interiors.enter(id)`. Called from inside a room, the same site opens its menu, so `sites.get('shop:gadgets').use()` at a counter is right. `Links.start()` and `Links.food()` in `src/interiors/links.ts` are no longer needed. Until they are gone, both work together.
-- **`gp.service`** (`RoomService` in `town/inside.ts`) is the stable interface for rooms: `sleep(room)` and `open('gadgets' | 'clothes' | 'cafe' | 'garage' | 'shelf' | 'jobs')`.
+- The list is `ROOM_OF` in `town/doors.ts`. Gameplay moves these prompts to the real doors as soon as `g.interiors.list()` has them, and calls `g.interiors.enter(id)`. Called from inside a room, the same site opens its menu.
+- **`gp.service`** (`RoomService` in `town/inside.ts`) is the stable interface for rooms: `sleep(room)` and `open('gadgets' | 'clothes' | 'cafe' | 'garage' | 'shelf' | 'jobs')`. `src/interiors/service.ts` uses it, and reads what the player owns from `gp.kit.state.d` for the shelves and bays.
 - The co-op, Row and hill homes and all other food places have no room. Their labels say "sleep, save, garage" or "food", and a test checks that nothing else promises one.
 - Every home has a place at the kerb where a vehicle can be put away from the driver's seat.
 
@@ -148,8 +165,6 @@ Gameplay adds these to spots the rooms already have:
 | `library` | `desk` | Lost and found. Reading for 8 s also counts, and makes everybody stop looking for you |
 | `garage` | `bench` (theirs) | The garage menu can also put away what stands outside the door |
 | tower deck | none | The first visit pays $100 |
-
-**Buttons that are hard or impossible to reach.** The player module measures reach from the feet in all three directions, so a spot 1.2 m up with a reach of 0.95 m can never be used. Tried on 29 December with the player standing on the floor all round each spot, these stayed silent: `dorm` window, shelf, photos, light; `cafe` pastry, window; `office` board, coffee, map, light; `library` desk; `tower` model, board; `gear` print; `garage` light. The wardrobe in the dorm only answers within about 30 cm. Gameplay puts its own buttons at knee height. The rooms could do the same.
 
 ### Phone
 

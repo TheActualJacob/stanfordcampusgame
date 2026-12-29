@@ -86,7 +86,7 @@ export class Scene extends Script {
   }
 
   drive(v: Vehicle, dest: Dest, o?: DriveOpts): Driver { this.check(); for (const m of this.movers) if (m instanceof Driver && m.v === v) { m.stop(false); this.movers.delete(m); } v.controls.handbrake = false; const d = new Driver(this.g, v, dest, o); this.movers.add(d); return d; }
-  walk(c: Character, dest: Dest, o?: { run?: boolean; r?: number; onArrive?(): void }): Walker { this.check(); for (const m of this.movers) if (m instanceof Walker && m.c === c) { m.stop(); this.movers.delete(m); } const w = new Walker(this.g, c, dest, o); this.movers.add(w); return w; }
+  walk(c: Character, dest: Dest, o?: { run?: boolean; r?: number; straight?: boolean; onArrive?(): void }): Walker { this.check(); for (const m of this.movers) if (m instanceof Walker && m.c === c) { m.stop(); this.movers.delete(m); } const w = new Walker(this.g, c, dest, o); this.movers.add(w); return w; }
 
   on<K extends keyof Events>(k: K, cb: (e: Events[K]) => void): () => void { return this.own((this.g.events as EventBus).on(k, e => { if (this.live) cb(e); })); }
 
