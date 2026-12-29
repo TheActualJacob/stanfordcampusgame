@@ -53,16 +53,19 @@ export class Games implements Referee {
   /** Another player, or we ourselves, took over as host. */
   hostChanged(self: boolean) {
     this.lastTick = this.shared(); if (self) { this.doubtful.clear(); for (const g of this.all.values()) { g.rev++; this.c.json(Msg.Game, { set: this.keep(g) }); } }
-    else { this.sent.clear(); this.doubtful = new Set(this.all.keys()); this.doubtUntil = this.c.now() + 6000; } // the new host confirms them, or they are gone
+    else { this.sent.clear(); this.urgent.clear(); this.doubtful = new Set(this.all.keys()); this.doubtUntil = this.c.now() + 6000; } // the new host confirms them, or they are gone
   }
   private keep(g: NetGame) { const s = snapshot(g); this.sent.set(g.id, s); return s; }
-  publish(g: NetGame) {
-    const old = this.sent.get(g.id); if (!old) { this.c.json(Msg.Game, { set: this.keep(g) }); return this.tell(g, 'new'); }
+  /** Send what changed. Several small changes within a tenth of a second travel together. */
+  publish(g: NetGame) { const old = this.sent.get(g.id); if (!old || old.state !== g.state) this.flush(g); else this.urgent.add(g.id); }
+  private urgent = new Set<string>();
+  private flush(g: NetGame) {
+    this.urgent.delete(g.id); const old = this.sent.get(g.id); if (!old) { this.c.json(Msg.Game, { set: this.keep(g) }); return this.tell(g, 'new'); }
     const next = snapshot(g), d = difference(old, next); if (!Object.keys(d.g).length && !Object.keys(d.p).length) return;
     next.rev = ++g.rev; this.sent.set(g.id, next); this.c.json(Msg.Game, { id: g.id, rev: g.rev, ...d }); this.tell(g, changeOf(old, next));
   }
   remove(g: NetGame) {
-    this.all.delete(g.id); this.sent.delete(g.id); this.c.json(Msg.Game, { del: g.id }); this.tell(g, 'gone');
+    this.all.delete(g.id); this.sent.delete(g.id); this.urgent.delete(g.id); this.c.json(Msg.Game, { del: g.id }); this.tell(g, 'gone');
     if (g.veh) { const e = this.c.entities.all.get(g.veh); if (e && e.owner === this.c.selfId && !asVehicle(e)?.occupants.some(Boolean)) this.c.entities.removeOwn(e); }
   }
   finish(g: NetGame, note = '') { g.state = 'done'; g.phase = 'over'; g.endAt = this.shared(); g.note = note; this.publish(g); }
@@ -101,8 +104,8 @@ export class Games implements Referee {
     const now = this.shared(), dt = Math.max(0, Math.min(2, now - this.lastTick)), flush = now - this.flushAt > .5 || now < this.flushAt; this.lastTick = now; if (flush) this.flushAt = now;
     if (!this.host && this.doubtful.size && this.c.now() > this.doubtUntil) { for (const id of this.doubtful) { const g = this.all.get(id); if (g && this.all.delete(id)) this.tell(g, 'gone'); } this.doubtful.clear(); }
     for (const g of [...this.all.values()]) {
-      const rules = this.ruleOf(g); if (!rules) { this.classic.follow(g); if (this.host) this.classic.run(g, dt); continue; }
-      if (this.host) { this.referee(g, rules, now, dt); if (flush && this.all.has(g.id)) this.publish(g); }
+      const rules = this.ruleOf(g); if (!rules) { this.classic.follow(g); if (this.host) { this.classic.run(g, dt); if (this.urgent.has(g.id) && this.all.has(g.id)) this.flush(g); } continue; }
+      if (this.host) { this.referee(g, rules, now, dt); if ((flush || this.urgent.has(g.id)) && this.all.has(g.id)) this.flush(g); }
     }
   }
   private referee(g: NetGame, rules: Rules, now: number, dt: number) {

@@ -63,6 +63,6 @@ export class Party {
     if (this.ended && now > this.ended.until) this.ended = null; const show = this.ended?.g ?? (this.live?.mine && p?.phase === 'break' ? p : null); this.board.show(show ? table(show, this.name, this.c.selfId) : null);
   }
   private shown = false;
-  frame(dt: number) { this.pos.copy(this.g.player.pos); if (this.live) this.guard(() => this.live!.play.frame?.(dt)); }
+  frame(dt: number) { this.pos.copy(this.g.player.pos); if (this.live) { this.live.kit.frame(); this.guard(() => this.live!.play.frame?.(dt)); } }
   fixed(dt: number) { if (this.live) this.guard(() => this.live!.play.fixed?.(dt)); }
 }
