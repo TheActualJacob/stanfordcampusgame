@@ -1,7 +1,7 @@
 import type { Game } from '../../core/types';
 import type { UiCore } from '../core';
 import { Cls, Prop, Txt, cap, el, iconEl } from '../dom';
-import { clean } from '../logic/format';
+import { clean, group } from '../logic/format';
 import { bindings } from '../logic/bindings';
 import { glyph } from '../logic/keys';
 
@@ -31,8 +31,8 @@ export class DriveRun {
   constructor(private core: UiCore) { this.el.append(iconEl('flow'), this.n.el, this.x.el, this.what.el); }
   update() {
     const f = this.core.feeds.get('flow'), r = this.core.run, live = !!f && f.score > 0, end = !live && r && r.age < 2.6 && (r.how !== 'banked' || r.score > 0) ? r : null; this.on.set(live || !!end); this.over.set(!!end && end.how !== 'banked');
-    if (live) { this.n.set(Math.round(f.score).toLocaleString('en-US')); this.x.set(f.combo && f.combo > 1 ? `×${+f.combo.toFixed(1)}` : ''); this.what.set(f.label ? clean(f.label, 24) : ''); }
-    else if (end) { this.n.set(end.how === 'banked' ? `+${Math.round(end.score).toLocaleString('en-US')}` : ''); this.x.set(''); this.what.set({ banked: 'Kept', crash: 'Run ended by a bump', scare: 'Run ended, someone had to jump' }[end.how]); }
+    if (live) { this.n.set(group(f.score)); this.x.set(f.combo && f.combo > 1 ? `×${+f.combo.toFixed(1)}` : ''); this.what.set(f.label ? clean(f.label, 24) : ''); }
+    else if (end) { this.n.set(end.how === 'banked' ? `+${group(end.score)}` : ''); this.x.set(''); this.what.set({ banked: 'Kept', crash: 'Run ended by a bump', scare: 'Run ended, someone had to jump' }[end.how]); }
   }
 }
 

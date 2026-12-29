@@ -1,5 +1,6 @@
 /** Pure text formatting. No DOM. */
-const group = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+/** 12345 → "12,345". By hand: the browser's own formatter takes milliseconds the first time it is used. */
+export const group = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 export function cash(n: number): string {
   if (!Number.isFinite(n)) n = 0;
@@ -47,3 +48,5 @@ export function clean(s: unknown, max = 160): string {
   const c = [...t];
   return c.length > max ? c.slice(0, max - 1).join('') + '…' : t;
 }
+/** Alphabetical, ignoring case. By hand for the same reason as `group`. */
+export const byName = (a: string, b: string) => { const x = a.toLowerCase(), y = b.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; };

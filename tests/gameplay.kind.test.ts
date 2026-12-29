@@ -7,7 +7,7 @@ const open = (o: any = {}) => rig({ save: { v: 1, cash: 1000, seenIntro: true, d
 describe('words', () => {
   const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(f => (f.isDirectory() ? files(path.join(d, f.name)) : [path.join(d, f.name)]));
   it('no sentence on screen talks about weapons, injuries or lockdowns', () => {
-    const bad: string[] = []; for (const f of files('src/gameplay')) for (const m of fs.readFileSync(f, 'utf8').matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) { const s = m[1] ?? m[2] ?? m[3]; if (/\s/.test(s) && /\b(guns?|weapons?|bombs?|ammo|kill\w*|attack\w*|shoot\w*|blood\w*|lockdown|evacuat\w*|busted|wasted|hospitali\w*|knocked out|beat up|punch\w*|murder\w*|dead heat|drugs?)\b/i.test(s)) bad.push(`${path.basename(f)}: ${s.slice(0, 80)}`); }
+    const bad: string[] = []; for (const f of files('src/gameplay')) for (const m of fs.readFileSync(f, 'utf8').matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) { const s = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, ''); if (/\s/.test(s) && /\b(guns?|weapons?|bombs?|ammo|kill\w*|attack\w*|shoot\w*|blood\w*|lockdown|evacuat\w*|busted|wasted|hospitali\w*|knocked out|beat up|punch\w*|murder\w*|dead heat|drugs?|medical bill|your stars|getaway|health(?! cent))\b/i.test(s)) bad.push(`${path.basename(f)}: ${s.slice(0, 80)}`); }
     expect(bad).toEqual([]);
   });
 });
@@ -40,4 +40,10 @@ describe('written up', () => {
   }, 30000);
   it('walking out on it brings the fine back', async () => { const t = await open(); await caught(t, 2); await t.play(12, () => t.g.missions.active?.id === 'service'); t.tp({ x: 700, z: 400 }); await t.play(16); expect(t.log.caught).toEqual([{ how: 'fine' }]); expect(t.g.economy.cash).toBeLessThan(1000); });
   it('service moves away from quiet places', async () => { const t = await open(); t.tp({ x: -67, z: 80 }); await t.play(0.2); expect(playful(t.g.map, serviceJob(t.gp.kit, 100).at(), 5)).toBe(true); });
+});
+describe('calm mode', () => {
+  it.each(['s03', 's04', 's07', 's10', 's11', 's12', 's13', 's14', 'theft'])('%s works without trouble or anybody after the player', async id => {
+    const t = await open({ done: Object.fromEntries(Object.entries(ALL).filter(([k]) => k !== id)) }); (t.g.settings as any).calm = true; t.ui.answer = (_p, o) => (o.includes('Leave it') ? o.length - 1 : 0); let hunted = 0, stars = 0; const b = bot(t); t.tp(t.gp.engine.defs.get(id)!.at()); await t.play(0.6); t.g.missions.start(id);
+    await t.play(900, () => { b(); const h = t.gp.engine.run?.m.hint as any; if (h?.kind === 'shake' || h?.kind === 'heat' || h?.foes?.size) hunted++; stars = Math.max(stars, t.g.wanted.stars); return !!t.log.missionEnd?.length; }); expect(t.log.missionEnd?.[0]?.passed, t.ui.big.at(-1)).toBe(true); expect(hunted).toBe(0); expect(stars).toBe(0); expect(await leaks(t)).toEqual([]);
+  }, 40000);
 });

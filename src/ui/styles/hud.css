@@ -1,4 +1,4 @@
-.hud{position:absolute;inset:0;opacity:0;transition:opacity .25s;--glass:rgb(29 21 17/.88);--sh:0 1px 2px rgb(0 0 0/.75),0 0 10px rgb(0 0 0/.4)}
+.hud{contain:layout style;position:absolute;inset:0;opacity:0;transition:opacity .25s;--glass:rgb(29 21 17/.88);--sh:0 1px 2px rgb(0 0 0/.75),0 0 10px rgb(0 0 0/.4)}
 .hud.on{opacity:1}.hud:not(.on)>*{visibility:hidden}
 .hud-tl,.hud-tr,.hud-bl,.hud-br,.hud-bc{position:absolute;display:flex;flex-direction:column;gap:calc(var(--h)*8);--m:calc(var(--h)*24)}
 .hud-tl{left:calc(var(--m) + var(--sl));top:calc(var(--m) + var(--st));max-width:min(calc(var(--h)*330),46vw);align-items:flex-start}

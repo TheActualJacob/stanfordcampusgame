@@ -1,5 +1,5 @@
 /** Time of day and weather follow the host. */
-import type { Weather } from '../core/types';
+import type { EnvApi, Weather } from '../core/types';
 import type { Context } from './context';
 import { Msg, num, obj, oneOf, readJson } from './wire';
 
@@ -10,7 +10,11 @@ const ahead = (from: number, to: number) => ((((to - from) % 24) + 36) % 24) - 1
 export class WorldSync {
   private last: { tod: number; day: number; w: Weather; at: number } | null = null; private sentAt = -1e9;
   constructor(private c: Context, private shared: () => number) {}
-  private expected(now: number) { const l = this.last!; return (((l.tod + ((now - l.at) * 24) / l.day) % 24) + 24) % 24; }
+  /** What time it should be by now. The light may let the day pass unevenly (`env.advance`); then its word counts, or we would correct each other all the time. */
+  private expected(now: number) {
+    const l = this.last!, env = this.c.g.env as EnvApi & { advance?(tod: number, seconds: number): number }, s = now - l.at; let t = NaN;
+    if (env.advance && s >= 0 && s < 600) try { if (env.dayLength !== l.day) env.dayLength = l.day; t = env.advance(l.tod, s); } catch { /* the even day below */ } if (!Number.isFinite(t)) t = l.tod + (s * 24) / l.day; return ((t % 24) + 24) % 24;
+  }
 
   /** About twice per second. */
   tick() {

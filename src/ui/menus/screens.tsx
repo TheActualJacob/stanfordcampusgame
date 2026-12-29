@@ -3,6 +3,7 @@ import { MASK } from '../../core/mapdata';
 import type { MenuSpec, Screen, UiCore, View } from '../core';
 import type { Overlays } from '../hud/overlays';
 import { FullMap } from '../map/fullmap';
+import { Sampler } from '../phone/apps';
 import { Phone, type PhoneNav } from '../phone/phone';
 import { Photo, PhotoCam } from '../phone/photo';
 import type { Host, Opened } from './host';
@@ -26,6 +27,9 @@ export class Screens implements View {
     let picked = 0; const r: Opened = this.host.open('choice', () => <ChoiceBox prompt={prompt} options={options} pick={i => { picked = i; r.close(); }} />, { cls: 'bottom', label: prompt, sticky: true, onBack: () => false, onClose: () => done(picked) });
   }
 
+  /** See Host.warm. Twice, because the browser prepares code it has seen more than once. */
+  warm() { const nav: PhoneNav = { back: () => false }, all = [undefined, 'messages', 'jobs', 'contacts', 'deliveries', 'garage', 'radio', 'stats'].map(a => () => <Phone s={this} start={a} nav={nav} />); this.host.warm([...all, () => <Sampler />, ...all, () => <Sampler />, () => <Sampler />]); }
+
   open(screen: Screen, onClose?: () => void, arg?: string) {
     const { host, core, g } = this; if (core.stack.has(screen)) { onClose?.(); return; }
     const inGame = g.state === 'playing' || g.state === 'paused';
@@ -35,8 +39,8 @@ export class Screens implements View {
       case 'controls': host.open('controls', () => <Controls />, { cls: 'full', pauses: inGame, label: 'Controls', onClose }); break;
       case 'credits': host.open('credits', () => <Credits />, { cls: 'full', pauses: inGame, label: 'Credits', onClose }); break;
       case 'multiplayer': host.open('multiplayer', () => <Lobby code={arg} />, { cls: 'full', pauses: inGame, label: 'Multiplayer', onClose }); break;
-      case 'map': host.open('map', () => <FullMap />, { cls: 'mapwrap', pauses: inGame, label: 'Map', toggle: 'KeyM', padToggle: 8, onClose }); break;
-      case 'phone': { const nav: PhoneNav = { back: () => false }; host.open('phone', () => <Phone s={this} start={arg} nav={nav} />, { cls: 'phonewrap', label: 'Phone', toggle: 'KeyP', onBack: () => !nav.back(), onClose: () => { g.env.setGrade(null); onClose?.(); } }); g.env.setGrade('phone'); if (g.player.char && !g.player.vehicle) g.player.char.play('phone', { hold: true }); break; }
+      case 'map': host.open('map', () => <FullMap />, { cls: 'mapwrap', pauses: inGame, label: 'Map', toggle: 'KeyM', padToggle: 8, onClose: () => { host.tiles.trim(); onClose?.(); } }); break;
+      case 'phone': { const nav: PhoneNav = { back: () => false }; host.open('phone', () => <Phone s={this} start={arg} nav={nav} />, { cls: 'phonewrap', label: 'Phone', toggle: 'KeyP', ownFocus: true, onBack: () => !nav.back(), onClose: () => { g.env.setGrade(null); onClose?.(); } }); g.env.setGrade('phone'); requestAnimationFrame(() => { if (core.stack.has('phone') && g.player.char && !g.player.vehicle) g.player.char.play('phone', { hold: true }); }); break; }
       case 'photo': if (!g.player.char) { onClose?.(); return; } this.photo = new PhotoCam(g); host.open('photo', () => <Photo cam={this.photo!} />, { cls: 'photowrap', pauses: true, label: 'Photo mode', onClose: () => { this.photo?.end(); this.photo = null; onClose?.(); } }); break;
       case 'chat': host.open('chat', () => <ChatBox send={t => g.net.chat(t)} />, { cls: 'chatwrap', label: 'Chat', onClose }); break;
     }
