@@ -1,8 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PartyGame } from '../api';
-import type { Best } from '../logic/album';
-import { clean, clock, distance } from '../logic/format';
+import { clean, clock, distance, length } from '../logic/format';
 import { count, golfTotals, notFree, partyFromNet, toPar } from '../logic/play';
 import { useEnv, useSignal, useTick } from '../menus/host';
 import { Btn, Icon, Rows, Tabs } from '../menus/kit';
@@ -25,9 +24,9 @@ function byKind(l: Subject[]): [string, Subject[]][] { const m = new Map<string,
 
 export function AlbumApp() {
   const { g, core } = useEnv(), a = core.album, known = useMemo(() => g.gadgets.photo?.list() ?? [], []), all = core.feeds.get('album')?.subjects ?? known, [tab, setTab] = useState<'best' | 'missing' | 'all'>(Object.keys(a.best).length || all.length ? 'best' : 'all'), [open, setOpen] = useState<number | null>(null); useTick(2000); useSignal(core.changed);
-  const best = Object.entries(a.best).sort((x, y) => y[1].score - x[1].score) as [string, Best][], missing = a.missing(all), shot = open === null ? null : a.shots.find(s => s.id === open);
+  const best = a.top(all), missing = a.missing(all), shot = open === null ? null : a.shots.find(s => s.id === open);
   if (shot) {
-    const save = async () => { const b = await Pictures.blob(shot.id); if (!b) return; const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = `farm-run-${shot.id}.jpg`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }, prized = best.some(([, b]) => b.shot === shot.id);
+    const save = async () => { const b = await Pictures.blob(shot.id); if (!b) return; const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = `farm-run-${shot.id}.jpg`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 4000); }, prized = Object.values(a.best).some(b => b.shot === shot.id);
     return <div class="scroll album"><Btn first kind="row" icon="left" onClick={() => setOpen(null)}>All photos</Btn><figure class="onephoto"><Picture id={shot.id} alt={shot.names.join(', ') || 'Photo'} /><figcaption><strong>{shot.names.join(', ') || 'Campus'}</strong><small class="num">{[shot.score === undefined ? '' : `${Math.round(shot.score)} points`, clock(shot.tod)].filter(Boolean).join(', ')}</small></figcaption></figure>
       <div class="pair"><Btn onClick={() => void save()}>Save a copy</Btn>{!prized && <Btn onClick={() => { a.remove(shot.id); void Pictures.remove(shot.id); setOpen(null); core.changed.emit(); }}>Delete</Btn>}</div>{prized && <p class="muted pad">Your best photo of this, so it stays.</p>}</div>;
   }
@@ -42,7 +41,7 @@ export function AlbumApp() {
 export function GolfApp() {
   const { g, core } = useEnv(), route = (p: { x: number; z: number }, n: string) => { core.setWaypoint(p); core.notices.push(`Route set to ${n}`, { icon: 'pin' }); core.sound('ui_waypoint'); }; useTick(700); const c = core.feeds.get('golf');
   if (!c?.holes?.length) return <Empty icon="disc">No round to show.</Empty>; const t = golfTotals(c), next = c.holes[c.hole];
-  return <div class="scroll golf"><div class="activejob"><small>{clean(c.course, 40)}</small><strong>{next ? `Hole ${c.hole + 1}, par ${next.par}` : 'Between rounds'}</strong>{(next?.metres || c.wind) && <p>{[next?.metres ? distance(next.metres, g.settings.metric) : '', c.wind ? clean(c.wind, 40) : ''].filter(Boolean).join(', ')}</p>}{next?.pos && <Btn icon="pin" onClick={() => route(next.pos!, `hole ${c.hole + 1}`)}>Show the way</Btn>}</div>
+  return <div class="scroll golf"><div class="activejob"><small>{clean(c.course, 40)}</small><strong>{next ? `Hole ${c.hole + 1}, par ${next.par}` : 'Between rounds'}</strong>{(next?.metres || c.wind) && <p>{[next?.metres ? length(next.metres, g.settings.metric) : '', c.wind ? clean(c.wind, 40) : ''].filter(Boolean).join(', ')}</p>}{next?.pos && <Btn icon="pin" onClick={() => route(next.pos!, `hole ${c.hole + 1}`)}>Show the way</Btn>}</div>
     <div class="cardwrap"><table class="golfcard"><thead><tr><th scope="col">Hole</th><th scope="col">Par</th>{c.players.map((p, i) => <th scope="col" key={i}>{clean(p.name, 10) || 'Player'}</th>)}</tr></thead><tbody>
       {c.holes.map((h, i) => <tr key={i} class={i === c.hole ? 'now' : ''}><th scope="row">{i + 1}</th><td>{h.par}</td>{c.players.map((p, k) => { const n = p.throws[i]; return <td key={k} class={typeof n === 'number' ? (n < h.par ? 'birdie' : n > h.par ? 'bogey' : '') : ''}>{typeof n === 'number' ? n : ''}</td>; })}</tr>)}
     </tbody><tfoot><tr><th scope="row">Total</th><td>{t.par}</td>{t.players.map((p, i) => <td key={i}>{p.throws || ''}{p.throws ? <small> {toPar(p.diff)}</small> : null}</td>)}</tr></tfoot></table></div>{c.best ? <p class="muted pad">Best round so far: {c.best}</p> : null}</div>;
@@ -55,7 +54,7 @@ export function PranksApp() {
 
 export function CollectionsApp() {
   const { core } = useEnv(), [open, setOpen] = useState<string | null>(null); useTick(1500); const sets = core.feeds.get('collections')?.sets ?? [], s = sets.find(q => q.id === open);
-  if (s) return <div class="scroll"><Btn first kind="row" icon="left" onClick={() => setOpen(null)}>All collections</Btn><Head n={count(s)} of={s.items.length}>{clean(s.name, 30).toLowerCase()}</Head><Rows cls="ticks">{s.items.map(i => <li key={i.id} class={i.got ? 'done' : ''}><i>{i.got && <Icon n="check" />}</i><div><strong>{i.got || !i.hint ? clean(i.name, 60) : 'Not found yet'}</strong>{!i.got && i.hint && <small>{clean(i.hint, 120)}</small>}</div></li>)}</Rows></div>;
+  if (s) return <div class="scroll"><Btn first kind="row" icon="left" onClick={() => setOpen(null)}>All collections</Btn><Head n={count(s)} of={s.items.length}>{clean(s.name, 30).toLowerCase()}</Head><Rows cls="ticks">{s.items.map(i => <li key={i.id} class={i.got ? 'done' : ''}><i>{i.got && <Icon n="check" />}</i><div>{i.got || !i.hint ? <strong>{clean(i.name, 60)}</strong> : <span class="todo">{clean(i.hint, 120)}</span>}</div></li>)}</Rows></div>;
   return <div class="scroll">{sets.map((q, i) => <Btn key={q.id} first={i === 0} kind="row" icon={q.icon ?? 'grid'} right={<span class="num">{count(q)} of {q.items.length}</span>} onClick={() => setOpen(q.id)}>{clean(q.name, 40)}</Btn>)}</div>;
 }
 

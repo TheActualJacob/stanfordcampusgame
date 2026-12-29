@@ -28,5 +28,7 @@ export class Album {
   remove(id: number) { this.shots = this.shots.filter(s => s.id !== id); this.version++; this.save(); }
   /** Subjects from the full list that nobody has photographed yet. */
   missing<T extends { id: string }>(all: T[]): T[] { return all.filter(s => !Object.hasOwn(this.best, s.id)); }
+  /** The best photo of each subject, highest score first. The camera and the list of things to find often name the same thing ("Hoover Tower", "The tower"): then only the one on the list is shown. */
+  top(all: { id: string }[]): [string, Best][] { const on = new Set(all.map(s => s.id)), l = Object.entries(this.best), used = new Set(l.filter(([k]) => on.has(k)).map(([, b]) => b.shot)); return l.filter(([k, b]) => on.has(k) || !used.has(b.shot)).sort((x, y) => y[1].score - x[1].score); }
   private save() { this.store.set(KEY, { shots: this.shots, best: this.best }); }
 }
