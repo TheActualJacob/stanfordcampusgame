@@ -47,7 +47,7 @@ export class CampusLife {
   }
   private begin(e: LifeEvent) {
     const m = (this.m = new Mission(this.kit)), c = this.spot(e); m.background = 'life:'; m.blip(c, { icon: 'activity', label: e.name, color: '#dda0cf', edge: false }); e.build(m, c); const places = e.rows ? Array.from({ length: e.crowd }, (_, i) => ({ x: c.x - 4.5 + (i % 4) * 3 + (i % 2) * 0.6, z: c.z - 1 + Math.floor(i / 4) * 2.4 })) : m.around(c, e.crowd, 3, 9, 'life' + e.id), look = e.rows ? { x: c.x, z: c.z - 9 } : c;
-    for (const [i, p] of places.entries()) { const q = m.person('fan' + i, { name: 'Guest', seed: e.id + i }, p); const h = headingTo(p, look), act = e.acts[i % e.acts.length]; q.face(h); q.play(act, { hold: true }); if (act === 'sit') m.prop('stool', { x: p.x - Math.cos(h) * 0.32, z: p.z - Math.sin(h) * 0.32 }); } const at = m.v3(c, 1.5); this.hum = this.kit.g.audio.play(e.sound, { pos: at, loop: true, volume: 0.7 });
+    for (const [i, p] of places.entries()) { const q = m.person('fan' + i, { name: 'Guest', seed: e.id + i }, p); const h = headingTo(p, look), act = e.acts[i % e.acts.length]; q.face(h); if (act === 'sit') m.seated(q, 'sit', p, h); else q.play(act, { hold: true }); } const at = m.v3(c, 1.5); this.hum = this.kit.g.audio.play(e.sound, { pos: at, loop: true, volume: 0.7 });
   }
   stop() { this.hum?.stop(1); this.hum = null; this.m?.close(); this.m = null; }
 

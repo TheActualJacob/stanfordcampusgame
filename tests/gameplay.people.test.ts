@@ -44,3 +44,6 @@ describe('between deliveries', () => {
   it('a damaged save does no harm', async () => { const t = await rig({ save: { v: 1, cash: 1, done: { s01: { n: 1 } }, people: { known: [1, 'nell', 'nobody'], n: { nell: 'x' }, last: { nell: 'angry' }, next: 'nobody', turn: 4 } } }); await t.play(3); expect(t.gp.regulars.now).toBeNull(); expect(t.gp.regulars.mood('nell')).toBeNull(); expect(t.errors).toEqual([]); });
 });
 void finish;
+describe('sitting', () => {
+  it('whoever sits, sits on something', async () => { const t = await open({ known: ['mabel'], n: { mabel: 1 } }), R = t.gp.regulars, w = R.whereabouts(REGULARS.find(r => r.id === 'mabel')!, 8); t.g.env.setTod(8); t.tp({ x: w.at.x + 6, z: w.at.z }); await t.play(3); const c = [...t.g.characters.all].find(q => q.name === 'Mabel')!; expect(c).toBeTruthy(); let seat = false; t.g.scene.traverse(o => { if (o.name === 'stool' && Math.hypot(o.position.x - c.pos.x, o.position.z - c.pos.z) < 0.6) seat = true; }); expect(seat || !/sit|study/.test(c.action ?? '')).toBe(true); expect(/sit|study/.test(c.action ?? '')).toBe(true); t.tp({ x: 900, z: 900 }); await t.play(4); seat = false; t.g.scene.traverse(o => { if (o.name === 'stool') seat = true; }); expect(seat).toBe(false); }, 30000);
+});
