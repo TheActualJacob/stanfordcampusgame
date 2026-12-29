@@ -4,7 +4,7 @@
  * NET_PUBLIC=1 also tries the public relays the game uses by default. Without NET_BROWSER everything here is skipped.
  */
 import fs from 'node:fs'; import http from 'node:http'; import type { AddressInfo } from 'node:net'; import type { Browser, BrowserContext, Page } from 'playwright-core'; import type { ViteDevServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript tool
 import { accept, startRelay } from '../tools/relay.mjs';
 import { makeRoomCode } from '../src/net/code';
@@ -28,6 +28,7 @@ describe.skipIf(!ON)('in real browsers', () => {
     const at = [process.env.CHROME_PATH, '/opt/pw-browsers/chromium', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(f => f && fs.existsSync(f));
     browser = await chromium.launch({ ...(at ? { executablePath: at } : {}), headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--mute-audio', '--ignore-gpu-blocklist', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   }, 60_000);
+  afterEach(async () => { for (const c of browser?.contexts() ?? []) await c.close(); }); // also after a failure, or its pages disturb the next test
   afterAll(async () => { await browser?.close(); await vite?.close(); signal?.close(); });
 
   const errors: string[] = [];
@@ -46,11 +47,11 @@ describe.skipIf(!ON)('in real browsers', () => {
     const id = await a.evaluate('__car.netId'); for (const p of [a, b]) await p.evaluate(`window.__id = ${JSON.stringify(id)}`); const [x, y] = await Promise.all([where(a), where(b)]); const moved = Math.hypot(x.p[0] + 59.5, x.p[2] + 330), off = Math.hypot(x.p[0] - y.p[0], x.p[1] - y.p[1], x.p[2] - y.p[2]);
     const net = await b.evaluate('({ ping: [...__game.net.players.values()].find(p => p.id !== __game.net.selfId).ping, up: Math.round(__game.net.traffic.up), kind: 0 })'); console.log(query || 'webrtc', JSON.stringify({ load: loaded - t0, join: joined - loaded, moved: +moved.toFixed(1), off: +off.toFixed(3), ...(net as object) })); if (!query) expect(await Promise.all([a, b].map(p => p.evaluate('[...__game.systems.get("net").running().transport.fast.values()].map(c => c.readyState + (c.ordered ? " ordered" : "") + c.maxRetransmits)')))).toEqual([['open0'], ['open0']]); // snapshots go through the lossy channel
     expect(y.remote).toBe(true); expect(moved).toBeGreaterThan(3); expect(off).toBeLessThan(.15);
-    await a.close(); await until(b, '__game.net.players.size === 1 && __game.net.isHost', 15_000); expect(errors.filter(e => !/favicon|WebGL|GPU|swiftshader/i.test(e))).toEqual([]); await one.close(); if (separate) await two.close();
+    await a.close(); await until(b, '__game.net.players.size === 1 && __game.net.isHost', 15_000); expect(errors.filter(e => !/favicon|WebGL|GPU|swiftshader/i.test(e))).toEqual([]);
   }
   it('playing alone loads no networking code and opens no connection', async () => {
     errors.length = 0; const c = await browser.newContext({ viewport: { width: 192, height: 108 } }), asked: string[] = [], sockets: string[] = []; c.on('page', p => { p.on('request', r => asked.push(r.url())); p.on('websocket', w => sockets.push(w.url())); });
-    const a = await open(c, 'x=1'); await a.waitForTimeout(1500); expect(asked.length).toBeGreaterThan(5); expect(asked.filter(u => /trystero|nostr/i.test(u) || !u.startsWith(base) && !/^(data|blob):/.test(u))).toEqual([]); expect(sockets.filter(u => !u.startsWith('ws://localhost'))).toEqual([]); expect(await a.evaluate('[__game.net.active, __game.net.status, __game.net.players.size, __game.state]')).toEqual([false, 'offline', 0, 'playing']); expect(errors).toEqual([]); await c.close();
+    const a = await open(c, 'x=1'); await a.waitForTimeout(1500); expect(asked.length).toBeGreaterThan(5); expect(asked.filter(u => /trystero|nostr/i.test(u) || !u.startsWith(base) && !/^(data|blob):/.test(u))).toEqual([]); expect(sockets.filter(u => !u.startsWith('ws://localhost'))).toEqual([]); expect(await a.evaluate('[__game.net.active, __game.net.status, __game.net.players.size, __game.state]')).toEqual([false, 'offline', 0, 'playing']); expect(errors).toEqual([]);
   }, 60_000);
   it('two tabs over BroadcastChannel', () => play('net=tabs', false), 120_000);
   it('two browsers through tools/relay.mjs', async () => { const r = await startRelay({ port: 0 }); try { await play(`relay=${encodeURIComponent(`ws://localhost:${r.port}`)}`, true); } finally { await r.close(); } }, 120_000);

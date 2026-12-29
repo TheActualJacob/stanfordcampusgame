@@ -11,7 +11,7 @@ Up to 12 players share the campus with a five-letter room code. Browsers talk to
 | A network that blocks WebRTC | `node tools/relay.mjs`, then add `&relay=ws://localhost:8787` on both sides |
 | Chat commands | `/race` (needs a waypoint, which becomes the finish), `/tag`, `/join`, `/stop`, `/who` |
 
-`npm test` runs the net tests on simulated networks (about 15 s). `NET_BROWSER=1 npx vitest run tests/net-browser.test.ts` adds real Chromium tabs (about a minute). `NET_REAL=1 npx vitest run tests/net` runs everything on the installed vehicles, characters and player instead of the frozen simple ones in `tests/net-world/`.
+`npm test` runs the net tests on simulated networks (about 15 s). `NET_BROWSER=1 npx vitest run tests/net-browser.test.ts` adds real Chromium tabs (about a minute; run `npm ci` first after merging, `main` has gained font packages). `NET_REAL=1 npx vitest run tests/net` runs everything on the installed vehicles, characters and player instead of the frozen simple ones in `tests/net-world/`.
 
 ## How it works
 
@@ -36,7 +36,7 @@ Simulated network with 120 ms latency (one way), up to 40 ms jitter and 5% loss 
 - Upload with 8 players and 184 entities in one street: 12 to 17 KB/s each, below 20 KB/s while a ninth joins. This counts payload; WebRTC adds very roughly 90 bytes per packet (an estimate, not measured), about 10 KB/s at that rate. A quiet street: 1 KB/s.
 - CPU: 0.1 to 0.2 ms per frame with 6 players and 135 entities (Node on the build machine, not a phone).
 - Real Chromium, two pages on one machine: tabs, `tools/relay.mjs` and WebRTC (with a local matchmaking relay) all connect, drive, chat and survive the host leaving. Joining took 1 to 5 s. Snapshots do use the unordered, lossy data channel.
-- Tried in a local merge with the vehicles, ai, gameplay and ui branches as of this writing (characters and player were still the placeholders): the net tests pass there too, and three soaks with real traffic ended with every entity simulated exactly once.
+- Tried in a local merge with all eight other open branches (landing, vehicles, ui, buildings, ground, audio, ai, gameplay; characters and player were still the placeholders). It merged without conflicts, and the net tests and all four browser checks pass there. In an earlier merge with vehicles, ai, gameplay and ui, three 26-second runs with real traffic, including the host leaving, ended with every entity simulated exactly once.
 
 ## Tuning
 
