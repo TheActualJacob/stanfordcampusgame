@@ -25,7 +25,7 @@ A new game opens with mission 1. A saved game starts at the last home.
 - Most of those runs use a bot that jumps from step to step. `tests/gameplay.driver.ts` is a second bot that never teleports: it only uses pedals, steering and buttons. `gameplay.driven.test.ts` runs a few missions with it.
 - `GP_AI=1 npx vitest run tests/gameplay.act1` puts the real `src/ai` traffic into the test world.
 - All nine open branches were merged locally (thrown away, never pushed). No conflicts, typecheck clean, all gameplay tests pass on the real vehicles.
-- On that merge the driving bot finished **all 14 missions**, with at least 28% of the clock left on every timed one, and won all six races. The three `fast` races need about 27 m/s on the straights; at 17 m/s the bot lost them.
+- On that merge the driving bot finished **all 14 missions**, with at least 28% of the clock left on every timed one (clocks were measured one merge earlier). It also won all six races on that earlier merge; they were not driven again after the vehicles branch last changed. The three `fast` races need about 27 m/s on the straights; at 17 m/s the bot lost them.
 
 With the real AI traffic switched on, the story, side job and race tests all pass, on both their pass and fail paths.
 
