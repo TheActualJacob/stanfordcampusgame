@@ -34,7 +34,7 @@ export class Context {
 }
 
 /** Footprint in plan space, cleaned. Falls back to coarser cleaning, then to the outer ring only, if it crosses itself. */
-export function outline(b: Bld, tol = .06, minEdge = .22): Ring[] {
+export function outline(b: Bld, tol = .06, minEdge = Math.min(.22, Math.sqrt(b.area) * .022)): Ring[] {
   const make = (t: number, e: number) => { const out: Ring[] = []; b.rings.forEach((r, k) => { let q: Ring = []; for (let i = 0; i < r.length - 2; i += 2) q.push(r[i], -r[i + 1]); q = simplify(q, t, e); if (q.length < 6 || Math.abs(ringArea(q)) < (k ? 2 : .5)) return; if (ringArea(q) > 0 !== (k === 0)) { const o: Ring = []; for (let i = q.length - 2; i >= 0; i -= 2) o.push(q[i], q[i + 1]); q = o; } out.push(q); }); return out; };
   let rs = make(tol, minEdge); if (!isSimple(rs)) { const c = make(tol * 6, minEdge * 4); rs = isSimple(c) ? c : isSimple([rs[0]]) ? [rs[0]] : rs; }
   if (b.inset) rs = offsetRings(rs, () => -b.inset) ?? rs; return rs;
@@ -56,15 +56,16 @@ export function readSite(b: Bld, ctx: Context): Site {
     list.forEach((s, i) => { const p = list[(i + n - 1) % n], t = p.dz * s.dx - p.dx * s.dz; s.turn0 = t; p.turn1 = t; });
   });
   // front = the long, open side that looks at the nearest street (campus: any path)
+  const top = b.h + ref, cap = top - Math.max(2.5, b.h * .55); // highest level a front door can have
   let front = sides[0][0], best = -1; const walk = b.campus && !small;
   for (const s of sides[0]) {
     const open = 1 - share(s.blocked) / s.len, mx = s.x + s.dx * s.len / 2, mz = s.z + s.dz * s.len / 2;
     if (s.len > 1.2 && open > .3) { const a = ctx.look(mx, mz, -s.dz, s.dx, false, 45); s.street = a.d; s.facing = a.f; if (walk) { const p = ctx.look(mx, mz, -s.dz, s.dx, true, 30); s.path = p.d; if (p.d < s.street) s.facing = p.f; } }
-    const d = Math.min(s.street, s.path), score = Math.sqrt(Math.min(s.len, 40)) * open * (d < 1e9 ? .3 + (4 * s.facing ** 2) / (1 + d / 12) : .3) * (s.len < 2 ? .2 : 1); if (score > best) { best = score; front = s; }
+    const d = Math.min(s.street, s.path), score = Math.sqrt(Math.min(s.len, 40)) * open * (d < 1e9 ? .3 + (4 * s.facing ** 2) / (1 + d / 12) : .3) * (s.len < 2 ? .2 : 1) * (ctx.height(mx, mz) > cap + .2 ? .15 : 1); if (score > best) { best = score; front = s; }
   }
   const h = hash(b.id); let doorS = front.len * (small ? .3 + ((h >>> 8) & 255) / 255 * .4 : .5); if (inSpans(front.blocked, doorS, 1)) { for (let q = 1; q < 10; q++) { const s = front.len * q / 10; if (!inSpans(front.blocked, s, .8)) { doorS = s; break; } } }
-  const top = b.h + ref, g = ctx.height(front.x + front.dx * doorS, front.z + front.dz * doorS); let lo = b.lo; for (const l of sides) for (const s of l) lo = Math.min(lo, s.lo);
-  return { b, rings, sides, area: rings.reduce((a, r) => a + ringArea(r), 0), ref, top, base: lo - .6, floor: Math.min(g + .15, top - Math.max(2.1, b.h * .55)), front, doorS, hash: h };
+  const g = ctx.height(front.x + front.dx * doorS, front.z + front.dz * doorS); let lo = b.lo; for (const l of sides) for (const s of l) lo = Math.min(lo, s.lo);
+  return { b, rings, sides, area: rings.reduce((a, r) => a + ringArea(r), 0), ref, top, base: lo - .6, floor: Math.min(g + .15, cap), front, doorS, hash: h };
 }
 export const share = (p: number[]) => { let a = 0; for (let i = 0; i < p.length; i += 2) a += p[i + 1] - p[i]; return a; };
 /** Does [s - r, s + r] touch one of the spans? */

@@ -12,6 +12,8 @@ function grow<T extends Float32Array | Int8Array | Uint8Array | Uint32Array>(a: 
 
 export type RGB = [number, number, number];
 export const rgb = (hex: number): RGB => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+/** sRGB byte → linear byte: vertex colours are linear in three.js. */
+const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => { const c = i / 255; return Math.round(255 * (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)); });
 export const shade = (c: RGB, f: number): RGB => [Math.min(255, c[0] * f), Math.min(255, c[1] * f), Math.min(255, c[2] * f)];
 
 export class MeshBuilder {
@@ -25,7 +27,7 @@ export class MeshBuilder {
 
   private vert(b: Buf, slot: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number) {
     const i = b.n++, t = this.tint[slot], q = this.id; b.pos[i * 3] = x - this.ox; b.pos[i * 3 + 1] = y; b.pos[i * 3 + 2] = z - this.oz; b.nor[i * 4] = nx; b.nor[i * 4 + 1] = ny; b.nor[i * 4 + 2] = nz; b.nor[i * 4 + 3] = 0; b.uv[i * 2] = u; b.uv[i * 2 + 1] = v;
-    b.col[i * 4] = t[0]; b.col[i * 4 + 1] = t[1]; b.col[i * 4 + 2] = t[2]; b.col[i * 4 + 3] = 255; b.id[i * 4] = q[0]; b.id[i * 4 + 1] = q[1]; b.id[i * 4 + 2] = q[2]; b.id[i * 4 + 3] = q[3];
+    b.col[i * 4] = LINEAR[t[0] | 0]; b.col[i * 4 + 1] = LINEAR[t[1] | 0]; b.col[i * 4 + 2] = LINEAR[t[2] | 0]; b.col[i * 4 + 3] = 255; b.id[i * 4] = q[0]; b.id[i * 4 + 1] = q[1]; b.id[i * 4 + 2] = q[2]; b.id[i * 4 + 3] = q[3];
     if (b.grid) { b.grid.set(this.grid, i * 4); b.win!.set(this.win, i * 4); }
   }
   /** Flat polygon. Points as x,y,z triples; (hx,hy,hz) = any vector on the visible side; triangles index into the points. */

@@ -21,7 +21,7 @@ export const sideNo = (s: Side) => (s.ring * 37 + s.i) & 255;
 const fit = (win: WindowStyle, bay: number, fh: number) => { const wide = win.kind === Win.Ribbon || win.kind === Win.Curtain || win.kind === Win.Deck || win.kind === Win.Shop, w = Math.min(win.w * (wide ? Math.max(1, bay / (win.w + .5)) : 1), bay - (wide ? .22 : .5)), sill = Math.min(win.sill, fh * .4), h = Math.min(win.h, fh - sill - .3); return w > .35 && h > .35 ? { w, sill, h } : null; };
 
 export function planFacade(site: Site, st: Style, rp: RoofPlan, ctx: Context): Facade {
-  const y0 = site.floor, par = rp.kind === 'flat' && rp.inner ? rp.top - rp.deck : 0, ceiling = Math.max(y0 + .5, rp.wallTop - Math.max(par * .7, .12) - st.cornice * .8), total = ceiling - y0, r = rng(site.hash ^ 0x9e37);
+  const y0 = site.floor, par = rp.kind === 'flat' && rp.inner ? rp.top - rp.deck : 0, ceiling = Math.max(y0 + .5, rp.wallTop - Math.max(par ? par + .05 : .1, st.cornice * .8)), total = ceiling - y0, r = rng(site.hash ^ 0x9e37);
   // storeys: a taller ground floor where the style asks for one
   let gh = st.ground && total > st.ground.h * .72 ? Math.min(st.ground.h, total) : 0; if (gh && total - gh < 2.3) gh = total < 6.4 ? total : total / 2;
   const rest = total - gh, floors = rest < 1.7 ? (gh ? 0 : total > 1.7 ? 1 : 0) : Math.max(1, Math.round(rest / st.fh)), fh = floors ? rest / floors : st.fh, groundTop = y0 + (gh || Math.min(fh, total));
@@ -36,7 +36,7 @@ export function planFacade(site: Site, st: Style, rp: RoofPlan, ctx: Context): F
       const drop = s.lo < y0 - 2.7 ? Math.min(8, Math.floor((y0 - s.lo - .2) / Math.min(fh, 4))) : 0; if (drop > 0) { const h = Math.min(fh, 4); add(st.win, st.bay, y0 - drop * h, h, drop); }
       if (gh) {
         const g = st.ground!, special = !g.streetOnly || p.street, room = g.loggia && loggiaFits(site, s, y0) && !row[s.i - 1]?.loggia && !(s.i === list.length - 1 && row[0].loggia);
-        if (room) { p.loggia = { s0: 1.1, s1: s.len - 1.1, y1: y0 + Math.min(gh - .25, 4.1), depth: 2.9 }; const keep = margin; void keep; add(g.win, g.bay, y0, gh, 1); }
+        if (room) { p.loggia = { s0: 1.1, s1: s.len - 1.1, y1: y0 + Math.min(gh - .25, 4.1), depth: 2.9 }; add(g.win, g.bay, y0, gh, 1); }
         else if (g.loggia) add({ ...st.win, w: Math.min(1.7, st.win.w * 1.15), h: 2.45, sill: .8, arch: true }, st.bay, y0, gh, 1);
         else add(special ? g.win : st.win, special ? g.bay : st.bay, y0, gh, 1);
         add(st.win, st.bay, y0 + gh, fh, floors);
@@ -63,17 +63,19 @@ function doors(site: Site, st: Style, f: Facade, ctx: Context, r: ReturnType<typ
   const win: WindowStyle = { ...st.win, kind: Win.None, mx: 1, my: 0 };
   const put = (p: SidePlan, at: number, w: number, h: number, type: Opening['type'], b = site.floor) => {
     const s = p.side; w = Math.min(w, s.len - .3); if (w < .7) return false; const c = Math.max(w / 2 + .12, Math.min(s.len - w / 2 - .12, at)); if (inSpans(s.blocked, c, w / 2)) return false;
-    const g = ctx.height(s.x + s.dx * c, s.z + s.dz * c); if (type !== 'garage' && Math.abs(g - b) > .55 && !(p === front)) return false; h = Math.min(h, f.ceiling - b); if (h < 1.7) return false;
+    const g = ctx.height(s.x + s.dx * c, s.z + s.dz * c); if (type !== 'garage' && Math.abs(g - b) > .55 && !(p === front && type === 'door' && at === site.doorS)) return false; h = Math.min(h, f.ceiling - b); if (h < 1.7) return false;
     clear(p, c - w / 2, c + w / 2, b, b + h, home ? .12 : .2); p.openings.push({ type, s0: c - w / 2, s1: c + w / 2, b, t: b + h, arch: false, win, rnd: 0 }); return true;
   };
   const snap = (p: SidePlan, at: number) => { const g = p.bands.find(b => b.y0 <= site.floor + .1 && b.y0 + b.fh * b.floors > site.floor + .2); return g ? g.s0 + (Math.max(0, Math.min(g.n - 1, Math.floor((at - g.s0) / g.bay))) + .5) * g.bay : at; };
+  const level = (p: SidePlan, at: number) => Math.abs(ctx.height(p.side.x + p.side.dx * at, p.side.z + p.side.dz * at) + .15 - site.floor) < .4;
   if (st.garage && home) { // garage door on the street side, front door beside it
     const s = site.front, wide = s.len > 11.5 ? 4.9 : s.len > 6.2 ? 2.6 : st.form === 'shed' && s.len > 3 ? Math.min(4.6, s.len - .6) : 0;
-    if (wide) { const left = site.doorS > s.len / 2, c = st.form === 'shed' ? s.len / 2 : left ? wide / 2 + .5 : s.len - wide / 2 - .5, g = ctx.height(s.x + s.dx * c, s.z + s.dz * c); if (Math.abs(g - site.floor) < .9 && put(front, c, wide, 2.15, 'garage', g + .03)) { if (st.form === 'shed') return; if (Math.abs(site.doorS - c) < wide / 2 + .8) site.doorS = Math.max(.7, Math.min(s.len - .7, left ? wide + 1.5 : s.len - wide - 1.5)); } }
+    if (wide) { const left = site.doorS > s.len / 2, c = st.form === 'shed' ? s.len / 2 : left ? wide / 2 + .5 : s.len - wide / 2 - .5, g = ctx.height(s.x + s.dx * c, s.z + s.dz * c); const moved = Math.abs(site.doorS - c) < wide / 2 + .8 ? Math.max(.7, Math.min(s.len - .7, left ? wide + 1.5 : s.len - wide - 1.5)) : site.doorS;
+      if ((st.form === 'shed' || moved === site.doorS || level(front, moved)) && Math.abs(g - site.floor) < .9 && put(front, c, wide, 2.15, 'garage', g + .03)) { if (st.form === 'shed') return; site.doorS = moved; } }
   }
-  if (front.loggia) { const n = Math.floor((front.loggia.s1 - front.loggia.s0) / 9); void n; } // its doors live on the inner wall, see details
+  if (front.loggia) { /* its doors are in the inner wall, see details.ts */ }
   else if (st.ground?.win.kind === Win.Shop && front.bands.some(b => b.win.kind === Win.Shop)) { for (const row of f.sides) for (const p of row) { const b = p.bands.find(q => q.win.kind === Win.Shop); if (!b) continue; const every = b.n < 3 ? 2 : 3, off = p === front ? Math.min(b.n - 1, 1) : r.int(every); let any = false; for (let i = off; i < b.n; i += every) any = put(p, b.s0 + (i + .5) * b.bay, 1.5, 2.6, 'shopdoor') || any; if (p === front && !any) put(p, site.doorS, 1.1, 2.3, 'door'); } }
-  else { const w = home ? (st.form === 'shed' ? .85 : 1) : site.area > 700 ? 2.4 : 1.7; if (!home) site.doorS = snap(front, site.doorS); put(front, site.doorS, w, home ? 2.1 : 2.6, 'door'); }
+  else { const w = home ? (st.form === 'shed' ? .85 : 1) : site.area > 700 ? 2.4 : 1.7; if (!home) { const at = snap(front, site.doorS); if (level(front, at)) site.doorS = at; } put(front, site.doorS, w, home ? 2.1 : 2.6, 'door'); }
   if (!home) for (const row of f.sides) for (const p of row) if (p !== front && !p.loggia && p.side.len > 16 && (p.side.path < 14 || p.side.ring > 0 || r.chance(.35)) && !p.openings.some(o => o.type === 'shopdoor')) put(p, snap(p, p.side.len * (.3 + r() * .4)), 1.7, 2.4, 'door');
   if (st.form === 'house') { const back = f.sides[0].filter(p => p !== front && p.side.len > 5 && !p.side.blocked.length).sort((a, b) => dot(a.side, site.front) - dot(b.side, site.front))[0]; if (back) put(back, back.side.len * .5, Math.min(2.4, back.side.len * .4), 2.1, 'door'); }
 }

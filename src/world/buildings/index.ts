@@ -1,6 +1,6 @@
 /** Buildings: streams generated chunks round the focus. See docs/notes/buildings.md. */
 import * as THREE from 'three';
-import { CHUNKS, WORLD } from '../../core/mapdata';
+import { CHUNKS } from '../../core/mapdata';
 import { ChunkStreamer, chunkAt, type Chunk } from '../../core/streaming';
 import type { SystemFactory } from '../../core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -29,11 +29,12 @@ const factory: SystemFactory = g => {
   let catalog: Catalog, pool: Pool, mats: BuildingMaterials, far: FarField | null = null, skipped = -1, epoch = 0; const doorCache = new Map<string, Door[]>(), cost = new Map<number, number>();
   const all = Array.from({ length: CHUNKS * CHUNKS }, (_, k) => chunkAt(k % CHUNKS, (k / CHUNKS) | 0));
 
-  const show = (key: number) => { const n = near.loaded.has(key), m = mid.loaded.get(key); if (m) for (const q of m.v.meshes) q.visible = !n; far?.show(key, !n && !m); };
+  /** One level per chunk. Checked every frame: async loads land in any order. */
+  const pickLevels = () => { for (const [k, m] of mid.loaded) { const on = !near.loaded.has(k); for (const q of m.v.meshes) q.visible = on; } if (far) for (const c of all) far.show(c.key, !near.loaded.has(c.key) && !mid.loaded.has(c.key)); };
   const build = (lod: Lod, prio: number, c: Chunk) => pool.run(lod, prio, () => catalog.job(c.key));
   const place = (r: ChunkMesh, c: Chunk, pick: (slot: number) => THREE.Material): Loaded => ({ tris: r.tris, meshes: r.slots.map(s => { const m = new THREE.Mesh(toGeometry(s), pick(s.slot)); m.position.set(c.x0, 0, c.z0); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix(); m.name = `buildings-${r.lod}-${c.key}-${s.slot}`; root.add(m); return m; }) });
   const drop = (v: Loaded) => { for (const m of v.meshes) { root.remove(m); m.geometry.dispose(); } };
-  const visual = (lod: 'near' | 'mid', radius: number, prio: number, concurrency: number, pick: (slot: number) => THREE.Material) => new ChunkStreamer<Loaded>({ radius, margin: TUNING.margin, concurrency, unload(v, c) { drop(v); queueMicrotask(() => show(c.key)); }, load(c) { if (!catalog.chunks[c.key].length) return { meshes: [], tris: 0 }; const e = epoch, end = (r: ChunkMesh) => { if (e !== epoch) return { meshes: [], tris: 0 }; const v = place(r, c, pick); if (lod === 'near') cost.set(c.key, r.tris); queueMicrotask(() => show(c.key)); return v; }, r = build(lod, prio, c); return r instanceof Promise ? r.then(end) : end(r); } });
+  const visual = (lod: 'near' | 'mid', radius: number, prio: number, concurrency: number, pick: (slot: number) => THREE.Material) => new ChunkStreamer<Loaded>({ radius, margin: TUNING.margin, concurrency, unload: drop, load(c) { if (!catalog.chunks[c.key].length) return { meshes: [], tris: 0 }; const e = epoch, end = (r: ChunkMesh) => { if (e !== epoch) return { meshes: [], tris: 0 }; const v = place(r, c, pick); if (lod === 'near') cost.set(c.key, r.tris); return v; }, r = build(lod, prio, c); return r instanceof Promise ? r.then(end) : end(r); } });
   const near = visual('near', TUNING.nearRadius, 1, 2, s => mats.near[s]), mid = visual('mid', TUNING.midRadius, 2, 3, s => (s === S.roofing ? mats.roof : mats.facade));
   const solid = new ChunkStreamer<Solid>({ radius: TUNING.solidRadius, margin: 64, concurrency: 3, unload(v) { if (v.collider) g.physics.removeCollider(v.collider); },
     load(c) { if (!catalog.chunks[c.key].length) return { collider: null, doors: [] }; const e = epoch, end = (r: ChunkMesh): Solid => ({ collider: r.solid && e === epoch ? g.physics.addTrimesh(r.solid.verts, r.solid.indices, { kind: 'static', name: 'building' }) : null, doors: r.doors, windows: r.windows }), r = build('solid', 0, c); return r instanceof Promise ? r.then(end) : end(r); } });
@@ -45,7 +46,7 @@ const factory: SystemFactory = g => {
   const reset = () => {
     skipped = g.landmarks.replaces.size; epoch++; catalog = new Catalog(g.map, g.landmarks.replaces); doorCache.clear(); cost.clear(); for (const s of [near, mid]) for (const [k, e] of s.loaded) { drop(e.v); s.loaded.delete(k); } for (const [k, e] of solid.loaded) { if (e.v.collider) g.physics.removeCollider(e.v.collider); solid.loaded.delete(k); }
     if (!visuals) return; far?.dispose(); const f = (far = new FarField(root, mats.far)), e = epoch, keys = all.filter(c => catalog.chunks[c.key].length); let next = 0; const parts: ChunkMesh[] = []; // the horizon goes last and never blocks nearer work
-    const pull = (): void => { const c = keys[next++]; if (!c) return; const r = build('far', 10, c), end = (q: ChunkMesh) => { if (e !== epoch) return; parts.push(q); if (parts.length === keys.length) { f.build(parts); for (const k of all) show(k.key); } else pull(); }; r instanceof Promise ? r.then(end, err => { console.error('[buildings] far', c.key, err); end({ key: c.key, lod: 'far', slots: [], doors: [], tris: 0, ms: 0 }); }) : farSync.push(() => end(r)); }; for (let i = 0; i < 4; i++) pull();
+    const pull = (): void => { const c = keys[next++]; if (!c) return; const r = build('far', 10, c), end = (q: ChunkMesh) => { if (e !== epoch) return; parts.push(q); if (parts.length === keys.length) f.build(parts); else pull(); }; r instanceof Promise ? r.then(end, err => { console.error('[buildings] far', c.key, err); end({ key: c.key, lod: 'far', slots: [], doors: [], tris: 0, ms: 0 }); }) : farSync.push(() => end(r)); }; for (let i = 0; i < 4; i++) pull();
   };
   const farSync: (() => void)[] = [];
 
@@ -65,10 +66,9 @@ const factory: SystemFactory = g => {
     start() { reset(); },
     update() {
       const { x, z } = g.focus; if (g.landmarks.replaces.size !== skipped) reset(); solid.update(x, z); if (!visuals) return;
-      if (tick++ % 15 === 0) near.radius = fitRadius(x, z); near.update(x, z); mid.update(x, z); farSync.splice(0, 2).forEach(f => f());
+      if (tick++ % 15 === 0) near.radius = fitRadius(x, z); near.update(x, z); mid.update(x, z); farSync.splice(0, 2).forEach(f => f()); pickLevels();
     },
     dispose() { epoch++; pool.dispose(); for (const s of [near, mid]) for (const e of s.loaded.values()) drop(e.v); for (const e of solid.loaded.values()) if (e.v.collider) g.physics.removeCollider(e.v.collider); far?.dispose(); mats?.dispose(); g.scene.remove(root); delete g.buildings; },
   };
 };
 export default factory;
-export const worldOf = WORLD;

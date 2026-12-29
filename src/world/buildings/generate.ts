@@ -67,9 +67,9 @@ function solids(q: SolidBuilder, d: Design, ctx: Context, job: ChunkJob) {
 function standFocus(site: Site, job: ChunkJob) { const o = job.around.filter(q => q.id !== site.b.id && q.bbox[2] - q.bbox[0] > 150 && q.bbox[0] <= site.b.cx && q.bbox[2] >= site.b.cx && q.bbox[1] <= site.b.cz && q.bbox[3] >= site.b.cz)[0] ?? job.fields?.find(f => Math.hypot(f.x - site.b.cx, f.z - site.b.cz) < f.r); return o ? 'bbox' in o ? { x: (o.bbox[0] + o.bbox[2]) / 2, z: (o.bbox[1] + o.bbox[3]) / 2 } : o : null; }
 
 const builders: Partial<Record<Lod, MeshBuilder>> = {};
-const MID = SLOTS.map((_, i) => (i === S.tile || i === S.shingle || i === S.roofing || i === S.metal ? S.roofing : S.stucco)), ONE = SLOTS.map(() => S.stucco);
+const MID = SLOTS.map((_, i) => (i === S.tile || i === S.shingle || i === S.roofing || i === S.metal ? S.roofing : S.stucco)), ONE = SLOTS.map(() => S.stucco), slotMap = (lod: Lod) => (lod === 'mid' ? MID : lod === 'far' ? ONE : null);
 /** Builds one building into an existing builder. Used by tests and exporters. */
-export function generateBuilding(b: Bld, job: ChunkJob, lod: Exclude<Lod, 'solid'>, m = new MeshBuilder(0, 0, lod === 'mid')): MeshBuilder { const ctx = new Context(job); if (lod === 'far') far(m, b, ctx); else (lod === 'near' ? near : mid)(m, design(b, ctx), ctx, job); return m; }
+export function generateBuilding(b: Bld, job: ChunkJob, lod: Exclude<Lod, 'solid'>, m = new MeshBuilder(0, 0, lod === 'mid')): MeshBuilder { const ctx = new Context(job); m.map = slotMap(lod); if (lod === 'far') far(m, b, ctx); else (lod === 'near' ? near : mid)(m, design(b, ctx), ctx, job); return m; }
 
 const clock = () => (typeof performance === 'undefined' ? 0 : performance.now());
 /** Builds every building of a chunk. A building that throws is skipped and logged, never the whole chunk. */
@@ -77,7 +77,7 @@ export function generateChunk(job: ChunkJob, lod: Lod): ChunkMesh {
   const t = clock(), ctx = new Context(job), doors: Door[] = [], win: number[] = []; let slots: ChunkMesh['slots'] = [], solid: ChunkMesh['solid'], tris = 0;
   if (lod === 'solid') { const q = new SolidBuilder(); for (const b of job.buildings) try { const d = design(b, ctx); solids(q, d, ctx, job); doors.push(...d.doors); collectWindows(d, win); } catch (e) { console.error('building', b.id, e); } if (!q.empty) solid = q.finish(); tris = q.tris; }
   else {
-    const m = (builders[lod] ??= new MeshBuilder(0, 0, lod === 'mid')); m.map = lod === 'mid' ? MID : lod === 'far' ? ONE : null; m.reset(job.ox, job.oz);
+    const m = (builders[lod] ??= new MeshBuilder(0, 0, lod === 'mid')); m.map = slotMap(lod); m.reset(job.ox, job.oz);
     for (const b of job.buildings) try { if (lod === 'far') far(m, b, ctx); else (lod === 'near' ? near : mid)(m, design(b, ctx), ctx, job); } catch (e) { console.error('building', b.id, e); }
     slots = m.finish(); tris = m.tris;
   }

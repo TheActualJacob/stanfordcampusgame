@@ -29,7 +29,7 @@ export function planRoof(site: Site, st: Style): RoofPlan {
   const gable = R.kind === 'gable' ? pickGables(site) : noGable, { outer, over } = overhang(site, R.eave, gable); let gb = gable, sk = skeleton(outer, (k, i) => (gb[k][i] ? 0 : 1));
   if (!sk || skeletonError(sk, outer) > .004) { gb = noGable; sk = skeleton(outer, () => 1); } if (!sk || skeletonError(sk, outer) > .004) return flat();
   // measured height is the ridge; the eave follows from it, but storeys must still fit under the eave
-  const most = Math.max(.45, Math.min(b.h - 2.35, b.h * (b.use === 'house' || b.use === 'church' ? .5 : .4))); let slope = R.slope; if (sk.top * slope > most) { slope = Math.max(R.slope * .72, most / sk.top); if (slope * sk.top > most + 1e-6) { const cut = skeleton(outer, (k, i) => (gb[k][i] ? 0 : 1), most / slope); if (cut && skeletonError(cut, outer) < .004) sk = cut; else slope = most / sk.top; } }
+  const most = Math.max(.45, Math.min(b.h - 2.75, b.h * (b.use === 'house' || b.use === 'church' ? .5 : .4))); let slope = R.slope; if (sk.top * slope > most) { slope = Math.max(st.form === 'house' || st.form === 'shed' ? .17 : R.slope * .72, most / sk.top); if (slope * sk.top > most + 1e-6) { const cut = skeleton(outer, (k, i) => (gb[k][i] ? 0 : 1), most / slope); if (cut && skeletonError(cut, outer) < .004) sk = cut; else slope = most / sk.top; } }
   if (sk.top * slope < .3) return flat(); const y0 = top - sk.top * slope; return { kind: 'pitched', wallTop: y0 - FASCIA, y0, slope, outer, over, gable: gb, sk, inner: null, deck: top, plane: null, top };
 }
 
@@ -93,7 +93,7 @@ function pitched(m: MeshBuilder | null, solid: SolidBuilder | null, site: Site, 
     const tris = c === 3 ? [0, 1, 2] : earcut(flatPts); if (!tris.length) continue; solid?.tri(p, tris); if (!m) continue; m.poly(f.vertical ? st.wall : R.slot, p, uv, tris, f.vertical ? uy : 0, f.vertical ? 0 : 1, f.vertical ? ux : 0);
     if (f.vertical && detail) rake(m, st, rp, ax, -ay, ux, -uy, flatPts, L);
   }
-  for (const c of sk.caps) sheet(m, solid, S.roofing, c, () => rp.top, 1);
+  for (const c of sk.caps) sheet(m, solid, st.form === 'block' ? S.roofing : R.slot, c, () => rp.top, 1);
   if (!m) return; eaves(m, site, st, rp, detail); if (detail) ridges(m, st, rp);
 }
 

@@ -2,7 +2,7 @@
  * PLACEHOLDER MATERIALS, meant to be replaced in the visual pass. Geometry already carries everything a finished look needs:
  *   uv     metres. Walls: u along the wall, v = height above sea level (mid level: from the first bay and floor). Roofs: u along the eave,
  *          v up the slope from the eave. Flat roofs and paving: world x, z.
- *   color  tint per building part (sRGB bytes); base textures should be close to white.
+ *   color  tint per building part (linear bytes); base textures should be close to white.
  *   aId    0..255 raw: near = [window random, window kind (types.ts Win), building hash, slot]; mid = [kind | band << 4, side number, building hash, slot]
  *   aGrid  mid only: bay width, floor height, bays, floors      aWin  mid only, 0..1: width / bay, sill / floor, head / floor, arched
  * The lit-window random is the same number in the near mesh and in the mid shader, so lights do not jump between levels.
@@ -16,7 +16,7 @@ export interface BuildingMaterials { near: THREE.Material[]; /** Mid walls with 
 const LOOK: Record<SlotName, [roughness: number, metalness: number]> = { stucco: [.95, 0], stone: [.9, 0], brick: [.92, 0], siding: [.8, 0], concrete: [.9, 0], panel: [.45, .4], trim: [.7, 0], glass: [.08, 0], door: [.6, 0], tile: [.85, 0], shingle: [.95, 0], roofing: [.95, 0], metal: [.45, .7], fabric: [.95, 0] };
 const LIT = /* glsl */ `
 uniform float uNight;
-float fr_lit(float rnd, float kind){ float share = kind > 2.5 && kind < 3.5 ? .85 : kind > 4.5 && kind < 5.5 ? 1. : .38; return step(rnd / 255., share * uNight); }
+float fr_lit(float rnd, float kind){ float share = kind > 2.5 && kind < 3.5 ? .85 : kind > 4.5 && kind < 5.5 ? 1. : .38; return rnd / 255. < share * uNight ? 1. : 0.; }
 vec3 fr_glow(float rnd, float kind){ return (kind > 2.5 && kind < 3.5 ? vec3(1., .86, .62) : mix(vec3(1., .72, .42), vec3(.86, .93, 1.), step(200., rnd))) * (.55 + .45 * fract(rnd * .137)); }`;
 
 export function createMaterials(g: Game): BuildingMaterials {
