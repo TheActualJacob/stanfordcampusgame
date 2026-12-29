@@ -44,10 +44,12 @@ export function controlsSheet(host: SheetHost) {
 
 export function creditsSheet(host: SheetHost) {
   const link = (t: string, href: string) => el('a', { href, target: '_blank', rel: 'noopener' }, t), item = (h: string, ...k: Kid[]) => el('div', { className: 't-credit' }, el('h3', {}, h), el('p', {}, ...k));
+  const made = el('div', { className: 't-made' }); // models and textures, from the lists that ship with them
+  void import('../core/credits').then(async ({ creditLine, loadCredits }) => { const l = await loadCredits(import.meta.env.BASE_URL); for (const g of l) made.append(item(g.title, ...g.items.flatMap((c, i): Kid[] => [i ? '. ' : '', c.url ? link(c.name, c.url) : c.name, ` ${creditLine(c)}`]), '.')); });
   sheet(host, 'Credits',
     item('An unofficial student fan project', 'Farm Run is made by fans of the campus. It is not affiliated with, sponsored by or endorsed by Stanford University. The story and its characters are invented.'),
     item('Map', 'Map data © ', link('OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright'), ', available under the Open Database License. Building heights from ', link('Overture Maps', 'https://overturemaps.org/'), ' (USGS lidar, Microsoft ML Buildings). Elevation from the USGS 3D Elevation Program. Aerial imagery from the USDA National Agriculture Imagery Program.'),
-    item('Software', 'Three.js, Rapier, Preact, postprocessing, N8AO and Trystero, all open source.'), item('Type', 'Source Serif 4 and Source Sans 3 by Adobe, under the SIL Open Font License.'), item('Title illustration', 'Drawn in code for this project.'));
+    item('Software', 'Three.js, Rapier, Preact, postprocessing, N8AO and Trystero, all open source.'), item('Type', 'Source Serif 4 and Source Sans 3 by Adobe, under the SIL Open Font License.'), item('Title illustration', 'Drawn in code for this project.'), made);
 }
 
 export function friendsSheet(host: SheetHost, code: string | null) {
