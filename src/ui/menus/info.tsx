@@ -5,7 +5,7 @@ import { Page, stepTab, Tabs, useNav } from './kit';
 
 const TABS = [{ id: 'foot', name: 'On foot' }, { id: 'vehicle', name: 'Driving' }, { id: 'both', name: 'Anywhere' }, { id: 'touch', name: 'Touch' }] as const;
 type Tab = (typeof TABS)[number]['id'];
-const TOUCH: [string, string][] = [['Left side of the screen', 'Drag to walk or steer. Push right to the edge to sprint.'], ['Right side of the screen', 'Drag to look around.'], ['Buttons, bottom right', 'They change with what you are doing: jump and throw on foot, pedals and handbrake in a vehicle.'], ['A prompt with "Tap"', 'Tap the prompt itself to talk, order or open.'], ['Subtitles', 'Tap to skip a line.'], ['Map', 'Drag to move, pinch to zoom, tap to set a destination.']];
+const TOUCH: [string, string][] = [['Left side of the screen', 'Drag to walk or steer. Push right to the edge to sprint.'], ['Right side of the screen', 'Drag to look around.'], ['Buttons, bottom right', 'They change with what you are doing: jump and throw on foot, pedals and handbrake in a vehicle.'], ['A red prompt', 'Tap it to talk, order or open.'], ['Subtitles', 'Tap to skip a line.'], ['Map', 'Drag to move, pinch to zoom, tap to set a destination.']];
 
 export function Controls() {
   const { g } = useEnv(), [tab, setTab] = useState<Tab>(g.input.device === 'touch' ? 'touch' : g.player.vehicle ? 'vehicle' : 'foot');

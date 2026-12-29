@@ -11,6 +11,7 @@ import { Host } from './menus/host';
 import { Screens } from './menus/screens';
 import { Nav } from './nav';
 import { Touch } from './touch/touch';
+import { Crowd } from './hud/crowd';
 
 /** Everything in the browser: builds the DOM, owns the frame order, and turns input into screens. */
 export function mount(g: Game, core: UiCore) {
@@ -22,17 +23,16 @@ export function mount(g: Game, core: UiCore) {
   /** Sizes: --s scales layout, --t scales text. Phones keep 1:1, large screens grow. */
   const layout = () => {
     const w = innerWidth, h = innerHeight, p = core.prefs, phone = Math.min(w, h) < 500, base = phone ? 1 : Math.min(2.6, Math.max(.92, Math.min(w / 1440, h / 810))); core.unit = base * p.hudSize; root.classList.toggle('narrow', w < 620); root.classList.toggle('short', h < 480); root.classList.toggle('tight', w / core.unit < 1240);
-    root.style.setProperty('--s', `${base}px`); root.style.setProperty('--h', `${core.unit}px`); root.style.setProperty('--t', `${base * p.textSize}px`); root.style.setProperty('--k', `${base * p.touchSize}px`);
+    root.style.setProperty('--s', `${base}px`); root.style.setProperty('--h', `${core.unit}px`); root.style.setProperty('--t', `${base * p.textSize}px`); root.style.setProperty('--th', `${base * Math.min(p.textSize, phone ? (h < 480 ? 1.2 : 1.4) : 2)}px`); root.style.setProperty('--k', `${base * p.touchSize}px`);
     const u = core.unit * (phone ? .62 : device === 'touch' ? .8 : 1); hud.radar.resize(Math.round(186 * u), Math.round(208 * u), Math.min(2, devicePixelRatio || 1), Math.max(.72, u));
     calm.set((core.calm = p.motion === 'reduced' || (p.motion === 'auto' && reduce.matches)));
   };
   const chooseDevice = () => { if (g.params.has('touch') || (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches)) g.input.device = 'touch'; };
   const pause = () => { if (g.state === 'playing' && !core.stack.captured) screens.open('pause'); };
 
-  addEventListener('resize', layout); reduce.addEventListener?.('change', layout); g.events.on('settings', layout);
+  addEventListener('resize', layout); reduce.addEventListener?.('change', layout); g.events.on('settings', () => { core.readPrefs(); layout(); });
   addEventListener('pointerdown', e => { const t = e.pointerType === 'touch'; if (t) g.input.device = 'touch'; else if (e.pointerType === 'mouse' && !g.params.has('touch')) g.input.device = 'kbm'; root.classList.remove('keys'); if (!touchUsed && t) touchUsed = true; }, true); let touchUsed = false;
-  // Subtitles, prompts and chat stack upwards from the bottom by their real heights.
-  const sized = new ResizeObserver(es => { for (const e of es) { const talk = e.target === over.subs, h = Math.ceil(e.contentRect.height); root.style.setProperty(talk ? '--subh' : '--tiph', `${h}px`); root.classList.toggle(talk ? 'talk' : 'tipped', h > 0); } }); sized.observe(over.subs); sized.observe(hud.el.querySelector('.hud-bc')!);
+  const crowd = new Crowd(root, over.subs, hud.el);
   // Escape releases pointer lock without a key event, so losing a lock we still want is the pause key while playing.
   document.addEventListener('pointerlockchange', () => { const now = g.input.locked; if (wasLocked && !now && g.input.wantLock) pause(); wasLocked = now; });
   document.addEventListener('visibilitychange', () => { if (document.hidden && !g.net.active) pause(); });
@@ -56,7 +56,7 @@ export function mount(g: Game, core: UiCore) {
     update() {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000), was = core.stack.captured; last = now;
       nav.poll(dt); if (!was) shortcuts(); core.update(dt); if (g.input.device !== device) { device = g.input.device; root.dataset.device = device; touchy.set(device === 'touch'); layout(); }
-      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); carded.set(!!core.cards.current); asking.set(core.stack.has('choice'));
+      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); asking.set(core.stack.has('choice'));
       free = g.state === 'playing' && !core.stack.captured && g.input.wantLock && !g.input.locked && device === 'kbm' ? free + dt : 0; hinted.set(free > 2.5 && !g.params.has('fly') && !navigator.webdriver);
       touch.update(dt); if (!core.stack.has('map')) tiles.work(g.state === 'playing' ? (Math.abs(q) > 25 ? 1.2 : .7) : 6);
       if (screens.photo) screens.photo.update(dt, nav); fps.el.hidden = !g.settings.showFps; if (g.settings.showFps) { const f = (g as unknown as { cost?: { frame?: number } }).cost?.frame; fps.set(f ? `${Math.round(1000 / f)} fps, ${f.toFixed(1)} ms` : ''); }

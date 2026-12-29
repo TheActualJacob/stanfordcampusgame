@@ -70,10 +70,11 @@ export class UiCore {
   private headlessMenu(o: MenuSpec) { const l: Layer = { id: 'menu', onClose: o.onClose }; this.stack.push(l); return { close: () => this.stack.close(l), refresh() {} }; }
   after(ms: number, run: () => void) { this.later.push({ at: this.t + ms / 1000, run }); }
 
+  readPrefs() { this.prefs = readUi(this.g.settings); }
   start() {
     const g = this.g, ev = g.events; applySetting(g); this.cash.snap(g.economy.cash);
     const playing = () => g.state === 'playing' || g.state === 'paused';
-    ev.on('settings', () => { this.prefs = readUi(g.settings); });
+    ev.on('settings', () => this.readPrefs());
     ev.on('cash', e => { this.cash.set(e.cash); if (!playing() || !e.delta) return; this.cashDelta = this.cashAge < 2.5 && Math.sign(this.cashDelta) === Math.sign(e.delta) ? this.cashDelta + e.delta : e.delta; this.cashAge = 0; });
     // The gameplay system normally draws these cards itself; this covers the case where nobody does.
     ev.on('busted', () => this.after(300, () => { if (!this.cards.recent('busted', 2)) this.cards.push('Detained', 'Campus safety would like a word', 'busted'); }));
@@ -87,7 +88,7 @@ export class UiCore {
     ev.on('chat', e => this.addChat(e.name, e.text, e.from === g.net.selfId));
     ev.on('playerJoin', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} joined`, false, true); this.changed.emit(); });
     ev.on('playerLeave', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} left`, false, true); this.changed.emit(); });
-    if (!this.messages.items.length) this.messages.add('Campus welcome desk', 'Welcome. Press P for your phone and M for the map. Anything with a door, a seat or a grudge can be interacted with.', g.env.tod, 'info');
+    if (!this.messages.items.length) this.messages.add('Campus welcome desk', 'Welcome. Your phone has your jobs, your contacts and a map. Anything with a door, a seat or a grudge can be interacted with.', g.env.tod, 'info');
   }
   addChat(name: string, text: string, own: boolean, system = false) { const t = clean(text, 200); if (!t) return; this.chat.push({ id: this.chatIds++, name: clean(name, 24) || (system ? '' : 'Player'), text: t, age: 0, own, system }); if (this.chat.length > 60) this.chat.shift(); this.chatVersion++; }
 
