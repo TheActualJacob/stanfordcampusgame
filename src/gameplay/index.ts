@@ -4,7 +4,9 @@ import { Daily } from './activities/daily';
 import { deliveryShift, Network } from './activities/delivery';
 import { Finds } from './activities/finds';
 import { Flow } from './activities/flow';
+import { fountainHop } from './activities/fountains';
 import { fragileRun } from './activities/fragile';
+import { prankFeed, prankHints, prankScripts } from './activities/pranks';
 import { RACES, raceScript } from './activities/races';
 import { Stunts } from './activities/stunts';
 import { bikeRecovery } from './activities/theft';
@@ -38,7 +40,8 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
   const engine = new MissionEngine(kit); g.missions = engine;
   const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit); daily = new Daily(kit); shops.goodwill = goodwill;
-  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), bikeRecovery(kit), finds.hop(), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
+  const prankDefs = prankScripts(kit, finds);
+  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), bikeRecovery(kit), fountainHop(kit, finds), ...prankDefs, stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
   // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
   const taken: XZ[] = [...places.feet, ...sites.points()]; for (const d of engine.defs.values()) if (d.kind !== 'story') { const spot = places.apart(d.at(), taken, 13, d.kind !== 'activity' && !d.id.startsWith('t-')); taken.push(spot); d.at = () => spot; }
   const respawn = new Respawn(kit, engine), caught = new Caught(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1, held: Vehicle | null = null;
@@ -48,7 +51,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   return {
     id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow },
     start() {
-      shops.restore(); finds.start(); flow.start(); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
+      shops.restore(); finds.start(); flow.start(); prankFeed(kit, prankDefs, d => engine.unlocked(d), prankHints(kit, finds)); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
       if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.door(home); void g.player.teleport(p.x, p.z, p.heading); }
     },
     fixed() { for (const l of kit.loads) l.fixed(); },

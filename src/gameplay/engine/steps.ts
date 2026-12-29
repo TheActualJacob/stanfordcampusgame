@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { MASK } from '../../core/mapdata';
 import { rng } from '../../core/rng';
-import type { Character, Vehicle } from '../../core/types';
+import type { Character, CharacterAction, Vehicle } from '../../core/types';
 import { angDiff, dist, headingTo, type XZ } from '../places';
 import { playful } from '../peace';
 import { routeLength } from '../routes';
@@ -89,6 +89,12 @@ export class Steps extends Scene {
     this.objective(text); let got: T | undefined, done = false; const r = o.r ?? 2.4, offs = list.flatMap(q => [this.prompt(this.v3(posOf(q.at), 0.2), r, q.label, () => { got = q.item; done = true; }, o.when), this.blip(q.at, { icon: o.icon ?? 'objective', scale: 0.7, edge: false })]);
     const me = () => this.me, want = list.some(q => q.best) ? list.filter(q => q.best) : list; this.hint = { kind: 'use', get target() { return want.reduce((a, b) => (dist(me(), posOf(b.at)) < dist(me(), posOf(a.at)) ? b : a)).at; }, r, when: o.when ?? 'foot' };
     await this.until(() => done); for (const f of offs) f(); if (!this.ride) this.g.player.char.play('pickup'); return got as T;
+  }
+  /** The same thing several times: press, press, press. */
+  async mash(at: Target, label: string, n: number, text: (left: number) => string, each: (i: number) => void, r = 3): Promise<void> { for (let i = 0; i < n; i++) { await this.pick([{ at, label, item: 0 }], text(n - i), { r }); each(i); await this.wait(0.12); } }
+  /** Passers-by who stop, look at something and enjoy it. */
+  onlookers(c: XZ, n: number, acts: CharacterAction[] = ['laugh', 'photo', 'point', 'clap']): Character[] {
+    return this.around(c, n, 9, 14, 'crowd').map((p, i) => { const q = this.person('crowd' + i, { name: 'Passer-by', seed: `crowd${Math.round(c.x)}:${i}` }, p), a = headingTo(p, c), stop = { x: c.x - Math.cos(a) * (3.5 + (i % 3)), z: c.z - Math.sin(a) * (3.5 + (i % 3)) }; this.walk(q, this.places.open(stop.x, stop.z) ? stop : p, { onArrive: () => { q.face(a); q.play(acts[i % acts.length], { hold: true }); } }); return q; });
   }
   /** `n` open spots around a point, on level ground off the road, at least 3 m apart. The same seed gives the same spots. */
   around(c: XZ, n: number, near: number, far: number, seed: string): XZ[] {
