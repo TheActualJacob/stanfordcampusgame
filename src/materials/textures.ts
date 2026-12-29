@@ -1,7 +1,7 @@
 /** Texture arrays and uniforms shared by every architectural material. One set for the whole game, created on first use. Sources and layout: tools/assets/buildings/bake.mjs. */
 import * as THREE from 'three';
 import type { Game } from '../core/types';
-import { WORLD } from '../core/mapdata'; import { squeezed, stack } from '../core/squeeze';
+import { WORLD } from '../core/mapdata'; import { squeezed, stack } from '../core/squeeze'; import { sendAwayPixels } from '../core/free';
 
 /** Layer order of both arrays. */
 export const LAYERS = ['rock', 'stucco', 'concrete', 'wood', 'gravel', 'marble'] as const;
@@ -11,7 +11,7 @@ let shared: SharedUniforms | null = null, ready: Promise<void> = Promise.resolve
 
 const filter = <T extends THREE.Texture>(t: T, aniso: number, srgb = false, mips = true): T => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mips; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 /** Terrain heights as a texture: lets any material find its height above the ground from the world position. */
-function terrain(g: Game): THREE.DataTexture { const H = g.map?.overGrid(), n = H ? WORLD.n : 1, d = new Uint16Array(n * n); if (H) for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(H[i] - 32); const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
+function terrain(g: Game): THREE.DataTexture { const H = g.map?.overGrid(), n = H ? WORLD.n : 1, d = new Uint16Array(n * n); if (H) for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(H[i] - 32); const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return sendAwayPixels(t); }
 
 export function sharedUniforms(g: Game): SharedUniforms {
   if (shared) return shared; const n = LAYERS.length, aniso = Math.min(8, g.assets?.maxAniso ?? 4), px = (v: number[]) => new Uint8Array(Array.from({ length: n }, () => v).flat());

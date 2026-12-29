@@ -85,7 +85,25 @@ void main() { int n = 2 * ( int( gl_FragCoord.y ) * ( ( uGrid.x + 1 ) / 2 ) + in
 
 let hand!: (r: THREE.WebGLRenderer) => void;
 /** For modules that start loading before anybody gives them a renderer. The engine, or a lab page, calls `packWith` once. */
-export const packer = new Promise<THREE.WebGLRenderer>(f => { hand = f; }); export const packWith = (r: THREE.WebGLRenderer) => hand(r);
+export const packer = new Promise<THREE.WebGLRenderer>(f => { hand = f; }); export const packWith = (r: THREE.WebGLRenderer) => { prepared ??= prepare(r).catch(e => { console.info('[textures]', e); setup(r).pack = 'none'; }); hand(r); };
+let prepared: Promise<void> | null = null;
+/** Builds the shaders while the first files are still on their way, then packs a small known picture and looks at the result. If anything is wrong, pictures stay as they are. */
+async function prepare(r: THREE.WebGLRenderer) {
+  const k = setup(r), { gl } = k; k.mask = k.single ? program(gl, BC4) : null; const e = gl.getExtension('KHR_parallel_shader_compile'), all = [k.arrange, k.encode, k.mask].filter(Boolean) as WebGLProgram[];
+  for (let i = 0; e && i < 60; i++) { await new Promise(f => setTimeout(f, 50)); if (all.every(p => gl.getProgramParameter(p, e.COMPLETION_STATUS_KHR))) break; }
+  if (all.some(p => !gl.getProgramParameter(p, gl.LINK_STATUS))) { console.info('[textures] the packer did not compile, keeping plain pictures'); k.pack = 'none'; k.single = 0; return; }
+  const N = 16, d = new Uint8Array(N * N * 4), pass = (look: Look) => { const q = squeeze(r, N, N, 2, look); for (const l of [0, 1]) q.put(l, { data: d, width: N, height: N }); const t = (q.texture as THREE.ExternalTexture).sourceTexture as WebGLTexture, back = view(k, t, N); q.texture.dispose(); return back; };
+  for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; d[i * 4] = 20 + x * 9; d[i * 4 + 1] = 40 + y * 9; d[i * 4 + 2] = 90 + x * 4; d[i * 4 + 3] = 60 + x * 12; } while (gl.getError() !== gl.NO_ERROR); // forget what happened before
+  const off = (p: Uint8Array, n: number) => { let m = 0; for (let i = 0; i < p.length; i++) if (i % 4 < n) m = Math.max(m, Math.abs(p[i] - d[i])); return m; };
+  if (k.pack !== 'none') { const m = off(pass({}), 4), err = gl.getError(); if (m > 24 || err) { console.info('[textures] packing is off by', m, 'on this graphics chip, error', err, '- keeping plain pictures'); k.pack = 'none'; } } if (k.single) { const m = off(pass({ mask: true }), 1), err = gl.getError(); if (m > 12 || err) { console.info('[textures] masks are off by', m, err); k.single = 0; } }
+}
+/** Reads layer 1 of a small texture array back, for the test. */
+function view(k: Kit, t: WebGLTexture, n: number): Uint8Array {
+  const { gl, r } = k, p = program(gl, `#version 300 es
+precision highp float; precision highp sampler2DArray; uniform sampler2DArray t; out vec4 o; void main() { o = texelFetch( t, ivec3( gl_FragCoord.xy, 1 ), 0 ); }`), c = gl.createTexture(), out = new Uint8Array(n * n * 4); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, c); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, n, n); gl.bindTexture(gl.TEXTURE_2D, null);
+  for (const s of [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE]) gl.disable(s); gl.bindVertexArray(k.vao); gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c, 0); gl.viewport(0, 0, n, n); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.useProgram(p); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.pixelStorei(gl.PACK_ALIGNMENT, 4); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.deleteTexture(c); gl.deleteProgram(p); r.resetState(); return out;
+}
 
 type GL = WebGL2RenderingContext; type Pack = 'bc7' | 'none';
 interface Kit { r: THREE.WebGLRenderer; gl: GL; pack: Pack; format: [number, number]; /** one channel; 0 = not available */ single: number; arrange: WebGLProgram; encode: WebGLProgram; mask: WebGLProgram | null; vao: WebGLVertexArrayObject; fbo: WebGLFramebuffer; blocks: WebGLTexture; bw: number; bh: number; pbo: WebGLBuffer; room: number; scratch: Map<string, WebGLTexture>; idle: ReturnType<typeof setTimeout> | undefined }
@@ -96,7 +114,7 @@ function setup(r: THREE.WebGLRenderer): Kit {
   kit = { r, gl, pack, format: b ? [b.COMPRESSED_RGBA_BPTC_UNORM_EXT, b.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] : [gl.RGBA8, gl.SRGB8_ALPHA8], single: c && !off ? c.COMPRESSED_RED_RGTC1_EXT : 0, mask: null, arrange: program(gl, ARRANGE), encode: program(gl, BC7), vao: gl.createVertexArray()!, fbo: gl.createFramebuffer()!, blocks: null as never, bw: 0, bh: 0, pbo: gl.createBuffer()!, room: 0, scratch: new Map(), idle: undefined }; return kit;
 }
 /** A picture under construction. `put` each layer once, in any order; `texture` can be handed to materials at once. */
-export interface Squeezed { texture: THREE.Texture; put(layer: number, image: Picture, shape?: Shape): void; bytes: number }
+export interface Squeezed { texture: THREE.Texture; put(layer: number, image: Picture, shape?: Shape): void; /** the same, from the render target that is set now, which must have the size of the layer */ take(layer: number): void; bytes: number }
 const levels = (w: number, h: number) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 /** `layers` 0: a single picture instead of an array. */
 export function squeeze(r: THREE.WebGLRenderer, w: number, h: number, layers: number, look: Look = {}): Squeezed {
@@ -105,17 +123,20 @@ export function squeeze(r: THREE.WebGLRenderer, w: number, h: number, layers: nu
   const wrap = look.repeat === false ? gl.CLAMP_TO_EDGE : gl.REPEAT; gl.texParameteri(T, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(T, gl.TEXTURE_WRAP_T, wrap); gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const e = gl.getExtension('EXT_texture_filter_anisotropic'), an = Math.min(look.aniso ?? 1, r.capabilities.getMaxAnisotropy()); if (e && an > 1) gl.texParameterf(T, e.TEXTURE_MAX_ANISOTROPY_EXT, an); gl.bindTexture(T, null); r.resetState();
   const x = new THREE.ExternalTexture(t) as THREE.Texture; x.name = look.name ?? ''; x.addEventListener('dispose', () => gl.deleteTexture(t)); if (look.srgb) x.colorSpace = THREE.SRGBColorSpace; let bytes = 0; for (let l = 0; l < n; l++) bytes += packed ? Math.ceil(Math.max(1, w >> l) / 4) * Math.ceil(Math.max(1, h >> l) / 4) * (look.mask ? 8 : 16) : Math.max(1, w >> l) * Math.max(1, h >> l) * (look.mask ? 1 : 4);
-  return { texture: x, bytes: bytes * Math.max(1, layers), put: (layer, image, shape = 'plain') => put(k, { T, t, w, h, n, layer, layers, packed, look }, image, shape) };
+  return { texture: x, bytes: bytes * Math.max(1, layers), put: (layer, image, shape = 'plain') => put(k, { T, t, w, h, n, layer, layers, packed, look }, image, shape), take: layer => take(k, { T, t, w, h, n, layer, layers, packed, look }) };
 }
 interface Goal { T: number; t: WebGLTexture; w: number; h: number; n: number; layer: number; layers: number; packed: boolean; look: Look }
 function scratch(k: Kit, slot: string, w: number, h: number, srgb: boolean, mips: boolean): WebGLTexture {
   const { gl } = k, key = `${slot} ${w}x${h}${srgb ? 's' : ''}`; let t = k.scratch.get(key); if (t) { gl.bindTexture(gl.TEXTURE_2D, t); return t; } t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, mips ? levels(w, h) : 1, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); k.scratch.set(key, t); return t;
 }
+/** three's own state is forgotten afterwards, see `finish`. */
+function begin(k: Kit) { const { gl } = k; clearTimeout(k.idle); gl.activeTexture(gl.TEXTURE0); gl.bindSampler(0, null); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.RASTERIZER_DISCARD]) gl.disable(c); gl.colorMask(true, true, true, true); gl.bindVertexArray(k.vao); }
+function finish(k: Kit) { const { gl } = k; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); k.r.resetState(); k.idle = setTimeout(() => tidy(k), 4000); }
+function take(k: Kit, g: Goal) { const { gl } = k; begin(k); const t = scratch(k, 'mips', g.w, g.h, false, true); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, g.w, g.h); store(k, g, t, 0); finish(k); }
 function put(k: Kit, g: Goal, image: Picture, shape: Shape) {
-  const { gl, r } = k, sw = image.width, sh = image.height, srgb = !!g.look.srgb; clearTimeout(k.idle); gl.activeTexture(gl.TEXTURE0); gl.bindSampler(0, null); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+  const { gl } = k, sw = image.width, sh = image.height, srgb = !!g.look.srgb; begin(k);
   for (const [p, v] of [[gl.UNPACK_FLIP_Y_WEBGL, 0], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0], [gl.UNPACK_ALIGNMENT, 4], [gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE], [gl.UNPACK_ROW_LENGTH, 0], [gl.UNPACK_SKIP_PIXELS, 0], [gl.UNPACK_SKIP_ROWS, 0], [gl.UNPACK_IMAGE_HEIGHT, 0], [gl.UNPACK_SKIP_IMAGES, 0]]) gl.pixelStorei(p, v);
-  for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.RASTERIZER_DISCARD]) gl.disable(c); gl.colorMask(true, true, true, true); gl.bindVertexArray(k.vao);
   const send = () => { if ('data' in image) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, image.data); else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, image); };
   const pw = shape.startsWith('panels') ? sw / 2 : sw, ph = shape.startsWith('panels') ? sh / 2 : shape === 'page' ? (sw * g.h) / g.w : sh, skip = Math.max(0, Math.round(Math.log2(pw / g.w))), grow = pw < g.w; if (grow ? shape !== 'plain' : pw >> skip !== g.w || ph >> skip !== g.h) throw new Error(`${g.look.name}: ${sw}x${sh} does not fit ${g.w}x${g.h}`);
   const cw = grow ? g.w : pw, ch = grow ? g.h : ph, mode = grow ? 5 : SHAPES.indexOf(shape); if (!mode) { const t = scratch(k, 'mips', cw, ch, srgb, true); send(); store(k, g, t, skip); } else {
@@ -124,7 +145,7 @@ function put(k: Kit, g: Goal, image: Picture, shape: Shape) {
       gl.bindTexture(gl.TEXTURE_2D, raw); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, t); store(k, shape === 'page' ? { ...g, layer: page } : g, t, skip);
     }
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); r.resetState(); k.idle = setTimeout(() => tidy(k), 4000);
+  finish(k);
 }
 /** The scratch texture is bound and holds level 0. */
 function store(k: Kit, g: Goal, from: WebGLTexture, skip: number) {
@@ -144,7 +165,7 @@ function encode(k: Kit, g: Goal, from: WebGLTexture, skip: number) {
 const viaElement = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
 /** Loads a picture for `put`. Pass it to `release` afterwards. */
 export async function picture(url: string): Promise<ImageBitmap | HTMLImageElement> {
-  const r = await fetch(url); if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${url}: ${r.status}`); const b = await r.blob(); if (!viaElement) return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const f = fetch(url); await prepared; const r = await f; if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${url}: ${r.status}`); const b = await r.blob(); if (!viaElement) return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   const u = URL.createObjectURL(b), i = new Image(); await new Promise<void>((ok, no) => { i.onload = () => ok(); i.onerror = () => no(new Error(`${url}: not a picture`)); i.src = u; }); return i;
 }
 export function release(p: ImageBitmap | HTMLImageElement) { if ('close' in p) p.close(); else { const u = p.src; p.removeAttribute('src'); URL.revokeObjectURL(u); } }

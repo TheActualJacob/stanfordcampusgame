@@ -1,4 +1,5 @@
 /** Buildings: streams generated chunks round the focus. See docs/notes/buildings.md. */
+import { sendAway } from '../../core/free';
 import * as THREE from 'three';
 import { CHUNKS } from '../../core/mapdata';
 import { ChunkStreamer, chunkAt, type Chunk } from '../../core/streaming';
@@ -23,10 +24,10 @@ interface Solid { collider: RAPIER.Collider | null; doors: Door[]; windows?: Flo
 
 export function toGeometry(s: SlotMesh): THREE.BufferGeometry {
   const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(s.position, 3)); q.setAttribute('normal', new THREE.BufferAttribute(s.normal, 4, true)); q.setAttribute('uv', new THREE.BufferAttribute(s.uv, 2)); q.setAttribute('color', new THREE.BufferAttribute(s.color, 4, true)); q.setAttribute('aId', new THREE.BufferAttribute(s.aId, 4));
-  if (s.aGrid) q.setAttribute('aGrid', new THREE.BufferAttribute(s.aGrid, 4)); if (s.aWin) q.setAttribute('aWin', new THREE.BufferAttribute(s.aWin, 4, true)); if (s.aOrg) q.setAttribute('aOrg', new THREE.BufferAttribute(s.aOrg, 3)); if (s.aTrim) q.setAttribute('aTrim', new THREE.BufferAttribute(s.aTrim, 4, true)); q.setIndex(new THREE.BufferAttribute(s.position.length / 3 < 65536 ? new Uint16Array(s.index) : s.index, 1)); q.computeBoundingSphere(); return q;
+  if (s.aGrid) q.setAttribute('aGrid', new THREE.BufferAttribute(s.aGrid, 4)); if (s.aWin) q.setAttribute('aWin', new THREE.BufferAttribute(s.aWin, 4, true)); if (s.aOrg) q.setAttribute('aOrg', new THREE.BufferAttribute(s.aOrg, 3)); if (s.aTrim) q.setAttribute('aTrim', new THREE.BufferAttribute(s.aTrim, 4, true)); q.setIndex(new THREE.BufferAttribute(s.position.length / 3 < 65536 ? new Uint16Array(s.index) : s.index, 1)); return sendAway(q);
 }
 /** A mesh that only the shadow pass draws: the main pass finds an empty draw range. */
-const caster = (position: Float32Array, index: Uint32Array): THREE.Mesh => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(position, 3)); q.setIndex(new THREE.BufferAttribute(position.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); q.computeBoundingSphere(); q.setDrawRange(0, 0); const m = new THREE.Mesh(q, UNSEEN); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); return m; };
+const caster = (position: Float32Array, index: Uint32Array): THREE.Mesh => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(position, 3)); q.setIndex(new THREE.BufferAttribute(position.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); sendAway(q); q.setDrawRange(0, 0); const m = new THREE.Mesh(q, UNSEEN); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); return m; };
 const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const distance = (c: Chunk, x: number, z: number) => Math.hypot(Math.max(c.x0 - x, 0, x - c.x1), Math.max(c.z0 - z, 0, z - c.z1));
 

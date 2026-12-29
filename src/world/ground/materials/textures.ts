@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WORLD } from '../../../core/mapdata';
 import type { Game } from '../../../core/types';
-import { SLOTS } from './slots'; import { squeezed, stack } from '../../../core/squeeze';
+import { SLOTS } from './slots'; import { squeezed, stack } from '../../../core/squeeze'; import { sendAwayPixels } from '../../../core/free';
 
 const DIR = 'assets/ground/';
 
@@ -48,6 +48,6 @@ export async function loadTextures(g: Game): Promise<GroundTextures> {
   // the world maps are addressed by (x - x0, z - z0) / size, north at v = 0
   const world = (p: string, plain: number[], srgb: boolean, most?: number, raw?: boolean) => load(p, plain, { srgb, repeat: false, aniso: 4, most, raw, opaque: true }), straw = [142, 127, 99, 255];
   const [albedo, detail, marks, aerial, splat, macro, foliage] = await Promise.all([layers('_c', true, colour), layers('_n', false, fine), load(DIR + 'marks.webp', [0, 0, 0, 255], { aniso: colour, raw: exact, opaque: true }), world('world/ground.webp', straw, true, size === 512 ? 2048 : undefined), world(DIR + 'splat.webp', [0, 0, 0, 255], false, undefined, true), world(DIR + 'macro.webp', straw, true), load(DIR + 'foliage.webp', [128, 100, 70, 0], { srgb: true, repeat: false, aniso: 2 })]);
-  const height = new THREE.DataTexture(g.map.overGrid() as Float32Array<ArrayBuffer> /* the ground above underpasses */, WORLD.n, WORLD.n, THREE.RedFormat, THREE.FloatType); height.needsUpdate = true;
+  const height = new THREE.DataTexture(g.map.overGrid() as Float32Array<ArrayBuffer> /* the ground above underpasses */, WORLD.n, WORLD.n, THREE.RedFormat, THREE.FloatType); height.needsUpdate = true; if (g.map.cuts.length) sendAwayPixels(height); // without underpasses it is the array of the map itself
   return { albedo, detail, noise: noiseTexture(), waves: waveTexture(), marks, aerial, splat, macro, foliage, height };
 }

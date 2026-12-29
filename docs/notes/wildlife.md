@@ -82,8 +82,7 @@ The frame times come from `tools/cost.mjs` and a longer version of it, on a Mac 
 
 - No bobcat and no porch cats: their faces were not good enough.
 - Gulls and robins borrow the sounds of the crow and the finch. The random birds in `src/audio` play as well.
-- `src/gameplay/wildlife.ts` and `hawks()` in `src/gadgets/glider.ts` draw animals of their own. Where they still do, some species appear twice.
-- Squirrels climb trunks, not branches, and may brush a big limb on the way.
+- Squirrels climb trunks, not branches, and their tail may cross a limb.
 - Deer, coyotes and dogs wade through shallow water; none of them swims.
 
 ## Outside this folder
@@ -93,7 +92,7 @@ One line in `src/core/registry.ts`, after props.
 ## Rebuilding the models
 
 ```
-node tools/assets/wildlife/branches.ts        # after the tree models change: where birds sit and squirrels climb
+node tools/assets/wildlife/branches.ts        # after the tree models change: where birds sit, and the true shape of every trunk and big limb
 node tools/assets/wildlife/build.ts [id ...]  # all, or only these; the rest comes from tools/raw/wildlife
 node tools/assets/wildlife/preview.ts out.png '[{"id":"crow","cam":[90,6,1]}]'   # quick look without a browser, no hair
 ```

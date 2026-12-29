@@ -9,6 +9,7 @@ import { reseed } from './kit/arch';
 import { farMaterial, foldPaint, folds, look } from './materials';
 import { setLamps, type Lamp } from './lights';
 import { SITES } from './sites/index';
+import { sendAway } from '../../core/free';
 
 export interface Live { update(dt: number, distance: number): void; dispose?(): void }
 export interface Site {
@@ -31,7 +32,7 @@ const factory: SystemFactory = (g: Game): System => {
   for (const s of SITES) { for (const id of s.replaces ?? []) g.landmarks.replaces.add(id); for (const p of s.places ?? []) if (!g.landmarks.places.some(q => q.id === p.id)) g.landmarks.places.push(p); }
   const root = new THREE.Group(); root.name = 'landmarks2'; const page = typeof document !== 'undefined', states: State[] = SITES.map(site => { const c = Math.cos(site.yaw), s = Math.sin(site.yaw), cx = site.cx ?? 0, cz = site.cz ?? 0; return { site, near: null, far: null, live: null, job: null, x: site.x + cx * c - cz * s, z: site.z + cx * s + cz * c, wanted: false, ready: false }; });
   const run = (site: Site, visual: boolean, lod: 0 | 1) => { const b = new Builder(visual, lod, [site.x, 0, site.z], site.yaw); reseed(7919 + site.id.length * 131); return { b, it: site.build(b, g) }; };
-  const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, st: State) => { const m = new THREE.Mesh(geo, mat); m.position.set(st.x, 0, st.z); m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
+  const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, st: State) => { const m = new THREE.Mesh(sendAway(geo), mat); m.position.set(st.x, 0, st.z); m.matrixAutoUpdate = false; m.updateMatrix(); return m; };
 
   const warmed = new Set<string>(), shape = new Map<string | null, THREE.BufferGeometry>();
   /** Hands the materials of the near models to the shader gate. The far model has the same parts, except for the paints that near models fold into one. */

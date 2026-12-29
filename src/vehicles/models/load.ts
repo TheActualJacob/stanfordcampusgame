@@ -1,6 +1,6 @@
 /** Reads public/assets/vehicles: one packed mesh pool per vehicle plus shared texture layers, joined into a single vertex and index buffer for the whole fleet. */
 import * as THREE from 'three';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { packer, stack } from '../../core/squeeze';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { packer, stack } from '../../core/squeeze'; import { sendAway } from '../../core/free';
 
 export type Vec3 = [number, number, number];
 /** A run of the shared index buffer. */ export type Range = [start: number, count: number];
@@ -34,6 +34,6 @@ export async function loadFleet(ids: string[]): Promise<FleetAssets> {
     const at = idx.map(l => { const r: Range = [i0, l.length]; for (let i = 0; i < l.length; i++) index[i0 + i] = l[i] + v0; i0 += l.length; return r; }), lod = (o: Record<string, number>): Lod => { const l: Lod = Object.fromEntries(Object.entries(o ?? {}).map(([g, i]) => [g, at[i]])), b = l.body, r = l.rims, p = l['body:glass']; if (b) { l.hull = r && r[0] === b[0] + b[1] ? [b[0], b[1] + r[1]] : b; l.all = p && p[0] === l.hull[0] + l.hull[1] ? [b[0], l.hull[1] + p[1]] : l.hull; } return l; };
     vehicles.set(h.id, { id: h.id, near: lod(h.lod.near), mid: lod(h.lod.mid), far: lod(h.lod.far), wheelAt: h.wheelAt, doors: h.doors, flaps: h.flaps && !Array.isArray(h.flaps) ? h.flaps : {}, steer: h.steer, lamps: h.lamps ?? {}, extra: h.extra ?? {} }); v0 += h.count;
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true)); g.setAttribute('aTex', new THREE.BufferAttribute(tex, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aIds', new THREE.BufferAttribute(ids4, 4)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6)); (g as any).userData.small = small0;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true)); g.setAttribute('aTex', new THREE.BufferAttribute(tex, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aIds', new THREE.BufferAttribute(ids4, 4)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6)); (g as any).userData.small = small0; sendAway(g);
   return { geometry: g, small, large, rm, vehicles };
 }

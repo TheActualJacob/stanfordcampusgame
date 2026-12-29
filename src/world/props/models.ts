@@ -1,4 +1,4 @@
-import * as THREE from 'three'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { sendAway } from '../../core/free'; import * as THREE from 'three'; import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 /** Index ranges [first, count] in the shared index buffer. */
 export interface Lod { solid: [number, number]; glass: [number, number]; mesh: [number, number] }
 export interface KindGeo { box: number[]; lods: Lod[] }
@@ -17,5 +17,5 @@ export async function loadPool(url: string): Promise<Pool> {
     for (let i = 0; i < l.c; i++) X[i0 + i] = u[i] + v0; const R = l.r.map(q => [q[0] + i0, q[1]] as [number, number]); v0 += l.n; i0 += l.c; return { solid: R[0], glass: R[1], mesh: R[2] };
   }) };
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(U, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(M, 4)); g.setAttribute('aTone', new THREE.BufferAttribute(T, 4, true));
-  g.setIndex(new THREE.BufferAttribute(X, 1)); g.setDrawRange(0, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); return { geometry: g, kinds, bytes: buf.byteLength };
+  g.setIndex(new THREE.BufferAttribute(X, 1)); g.setDrawRange(0, 0); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); sendAway(g); return { geometry: g, kinds, bytes: buf.byteLength };
 }

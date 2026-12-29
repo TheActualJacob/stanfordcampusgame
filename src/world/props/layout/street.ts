@@ -76,6 +76,8 @@ function lamp(P: Plan, k: string, x: number, z: number, h: number, extra: Partia
 const lampNear = (P: Plan, grid: Map<number, { x: number; z: number }[]>, x: number, z: number, r: number) => { const g = (a: number) => Math.floor(a / 32); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get((g(x) + i + 200) * 1000 + g(z) + j + 200) ?? []) if ((q.x - x) ** 2 + (q.z - z) ** 2 < r * r) return true; void P; return false; };
 
 // ───────────── rows along streets ─────────────
+/** Do houses stand right behind the sidewalk? A street of shops, not a business park with lawns. */
+const lined = (map: Plan['map'], x: number, z: number, r = 11) => { for (const b of map.buildingGrid.query(x - r, z - r, x + r, z + r)) if (!b.part && Math.hypot(Math.max(b.bbox[0] - x, 0, x - b.bbox[2]), Math.max(b.bbox[1] - z, 0, z - b.bbox[3])) < r) return true; return false; };
 const downtown = (z: string) => z === 'retail' || z === 'commercial';
 function* streetRows(P: Plan): Generator<void> {
   const { map } = P, grid = new Map<number, { x: number; z: number }[]>(), mark = (x: number, z: number) => { const k = (Math.floor(x / 32) + 200) * 1000 + Math.floor(z / 32) + 200, a = grid.get(k); a ? a.push({ x, z }) : grid.set(k, [{ x, z }]); }; for (const l of P.lamps) mark(l.x, l.z); for (const [i, b] of P.buckets.entries()) { for (const p of b) if (p.k.startsWith('signal_mast')) mark(p.x, p.z); if (i % 100 === 99) yield; }
@@ -99,7 +101,7 @@ function* streetRows(P: Plan): Generator<void> {
     // downtown pavements
     if (downtown(C.zone) && C.name && C.cls <= Cls.Residential && C.cls >= Cls.Secondary) {
       row(23, 8, i => (i % 2 ? 1 : -1), .75, .5, 8, (x, z, a, s) => { const n = seedAt(x, z), H = toRoad(a, s) + PI; P.take(x, z, 1.1); if (n < .28) P.add({ k: 'bench_metal', x, z, h: H, seed: n }); else if (n < .45) P.add({ k: 'waste_bin', x, z, h: H, seed: n }); else if (n < .62) for (let i = 0; i < 3 + (n * 99 | 0) % 3; i++) P.add({ k: 'news_rack', x: x + Math.cos(a.h) * (i - 1.5) * .5, z: z + Math.sin(a.h) * (i - 1.5) * .5, h: H, seed: seedAt(x, z, i + 1) }); else if (n < .84) rackRow(P, x, z, a.h, 2 + (n * 77 | 0) % 2, n, .7, undefined, 'bike_rack_ring'); else P.add({ k: 'planter_bowl', x, z, h: 0, seed: n }); });
-      row(7.2, 9, () => (seed & 4 ? 1 : -1), .45, .1, 9, (x, z, a, s) => { if (seedAt(x, z) < .8) P.add({ k: 'parking_meter', x, z, h: toRoad(a, s) + PI, seed: seedAt(x, z) }); });
+      row(7.2, 9, () => (seed & 4 ? 1 : -1), .45, .1, 9, (x, z, a, s) => { if (seedAt(x, z) < .8 && lined(map, x, z)) P.add({ k: 'parking_meter', x, z, h: toRoad(a, s) + PI, seed: seedAt(x, z) }); });
     }
     // bin day on some residential streets
     if (C.cls === Cls.Residential && res && C.name && hash(C.name + 'bins') % 5 === 0) row(19, 12, i => (i % 2 ? 1 : -1), -.42, .1, 9, (x, z, a, s) => { const n = seedAt(x, z); if (n > .62) return; for (let i = 0; i < 2 + (n * 50 | 0) % 2; i++) { const j = (seedAt(x, z, i + 3) - .5) * .12; P.add({ k: 'bin_cart', x: x + Math.cos(a.h) * (i - .8) * .78 + j, z: z + Math.sin(a.h) * (i - .8) * .78 + j, h: toRoad(a, s) + j * 3, tint: [0x2b2d30, 0x1f4f87, 0x2f6b38][i], seed: seedAt(x, z, i) }); } }, -1.2);
