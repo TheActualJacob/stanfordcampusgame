@@ -23,7 +23,7 @@ lostDog({ x, z, name?, breed? }): LostDog;
 
 Events: `sighting { kind, name, id, first, pos }` when the player has a good look at an animal, and `dogGreeted { name, breed, lost, pos }`.
 
-Goodwill given here: +1 the first time the player pets a dog or a cat.
+Goodwill given here: +1 the first time the player pets a dog.
 
 **Camera:** every species is a subject with the id `animal:<id>`, its rarity and a hint. The names match the patterns in `src/gameplay/activities/album.ts`.
 
@@ -33,11 +33,11 @@ About one pedestrian in nine has a dog, chosen by a hash of `netId`, so it is th
 
 ## Who lives where
 
-`population.ts` cuts the map into 64 m cells. What a cell holds follows from its ground, trees, roofs, flowers and water, and from its number, so it never changes. `residents.ts` adds water birds, cats, lizards and hares by cell, and herds, soaring birds and roamers for the whole map. `species.ts` has the hours, the reaction to rain, shyness and speeds.
+`population.ts` cuts the map into 64 m cells. What a cell holds follows from its ground, trees, roofs, flowers and water, and from its number, so it never changes. `residents.ts` adds water birds, hummingbirds, butterflies, lizards and hares by cell, and herds, soaring birds and roamers for the whole map. `species.ts` has the hours, the reaction to rain, shyness and speeds.
 
 | Shared by all players | Own on each machine |
 |---|---|
-| Herds, coyotes, bobcat, hawks, vultures, barn owls: place from seed and `g.net.now()`. Dogs on leads: from the owner. | Squirrels, small birds, ducks, hares, cats, lizards: same homes, but each machine moves its own. |
+| Herds, coyotes, hawks, vultures, barn owls: place from seed and `g.net.now()`. Dogs on leads: from the owner. | Squirrels, small birds, ducks, hares, butterflies, lizards: same homes, but each machine moves its own. |
 
 A startled herd moves its home and sends `wildlife.home`. Somebody who joins later sees it at the old place until it is startled again.
 

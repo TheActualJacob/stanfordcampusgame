@@ -54,6 +54,15 @@ Measured on the M5 Pro at `high`, full Retina screen (3024 x 1720), Palm Drive, 
 - `medium` should cost about half of `high`, and `low` about a quarter, through fewer triangles, simpler shaders and shorter distances, not only through resolution. `low` still draws over a million triangles today.
 - To measure: `node tools/perf.mjs --tiers high --place palm --vary "base;no=<your system>;base"`. It stops everybody's browsers while it runs, so use it for a before and an after, not for tuning. In between, count draw calls, triangles, texture reads per pixel and overdraw.
 
+### Never rewrite what this frame already used
+
+Do not change a texture or buffer after something in the same frame has been drawn with it. One list for the shadows that is rewritten for the picture is the usual case. Safari's engine then waits until all earlier drawing is finished: this cost 3 to 5 ms of a 13 ms frame at `high`. Chrome hides the mistake.
+
+- **One per view.** Each shadow cascade and the picture need a list texture of their own. `freshList()` in `src/render/batches.ts` does this for list textures, and does not send a list that has not changed. `THREE.BatchedMesh` gets it automatically.
+- **Before the pass, not in the middle.** Fill lists in `beforeView(scene, (renderer, camera, isShadow) => ...)` from the same file, not in `onBeforeRender` or `onBeforeShadow`. An upload in the middle of a pass is slow on every Apple chip.
+- Data that changes once per frame may be written once, before the first pass.
+- To check: run the page with `tools/webkit/wk.swift`. Safari's engine is the one that shows it.
+
 ## Budgets (high quality, worst view)
 
 | System | Draw calls | Triangles | Download |

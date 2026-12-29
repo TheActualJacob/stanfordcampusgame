@@ -29,7 +29,7 @@ vec3 frMood( vec3 c, float up, float near ) {
 	c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); float k = uEnv[14].x; if ( k <= 0. ) return c;
 	float l = dot( c, vec3( .2126, .7152, .0722 ) ), n = .5 + .5 * near; c = max( mix( vec3( l ), c, 1. + .5 * k ), 0. );
 	vec3 t = mix( mix( vec3( 1.06, .84, 1.02 ), vec3( 1.2, .86, .58 ), n * n ), vec3( .92, .87, 1.2 ), smoothstep( .0, .5, up ) );
-	return c * mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l );
+	c *= mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l ); c.g = max( c.g, .36 * k * c.r ); return c; // orange, never red
 }
 vec3 frHorizon( vec3 dir ) {
 	vec2 s = uEnv[13].xz / max( 1e-4, length( uEnv[13].xz ) ), d = dir.xz / max( 1e-4, length( dir.xz ) ); float c = dot( s, d );

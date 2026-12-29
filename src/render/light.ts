@@ -39,7 +39,7 @@ export class SunAndSky {
     setEnv(E.m0, ...v3(q => (H[0][q] + H[1][q]) / 2 * k), 0); setEnv(E.m1, ...v3(q => (H[0][q] - H[1][q]) / 2 * k), 0);
     // Molecular haze is exaggerated about threefold: the map is 5 km across but should read like the whole valley.
     setEnv(E.rayleigh, 2.3e-5 + 2.2e-5 * mood, 5.0e-5 - .5e-5 * mood, 1.2e-4 - 5.6e-5 * mood, 0); // evenly at sunset: orange light through blue-hungry air comes out olive
-    setEnv(E.haze, 2.4e-5 * m.haze * hazy * (1 + 2.4 * this.golden + 2.6 * mood), 1 / (420 - 250 * mood), base, .985); // low sun: a layer that lies in the valley and sets buildings apart
+    setEnv(E.haze, 2.4e-5 * m.haze * hazy * (1 + 2.4 * this.golden + 1.7 * mood), 1 / (420 - 250 * mood), base, .985); // low sun: a layer that lies in the valley and sets buildings apart
     setEnv(E.mood, mood, this.mood, Math.min(1, .05 / Math.max(.02, luma(this.sky))), (1 - smooth(-.05, .012, mu)) * (1 - m.grey) * smooth(-.24, -.14, mu)); // x: colours of the sky, y: the same whatever the weather, w: ground air in shadow, z: what a lamp adds to the ground compared with full night
     setEnv(E.ground, m.fog, 1 / m.fogTop, base, 0); const fl = (q: number) => (this.sky[q] * 1.05 + up * c[q] * .3) / Math.PI; setEnv(E.groundCol, fl(0), fl(1), fl(2), .8 * m.sun);
   }

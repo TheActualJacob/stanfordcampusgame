@@ -33,7 +33,7 @@ export function generateChunk(src: GroundSource, c: ChunkBounds, lod: Lod = 0, p
   const { map, net } = src, detail = lod === 0, size = c.x1 - c.x0, shapes = chunkShapes(net, c.x0, c.z0, c.x1, c.z1, detail);
   // where an underpass runs through, a second painter lays the ground above it
   const plans = detail ? cutsIn(map, c.x0, c.z0, c.x1, c.z1) : [], two = plans.length > 0, isLow = (q: Chain) => q.low, isUp = (q: Chain) => !q.low;
-  const p = new Painter(map, net, shapes, c.x0, c.z0, LOD_CELL[lod], size, detail, two ? { up: false, low: chunkShapes(net, c.x0, c.z0, c.x1, c.z1, detail, false, isLow), sky: (x, z) => skyAt(plans, x, z) } : undefined), up = two ? new Painter(map, net, chunkShapes(net, c.x0, c.z0, c.x1, c.z1, detail, false, isUp), c.x0, c.z0, LOD_CELL[lod], size, detail, { up: true, open: plans.flatMap(q => q.open) }, p.out) : null;
+  const p = new Painter(map, net, shapes, c.x0, c.z0, LOD_CELL[lod], size, detail, two ? { up: false, low: chunkShapes(net, c.x0, c.z0, c.x1, c.z1, detail, false, isLow), floor: plans.flatMap(q => q.quads.filter(r => r.road).map(r => r.shape)), sky: (x, z) => skyAt(plans, x, z) } : undefined), up = two ? new Painter(map, net, chunkShapes(net, c.x0, c.z0, c.x1, c.z1, detail, false, isUp), c.x0, c.z0, LOD_CELL[lod], size, detail, { up: true, open: plans.flatMap(q => q.open) }, p.out) : null;
   if (part !== 'structures') { p.run(); up?.run(); }
   if (detail && part !== 'structures') {
     const m = roadMarks(net, map, c, up ? isUp : undefined); if (up) { p.within = 1; up.within = 2; } for (const q of [...m.road, ...m.lots]) { p.drape(q.p, PAINT_LIFT, L.paint, q.tint); up?.drape(q.p, PAINT_LIFT, L.paint, q.tint); }

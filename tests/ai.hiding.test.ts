@@ -27,7 +27,8 @@ describe('hiding in plain sight', () => {
   }, 30000);
 
   it('visitors on a tour walk, stop, listen, and take somebody more along', async () => {
-    const t = await boot(PLACES.quad, 11), { g } = t, { tours } = t.ai.people;
+    // outside the Quad: without the landmarks its gates are solid walls here, and the guide would stand in front of one
+    const t = await boot([150, 40, 0], 11), { g } = t, { tours } = t.ai.people;
     expect(await live(t, 60, () => tours.list.length > 0)).toBe(true);
     const tour = tours.list[0], start = tour.guide.c.pos.clone(), size = tour.visitors.length;
     let talked = false, most = 0;

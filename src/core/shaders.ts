@@ -41,6 +41,9 @@ export class ShaderGate {
   }
   /** Builds the materials of something that is not in the scene yet, as they will be drawn in the main pass. Call it from init(). */
   warm(o: THREE.Object3D, scene: THREE.Scene = this.scene) { this.queue.push({ o, scene }); }
+  private like_ = new Set<string>();
+  /** Hands over a whole family of materials once, drawn like `template`: surfaces of other districts are then ready before anybody gets there. */
+  warmLike(family: string, template: THREE.Mesh, mats: Iterable<THREE.Material>) { if (!this.enabled || this.like_.has(family)) return; this.like_.add(family); for (const q of mats) if (q) { const m = new THREE.Mesh(template.geometry, q); m.name = `${family}:${q.name}`; m.receiveShadow = template.receiveShadow; m.castShadow = template.castShadow; this.warm(m); } }
   /** Hands over everything that is in the scene but not in view yet: hidden pools, other levels of detail, things behind the camera. */
   warmScene() { const seen = new Set<THREE.Material>(), P = (this.r as any).properties; this.scene.traverse(o => { const m = (o as THREE.Mesh).material; if (!m || !((o as any).isMesh || (o as any).isPoints || (o as any).isLine || (o as any).isSprite)) return; for (const q of Array.isArray(m) ? m : [m]) { if (seen.has(q)) continue; seen.add(q); if (P.get(q).currentProgram === undefined) { this.warm(o); break; } } }); }
   /** Starts building everything handed over so far. `target` is what the main scene is drawn into, because the output format is part of a program. */

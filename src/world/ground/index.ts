@@ -45,7 +45,7 @@ const factory: SystemFactory = g => {
     if (headless || !looks) return null; const group = new THREE.Group(); group.position.set(c.x0, 0, c.z0); group.userData.curbs = c.curbs;
     const coarse = c.lod === 1; for (const m of coarse ? mergeDry(c.meshes) : c.meshes) {
       const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(m.normal, 4, true)); if (m.uv.length) b.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); b.setAttribute('color', new THREE.BufferAttribute(m.color, 4, true)); b.setIndex(new THREE.BufferAttribute(m.index, 1)); b.computeBoundingSphere(); for (const a of [...Object.values(b.attributes), b.index!] as THREE.BufferAttribute[]) a.onUpload(release);
-      const mesh = new THREE.Mesh(b, coarse && m.layer !== 'water' ? looks.distant : looks.materials[m.layer]); mesh.renderOrder = coarse ? 2 : 1; /* after the opaque world, so that ground behind trees and walls is not shaded */ mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; mesh.name = m.layer;
+      const mesh = new THREE.Mesh(b, coarse && m.layer !== 'water' ? looks.distant : looks.materials[m.layer]); mesh.renderOrder = coarse ? 2 : 1; /* after the opaque world, so that ground behind trees and walls is not shaded */ mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; mesh.name = m.layer; if (!coarse && m.uv.length) (g as any).shaders?.warmLike('ground', mesh, Object.values(looks.materials));
       // under the grass; the flag keeps N8AO from drawing it a second time
       if (m.layer === 'paint' || m.layer === 'water') { mesh.renderOrder = -2; mesh.userData.treatAsOpaque = true; }
       group.add(mesh);

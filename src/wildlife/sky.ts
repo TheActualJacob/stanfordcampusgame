@@ -10,7 +10,7 @@ export class Soarer extends Critter {
   begin() { this.state = 'soar'; this.live(0); this.anim.reset(); }
   /** The k-th place it circles at: a real thermal if there is one, inside the ring where gliders climb too. */
   private round(k: number): Turn {
-    const s = this.seed, R = this.group.r, L = this.lifts, d = h1(s, 77) < .5 ? 1 : -1, lo = 34 + 26 * h1(s, k * 5 + 4), t = L.length ? L[Math.floor(h1(s, k * 5) * L.length)] : null; if (t) return { x: t.x, z: t.z, r: Math.min(38, t.r * (.42 + .25 * h1(s, k * 5 + 2))), d, a: h1(s, k * 5 + 3) * TAU, lo, hi: Math.max(lo + 15, t.top * (.4 + .35 * h1(s, k * 5 + 9))) };
+    const s = this.seed, R = this.group.r, L = this.lifts, d = h1(s, 77) < .5 ? 1 : -1, lo = 34 + 26 * h1(s, k * 5 + 4), t = L.length ? L[Math.floor(h1(s, k * 5) * L.length)] : null; if (t) return { x: t.x, z: t.z, r: Math.min(38, t.r * (.42 + .25 * h1(s, k * 5 + 2))), d, a: h1(s, k * 5 + 3) * TAU, lo, hi: Math.min(118, Math.max(lo + 15, t.top * (.4 + .35 * h1(s, k * 5 + 9)))) };
     const a = h1(s, k * 5) * TAU, q = Math.sqrt(h1(s, k * 5 + 1)) * R; return { x: this.group.x + Math.cos(a) * q, z: this.group.z + Math.sin(a) * q, r: this.low ? 9 + 8 * h1(s, k * 5 + 2) : 19 + 17 * h1(s, k * 5 + 2), d, a: h1(s, k * 5 + 3) * TAU, lo, hi: 62 + 46 * h1(s, k * 5 + 9) };
   }
   /** Place at a moment: most of each period on a circle, the rest gliding across to the next. */
