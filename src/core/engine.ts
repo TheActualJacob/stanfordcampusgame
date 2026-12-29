@@ -9,7 +9,10 @@ import type { Game, GameState, System, Settings } from './types';
 export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, label: string) => void): Promise<Game> {
   const params = new URLSearchParams(location.search), g = {} as Game, save = new Save(); g.params = params; g.save = save;
   g.settings = { ...DEFAULT_SETTINGS, ...save.get<Partial<Settings>>('settings', {}) } as Settings; const q = params.get('q'); if (q) g.settings.quality = q as any;
-  g.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); g.renderer.setSize(innerWidth, innerHeight, false); g.renderer.shadowMap.enabled = g.settings.shadows; g.renderer.shadowMap.type = THREE.PCFSoftShadowMap; g.renderer.info.autoReset = false;
+  g.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  // `flat` varyings: on Metal the default (last vertex) makes the browser rewrite index buffers for every such draw and keep the copies. In Safari that took 5 GB.
+  { const gl = g.renderer.getContext(), e: any = gl.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }
+  g.renderer.setSize(innerWidth, innerHeight, false); g.renderer.shadowMap.enabled = g.settings.shadows; g.renderer.shadowMap.type = THREE.PCFSoftShadowMap; g.renderer.info.autoReset = false;
   g.scene = new THREE.Scene(); g.camera = new THREE.PerspectiveCamera(g.settings.fov, innerWidth / innerHeight, .2, 7000); g.scene.add(g.camera);
   g.events = new EventBus(); g.input = new Input(canvas); g.assets = new Assets(); g.assets.maxAniso = Math.min(8, g.renderer.capabilities.getMaxAnisotropy()); g.focus = new THREE.Vector3(); g.time = { dt: 0, now: 0, frame: 0, alpha: 0, scale: 1 }; g.state = 'boot'; g.systems = new Map();
   g.setState = (s: GameState) => { if (s === g.state) return; const from = g.state; g.state = s; g.events.emit('state', { from, to: s }); };
