@@ -23,8 +23,9 @@ export class Shops {
     for (const f of this.pickFood()) { this.snackSpots.push(f); sites.add({ id: f.id, at: f.at, spot: () => places.nearFoot(f.at.x, f.at.z), r: 3, label: `${f.name}: food`, use: () => this.food(f.name), blip: { icon: 'food', label: f.name }, blipWithin: 700 }); }
   }
   /** About two dozen real cafes, spread out so there is always one nearby. */
-  private pickFood() { const all = this.kit.g.map.pois.filter(p => /^(cafe|fast_food|ice_cream)$/.test(p.kind) && this.kit.g.map.inWorld(p.x, p.z, 60)), r = rng('snacks'), out: { id: string; name: string; at: XZ }[] = [], order = all.map(p => ({ p, k: r() + (Math.hypot(p.x, p.z) > 1100 ? 1 : 0) })).sort((a, b) => a.k - b.k); for (const { p } of order) if (out.length < 26 && out.every(q => dist(q.at, p) > 170) && !this.sites.crowded(this.kit.places.nearFoot(p.x, p.z), 8)) out.push({ id: 'food:' + out.length, name: p.name.replace(/[\u200b\u200e]/g, '').replace(/ \(.*\)/, ''), at: { x: p.x, z: p.z } }); return out; }
+  private pickFood() { const all = this.kit.g.map.pois.filter(p => /^(cafe|fast_food|ice_cream)$/.test(p.kind) && this.kit.g.map.inWorld(p.x, p.z, 60)), r = rng('snacks'), out: { id: string; name: string; at: XZ }[] = [], order = all.map(p => ({ p, k: r() + (Math.hypot(p.x, p.z) > 1100 ? 1 : 0) })).sort((a, b) => a.k - b.k); for (const { p } of order) if (out.length < 26 && out.every(q => dist(q.at, p) > 170) && this.clear(this.kit.places.nearFoot(p.x, p.z))) out.push({ id: 'food:' + out.length, name: p.name.replace(/[\u200b\u200e]/g, '').replace(/ \(.*\)/, ''), at: { x: p.x, z: p.z } }); return out; }
 
+  private clear(p: XZ) { return !this.sites.crowded(p, 8) && this.kit.places.feet.every(f => dist(f, p) >= 8); }
   private bill(price: number, what: string): boolean { const { g } = this.kit; if (g.economy.spend(price, what)) { g.audio.play('purchase'); return true; } g.ui.notify(`You need ${money(price - g.economy.cash)} more`, { icon: 'cash' }); return false; }
 
   // ── vehicles ──

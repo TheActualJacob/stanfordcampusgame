@@ -1,6 +1,7 @@
+/** GP_AI=1 runs every suite with the real traffic and campus safety from src/ai instead of the fake. */
 /** Test kit for gameplay: fake UI and campus safety, and a bot that plays any mission by following the engine's step hints. */
 import * as THREE from 'three'; import { headless, type Headless } from './harness';
-import vehicles from '../src/vehicles/index'; import characters from '../src/characters/index'; import player from '../src/player/index'; import gameplay, { type Gameplay } from '../src/gameplay/index';
+import ai from '../src/ai/index'; import vehicles from '../src/vehicles/index'; import characters from '../src/characters/index'; import player from '../src/player/index'; import gameplay, { type Gameplay } from '../src/gameplay/index';
 import { MASK } from '../src/core/mapdata'; import type { Blip, Game, MenuItem, SystemFactory, Vehicle } from '../src/core/types'; import { posOf } from '../src/gameplay/engine/scene'; import { dist, headingTo, type XZ } from '../src/gameplay/places';
 
 export interface FakeUi { blips: Map<string, Blip>; stats: Map<string, any>; objective: string | null; objectives: string[]; big: string[]; notes: string[]; said: string[]; menus: { title: string; items: MenuItem[]; close(): void }[]; asked: string[][]; answer: (prompt: string, options: string[]) => number; faded: number; hudOn: boolean; boxed: boolean; apps: any[] }
@@ -19,7 +20,7 @@ export interface Rig extends Headless { /** live prompts added by scripts */ pro
 export async function rig(o: { at?: [number, number, number?]; save?: any; systems?: SystemFactory[]; before?: (g: Game) => void } = {}): Promise<Rig> {
   const ui: FakeUi = { blips: new Map(), stats: new Map(), objective: null, objectives: [], big: [], notes: [], said: [], menus: [], asked: [], answer: () => 0, faded: 0, hudOn: true, boxed: false, apps: [] };
   const seed: SystemFactory = g => { if (o.save) g.save.set('gameplay', o.save); o.before?.(g); return { id: 'seed' }; };
-  const t = await headless([seed, vehicles, characters, player, wantedFactory, uiFactory(ui), ...(o.systems ?? []), gameplay], { at: o.at ?? [585, 420] }), gp = (t.g.systems.get('gameplay') as any).gp as Gameplay, g = t.g;
+  const t = await headless([seed, vehicles, characters, player, wantedFactory, ...(process.env.GP_AI ? [ai] : []), uiFactory(ui), ...(o.systems ?? []), gameplay], { at: o.at ?? [585, 420] }), gp = (t.g.systems.get('gameplay') as any).gp as Gameplay, g = t.g;
   const prompts = new Set<unknown>(), add = g.interact.add.bind(g.interact); g.interact.add = q => { const off = add(q); if (q.priority === 5) prompts.add(q); return () => { prompts.delete(q); off(); }; };
   const settle = () => new Promise<void>(r => setImmediate(r)), tp = (p: XZ) => { const v = g.player.vehicle, pos = new THREE.Vector3(p.x, g.map.height(p.x, p.z) + 0.15, p.z); if (v) { const e = g.map.nearestEdge(p.x, p.z, MASK.drive), a = !/bicycle|bike|scooter|skateboard|motorcycle/.test(v.spec.cls) && e && e.dist < 6 ? e.heading : v.heading; v.teleport(pos, a); v.vel.set(0, 0, 0); } else g.player.char.teleport(pos); g.focus.copy(pos); };
   return { ...t, prompts, ui, gp, tp, async play(s, each) { let n = 0; for (; n < s; n += 0.05) { t.run(0.05); await settle(); if (each?.()) break; } return n; } };
@@ -57,7 +58,7 @@ export async function sabotage(t: Rig, reason: string, limit = 700): Promise<boo
 /** What a finished script must not leave behind. */
 export async function leaks(t: Rig): Promise<string[]> {
   const { g, ui, gp } = t, bad: string[] = []; await t.play(0.2); if (gp.engine.run) bad.push('still running'); for (const id of ui.blips.keys()) if (/^gp:\d+$/.test(id)) bad.push('blip ' + id); if (ui.stats.size) bad.push('stats ' + [...ui.stats.keys()]); if (ui.objective) bad.push('objective ' + ui.objective); if (!ui.hudOn || ui.boxed) bad.push('letterbox'); if (g.player.locked) bad.push('locked'); if (t.prompts.size) bad.push('prompts ' + t.prompts.size);
-  if (g.player.vehicle) await g.characters.alight(g.player.char, { instant: true }); t.tp({ x: -2000, z: 1700 }); await t.play(2); if (g.vehicles.all.size) bad.push('vehicles ' + [...g.vehicles.all].map(v => v.spec.id + ':' + v.data.mission)); const others = [...g.characters.all].filter(c => c !== g.player.char); if (others.length) bad.push('people ' + others.map(c => c.name)); return bad;
+  if (g.player.vehicle) await g.characters.alight(g.player.char, { instant: true }); t.tp({ x: -2000, z: 1700 }); await t.play(2); const world = !!process.env.GP_AI, cars = [...g.vehicles.all].filter(v => !world || v.role === 'mission' || v.role === 'player'); if (cars.length) bad.push('vehicles ' + cars.map(v => v.spec.id + ':' + v.data.mission)); const others = [...g.characters.all].filter(c => c !== g.player.char && !(world && (c.kind !== 'npc' || cars.length === 0 && c.vehicle))); if (others.length) bad.push('people ' + others.map(c => c.name)); return bad;
 }
 /** Plays the active mission to its end. Returns true if it passed. */
 export async function finish(t: Rig, limit = 900): Promise<boolean> { const b = bot(t), n = t.log.missionEnd?.length ?? 0; await t.play(limit, () => { b(); return (t.log.missionEnd?.length ?? 0) > n; }); const e = t.log.missionEnd?.[n]; return !!e?.passed; }

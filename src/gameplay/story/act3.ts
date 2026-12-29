@@ -33,7 +33,7 @@ export const act3 = (P: Places): ScriptDef[] => [
       }),
       stage('Keep up', async m => {
         const s = P.road('knoll'), cart = m.car('cart', 'utility', m.kerb), lead = m.car('lead', 'utility', P.nearRoad(s.x + Math.cos(s.heading) * 12, s.z + Math.sin(s.heading) * 12), { color: 0x175e54 }), fen = m.person('fen', CAST.fen, P.foot('knoll')); m.vital(cart); m.vital(lead, 'You wrecked Fen. In front of the trees'); await m.seat(fen, lead, 0); await m.enter(cart, 'Get in the spare cart');
-        await m.follow(lead, { route: [P.road('roble'), P.road('elliott'), P.road('golf'), P.road('redBarn')], speed: 9.5, text: 'Follow Fen', reason: 'Fen finished the story without you', lines: [
+        await m.follow(lead, { route: [P.road('elliott'), P.road('redBarn')], speed: 11, text: 'Follow Fen', reason: 'Fen finished the story without you', lines: [
           ['Fen', 'Thirty-one years ago a young professor gave a very good lecture to an empty hall. Clerical error. Best teaching of their life.'], ['Fen', 'Next term they posted the notes on the door and went outside instead. The class did better. So they kept doing it.'], ['Fen', 'Nobody checked. This place will notice a missing teaspoon before it notices a missing professor.'], ['Fen', 'By then they had started pruning things. One tree. Then you see the next tree.'], ['Fen', 'They kept the chair. You never give up a chair here. Someone will put a gate on it.'] ] });
       }),
       stage('The chair', async m => {

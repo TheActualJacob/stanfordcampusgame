@@ -50,6 +50,14 @@ export class Places {
   nearFoot(x: number, z: number): Spot { return this.memo(`nf:${x.toFixed(1)},${z.toFixed(1)}`, () => this.search(x, z, MASK.all, this.all, 1, () => 0)); }
   /** Nearest open lane position; heading follows traffic, on the right-hand side. */
   nearRoad(x: number, z: number): Spot { return this.memo(`nr:${x.toFixed(1)},${z.toFixed(1)}`, () => this.search(x, z, MASK.drive, this.drive, 2.4, e => (e.oneway ? 0 : Math.max(1.2, e.w / 4)))); }
+  /** Every named standing spot. The story uses these, so nothing else may put a prompt on them. */
+  get feet(): Spot[] { return (Object.keys(PLACES) as PlaceId[]).map(id => this.foot(id)); }
+  /** A spot at or near `p` that is at least `gap` from everything in `taken`. Needed because the closest prompt wins the button. */
+  apart(p: XZ, taken: readonly XZ[], gap: number, road = false): Spot {
+    const near = (x: number, z: number) => (road ? this.nearRoad(x, z) : this.nearFoot(x, z)), ok = (q: XZ) => taken.every(t => dist(t, q) >= gap), first = near(p.x, p.z); if (ok(first)) return first;
+    for (let r = gap; r < gap * 9; r += gap * 0.6) for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + r, q = near(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r); if (ok(q)) return q; }
+    return first;
+  }
   /** True if a point is on the network everyone can reach. */
   onNetwork(p: XZ, mask: number = MASK.all, r = 12): boolean { const c = mask === MASK.drive ? this.drive : this.all; return !!this.map.nearestEdge(p.x, p.z, mask, r, e => c.of[e.a] === c.main); }
 

@@ -15,7 +15,7 @@ const CLASSES: Record<Kind, VehicleClass[]> = { cart: ['cart'], street: ['compac
 const LOAN: Record<Kind, string> = { cart: 'golfcart', street: 'compact', fast: 'ev', bike: 'bicycle' }, FIELD: Record<Kind, string[]> = { cart: ['golfcart', 'utility', 'golfcart'], street: ['compact', 'sedan', 'suv', 'pickup'], fast: ['sports', 'ev', 'motorcycle', 'sports'], bike: [] };
 const NAMES = ['Kip', 'The TA', 'Section Leader', 'Unpaid Intern', 'Brisket', 'Dean of Cones', 'Two Majors', 'Gwen from Parking'];
 export const RACES: RaceDef[] = [
-  { id: 'r-lawn', name: 'Lawn Enforcement', blurb: 'Golf carts round the dorms. The rules are on a napkin', kind: 'cart', stops: ['stern', 'wilbur', 'mirrielees', 'evgr', 'gsb', 'hoover'], loop: true, purse: 300, pace: 10.4, needs: ['s02'] },
+  { id: 'r-lawn', name: 'Lawn Enforcement', blurb: 'Golf carts round the dorms. The rules are on a napkin', kind: 'cart', stops: ['stern', 'wilbur', 'mirrielees', 'gsb'], loop: true, purse: 300, pace: 10.4, needs: ['s02'] },
   { id: 'r-loop', name: 'The Loop', blurb: 'All the way round campus, the wrong way to spend a study break', kind: 'street', stops: ['oval', 'gates', 'roble', 'knoll', 'hq', 'wilbur', 'evPub', 'maples'], loop: true, purse: 900, pace: 16, needs: ['s04'] },
   { id: 'r-row', name: 'Row Your Boat', blurb: 'Up the Row and round the lake that is not there', kind: 'street', stops: ['tresidder', 'rowTop', 'knoll', 'elliott', 'roble'], loop: true, purse: 1200, pace: 15.5, needs: ['s06'] },
   { id: 'r-palm', name: 'Palm Drive Dash', blurb: 'Out to the train and back before it leaves', kind: 'fast', stops: ['oval', 'mausoleum', 'caltrain', 'townCountry', 'stadium', 'visitor'], loop: true, purse: 2400, pace: 20, needs: ['s08'] },

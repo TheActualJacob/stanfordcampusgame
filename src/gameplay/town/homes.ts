@@ -5,6 +5,7 @@ import { COOP_SHARE, PROPERTIES, type Property } from '../economy/property';
 import type { Kit } from '../engine/scene';
 import type { MissionEngine } from '../engine/missions';
 import type { Sites } from '../sites';
+import type { Spot } from '../places';
 import type { Garage } from './garage';
 
 export class Homes {
@@ -12,8 +13,9 @@ export class Homes {
     for (const p of PROPERTIES) sites.add({ id: 'prop:' + p.id, at: kit.places.raw(p.place), spot: () => this.door(p), r: 3.4, priority: 2, label: () => (this.owns(p) ? (p.kind === 'home' ? `${p.name}: go in` : `${p.name}: check the books`) : `${p.name}: for sale, ${money(p.price)}`), use: () => this.open(p), blip: { icon: p.kind === 'home' ? 'home' : 'venture', label: p.name } });
   }
   owns(p: Property) { return this.kit.state.d.owned.includes('home:' + p.id); }
-  /** Beside the main spot, so a home never shares a prompt with a mission giver. */
-  door(p: Property) { const s = this.kit.places.foot(p.place); return this.kit.places.nearFoot(s.x - Math.sin(s.heading) * 9, s.z + Math.cos(s.heading) * 9); }
+  /** Beside the main spot, so a home never shares a prompt with a mission. */
+  door(p: Property) { let d = this.doors.get(p.id); if (!d) this.doors.set(p.id, (d = this.kit.places.apart(this.kit.places.foot(p.place), this.kit.places.feet, 8))); return d; }
+  private doors = new Map<string, Spot>();
   /** What everything owned pays per in-game day. */
   get perDay() { return PROPERTIES.filter(p => this.owns(p)).reduce((s, p) => s + p.perDay, 0) + (this.kit.state.d.owned.includes('income:coop') ? COOP_SHARE : 0); }
   update(dt: number) { const d = this.kit.state.d, period = TUNE.day / TUNE.payoutsPerDay; d.incomeClock += dt; if (d.incomeClock < period) return; d.incomeClock -= period; const n = Math.round(this.perDay / TUNE.payoutsPerDay); this.kit.state.touch(); if (n > 0) { this.kit.g.economy.add(n, 'Rent and takings'); this.kit.g.ui.notify(`Rent and takings: ${money(n)}`, { icon: 'cash' }); } }

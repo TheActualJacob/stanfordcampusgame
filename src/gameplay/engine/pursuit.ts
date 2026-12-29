@@ -31,10 +31,13 @@ export class Mission extends Steps {
     lost(); off(); bar.done(); for (const f of evs) f(); run.d.stop();
   }
 
+  /** A kerb about `d` metres from `s`, on whichever side the player is not. */
+  away(s: XZ, d: number) { let best = this.places.nearRoad(s.x, s.z), bd = -1; for (let i = 0; i < 8; i++) { const q = this.places.nearRoad(s.x + Math.cos(i * Math.PI / 4) * d, s.z + Math.sin(i * Math.PI / 4) * d), e = dist(q, this.me); if (e > bd && e < d * 2.2) { bd = e; best = q; } } return best; }
+
   /** Follow at a distance without being noticed, until the target finishes its route. */
   async tail(v: Vehicle, o: { route: XZ[]; speed: number; text: string; near?: number; far?: number; lines?: readonly Line[]; spotted?: string; lost?: string }): Promise<void> {
-    this.objective(o.text); const near = o.near ?? 16, far = o.far ?? 130, bar = this.meter('tail', 'Suspicion'), off = this.blip(v, { icon: 'target', color: '#b83a4b' }); let sus = 0, away = 0, end = false; const run = this.circuit(v, o.route, o.speed, { onEnd: () => { end = true; } });
-    const g1 = this.guard('spotted', o.spotted ?? 'They noticed you', dt => { const d = dist(this.me, v.pos), horn = this.ride?.controls.horn && d < 60; sus = clamp01(sus + (d < near ? dt * 0.3 : -dt * 0.09) + (horn ? dt * 0.5 : 0)); bar.set(`${Math.round(sus * 100)}%`, sus, sus > 0.6); return sus >= 1; }, v);
+    this.objective(o.text); const near = o.near ?? 16, far = o.far ?? 130, bar = this.meter('tail', 'Suspicion'), off = this.blip(v, { icon: 'target', color: '#b83a4b' }); let sus = 0, away = 0, end = false, off0 = false; const from = { x: v.pos.x, z: v.pos.z }, run = this.circuit(v, o.route, o.speed, { onEnd: () => { end = true; } });
+    const g1 = this.guard('spotted', o.spotted ?? 'They noticed you', dt => { const d = dist(this.me, v.pos), horn = this.ride?.controls.horn && d < 60; off0 ||= dist(v.pos, from) > 25 || d > near * 2; sus = clamp01(sus + (d < near && off0 ? dt * 0.3 : -dt * 0.09) + (horn ? dt * 0.5 : 0)); bar.set(`${Math.round(sus * 100)}%`, sus, sus > 0.6); return sus >= 1; }, v);
     const g2 = this.guard('lost', o.lost ?? 'You lost them', dt => { const d = dist(this.me, v.pos); away = d > far ? away + dt : 0; if (away > 1) this.nudge('Too far back. Close the gap'); else this.nudge(null); run.pace(d > far * 0.75 ? o.speed * 0.6 : o.speed); return away > 14; }, v);
     if (o.lines) this.banter(o.lines); this.hint = { kind: 'tail', target: v, near, far }; await this.until(() => end); g1(); g2(); off(); bar.done(); this.nudge(null);
   }

@@ -14,7 +14,7 @@ import { Litter } from './engine/litter';
 import { MissionEngine } from './engine/missions';
 import { pickLook, type Kit } from './engine/scene';
 import { installPhone } from './phone';
-import { Places } from './places';
+import { Places, type XZ } from './places';
 import { Respawn } from './respawn';
 import { Sites } from './sites';
 import { State } from './state';
@@ -30,11 +30,13 @@ import { Tracker } from './tracker';
 export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
-  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, look: who => pickLook(g, who) }; let daily: Daily | null = null;
+  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), look: who => pickLook(g, who) }; let daily: Daily | null = null;
   g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
   const engine = new MissionEngine(kit); g.missions = engine;
-  const sites = new Sites(g), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g); daily = new Daily(kit);
+  const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g); daily = new Daily(kit);
   engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), bikeRecovery(kit), finds.hop(), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
+  // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
+  const taken: XZ[] = [...places.feet, ...sites.points()]; for (const d of engine.defs.values()) if (d.kind !== 'story') { const spot = places.apart(d.at(), taken, 13, d.kind !== 'activity' && !d.id.startsWith('t-')); taken.push(spot); d.at = () => spot; }
   const respawn = new Respawn(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1;
 
   // A new game opens with the first mission. A saved one starts at the last home. Dev URLs start wherever they say.

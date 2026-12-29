@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Character, Vehicle } from '../../core/types';
 import { angDiff, dist, headingTo, type XZ } from '../places';
+import { routeLength } from '../routes';
 import { posOf, Scene, type Line, type Target } from './scene';
 
 export type By = 'any' | 'foot' | 'vehicle' | Vehicle;
@@ -28,6 +29,8 @@ export class Steps extends Scene {
   /** The script fails if the player stays out of any vehicle this long. */
   stayOn(seconds: number, reason = 'You got out and stayed out') { let t = 0; return this.guard('left', reason, dt => { t = this.ride ? 0 : t + dt; return t > seconds; }); }
   /** Countdown on screen. Pauses during cutscenes. */
+  /** A fair time limit from the real roads: metres through the stops in this order at an average `pace` (m/s), plus slack. */
+  allow(stops: XZ[], pace: number, slack: number): number { let n = 0, at: XZ = this.me; for (const s of stops) { n += routeLength(this.g.map, at, s); at = s; } return Math.ceil((n / pace + slack) / 10) * 10; }
   clock(seconds: number, reason = 'Out of time', label = 'Time'): Clock {
     const m = this.meter('clock', label), c = { left: seconds, total: seconds } as Clock, off = this.guard('timer', reason, dt => { if (!this.inScene) c.left -= dt; m.set(clockText(c.left), Math.max(0, c.left / c.total), c.left < 15); return c.left <= 0; }, c);
     c.add = s => { c.left += s; }; c.stop = () => { off(); m.done(); }; return c;

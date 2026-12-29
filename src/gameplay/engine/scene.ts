@@ -10,7 +10,8 @@ import { Driver, Walker, type Dest, type DriveOpts } from './driver';
 import { Script } from './script';
 
 /** What scripts need from the rest of the gameplay system. */
-export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
 export interface Person { name: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
 export type Target = XZ | Vehicle | Character | (() => XZ);
 /** [speaker, line]. Speaker 'you' is the player. */
@@ -77,7 +78,7 @@ export class Scene extends Script {
     const moving = typeof target === 'function' || 'pos' in target, stop = moving ? this.every(() => { const q = posOf(target); if (Math.abs(q.x - x) + Math.abs(q.z - z) > 0.4) { x = q.x; z = q.z; b.update({ pos: { x, z } }); } }) : null;
     return this.own(() => { stop?.(); b.remove(); });
   }
-  prompt(pos: THREE.Vector3, r: number, label: string | (() => string | null), use: () => void, when: 'foot' | 'vehicle' | 'any' = 'foot'): () => void { this.check(); return this.own(this.g.interact.add({ pos, r, label, use: () => { if (this.live) use(); }, when, priority: 5 })); }
+  prompt(pos: THREE.Vector3, r: number, label: string | (() => string | null), use: () => void, when: 'foot' | 'vehicle' | 'any' = 'foot'): () => void { this.check(); const ask: Ask = { pos, r, label }, off = this.g.interact.add({ pos, r, label, use: () => { if (this.live) use(); }, when, priority: 5 }); this.kit.asks.add(ask); return this.own(() => { this.kit.asks.delete(ask); off(); }); }
   /** A counter or bar that disappears with the script. */
   meter(id: string, label: string): { set(value: string, bar?: number, warn?: boolean): void; done(): void } {
     this.check(); const key = 'gp:' + id; let last = ''; const done = this.own(() => this.g.ui.stat(key, null));
