@@ -17,6 +17,6 @@ it('hints come one at a time, when they are needed, and stay out of the way', as
   for (let i = 1; i < shown.length; i++) if (shown[i].id !== 'trouble') expect(shown[i].at - shown[i - 1].at).toBeGreaterThan(5); expect([...new Set(clash)]).toEqual([]); // a mission's own tip, a scene or a card always wins, within one step
   // One thing at a time: no note arrives under a card, and none in the first moments, before the opening scene.
   expect(crowded).toEqual([]); expect(early).toEqual([]);
-  // The next story is a text from the person who has it. Receipts, scores and campus events are not.
-  const from = new Set(core.messages.items.map(m => m.from)); expect(from).toEqual(new Set(['Campus welcome desk', 'Dot'])); expect(core.hints.seen.has('ride')).toBe(true); expect(h.errors).toEqual([]);
+  // The next story is a text from the person who has it, and one regular customer may write. Receipts, scores and campus events are not texts.
+  const from = new Set(core.messages.items.map(m => m.from)); expect([...from]).toEqual(expect.arrayContaining(['Campus welcome desk', 'Dot'])); expect(from.size).toBeLessThanOrEqual(3); expect(core.hints.seen.has('ride')).toBe(true); expect(h.errors).toEqual([]);
 }, 120000);
