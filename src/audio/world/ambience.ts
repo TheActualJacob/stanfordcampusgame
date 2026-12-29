@@ -21,7 +21,9 @@ export function birdRate(tod: number, trees: number, weather: string): number { 
 const DAY_BIRDS: [string, number][] = [['bird.finch', 5], ['bird.chickadee', 4], ['bird.junco', 3], ['bird.dove', 2.5], ['bird.jay', 2], ['bird.crow', 1.6], ['bird.woodpecker', .8]];
 export function pickBird(tod: number, u: number): string { if (tod < 5 || tod > 20) return 'bird.owl'; const sum = DAY_BIRDS.reduce((a, b) => a + b[1], 0); let x = u * sum; for (const [id, w] of DAY_BIRDS) if ((x -= w) <= 0) return id; return DAY_BIRDS[0][0]; }
 
-/** Tree positions in 32 m cells, built once. */
+/** Points along polylines, at most `step` metres apart, as separate x and z lists. */
+export function samples(lines: ArrayLike<number>[], step: number): [number[], number[]] { const xs: number[] = [], zs: number[] = []; for (const l of lines) for (let i = 0; i + 3 < l.length; i += 2) { const dx = l[i + 2] - l[i], dz = l[i + 3] - l[i + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / step)); for (let k = 0; k < n; k++) { xs.push(l[i] + (dx * k) / n); zs.push(l[i + 1] + (dz * k) / n); } } return [xs, zs]; }
+/** Fixed points (trees, stream banks) in 32 m cells, built once. */
 class Trees {
   private cells = new Map<number, number[]>(); constructor(private x: ArrayLike<number>, private z: ArrayLike<number>) { for (let i = 0; i < x.length; i++) { const k = this.key(x[i] / 32, z[i] / 32), c = this.cells.get(k); if (c) c.push(i); else this.cells.set(k, [i]); } }
   private key(a: number, b: number) { return (Math.floor(a) + 4096) * 8192 + Math.floor(b) + 4096; }
@@ -33,13 +35,12 @@ const EVERY = { train: [420, 900], plane: [200, 480], dog: [70, 220], squirrel: 
 const roll = (k: Rare) => EVERY[k][0] + Math.random() * (EVERY[k][1] - EVERY[k][0]);
 
 export class Ambience {
-  private beds = new Map<Bed, { h: Handle; v: number }>(); private trees: Trees; private around: number[] = []; private p = new THREE.Vector3(); private tick = 0; private next: Record<Rare, number>; private rail: Float32Array[]; private crowd: { h: Handle; pos: THREE.Vector3; v: number } | null = null; private blower: { h: Handle; left: number } | null = null; private sprinkler: { h: Handle; pos: THREE.Vector3 } | null = null; private s: Surroundings = { tod: 12, night: 0, weather: 'clear', wind: 2, trees: 0, road: 200, inside: false, roof: false, height: 0, speed: 0 };
+  private beds = new Map<Bed, { h: Handle; v: number }>(); private trees: Trees; private banks: Trees; private stream: { h: Handle; pos: THREE.Vector3 } | null = null; private around: number[] = []; private spare: number[] = []; private p = new THREE.Vector3(); private tick = 0; private next: Record<Rare, number>; private rail: Float32Array[]; private crowd: { h: Handle; pos: THREE.Vector3; v: number } | null = null; private blower: { h: Handle; left: number } | null = null; private sprinkler: { h: Handle; pos: THREE.Vector3 } | null = null; private s: Surroundings = { tod: 12, night: 0, weather: 'clear', wind: 2, trees: 0, road: 200, inside: false, roof: false, height: 0, speed: 0 };
   constructor(private g: Game, private st: Stage) {
     const { map } = g, t = map.trees as unknown as { x: ArrayLike<number>; z: ArrayLike<number> } | undefined; this.trees = new Trees(t?.x ?? [], t?.z ?? []); this.rail = map.lines.filter(l => l.kind === 'rail').map(l => l.pts);
     this.next = { train: 60 + Math.random() * 400, plane: 40 + Math.random() * 200, dog: roll('dog'), squirrel: roll('squirrel'), thunder: 20, blower: 60 + Math.random() * 200 };
     for (const a of map.areas) if (a.kind === 'fountain') st.play('amb.fountain', { pos: this.ground((a.bbox[0] + a.bbox[2]) / 2, (a.bbox[1] + a.bbox[3]) / 2, .6), volume: Math.min(1, .55 + (a.bbox[2] - a.bbox[0]) / 30) });
-    // A few points along each stream are enough; far ones cost nothing.
-    for (const l of map.lines) if (l.kind === 'stream') { let run = 1e9; for (let i = 0; i < l.pts.length; i += 2) { if (i) run += Math.hypot(l.pts[i] - l.pts[i - 2], l.pts[i + 1] - l.pts[i - 1]); if (run > 90) { run = 0; st.play('amb.stream', { pos: this.ground(l.pts[i], l.pts[i + 1], .3), volume: .7 }); } } }
+    this.banks = new Trees(...samples(map.lines.filter(l => l.kind === 'stream' && !l.tunnel).map(l => l.pts), 6));
   }
   private ground(x: number, z: number, up: number) { let y = 0; try { y = this.g.ground.height(x, z); } catch { /* not ready */ } return new THREE.Vector3(x, (Number.isFinite(y) ? y : 0) + up, z); }
   /** Looks at the world a few times a second and steers the beds. */
@@ -54,6 +55,9 @@ export class Ambience {
   private look(x: number, y: number, z: number) {
     const { g, s } = this, w = g.env.uniforms.uWind.value, v = g.player.vehicle; s.tod = g.env.tod; s.night = g.env.night; s.weather = g.env.weather; s.wind = Number.isFinite(w?.x) ? Math.hypot(w.x, w.z) : 2; s.inside = !!g.interiors.current; s.roof = this.st.probe.kind === 'tunnel' || this.st.probe.kind === 'room'; s.trees = this.trees.near(x, z, this.around).length; s.speed = v ? Math.abs(v.speed) : 0;
     let h = 0; try { h = y - g.ground.height(x, z); } catch { /* not ready */ } s.height = Number.isFinite(h) ? Math.max(0, h) : 0; const e = g.map.nearestEdge(x, z, MASK.drive, 150); s.road = e ? Math.hypot(e.x - x, e.z - z) : 200;
+    // One stream loop that slides along to the nearest water.
+    let bd = 1e9, bi = -1; for (const i of this.banks.near(x, z, this.spare)) { this.banks.at(i, this.p); const d = (this.p.x - x) ** 2 + (this.p.z - z) ** 2; if (d < bd) { bd = d; bi = i; } }
+    if (bi >= 0 && !s.inside) { this.banks.at(bi, this.p); const q = this.ground(this.p.x, this.p.z, .3); if (this.stream) this.stream.pos.lerp(q, this.stream.pos.distanceToSquared(q) > 1600 ? 1 : .35); else this.stream = { h: this.st.play('amb.stream', { pos: q }), pos: q }; } else if (this.stream) { this.stream.h.stop(1); this.stream = null; }
     // Sprinklers on lawns before breakfast.
     const early = s.tod > 4.6 && s.tod < 6.6 && s.weather !== 'rain' && !s.inside; if (early && !this.sprinkler) { const a = Math.random() * 6.28, px = x + Math.cos(a) * 18, pz = z + Math.sin(a) * 18; let ok = false; try { ok = g.ground.surfaceAt(px, pz) === 'grass'; } catch { /* not ready */ } if (ok) { const pos = this.ground(px, pz, .2); this.sprinkler = { h: this.st.play('amb.sprinkler', { pos }), pos }; } } else if (this.sprinkler && (!early || Math.hypot(this.sprinkler.pos.x - x, this.sprinkler.pos.z - z) > 60)) { this.sprinkler.h.stop(1); this.sprinkler = null; }
   }

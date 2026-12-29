@@ -5,10 +5,12 @@ import { P, VehicleVoice } from '../src/audio/vehicles/dsp'; import { PROFILES, 
 
 const SR = 48000;
 function render(id: string, seconds: number, set: (p: Float32Array, t: number) => void, seed = 3) { const v = new VehicleVoice(id, SR, seed), n = Math.floor((seconds * SR) / 128), out = new Float32Array(n * 128), b = new Float32Array(128); for (let i = 0; i < n; i++) { v.params[P.On] = 1; set(v.params, (i * 128) / SR); v.process(b, 128); out.set(b, i * 128); } return out; }
+/** CPU cost in ms per second of audio: the best of eight quarter-second runs, so other work on the machine does not count. */
+function cost(id: string) { let best = Infinity; for (let i = 0; i < 8; i++) { const t = performance.now(); render(id, .25, drive(.8, 1, 20)); best = Math.min(best, (performance.now() - t) * 4); } return best; }
 const drive = (r: number, l: number, s: number) => (p: Float32Array) => { p[P.Rpm] = r; p[P.Load] = l; p[P.Speed] = s; };
 describe('engine model', () => {
   for (const id of Object.keys(PROFILES)) it(`${id}: clean, louder under load, cheap`, () => {
-    const k = /bicycle|ebike|scooter|skateboard|cart/.test(id) ? .35 : 1, t = performance.now(), full = render(id, 2, drive(.8, 1, 25 * k)), ms = performance.now() - t, idle = render(id, 2, drive(0, 0, 0)), s = stats(full.subarray(SR / 2), SR); expect(s.nan).toBe(0); expect(s.peak).toBeLessThan(.95); expect(s.peak).toBeGreaterThan(.02); expect(Math.abs(s.dc)).toBeLessThan(.01); expect(ms / 2).toBeLessThan(80);
+    const k = /bicycle|ebike|scooter|skateboard|cart/.test(id) ? .35 : 1, full = render(id, 2, drive(.8, 1, 25 * k)), idle = render(id, 2, drive(0, 0, 0)), s = stats(full.subarray(SR / 2), SR); expect(s.nan).toBe(0); expect(s.peak).toBeLessThan(.95); expect(s.peak).toBeGreaterThan(.02); expect(Math.abs(s.dc)).toBeLessThan(.01); expect(cost(id)).toBeLessThan(80);
     const a = lufs([full.subarray(SR / 2)], SR), b = lufs([idle.subarray(SR / 2)], SR); expect(a).toBeGreaterThan(b + 4); expect(a).toBeLessThan(-12);
   });
   it('survives a rough ride: every parameter swept, damaged, wet, sliding', () => { for (const id of Object.keys(PROFILES)) { const s = stats(render(id, 3, (p, t) => { p[P.Rpm] = .5 + .5 * Math.sin(t * 5); p[P.Load] = +(Math.sin(t * 9) > 0); p[P.Speed] = 40 * Math.abs(Math.sin(t * 2)); p[P.Slip] = Math.abs(Math.sin(t * 4)); p[P.Paved] = +(Math.sin(t * 3) > 0); p[P.Rough] = Math.abs(Math.cos(t)); p[P.Wet] = t / 3; p[P.Damage] = t / 3; p[P.Pitch] = 1 + .3 * Math.sin(t * 7); p[P.Wind] = 1; }), SR); expect(s.nan, id).toBe(0); expect(s.peak, id).toBeLessThanOrEqual(1); } });
