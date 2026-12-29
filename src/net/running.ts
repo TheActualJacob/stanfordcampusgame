@@ -45,7 +45,7 @@ export class Running {
     session.onReady = id => this.ready(id); session.onGone = (id, why) => this.gone(id, why);
     this.entities.onDestroyed = (e, ref) => { const handed = this.ownership.handOver(e, e.kind === 'v' ? (ref as never) : null); this.sender.forget(e, !handed); };
     this.entities.onOwner = (e, previous) => { if (previous === selfId) this.sender.forget(e, false); };
-    this.ownership.again = (id, e) => this.sender.again(id, e); this.ownership.announce = e => this.sender.forget(e, false); this.ownership.knows = (id, e) => this.sender.knows(id, e);
+    this.ownership.again = (id, e) => this.sender.again(id, e); this.sender.unannounced = (id, e) => this.ownership.deleted(e, id); this.ownership.announce = e => this.sender.forget(e, false); this.ownership.knows = (id, e) => this.sender.knows(id, e);
   }
 
   // ───────────── peers ─────────────

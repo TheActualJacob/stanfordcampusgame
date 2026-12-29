@@ -20,6 +20,7 @@ const REST = { speed: .08, move: .03, turn: .9999 };
 
 export class Sender {
   private sources = new Map<Entity, Source>(); private peers = new Map<string, Peer>(); private tickCount = 0; private w = new BitWriter(); private ops = new BitWriter(); private state = new BitWriter();
+  /** An entity is gone that this peer may know from its previous owner only. */ unannounced: (id: string, e: Entity) => void = () => {};
   constructor(private c: Context) {}
 
   /** Start from nothing for this peer (new, or its connection restarted). */
@@ -31,7 +32,11 @@ export class Sender {
 
   /** We no longer own it. With `destroyed` the peers delete it, otherwise its new owner takes over from here. */
   forget(e: Entity, destroyed: boolean) {
-    for (const [id, p] of this.peers) { const v = p.views.get(e); if (!v) continue; p.views.delete(e); if (destroyed) { writeRemove(this.begin(), v.handle); this.c.send(id, this.ops.finish()); } }
+    for (const [id, p] of this.peers) {
+      const v = p.views.get(e);
+      if (v) { p.views.delete(e); if (destroyed) { writeRemove(this.begin(), v.handle); this.c.send(id, this.ops.finish()); } }
+      else if (destroyed && e.epoch > 0) this.unannounced(id, e); // it changed hands before: they may show the previous owner's copy
+    }
     this.sources.delete(e);
   }
   private begin() { return this.ops.reset().uint(Msg.Entities, 8); }

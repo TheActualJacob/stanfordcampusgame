@@ -58,7 +58,10 @@ export class Actions {
     const c = asCharacter(e); if (c.dead) return;
     if (m.k === 'knock') { if (c.down || c.vehicle || now - (this.knockedAt.get(c) ?? -1e9) < 1500) return; c.knock(new THREE.Vector3().fromArray(m.v).clampLength(0, 25)); }
     // Being run over is noticed on both sides; count it once.
-    else if (m.k === 'hurt' && now - (this.crashedAt.get(c) ?? -1e9) > 1200 && b.hurt.take(m.a, now)) c.hurt(m.a, attacker);
+    else if (m.k === 'hurt' && now - (this.crashedAt.get(c) ?? -1e9) > 1200 && b.hurt.take(m.a, now)) {
+      // Blacking out costs our player money and the current mission, which nobody else may decide: a peer's message never lands the final blow.
+      const a = c === this.c.me ? Math.min(m.a, c.health - 1) : m.a; if (a > 0) c.hurt(a, attacker);
+    }
   }
   slow() { const now = this.c.now(); for (const m of [this.knockedAt, this.crashedAt]) for (const [k, t] of m) if (now - t > 5000) m.delete(k); for (const [k, t] of this.sent) if (now - t > 5000) this.sent.delete(k); }
   removePeer(id: string) { this.budgets.delete(id); }

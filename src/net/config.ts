@@ -22,7 +22,7 @@ export const LINK = {
 
 export const SESSION = {
   /** join() gives up after this long without a host answering. */
-  joinTimeout: 25_000,
+  joinTimeout: 20_000,
   /** The k-th candidate waits k times this before taking over as host. */
   electionStep: 2500,
   /** An unresponsive (sleeping) host keeps the role this long. */
@@ -85,4 +85,4 @@ export const OWNERSHIP = {
 } as const;
 
 /** Inbound entity limits, so a hostile peer cannot fill memory. */
-export const LIMITS = { entitiesPerPeer: 200, remoteEntities: 600, chatPer10s: 8, appMessagesPerSecond: 40, appMessageBytes: 12_000, hurtPerSecond: 90 } as const;
+export const LIMITS = { entitiesPerPeer: 200, remoteEntities: 600, chatPer10s: 8, appMessagesPerSecond: 40, appMessageBytes: 12_000, hurtPerSecond: 40 } as const;

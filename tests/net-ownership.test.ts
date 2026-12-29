@@ -74,3 +74,8 @@ it('two halves of a split game merge again under one host', async () => {
 it('a car deleted by its owner far away goes on living next to whoever stands there', async () => {
   const p = await party(2, { conditions: BAD_NETWORK }), [a, b] = p.peers, car = a.g.vehicles.spawn('sedan', { x: -60, z: -350 }, 0), npc = a.g.characters.spawn({ kind: 'npc', pos: { x: -61, z: -352 } }) as Character; await p.run(1); await a.g.player.teleport(-62, -120); await p.run(.5); a.g.vehicles.remove(car); a.g.characters.remove(npc); await p.run(1); expect(owners(p, car)).toEqual(['P1']); expect(p.census().get(npc.netId)).toBeUndefined(); expect(b.g.vehicles.all.size).toBe(1); expect(problems(p)).toEqual([]);
 });
+
+it('something adopted and deleted right away does not stay behind on a third screen', async () => {
+  const p = await party(3, { conditions: BAD_NETWORK }), [a, b, c] = p.peers, cars = Array.from({ length: 5 }, (_, i) => a.g.vehicles.spawn('sedan', { x: -95 + i * 6, z: -350 }, 0, { role: 'traffic' })); await p.run(1.5); a.g.net.leave(); p.peers.shift(); const mine = () => cars.map(v => twin(b, v)).filter(v => v && !v.remote);
+  await p.run(3, () => mine().length === 5); expect(mine().length).toBe(5); for (const v of mine()) b.g.vehicles.remove(v!); await p.run(1); for (const v of cars) expect(twin(c, v)).toBeUndefined(); expect(problems(p)).toEqual([]);
+});
