@@ -59,7 +59,7 @@ const CALL: Line[][] = [
 /** Up the forecourt of the auditorium and back, twenty steps behind him. */
 export async function onFoot(m: Mission): Promise<void> {
   const { g } = m, P = m.places, end = P.road('memhall'), me = g.player.char, { ride, van, tripp, free } = await cars(m, () => end); if (m.ride) await m.leave('He is parking. Get out, quietly'); await m.unseat(tripp); const way = FORECOURT; tripp.play('phone', { hold: true });
-  for (const [i, p] of way.flatMap((q, k) => m.around(q, 3, 1.5, 6, 'by' + k)).entries()) { const b = m.person('by' + i, { name: 'Passer-by', seed: 'plaza' + i }, { ...p, heading: i * 2.1 }); b.play((['phone', 'talk', 'idleLook', 'study'] as const)[i % 4], { hold: true }); }
+  for (const [i, p] of way.flatMap((q, k) => m.around(q, 3, 1.5, 6, 'by' + k)).entries()) { const b = m.person('by' + i, { name: 'Passer-by', seed: 'plaza' + i }, { ...p, heading: i * 2.1 }); b.play((['phone', 'talk', 'idleLook', 'drink'] as const)[i % 4], { hold: true }); }
   const pick = await m.choose('Juno: "He has had that hoodie in his mirror for ten minutes. There is a box of lost property on the back seat."', WEAR), was = me.look, visitors: Character[] = []; m.data.wear = pick;
   const flag = pick === 0 ? m.prop('flag', m.me) : null; flag?.hold(me);
   if (pick === 0) { for (let i = 0; i < 5; i++) visitors.push(m.person('guest' + i, { name: 'Visitor', seed: 'guest' + i, tags: ['tourist'] }, { x: m.me.x - 1.5 - i * 0.7, z: m.me.z + (i % 2 ? 1.2 : -1.2) })); } else { me.setLook(pick === 1 ? 'gardener-green' : 'teal-windbreaker'); m.own(() => { if (me.look === 'gardener-green' || me.look === 'teal-windbreaker') me.setLook(was); }); }
