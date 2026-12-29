@@ -2,14 +2,14 @@ import type { AreaKind } from '../../../core/mapdata';
 import type { Surface } from '../../../core/types';
 
 /** Material slots. One mesh per slot and chunk; `materials.ts` maps each to one material. */
-export const LAYERS = ['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel', 'asphalt', 'concrete', 'paver', 'court', 'paint', 'water', 'metal', 'wood'] as const;
+export const LAYERS = ['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel', 'asphalt', 'concrete', 'paver', 'court', 'paint', 'water', 'metal', 'wood', 'curb'] as const;
 export type Layer = (typeof LAYERS)[number];
 export const L = Object.fromEntries(LAYERS.map((n, i) => [n, i])) as Record<Layer, number>;
 export const LAYER_COUNT = LAYERS.length;
 
 /** What gameplay sees for each slot. */
 export const LAYER_SURFACE: Record<Layer, Surface> = {
-  terrain: 'grass', lawn: 'grass', turf: 'turf', soil: 'dirt', sand: 'sand', gravel: 'gravel', asphalt: 'asphalt', concrete: 'concrete', paver: 'brick', court: 'concrete', paint: 'asphalt', water: 'water', metal: 'metal', wood: 'wood',
+  terrain: 'grass', lawn: 'grass', turf: 'turf', soil: 'dirt', sand: 'sand', gravel: 'gravel', asphalt: 'asphalt', concrete: 'concrete', paver: 'brick', court: 'concrete', paint: 'asphalt', water: 'water', metal: 'metal', wood: 'wood', curb: 'concrete',
 };
 
 /** OSM surface tag → slot. */

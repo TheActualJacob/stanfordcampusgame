@@ -12,9 +12,9 @@ import { Recipes } from './recipes';
 import { Debris, Sticky } from './solids';
 
 /** Default size of a burst, and how far away it is still worth drawing. */
-const COUNT: Record<FxKind, number> = { dust: 6, smoke: 6, tireSmoke: 4, sparks: 14, fire: 6, steam: 6, splash: 20, glass: 14, debris: 10, leaves: 10, confetti: 60, foam: 10, water: 16, stars: 6, explosion: 1, paint: 16, money: 14 }, RANGE: Partial<Record<FxKind, number>> = { explosion: 900, smoke: 420, fire: 420, tireSmoke: 220, dust: 220, water: 200, splash: 160, confetti: 160 };
+const COUNT: Record<FxKind, number> = { dust: 6, smoke: 6, tireSmoke: 4, sparks: 14, fire: 6, steam: 6, splash: 20, glass: 14, debris: 10, leaves: 10, confetti: 60, foam: 10, water: 16, stars: 6, explosion: 1, paint: 16, money: 14 }, RANGE: Partial<Record<FxKind, number>> = { explosion: 420, smoke: 420, fire: 420, tireSmoke: 220, dust: 220, water: 200, splash: 160, confetti: 160 };
 const RATE: Partial<Record<FxKind, number>> = { fire: 18, smoke: 8, steam: 9, water: 42, foam: 34, dust: 10 }, DENSITY: Record<Quality, number> = { low: .45, medium: .7, high: 1, ultra: 1.25 };
-interface Emitter { kind: FxKind; pos: THREE.Vector3; dir: THREE.Vector3; rate: number; scale: number; color: number | undefined; acc: number; last: THREE.Vector3; aimed: boolean; glow: HeldGlow | null; dead: boolean; stop(): void }
+interface Emitter { kind: FxKind; pos: THREE.Vector3; dir: THREE.Vector3; rate: number; scale: number; color: number | undefined; acc: number; last: THREE.Vector3; aimed: boolean; glow: HeldGlow | null; dead: boolean; /** game time when it ends by itself */ until: number; born: number; /** fire only: somebody is close */ shy: boolean; look: number; stop(): void }
 
 const factory: SystemFactory = g => {
   const uNow = { value: 0 }, uBlow = { value: new THREE.Vector3() }, u = { uNow, uBlow }, depth = new SceneDepth(), group = new THREE.Group(); group.name = 'fx';
@@ -26,17 +26,19 @@ const factory: SystemFactory = g => {
   const glows = new Glows(g, glowMaterial(depth)), debris = new Debris(g), marks = new Marks(g, uNow), sticky = new Sticky(uNow); glows.mesh.renderOrder = 5; group.add(marks.skids, marks.decals, debris.mesh, sticky.mesh, glows.mesh, ...meshes);
   for (const m of [glows.mesh, ...meshes]) m.onBeforeRender = (r, _s, cam) => depth.capture(r as THREE.WebGLRenderer, cam, g.time.frame);
   const recipes = new Recipes(g, { smoke, water, spark, card, debris, glow: glows }, uNow), ambient = new Ambient(g, recipes), emitters: Emitter[] = [], eye = new THREE.Vector3(), look = new THREE.Vector3(), at = new THREE.Vector3(), ok = (p: THREE.Vector3) => Number.isFinite(p.x + p.y + p.z); let trauma = 0;
+  /** Flames never burn next to anybody: with a person within 4 m they turn to steam (docs/PLAY.md, rule 5). */
+  const people = (p: THREE.Vector3) => { for (const c of g.characters.all) if (Math.abs(c.pos.x - p.x) < 4 && Math.abs(c.pos.z - p.z) < 4 && !c.dead) return true; return false; };
   const far = (p: THREE.Vector3) => { const c = g.camera.position, f = g.focus; return Math.min(Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z), Math.hypot(p.x - f.x, p.z - f.z)); };
 
   const api: FxApi = {
     get trauma() { return trauma; },
-    burst(kind, pos, o = {}) { if (!ok(pos)) return; const d = far(pos); if (d > (RANGE[kind] ?? 110)) return; const n = o.count ?? COUNT[kind]; recipes.emit(kind, pos, o.dir ?? null, d > 70 && kind !== 'explosion' ? n * .5 : n, Math.min(4, o.scale ?? 1), o.color, false); if (kind === 'explosion') api.shake(Math.min(1, .75 * (o.scale ?? 1)), pos); },
+    burst(kind, pos, o = {}) { if (!ok(pos)) return; const d = far(pos); if (d > (RANGE[kind] ?? 110)) return; const n = o.count ?? COUNT[kind]; recipes.emit(kind, pos, o.dir ?? null, d > 70 && kind !== 'explosion' ? n * .5 : n, Math.min(4, o.scale ?? 1), o.color, false); if (kind === 'explosion') { api.shake(Math.min(.4, .3 * (o.scale ?? 1)), pos); const e = api.emitter(kind, pos, { rate: 64, scale: Math.min(2, o.scale ?? 1), color: o.color }) as Emitter; e.until = g.time.now + 1.7; } },
     emitter(kind, pos, o = {}) {
-      const e: Emitter = { kind, pos: pos.clone(), dir: o.dir?.clone() ?? new THREE.Vector3(), rate: o.rate ?? RATE[kind] ?? 10, scale: o.scale ?? 1, color: o.color, acc: Math.random(), last: pos.clone(), aimed: !!o.dir, glow: null, dead: false, stop() { this.dead = true; if (this.glow) { this.glow.held = false; this.glow.t = 0; this.glow.life = .4; this.glow = null; } } };
+      const e: Emitter = { kind, pos: pos.clone(), dir: o.dir?.clone() ?? new THREE.Vector3(), rate: o.rate ?? RATE[kind] ?? 10, scale: o.scale ?? 1, color: o.color, acc: Math.random(), last: pos.clone(), aimed: !!o.dir, glow: null, dead: false, until: Infinity, born: g.time.now, shy: false, look: 0, stop() { this.dead = true; if (this.glow) { this.glow.held = false; this.glow.t = 0; this.glow.life = .4; this.glow = null; } } };
       if (kind === 'water' && !o.dir) e.dir.set(0, 9, 0); if (kind === 'fire') e.glow = glows.hold(pos, 0xff7424, 8 * e.scale, .42); emitters.push(e); return e;
     },
     skid(key, p, n, w, k) { if (ok(p) && k > 0) marks.skid(key, p, n, w, Math.min(1, k)); },
-    decal(kind, p, n, size, color) { if (ok(p) && far(p) < 180) marks.decal(kind, p, n, size, color); },
+    decal(kind, p, n, size, color) { if (!ok(p) || far(p) > 180) return; if (kind === 'scorch') marks.decal('puddle', p, n, size * .85, color); /* nothing burns here: what used to scorch now leaves a wet patch */ else marks.decal(kind, p, n, size, color); },
     shake(k, p) { if (!(k > 0)) return; if (p) { const d = far(p); k *= Math.max(0, 1 - d / (18 + k * 60)); } trauma = Math.min(1, trauma + k); },
     stick(o) { if (ok(o.pos) && far(o.pos) < 140) sticky.add(o.kind, o.pos, o.normal, o.size, o.color, o.life ?? 14, o.to ?? null); },
     flash(p, color, r, k, s) { glows.add(p, color, r, k, s); }, air(p, v, s = 1) { if (Number.isFinite(p.x + p.y + p.z)) recipes.air(p, v, s); },
@@ -46,12 +48,14 @@ const factory: SystemFactory = g => {
 
   return {
     id: 'fx',
+    /** Hidden until used, so their programs are built behind the loading screen instead of at the first skid or splash. */
+    init() { (g as { shaders?: { warm(o: THREE.Object3D): void } }).shaders?.warm(group); },
     start() { g.events.on('vehicleRemove', v => sticky.shed(v.object)); },
     update(dt) {
       uNow.value = g.time.now; recipes.density = DENSITY[g.settings.quality] ?? 1; trauma = Math.max(0, trauma - dt * 1.35); const w = g.env.uniforms.uWind.value; uBlow.value.set(w.x, 0, w.z).multiplyScalar(1.1); const l = uBlow.value.length(); if (l > 5) uBlow.value.multiplyScalar(5 / l); if (dt <= 0) return; ambient.update(dt);
       for (let i = emitters.length - 1; i >= 0; i--) {
-        const e = emitters[i]; if (e.dead) { emitters[i] = emitters[emitters.length - 1]; emitters.pop(); continue; } if (e.glow) { e.glow.x = e.pos.x; e.glow.y = e.pos.y + .5; e.glow.z = e.pos.z; } const d = far(e.pos); if (d > (RANGE[e.kind] ?? 110)) { e.last.copy(e.pos); continue; }
-        e.acc += e.rate * dt * recipes.density * (d > 80 ? .5 : 1); const n = Math.min(12, e.acc | 0); if (n) { e.acc -= n; for (let k = 0; k < n; k++) { at.lerpVectors(e.last, e.pos, (k + 1) / n); recipes.emit(e.kind, at, e.aimed || e.dir.lengthSq() > 0 ? e.dir : null, 1, e.scale, e.color, true); } e.last.copy(e.pos); } if (e.acc > 2) e.acc = 0;
+        const e = emitters[i]; if (e.until < g.time.now) e.dead = true; if (e.kind === 'explosion') e.dir.y = Math.max(.2, 1 - .75 * (g.time.now - e.born) / 1.7); if (e.kind === 'fire' && (e.look -= dt) <= 0) { e.look = .4; e.shy = people(e.pos); if (e.glow) e.glow.k = e.shy ? 0 : .42; } if (e.dead) { emitters[i] = emitters[emitters.length - 1]; emitters.pop(); continue; } if (e.glow) { e.glow.x = e.pos.x; e.glow.y = e.pos.y + .5; e.glow.z = e.pos.z; } const d = far(e.pos); if (d > (RANGE[e.kind] ?? 110)) { e.last.copy(e.pos); continue; }
+        e.acc += e.rate * dt * recipes.density * (d > 80 ? .5 : 1); const n = Math.min(12, e.acc | 0); if (n) { e.acc -= n; for (let k = 0; k < n; k++) { at.lerpVectors(e.last, e.pos, (k + 1) / n); recipes.emit(e.shy ? 'steam' : e.kind, at, e.aimed || e.dir.lengthSq() > 0 ? e.dir : null, 1, e.scale, e.color, true); } e.last.copy(e.pos); } if (e.acc > 2) e.acc = 0;
       }
     },
     late(dt) {

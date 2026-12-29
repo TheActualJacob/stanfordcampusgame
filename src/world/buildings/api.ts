@@ -7,6 +7,7 @@ export interface BuildingsApi {
   /** Windows of loaded chunks within r: x, y, z, outward heading, width, height, kind per entry. */ windowsNear(x: number, z: number, r: number): number[][];
   /** Colliders within r of the point are in place. */ ready(x: number, z: number, r?: number): boolean;
   /** Height of the roof top above sea level, or null if this system does not draw the building. */ roofTop(id: string): number | null;
-  stats(): { near: number; mid: number; far: number; solid: number; nearTris: number; midTris: number; farTris: number; drawCalls: number; nearRadius: number; pending: number };
+  /** Triangles and draw calls of what shows now; near counts quarters of chunks, castTris what those draw into the shadow maps instead of their own. */
+  stats(): { near: number; mid: number; far: number; solid: number; nearTris: number; castTris: number; midTris: number; farTris: number; drawCalls: number; nearRadius: number; pending: number };
 }
 declare module '../../core/types' { interface Game { buildings?: BuildingsApi } }

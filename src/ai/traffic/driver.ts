@@ -7,6 +7,8 @@ import { maskOf, type Mode } from '../road/graph';
 import type { Claim, Junction } from '../road/junctions';
 import { LanePath, type Gate, type RouteSource, type Zebra } from '../road/path';
 import type { Route } from '../road/router';
+import { bodyGap, wallGap } from './feelers';
+import { WayOut, type Spot } from './offroad';
 import { Pilot } from './pilot';
 
 export interface Style {
@@ -44,6 +46,10 @@ export class RoadDriver {
   turning = 0;
   /** Sideways shift applied to dodge something, metres to the right. */
   nudge = 0;
+  /** Angle between the path and the way we face, 0 to π. */
+  private skew = 0;
+  /** Off the road with walls between us and it: drive these hops first. */
+  private trail: Spot[] | null = null; private search: WayOut | null = null; private hopBy = 0; private walled = 0; private trapped = 0; private searched = -1e9;
   private nudgeTo = 0; private hint = 1; private accel = 0; private offTrack = 0; private claims: { j: Junction; c: Claim; g: Gate }[] = []; private jam = 1e9; private backs = 0; private seg = { x: 0, z: 0 };
 
   constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly mode: Mode, public style: Style, route: RouteSource) {
@@ -52,7 +58,7 @@ export class RoadDriver {
     this.pilot = new Pilot(v);
     RoadDriver.of.set(v, this);
   }
-  dispose() { this.releaseAll(); if (RoadDriver.of.get(this.v) === this) { RoadDriver.of.delete(this.v); if (!this.v.remote && this.ctx.g.vehicles.all.has(this.v)) this.pilot.release(); } }
+  dispose() { this.search?.end(); this.releaseAll(); if (RoadDriver.of.get(this.v) === this) { RoadDriver.of.delete(this.v); if (!this.v.remote && this.ctx.g.vehicles.all.has(this.v)) this.pilot.release(); } }
 
   /** Begin at arc length s of directed edge d. */
   start(d: number, s: number, lane: number) {
@@ -71,6 +77,8 @@ export class RoadDriver {
     this.path.endAt = { d: list[list.length - 1], s: r.s1 };
     this.path.reset(list[0], r.s0, this.laneAt(list[0]), { next: () => (++i < list.length ? list[i] : -1) });
     this.start(list[0], r.s0, this.laneAt(list[0]));
+    this.path.sample(this.s, this.hint, 0, spot);
+    if (Math.abs(wrap(spot.h - this.v.heading)) > 1.2) this.turning = 12;
   }
   /** Lane of d whose centre is closest to the vehicle. */
   laneAt(d: number): number {
@@ -79,6 +87,8 @@ export class RoadDriver {
     for (let k = 0; k < n; k++) { const q = Math.abs(g.offset(d, k, this.mode) - lat); if (q < bd) { bd = q; best = k; } }
     return best;
   }
+  /** The path a few metres further on. */
+  ahead(m: number) { this.path.sample(this.s + m, this.hint, 0, spot); return spot; }
   get arrived() { return this.path.ended && this.s > this.path.length - this.v.spec.size[0] * 0.5 - 2.5; }
 
   // ── every fixed step: cheap tracking and control ──
@@ -88,7 +98,7 @@ export class RoadDriver {
     this.hint = at.i; this.s = at.s; this.lateral = at.lat;
     const rate = (0.7 + Math.abs(v.speed) * 0.13) * dt;
     this.nudge += clamp(this.nudgeTo - this.nudge, -rate, rate);
-    this.steer(dt);
+    if (this.trail) this.pilot.aim(this.trail[0].x, this.trail[0].z, dt); else this.steer(dt);
     this.pilot.pedals(this.accel, this.accel < 0.05 && (this.halt || this.holdup !== 'none'), dt);
     this.idle = Math.abs(v.speed) > 0.7 ? 0 : this.idle + dt;
   }
@@ -130,7 +140,8 @@ export class RoadDriver {
     const stopAt = (d: number, why: Holdup) => { const q = this.follow1(sp, 0, d + TRAFFIC.minGap - 0.4); if (q < a) { a = q; if (d < 12 || q < -0.3) this.holdup = why; } };
 
     this.scan(sp, front);
-    if (this.leader) { const l = this.leader, q = this.follow1(sp, this.leadSpeed, this.gap); if (q < a) { a = q; if (this.gap < 14 && Math.abs(this.leadSpeed) < 3) this.holdup = this.queued(l) ? 'leader' : 'blocked'; } }
+    if (this.leader) { const l = this.leader, q = this.follow1(sp, this.leadSpeed, this.gap); if (q < a) { a = q; if (this.gap < 14 && Math.abs(this.leadSpeed) < 3) this.holdup = st.lawful && this.queued(l) ? 'leader' : 'blocked'; } }
+    this.walls(sp, stopAt);
     if (p.ended) stopAt(p.length - front, 'end');
     if (st.lawful) for (const z of p.zebras) {
       const d = z.s - 2.3 - front;
@@ -151,6 +162,53 @@ export class RoadDriver {
       if (this.backs > 4) { this.lost = true; this.backs = 0; }
     } else if (sp > 4) this.backs = 0;
   }
+
+  /** Off our line or turning round, there may be a wall in the way: stop short of it, then back away and try again. */
+  private walls(sp: number, stopAt: (d: number, why: Holdup) => void) {
+    const { trail, v } = this, out = Math.abs(this.lateral - this.nudge);
+    if (this.search) { // stand still while thinking about it
+      const way = this.search.step(40);
+      if (way === undefined) { stopAt(0, 'blocked'); return; }
+      if (this.search.enclosed) this.trapped = this.ctx.now + 12; // closed in on all sides: wait, then look again
+      this.search = null; this.trail = way; this.hopBy = this.ctx.now + 14;
+    }
+    if (this.ctx.now < this.trapped) { stopAt(0, 'blocked'); return; }
+    if (trail) {
+      const hop = trail[0], left = Math.hypot(hop.x - v.pos.x, hop.z - v.pos.z);
+      if (left < 2 + v.spec.size[0] / 4) { trail.shift(); this.hopBy = this.ctx.now + 14; }
+      if (!trail.length || this.ctx.now > this.hopBy || left > 45 /* somebody moved us */) { this.trail = null; this.lost = true; }
+    } else if (out < 1.6) { this.walled = 0; if (this.skew < 0.45) return; }
+    if (trail || out > 3) {
+      // people and cars where there is no lane: wait a moment, then creep past, and back off when nose to nose
+      const { gap, side } = bodyGap(this.ctx, v, sp + 4, this.pilot.curve);
+      if (gap < (this.blocked > 2.5 ? 0.8 : 1e9)) stopAt(gap, 'blocked');
+      if (gap < 0.8 && this.blocked > 4 && sp < 0.3 && this.pilot.reversing <= 0 && this.backOut(1.4, -side)) this.blocked = 0;
+    }
+    if (this.pilot.reversing > 0) return;
+    const gap = wallGap(this.ctx, this.v, (sp * sp) / (2 * this.style.brake) + sp * 0.5 + 3);
+    if (gap === Infinity) return;
+    stopAt(Math.max(0, gap - 0.6), 'blocked');
+    if (gap > 2.6 || sp > 0.6) return;
+    this.backOut(1.9);
+    if (++this.walled > 1 && out > 3) this.detour();
+  }
+  private detour() {
+    this.walled = 0;
+    if (this.mode !== 'car' || this.search || this.ctx.now - this.searched < 8) return;
+    this.search = WayOut.begin(this.ctx, this.v);
+    if (this.search) this.searched = this.ctx.now;
+  }
+  /** Reverse for a moment with the wheels turned so that the nose swings towards the path, or to `side` (positive right). False if there is no room. */
+  backOut(seconds: number, side = 0): boolean {
+    const v = this.v;
+    if (!this.rearClear() || wallGap(this.ctx, v, 2.5, true) < 1.2) return false;
+    if (this.trail) { spot.x = this.trail[0].x; spot.z = this.trail[0].z; } else this.path.sample(this.s + 5, this.hint, this.nudge, spot);
+    const a = this.trail || this.skew > 1.2 || Math.abs(this.lateral) > 2 ? wrap(Math.atan2(spot.z - v.pos.z, spot.x - v.pos.x) - v.heading) : wrap(spot.h - v.heading);
+    this.pilot.back(seconds, side ? -Math.sign(side) : Math.abs(a) < 0.15 ? 0 : -Math.sign(a) * clamp(Math.abs(a) * 1.5, 0.3, 1));
+    return true;
+  }
+  /** Stuck for longer than makes sense: stop queueing politely and get past whatever it is. */
+  force() { if (this.search || this.ctx.now < this.trapped) return; this.blocked = Math.max(this.blocked, 10); this.nudgeTo = 0; this.backOut(1.8); if (Math.abs(this.lateral) > 3) this.detour(); }
 
   /** Does anybody at this crossing still need us to wait? Not those already past our lane, nor those who just stand there. */
   private yieldAt(z: Zebra): boolean {
@@ -181,10 +239,11 @@ export class RoadDriver {
   /** Notice when we have been pushed off the road or spun around. */
   private track(dt: number) {
     this.path.sample(this.s, this.hint, 0, spot);
-    const off = Math.abs(this.lateral - this.nudge) > (this.mode === 'bike' ? 2.4 : 5.5) || (this.turning <= 0 && Math.abs(wrap(spot.h - this.v.heading)) > 1.9 && this.pilot.reversing <= 0);
+    this.skew = Math.abs(wrap(spot.h - this.v.heading));
+    const off = Math.abs(this.lateral - this.nudge) > (this.mode === 'bike' ? 2.4 : 5.5) || (this.turning <= 0 && this.skew > 1.9 && this.pilot.reversing <= 0);
     this.turning -= dt;
     this.offTrack = off ? this.offTrack + dt : 0;
-    if (this.offTrack > 1.2) this.lost = true;
+    if (this.offTrack > 1.2 && !this.trail) this.lost = true;
   }
   private targetSpeed(sp: number): number {
     const p = this.path, st = this.style, b = st.brake, fast = st.pace;
@@ -196,7 +255,11 @@ export class RoadDriver {
       const u = Math.sqrt(lim * lim + 2 * b * d);
       if (u < best) best = u;
     }
-    if (this.turning > 0 && Math.abs(wrap(spot.h - this.v.heading)) > 0.7) best = Math.min(best, 3.2);
+    // facing elsewhere or away from our line: no speed until we are back on it, whatever the hurry
+    const astray = Math.abs(this.lateral - this.nudge) - 1.6;
+    if (this.trail) best = Math.min(best, 4.5);
+    else if (this.skew > 0.7) best = Math.min(best, this.skew > 1.2 ? 3.4 : 5.5);
+    else if (astray > 0) best = Math.min(best, Math.max(4.5, 11 - astray * 1.6));
     if (this.pullOver > 0) best = Math.min(best, 2.6);
     if (Math.abs(this.nudgeTo) > 0.6 && st.lawful) best = Math.min(best, 7.5);
     return best;
@@ -264,7 +327,8 @@ export class RoadDriver {
     while (v && hops++ < 12) {
       const d = RoadDriver.of.get(v);
       if (!d) return false;
-      if (d.holdup === 'leader' && d.leader?.vehicle && d.leader.vehicle !== this.v) { v = d.leader.vehicle; continue; }
+      if (d.leader?.vehicle === this.v) return false; // nose to nose: each would wait for the other for ever
+      if (d.holdup === 'leader' && d.leader?.vehicle) { v = d.leader.vehicle; continue; }
       return d.holdup !== 'told' && d.holdup !== 'blocked' && d.holdup !== 'end' && !d.lost;
     }
     return hops >= 12;

@@ -58,10 +58,10 @@ const flatten = (rs: Ring[]) => { const v: number[] = [], holes: number[] = []; 
 /** Triangulates a plan polygon and lifts it with `y(x, planY)`. */
 function sheet(m: MeshBuilder | null, solid: SolidBuilder | null, slot: number, rs: Ring[], y: (x: number, py: number) => number, up: 1 | -1) { const { v, holes } = flatten(rs), t = earcut(v, holes), p: number[] = [], uv: number[] = []; for (let i = 0; i < v.length; i += 2) { p.push(v[i], y(v[i], v[i + 1]), -v[i + 1]); uv.push(v[i], -v[i + 1]); } m?.poly(slot, p, uv, t, 0, up, 0); solid?.tri(p, t); }
 
-/** Roof surfaces. `detail` adds soffits, rake boards, gutters and rafters; without it the shape is the same but bare. */
-export function buildRoof(m: MeshBuilder | null, solid: SolidBuilder | null, site: Site, st: Style, rp: RoofPlan, detail: boolean) {
+/** Roof surfaces. `detail` adds rake boards, gutters and rafters; `bare` leaves out the eaves as well. */
+export function buildRoof(m: MeshBuilder | null, solid: SolidBuilder | null, site: Site, st: Style, rp: RoofPlan, detail: boolean, bare = false) {
   const R = st.roof; if (m) { m.tint[R.slot] = R.tint; m.tint[S.trim] = st.trimTint; m.tint[S.metal] = st.metalTint; m.tint[S.roofing] = R.slot === S.roofing ? R.tint : [176, 172, 163]; }
-  if (rp.kind === 'pitched') pitched(m, solid, site, st, rp, detail);
+  if (rp.kind === 'pitched') pitched(m, solid, site, st, rp, detail, bare);
   else if (rp.kind === 'skillion') { const [a, b, c] = rp.plane!; sheet(m, solid, R.slot, site.rings, (x, y) => a * x + b * y + c, 1); if (m) for (const l of site.sides) for (const s of l) { const w = wallOf(m, s), y0 = a * s.x - b * s.z + c, x1 = s.x + s.dx * s.len, z1 = s.z + s.dz * s.len, y1 = a * x1 - b * z1 + c; w.quad(st.wall, [0, rp.wallTop, 0], [s.len, rp.wallTop, 0], [s.len, y1, 0], [0, y0, 0], [0, 0, 1]); } }
   else {
     const rs = rp.inner ?? rp.outer; sheet(m, solid, S.roofing, rs, () => rp.deck, 1); if (!m) return;
@@ -72,20 +72,20 @@ export function buildRoof(m: MeshBuilder | null, solid: SolidBuilder | null, sit
   }
 }
 
-/** Fascia and soffit between the wall line and the eave line. */
+/** Fascia and soffit between the wall line and the eave line. The underside is what casts the shadow of the eave; from the mid distance it only matters where eaves are deep. */
 function eaves(m: MeshBuilder, site: Site, st: Style, rp: RoofPlan, detail: boolean) {
   site.sides.forEach((l, k) => l.forEach((s, i) => {
     const n = l.length, j = (i + 1) % n, o = rp.outer[k], r = site.rings[k], y0 = rp.wallTop, y1 = rp.y0, ax = o[i * 2], az = -o[i * 2 + 1], bx = o[j * 2], bz = -o[j * 2 + 1], L = Math.hypot(bx - ax, bz - az);
     m.quad(rp.over[k][i] ? S.trim : st.wall, ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az, -s.dz, 0, s.dx, 0, y0, L, y0, L, y1, 0, y1);
-    m.quad(S.trim, r[i * 2], y0, -r[i * 2 + 1], r[j * 2], y0, -r[j * 2 + 1], bx, y0, bz, ax, y0, az, 0, -1, 0, 0, 0, s.len, 0, s.len, rp.over[k][i], 0, rp.over[k][i]);
-    if (!detail || !rp.over[k][i] || rp.kind === 'flat') return; const w = new Wall(m, ax, az, (bx - ax) / (L || 1), (bz - az) / (L || 1)); m.shell = false;
+    if (detail || m.cast || rp.over[k][i] > .7 || rp.kind === 'flat') m.quad(S.trim, r[i * 2], y0, -r[i * 2 + 1], r[j * 2], y0, -r[j * 2 + 1], bx, y0, bz, ax, y0, az, 0, -1, 0, 0, 0, s.len, 0, s.len, rp.over[k][i], 0, rp.over[k][i]);
+    if (!detail || !rp.over[k][i] || rp.kind === 'flat') return; if (st.roof.slot === S.tile) { m.id[0] = 1; const e = .045, nx = -(bz - az) / (L || 1), nz = (bx - ax) / (L || 1); m.shell = false; m.quad(S.tile, ax + nx * e, y1 - .012, az + nz * e, bx + nx * e, y1 - .012, bz + nz * e, bx + nx * e, y1 + .083, bz + nz * e, ax + nx * e, y1 + .083, az + nz * e, nx, 0, nz, 0, 0, L, 0, L, .095, 0, .095); m.shell = true; m.id[0] = 0; } const w = new Wall(m, ax, az, (bx - ax) / (L || 1), (bz - az) / (L || 1)); m.shell = false;
     if (st.gutters && L > 1) w.box(S.metal, .02, L - .02, y1 - .13, y1 - .01, 0, .12, FRONT | BOTTOM | TOP | LEFT | RIGHT);
-    if (st.roof.rafters && rp.over[k][i] > .35 && L > 1.5) { const c = Math.min(60, Math.max(1, Math.floor(L / .9))), d = rp.over[k][i]; for (let q = 0; q < c; q++) { const a = (L * (q + .5)) / c; w.box(S.trim, a - .05, a + .05, y0 - .13, y0 + .001, -d + .02, -.06, FRONT | LEFT | RIGHT | BOTTOM); } }
+    if (st.roof.rafters && rp.over[k][i] > .35 && L > 1.5) { const c = Math.min(60, Math.max(1, Math.floor(L / (st.form === 'house' ? 1.15 : .95)))), d = rp.over[k][i]; for (let q = 0; q < c; q++) { const a = (L * (q + .5)) / c; w.box(S.trim, a - .05, a + .05, y0 - .13, y0 + .001, -d + .02, -.06, FRONT | LEFT | RIGHT | BOTTOM); } }
     m.shell = true;
   }));
 }
 
-function pitched(m: MeshBuilder | null, solid: SolidBuilder | null, site: Site, st: Style, rp: RoofPlan, detail: boolean) {
+function pitched(m: MeshBuilder | null, solid: SolidBuilder | null, site: Site, st: Style, rp: RoofPlan, detail: boolean, bare: boolean) {
   const sk = rp.sk!, R = st.roof;
   for (const f of sk.facets) {
     const o = rp.outer[f.ring], n = o.length / 2, i = f.edge, j = (i + 1) % n, ax = o[i * 2], ay = o[i * 2 + 1], L = Math.hypot(o[j * 2] - ax, o[j * 2 + 1] - ay) || 1, ux = (o[j * 2] - ax) / L, uy = (o[j * 2 + 1] - ay) / L, c = f.pts.length / 3, p: number[] = [], uv: number[] = [], flatPts: number[] = [], len = Math.hypot(1, rp.slope);
@@ -94,7 +94,7 @@ function pitched(m: MeshBuilder | null, solid: SolidBuilder | null, site: Site, 
     if (f.vertical && detail) rake(m, st, rp, ax, -ay, ux, -uy, flatPts, L);
   }
   for (const c of sk.caps) sheet(m, solid, st.form === 'block' ? S.roofing : R.slot, c, () => rp.top, 1);
-  if (!m) return; eaves(m, site, st, rp, detail); if (detail) ridges(m, st, rp);
+  if (!m || bare) return; eaves(m, site, st, rp, detail); if (detail) ridges(m, st, rp);
 }
 
 /** Overhanging verge with a barge board along the slopes of a gable. */
@@ -109,11 +109,11 @@ function rake(m: MeshBuilder, st: Style, rp: RoofPlan, x: number, z: number, dx:
 
 /** Ridge and hip caps: low two-sided strips over the lines where planes meet. */
 function ridges(m: MeshBuilder, st: Style, rp: RoofPlan) {
-  if (st.roof.slot !== S.tile) return; const seen = new Set<string>(), key = (a: number[]) => a.map(v => Math.round(v * 50)).join(); m.shell = false;
+  if (st.roof.slot !== S.tile) return; m.id[0] = 2; const seen = new Set<string>(), key = (a: number[]) => a.map(v => Math.round(v * 50)).join(); m.shell = false;
   for (const f of rp.sk!.facets) { if (f.vertical) continue; const p = f.pts, n = p.length / 3; for (let i = 1; i < n; i++) { const j = (i + 1) % n, a = p.slice(i * 3, i * 3 + 3), b = p.slice(j * 3, j * 3 + 3), l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < .4 || (a[2] < 1e-6 && b[2] < 1e-6)) continue; const ka = key(a), kb = key(b), k = ka < kb ? ka + kb : kb + ka; if (seen.has(k)) continue; seen.add(k);
     if (f.pts.length && isValley(rp, a, b)) continue; const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l, ya = rp.y0 + a[2] * rp.slope, yb = rp.y0 + b[2] * rp.slope, r = .15, h = .09; const at = (q: number[], y: number, o: number, up: number) => [q[0] - uy * o, y + up, -(q[1] + ux * o)];
     for (const sgn of [1, -1]) { const A = at(a, ya, 0, h), B = at(b, yb, 0, h), C = at(b, yb, r * sgn, -.05), D = at(a, ya, r * sgn, -.05); m.quad(st.roof.slot, A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2], D[0], D[1], D[2], -uy * sgn, .6, -ux * sgn, 0, 0, l, 0, l, r, 0, r); } } }
-  m.shell = true;
+  m.id[0] = 0; m.shell = true;
 }
 /** Valleys start at inward corners of the eave line. */
 function isValley(rp: RoofPlan, a: number[], b: number[]) { const low = a[2] < b[2] ? a : b; if (low[2] > 1e-6) return false; for (const r of rp.outer) { const n = r.length / 2; for (let i = 0; i < n; i++) if (Math.abs(r[i * 2] - low[0]) < .02 && Math.abs(r[i * 2 + 1] - low[1]) < .02) { const p = (i + n - 1) % n, q = (i + 1) % n; return (r[i * 2] - r[p * 2]) * (r[q * 2 + 1] - r[i * 2 + 1]) - (r[i * 2 + 1] - r[p * 2 + 1]) * (r[q * 2] - r[i * 2]) < 0; } } return false; }

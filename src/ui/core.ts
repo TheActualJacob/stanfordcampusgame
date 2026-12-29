@@ -5,7 +5,11 @@ import { Control, LayerStack, type Layer } from './logic/layers';
 import { Messages } from './logic/messages';
 import { RouteTracker, type TravelMode } from './logic/route';
 import { applySetting, readUi, type UiSettings } from './logic/settings';
-import { streetName, zoneName } from './logic/places';
+import { streetName } from './logic/places';
+import { areaName, SteadyName } from './logic/areas';
+import { Album, type PhotoIn } from './logic/album';
+import { say } from './logic/words';
+import { LiveFeeds } from './api';
 import { clean } from './logic/format';
 import { Signal } from './logic/signal';
 
@@ -21,20 +25,26 @@ export interface View {
 }
 export interface ChatLine { id: number; name: string; text: string; age: number; own: boolean; system?: boolean }
 
+/** Meters that show cargo, whoever draws them. */
+export const isCargo = (id: string) => /(^|:)cargo$/.test(id);
+
 /** All UI state and rules. No DOM in here: the views read it. */
 export class UiCore {
   stack = new LayerStack(); control: Control;
   help = new HelpSlots(); subs = new SubtitleQueue(); cards = new CardQueue(); notices = new NoticeFeed(); counters = new Counters(); blips = new BlipRegistry(); messages: Messages; cash: Rolling;
   objective: string | null = null; waypoint: { x: number; z: number } | null = null; hudOn = true; letterbox = false;
-  wayRoute: RouteTracker; jobRoute: RouteTracker; prefs: UiSettings; apps = new Map<string, PhoneApp>(); view: View | null = null;
+  wayRoute: RouteTracker; jobRoute: RouteTracker; prefs: UiSettings; apps = new Map<string, PhoneApp>(); feeds = new LiveFeeds(); album: Album; view: View | null = null;
   street = ''; zone = ''; /** Last known position while the police search. */ search: { x: number; z: number; r: number } | null = null;
   chat: ChatLine[] = []; chatVersion = 0; private chatIds = 1; cashDelta = 0; cashAge = 99; /** Bumped on every hit the player takes. */ hits: { angleFrom: { x: number; z: number }; id: number }[] = []; private hitIds = 1;
-  /** Layout scale and reduced motion, set by the shell. */ unit = 1; calm = false;
+  /** Layout scale and reduced motion, set by the shell. */ unit = 1; still = false;
   /** Slow-changing things the menus show. */ changed = new Signal(); lastVehicle: { name: string; x: number; z: number } | null = null; station: { name: string; age: number } | null = null;
-  private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = [];
+  private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = []; private area = new SteadyName(); private cargoOn = false;
+  /** Goodwill (null while nobody provides it) and its last change. */ goodwill: number | null = null; goodDelta = 0; goodAge = 99;
+  /** How the last driving run ended. */ run: { score: number; how: 'banked' | 'crash' | 'scare'; age: number } | null = null;
+  /** The shell takes a small picture for the album when a photo is filed. */ onPhoto: ((id: number, dropped: number[]) => void) | null = null;
 
   constructor(readonly g: Game) {
-    this.control = new Control(g, this.stack); this.messages = new Messages(g.save); this.cash = new Rolling(g.economy.cash);
+    this.control = new Control(g, this.stack); this.messages = new Messages(g.save); this.album = new Album(g.save); this.cash = new Rolling(g.economy.cash);
     this.wayRoute = new RouteTracker(g.map); this.jobRoute = new RouteTracker(g.map); this.prefs = readUi(g.settings);
   }
 
@@ -43,7 +53,7 @@ export class UiCore {
     return {
       notify(text, o = {}) { c.notices.push(text, o); if (o.title) c.messages.add(clean(o.title, 40), clean(text, 400), c.g.env.tod, o.icon); c.sound('ui_notify'); },
       subtitle: (speaker, text, ms) => c.subs.push(speaker, text, ms),
-      big: (title, sub, style) => c.cards.push(title, sub, style),
+      big: (title, sub, style) => c.cards.push(say(title), sub, style),
       help: (text, ms) => c.help.set(text, ms),
       objective(text) { c.objective = text || null; },
       stat: (id, v) => c.counters.set(id, v),
@@ -56,6 +66,7 @@ export class UiCore {
       hud(v) { c.hudOn = v; }, letterbox(on) { c.letterbox = on; },
       get captured() { return c.stack.captured; }, set captured(_v) { /* derived from what is open */ },
       open(screen, onClose) { if (c.view) c.view.open(screen, onClose); else onClose?.(); },
+      feed(id, read) { const off = c.feeds.add(id, read); c.changed.emit(); return () => { off(); c.changed.emit(); }; },
       phoneApp(a) { c.apps.set(a.id, a); c.changed.emit(); },
     };
   }
@@ -77,14 +88,17 @@ export class UiCore {
     ev.on('settings', () => this.readPrefs());
     ev.on('cash', e => { this.cash.set(e.cash); if (!playing() || !e.delta) return; this.cashDelta = this.cashAge < 2.5 && Math.sign(this.cashDelta) === Math.sign(e.delta) ? this.cashDelta + e.delta : e.delta; this.cashAge = 0; });
     // The gameplay system normally draws these cards itself; this covers the case where nobody does.
-    ev.on('busted', () => this.after(300, () => { if (!this.cards.recent('busted', 2)) this.cards.push('Detained', 'Campus safety would like a word', 'busted'); }));
-    ev.on('wasted', e => this.after(300, () => { if (!this.cards.recent('wasted', 2)) this.cards.push('Out cold', e.cause || 'Off to the health centre', 'wasted'); }));
-    ev.on('missionEnd', e => this.after(500, () => { const s = e.passed ? 'pass' : 'fail'; if (!this.cards.recent(s, 3)) this.cards.push(e.passed ? 'Job done' : 'Job failed', e.name, s); }));
+    ev.on('busted', () => this.after(300, () => { if (!this.cards.recent('busted', 2)) this.cards.push('Written up', 'Campus safety would like a word', 'busted'); }));
+    ev.on('wasted', () => this.after(300, () => { if (!this.cards.recent('wasted', 2)) this.cards.push('Wiped out', 'Sit down for a minute. It happens to everyone', 'wasted'); }));
+    ev.on('missionEnd', e => this.after(500, () => { const s = e.passed ? 'pass' : 'fail'; if (!this.cards.recent(s, 3)) this.cards.push(e.passed ? 'Job done' : 'Not this time', e.name, s); }));
     ev.on('hurt', e => { if (e.char !== g.player.char) return; const by = e.by as { pos?: { x: number; z: number } } | null | undefined; if (by?.pos) { this.hits.push({ angleFrom: { x: by.pos.x, z: by.pos.z }, id: this.hitIds++ }); if (this.hits.length > 6) this.hits.shift(); } });
     ev.on('zone', e => { this.zoneFrom = clean(e.name, 60); });
     ev.on('interior', e => { this.changed.emit(); if (!e.id) this.placeT = 0; });
     ev.on('radio', e => { if (e.station || this.station) this.station = { name: e.station ? e.name : 'Radio off', age: 0 }; });
     ev.on('vehicleExit', e => { if (e.char === g.player.char) { this.lastVehicle = { name: e.vehicle.spec.name, x: e.vehicle.pos.x, z: e.vehicle.pos.z }; this.changed.emit(); } });
+    ev.on('goodwill', e => { this.goodDelta = this.goodAge < 2.5 ? this.goodDelta + e.delta : e.delta; this.goodAge = 0; });
+    ev.on('flow', e => { if (e.vehicle === g.player.vehicle) this.run = { score: e.score, how: e.ended, age: 0 }; });
+    ev.on('photo', e => this.photo(e));
     ev.on('chat', e => this.addChat(e.name, e.text, e.from === g.net.selfId));
     ev.on('playerJoin', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} joined`, false, true); this.changed.emit(); });
     ev.on('playerLeave', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} left`, false, true); this.changed.emit(); });
@@ -102,10 +116,10 @@ export class UiCore {
     if (this.later.length) { const due = this.later.filter(l => l.at <= this.t); if (due.length) { this.later = this.later.filter(l => l.at > this.t); for (const l of due) l.run(); } }
     if (g.state === 'boot' || g.state === 'menu') return;
     this.help.update(this.running ? dt : 0);
-    if (this.running) { this.subs.update(dt); this.cards.update(dt); this.notices.update(dt); if (this.station) this.station.age += dt; for (const c of this.chat) c.age += dt; this.cashAge += dt; }
+    if (this.running) { this.subs.update(dt); this.cards.update(dt); this.notices.update(dt); if (this.station) this.station.age += dt; for (const c of this.chat) c.age += dt; this.cashAge += dt; this.goodAge += dt; if (this.run) this.run.age += dt; }
     if (this.cash.target !== g.economy.cash) this.cash.set(g.economy.cash);
     this.cash.update(dt);
-    if ((this.slow -= dt) <= 0) { this.slow = .22; this.routes(); this.wanted(); }
+    if ((this.slow -= dt) <= 0) { this.slow = .22; this.routes(); this.wanted(); this.live(); }
     if ((this.placeT -= dt) <= 0) { this.placeT = .5; this.places(); }
   }
   private routes() {
@@ -114,8 +128,17 @@ export class UiCore {
     if (this.waypoint) this.wayRoute.update(p, mode, this.t);
     const b = this.blips.routed(); this.jobRoute.set(b ? b.pos : null); if (b) this.jobRoute.update(p, mode, this.t);
   }
+  /** Goodwill, and cargo shown as an ordinary meter. Gameplay's own cargo meter wins if it is up. */
+  private live() {
+    const n = this.g.economy.goodwill; this.goodwill = typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
+    const c = this.feeds.get('cargo'), own = [...this.counters.map.keys()].some(k => k !== 'feed:cargo' && isCargo(k)); if (c && !own) { const v = Math.max(0, Math.min(1, +c.condition || 0)); this.counters.set('feed:cargo', { label: clean(c.name, 28) || 'Cargo', value: c.total ? `${Math.max(0, c.left ?? c.total)} of ${c.total}` : `${Math.round(v * 100)}%`, bar: v, warn: v < .35 }); this.cargoOn = true; } else if (this.cargoOn) { this.counters.set('feed:cargo', null); this.cargoOn = false; }
+  }
+  /** Files a photo in the album and says so when it shows something new. */
+  photo(e: PhotoIn) { const r = this.album.add(e, this.g.env.tod); this.onPhoto?.(r.id, r.dropped); if (r.fresh.length) this.notices.push(`New in your album: ${r.fresh.slice(0, 3).join(', ')}`, { icon: 'camera' }); this.changed.emit(); return r.id; }
   private wanted() {
     const w = this.g.wanted, p = this.g.player.pos;
+    // Calm mode: nothing counts as trouble, and trouble a mission sets goes away again.
+    if (this.prefs.calm) { w.immune(3); if (w.stars > 0) w.clear(); }
     if (w.state === 'search' && this.lastWanted !== 'search') this.search = { x: p.x, z: p.z, r: 90 + 45 * w.stars };
     else if (w.state !== 'search') this.search = null;
     this.lastWanted = w.state;
@@ -124,6 +147,6 @@ export class UiCore {
     const g = this.g, p = g.player.pos, inside = g.interiors.current;
     if (inside) { this.street = ''; return; }
     this.street = streetName(g.map, p.x, p.z, !!g.player.vehicle);
-    const z = this.zoneFrom ?? zoneName(g.map, p.x, p.z); if (z) this.zone = z; else if (!this.street) this.zone = ''; if (this.zone === this.street) this.zone = '';
+    const z = this.area.see(this.zoneFrom ?? areaName(g.map, p.x, p.z)); this.zone = z === this.street ? '' : z;
   }
 }

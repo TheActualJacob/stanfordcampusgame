@@ -4,6 +4,7 @@ import { chunkAt } from '../../../core/streaming';
 import { generateChunk, type ChunkGeometry, type GroundSource } from '../gen/chunk';
 import { onRoad, roadMarks } from '../gen/markings';
 import { SurfaceIndex } from '../query';
+import { CURB_STRIDE } from '../gen/curbs';
 import { CURB_H, isRoad } from '../gen/net';
 import type { Layer } from '../gen/layers';
 import { polyArea } from '../gen/geom';
@@ -42,13 +43,16 @@ export function inspect(src: GroundSource, ci: number, cj: number): { report: Re
     let x = 0, z = 0; const n = p.length / 2; for (let i = 0; i < p.length; i += 2) { x += p[i] / n; z += p[i + 1] / n; }
     for (let i = 0; i < p.length; i += 2) { const l = Math.hypot(p[i] - x, p[i + 1] - z), f = Math.max(0.5, 1 - 0.6 / l); const px = x + (p[i] - x) * f, pz = z + (p[i + 1] - z) * f; if (!onRoad(net, px, pz, -0.05) && surfaces(src).surfaceAt(px, pz) !== 'asphalt') { r.strayPaint += Math.abs(polyArea(p)); break; } }
   }
+  // curb faces are measured on their lines; the rounded nose leans a few centimetres over the pan
+  for (let i = 0; i < g.curbs.length; i += CURB_STRIDE) { const [ax, az, bx, bz] = g.curbs.subarray(i, i + 4); if (g.curbs[i + 10] < 0.004 && g.curbs[i + 11] < 0.004) continue; const l = Math.hypot(bx - ax, bz - az); r.curbLength += l; if (onRoad(net, (ax + bx) / 2, (az + bz) / 2, 0.03)) r.curbInRoad += l; }
   for (const m of g.meshes) {
+    if (m.layer === 'curb') continue;
     const p = m.position;
     for (let i = 0; i < m.index.length; i += 3) {
       const [a, b, d] = [m.index[i] * 3, m.index[i + 1] * 3, m.index[i + 2] * 3], x = (p[a] + p[b] + p[d]) / 3 + g.x0, y = (p[a + 1] + p[b + 1] + p[d + 1]) / 3, z = (p[a + 2] + p[b + 2] + p[d + 2]) / 3 + g.z0, e = y - map.height(x, z);
       if (m.layer === 'paint') { r.paintError = Math.max(r.paintError, Math.abs(e)); continue; }
       const steep = m.normal[m.index[i] * 4 + 1] < 3000;
-      if (steep) { if (m.layer === 'concrete') { const l = Math.max(Math.hypot(p[a] - p[b], p[a + 2] - p[b + 2]), Math.hypot(p[b] - p[d], p[b + 2] - p[d + 2])) / 2; r.curbLength += l; if (onRoad(net, x, z, 0.03)) r.curbInRoad += l; } continue; }
+      if (steep) continue;
       if (m.layer === 'terrain') { if (e > 0.001) r.flatError = Math.max(r.flatError, e); continue; } // the hidden underlay is part of this layer
       // a slope down from a raised verge ends 2 cm under the ground, or above it on steep banks; it bridges creases, so it is measured apart
       if (m.layer !== 'asphalt' && [a, b, d].some(k => { const h = p[k + 1] - map.height(p[k] + g.x0, p[k + 2] + g.z0); return h < -0.015 || h > CURB_H + 0.01; })) { r.apronError = Math.max(r.apronError, -e, e - 0.13); continue; }

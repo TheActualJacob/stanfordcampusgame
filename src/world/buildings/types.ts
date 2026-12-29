@@ -17,21 +17,26 @@ export interface Bld extends Building {
 
 /** Everything one chunk needs, copied out of MapData so it can be posted to a worker. */
 export interface ChunkJob {
-  key: number; /** Chunk origin: vertices are relative to it. */ ox: number; oz: number; buildings: Bld[];
+  key: number; /** Chunk origin: vertices are relative to it. */ ox: number; oz: number; buildings: Bld[]; /** How many buildings each quarter of the chunk has; the list is in that order. */ parts?: number[];
   /** Outer rings of other buildings nearby (map x,z, closed) with their id. */ around: { id: string; bbox: [number, number, number, number]; rings: Float32Array[]; top: number }[];
   /** x0, z0, x1, z1, half width, class per road segment. */ roads: Float32Array;
+  /** Tree trunks nearby as x, z: nothing is built onto them. */ trees: Float32Array;
   /** Pitches and tracks: stands face them. */ fields?: { x: number; z: number; r: number }[];
   /** Patch of the terrain grid. */ ground: { i0: number; j0: number; w: number; h: number; data: Float32Array };
 }
+/** What is behind the windows; picks the rooms. Stored in the alpha of the vertex colour. */
+export const enum Room { Home = 0, Dorm = 1, Office = 2, Academic = 3, Shop = 4, Medical = 5, Hall = 6, Parking = 7 }
 export type Lod = 'near' | 'mid' | 'far' | 'solid';
 
 /** Vertex arrays of one draw call. */
 export interface SlotMesh {
   slot: number; position: Float32Array; /** normalised int8, 4 per vertex */ normal: Int8Array; /** metres */ uv: Float32Array; /** rgb tint + spare */ color: Uint8Array;
-  /** Raw 0..255. Near: [window random, window kind, building hash, original slot]. Mid: [kind | band << 4, side number, building hash, original slot]. */ aId: Uint8Array;
-  /** Mid only: bay width, floor height, bays, floors (0 = blank wall). uv is measured from the first bay and floor. */ aGrid?: Float32Array;
-  /** Mid only, 0..255: window width / bay, sill / floor, head / floor, arched. */ aWin?: Uint8Array;
-  index: Uint32Array;
+  /** Raw 0..255, see the header of materials.ts. */ aId: Uint8Array;
+  /** Walls and glass: bay width and floor height in 1/4096 m, bays, floors (0 = blank wall). */ aGrid?: Uint16Array;
+  /** Walls and glass, 0..255: window width / bay, sill / floor, head / floor, flags (see winFlags). */ aWin?: Uint8Array;
+  /** Walls and glass: where the first bay and floor start (s, y), and the height of the eave. */ aOrg?: Float32Array;
+  /** Walls and glass: linear frame colour, reveal depth (255 = 0.6 m). */ aTrim?: Uint8Array;
+  index: Uint32Array; /** Mid level: end of each quarter of the chunk in the index. */ ends?: number[];
 }
 export interface Door { building: string; x: number; y: number; z: number; /** Outward facing heading (contract convention). */ heading: number; width: number; kind: 'main' | 'side' | 'garage' | 'shop' }
-export interface ChunkMesh { key: number; lod: Lod; slots: SlotMesh[]; solid?: { verts: Float32Array; indices: Uint32Array }; doors: Door[]; /** x, y, z, heading, width, height, kind per window (world space). */ windows?: Float32Array; tris: number; ms: number }
+export interface ChunkMesh { key: number; lod: Lod; slots: SlotMesh[]; /** Near level: what casts its shadow. */ cast?: { position: Float32Array; index: Uint32Array }; solid?: { verts: Float32Array; indices: Uint32Array }; doors: Door[]; /** x, y, z, heading, width, height, kind per window (world space). */ windows?: Float32Array; tris: number; ms: number }

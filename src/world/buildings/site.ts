@@ -16,17 +16,24 @@ export interface Site {
 }
 
 export class Context {
-  constructor(private job: ChunkJob) {}
+  /** Middle and half length of every road segment, to skip the far ones quickly. */ private mid: Float32Array;
+  constructor(private job: ChunkJob) { const r = job.roads, m = (this.mid = new Float32Array(r.length / 2)); for (let i = 0, j = 0; i < r.length; i += 6, j += 3) { m[j] = (r[i] + r[i + 2]) / 2; m[j + 1] = (r[i + 1] + r[i + 3]) / 2; m[j + 2] = Math.hypot(r[i + 2] - r[i], r[i + 3] - r[i + 1]) / 2 + r[i + 4]; } }
   height(x: number, z: number): number {
     const g = this.job.ground, u = Math.max(0, Math.min(g.w - 1.0001, (x - WORLD.x0) / WORLD.cell - g.i0)), v = Math.max(0, Math.min(g.h - 1.0001, (z - WORLD.z0) / WORLD.cell - g.j0)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * g.w + i, H = g.data, n = g.w;
     return a + b <= 1 ? H[k] + (H[k + 1] - H[k]) * a + (H[k + n] - H[k]) * b : H[k + n + 1] + (H[k + n] - H[k + n + 1]) * (1 - a) + (H[k + 1] - H[k + n + 1]) * (1 - b);
   }
   neighbours(b: Bld) { const [x0, z0, x1, z1] = b.bbox; return this.job.around.filter(o => o.id !== b.id && o.bbox[0] < x1 + 1 && o.bbox[2] > x0 - 1 && o.bbox[1] < z1 + 1 && o.bbox[3] > z0 - 1); }
+  /** Buildings whose box comes within r metres. */
+  within(b: Bld, r: number) { const [x0, z0, x1, z1] = b.bbox; return this.job.around.filter(o => o.id !== b.id && o.bbox[0] < x1 + r && o.bbox[2] > x0 - r && o.bbox[1] < z1 + r && o.bbox[3] > z0 - r); }
+  /** Is this point on a carriageway, or with `paths` on any way? */
+  onRoad(x: number, z: number, paths: boolean): boolean { const r = this.job.roads, m = this.mid; for (let i = 0, j = 0; i < r.length; i += 6, j += 3) { const mx = m[j] - x, mz = m[j + 1] - z, h = m[j + 2] + .3; if (mx * mx + mz * mz > h * h || (!paths && r[i + 5] > Cls.ParkingAisle)) continue; const ax = r[i], az = r[i + 1], ex = r[i + 2] - ax, ez = r[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9))); if (Math.hypot(ax + ex * t - x, az + ez * t - z) < r[i + 4] + .3) return true; } return false; }
+  /** A tree trunk in the rectangle a..b along a wall, up to d metres in front of it. */
+  treeAt(s: Side, a: number, b: number, d: number): boolean { const T = this.job.trees; for (let i = 0; i < T.length; i += 2) { const x = T[i] - s.x, z = T[i + 1] - s.z, u = x * s.dx + z * s.dz, v = z * s.dx - x * s.dz; if (u > a - .8 && u < b + .8 && v > -.5 && v < d + .9) return true; } return false; }
   /** Nearest road segment in front of a wall point. `kind` 0 = streets, 1 = anything. */
   look(x: number, z: number, nx: number, nz: number, any: boolean, max: number): { d: number; f: number } {
-    const r = this.job.roads; let best = Infinity, f = 0, bd = Infinity;
-    for (let i = 0; i < r.length; i += 6) {
-      const c = r[i + 5]; if (!any && (c > Cls.Service && c !== Cls.Pedestrian)) continue; const ax = r[i], az = r[i + 1], ex = r[i + 2] - ax, ez = r[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9))), qx = ax + ex * t - x, qz = az + ez * t - z, d = Math.hypot(qx, qz);
+    const r = this.job.roads, m = this.mid; let best = Infinity, f = 0, bd = Infinity;
+    for (let i = 0, j = 0; i < r.length; i += 6, j += 3) {
+      const mx = m[j] - x, mz = m[j + 1] - z, reach = max + m[j + 2]; if (mx * mx + mz * mz > reach * reach) continue; const c = r[i + 5]; if (!any && (c > Cls.Service && c !== Cls.Pedestrian)) continue; const ax = r[i], az = r[i + 1], ex = r[i + 2] - ax, ez = r[i + 3] - az, t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1e-9))), qx = ax + ex * t - x, qz = az + ez * t - z, d = Math.hypot(qx, qz);
       if (d > max + r[i + 4]) continue; const face = d < .5 ? 0 : (qx * nx + qz * nz) / d; if (face < .35) continue; const cost = (d - r[i + 4]) / face + (c === Cls.Service ? 10 : 0); if (cost < bd) { bd = cost; best = Math.max(0, d - r[i + 4]); f = face; }
     }
     return { d: best, f };

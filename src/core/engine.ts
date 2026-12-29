@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry';
+import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry'; import { ShaderGate } from './shaders';
 import type { Game, GameState, System, Settings } from './types';
 
 /**
@@ -9,8 +9,11 @@ import type { Game, GameState, System, Settings } from './types';
 export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, label: string) => void): Promise<Game> {
   const params = new URLSearchParams(location.search), g = {} as Game, save = new Save(); g.params = params; g.save = save;
   g.settings = { ...DEFAULT_SETTINGS, ...save.get<Partial<Settings>>('settings', {}) } as Settings; const q = params.get('q'); if (q) g.settings.quality = q as any;
-  g.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); g.renderer.setSize(innerWidth, innerHeight, false); g.renderer.shadowMap.enabled = g.settings.shadows; g.renderer.shadowMap.type = THREE.PCFSoftShadowMap; g.renderer.info.autoReset = false;
-  g.scene = new THREE.Scene(); g.camera = new THREE.PerspectiveCamera(g.settings.fov, innerWidth / innerHeight, .2, 7000); g.scene.add(g.camera);
+  g.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  // `flat` varyings: on Metal the default (last vertex) makes the browser rewrite index buffers for every such draw and keep the copies. In Safari that took 5 GB.
+  { const gl = g.renderer.getContext(), e: any = gl.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }
+  g.renderer.setSize(innerWidth, innerHeight, false); g.renderer.shadowMap.enabled = g.settings.shadows; g.renderer.shadowMap.type = THREE.PCFSoftShadowMap; g.renderer.info.autoReset = false; g.renderer.debug.checkShaderErrors = import.meta.env.DEV && !params.has('fastgl');
+  g.scene = new THREE.Scene(); const gate = new ShaderGate(g.renderer, g.scene); (g as any).shaders = gate; g.camera = new THREE.PerspectiveCamera(g.settings.fov, innerWidth / innerHeight, .2, 7000); g.scene.add(g.camera);
   g.events = new EventBus(); g.input = new Input(canvas); g.assets = new Assets(); g.assets.maxAniso = Math.min(8, g.renderer.capabilities.getMaxAnisotropy()); g.focus = new THREE.Vector3(); g.time = { dt: 0, now: 0, frame: 0, alpha: 0, scale: 1 }; g.state = 'boot'; g.systems = new Map();
   g.setState = (s: GameState) => { if (s === g.state) return; const from = g.state; g.state = s; g.events.emit('state', { from, to: s }); };
   g.render = () => g.renderer.render(g.scene, g.camera);
@@ -34,9 +37,13 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
     requestAnimationFrame(frame); const real = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; g.input.poll(real); const paused = g.state === 'paused' && !g.net.active, dt = paused ? 0 : real * g.time.scale; g.time.dt = dt; g.time.now += dt; g.time.frame++; g.renderer.info.reset(); const t0 = performance.now();
     if (!paused) { acc = Math.min(acc + dt, FIXED_DT * 5); while (acc >= FIXED_DT) { run('fixed', FIXED_DT); g.physics.step(); run('postFixed', FIXED_DT); acc -= FIXED_DT; } } g.time.alpha = acc / FIXED_DT; const t1 = performance.now();
     run('update', dt); if (dev.on) { if (fly) { dev.yaw += g.input.lookX; dev.pitch = Math.max(-1.5, Math.min(1.5, dev.pitch - g.input.lookY)); const sp = (g.input.down('sprint') ? 120 : 25) * real, f = g.input.moveY * sp, r = g.input.moveX * sp; g.camera.position.x += Math.cos(dev.yaw) * Math.cos(dev.pitch) * f - Math.sin(dev.yaw) * r; g.camera.position.z += Math.sin(dev.yaw) * Math.cos(dev.pitch) * f + Math.cos(dev.yaw) * r; g.camera.position.y += Math.sin(dev.pitch) * f; g.focus.copy(g.camera.position); } }
-    run('late', dt); if (dev.on) { const p = g.camera.position; g.camera.lookAt(p.x + Math.cos(dev.yaw) * Math.cos(dev.pitch), p.y + Math.sin(dev.pitch), p.z + Math.sin(dev.yaw) * Math.cos(dev.pitch)); g.camera.updateMatrixWorld(); } const t2 = performance.now(); g.render(real); const t3 = performance.now(); g.input.endFrame();
+    run('late', dt); if (dev.on) { const p = g.camera.position; g.camera.lookAt(p.x + Math.cos(dev.yaw) * Math.cos(dev.pitch), p.y + Math.sin(dev.pitch), p.z + Math.sin(dev.yaw) * Math.cos(dev.pitch)); g.camera.updateMatrixWorld(); } const t2 = performance.now(); g.render(real); if (!gate.loading) gate.start(g.camera, (g.env as any).sceneTarget ?? null); gate.endFrame(); const t3 = performance.now(); g.input.endFrame();
     const mix = (k: string, v: number) => (cost[k] = (cost[k] ?? v) * .95 + v * .05); mix('fixed', t1 - t0); mix('update', t2 - t1); mix('render', t3 - t2); mix('frame', real * 1000); cost.calls = g.renderer.info.render.calls; cost.tris = g.renderer.info.render.triangles;
   };
   addEventListener('resize', () => { g.renderer.setSize(innerWidth, innerHeight, false); g.camera.aspect = innerWidth / innerHeight; g.camera.updateProjectionMatrix(); });
-  Object.assign(window as any, { __game: g, __setCam: setCam, __THREE: THREE }); g.setState(params.has('auto') || cam || fly ? 'playing' : 'menu'); if (params.has('nohud')) { g.ui.hud(false); const el = document.getElementById('ui'); if (el) el.style.display = 'none'; } requestAnimationFrame(frame); (window as any).__ready = true; return g;
+  Object.assign(window as any, { __game: g, __setCam: setCam, __THREE: THREE }); g.setState(params.has('auto') || cam || fly ? 'playing' : 'menu'); if (params.has('nohud')) { g.ui.hud(false); const el = document.getElementById('ui'); if (el) el.style.display = 'none'; } frac.set('shaders', 0); requestAnimationFrame(frame);
+  // Keep the loading screen up until everything in the first view, and everything handed to shaders.warm(), can be drawn (at most 30 s).
+  await new Promise<void>(done => { const t0 = performance.now(); let clean = 0, most = 1; const check = () => { if (g.time.frame > 1) gate.start(g.camera, (g.env as any).sceneTarget ?? null); const left = gate.settle() + gate.skipped; most = Math.max(most, left); g.loading.report('shaders', 1 - left / most, 'Mixing paint'); clean = g.time.frame > 2 && left === 0 ? clean + 1 : 0; if (clean >= 3 || performance.now() - t0 > 30000 || document.hidden) done(); else setTimeout(check, 30); }; check(); });
+  g.loading.report('shaders', 1); gate.loading = false; gate.budget = 6;
+  (window as any).__ready = true; return g;
 }

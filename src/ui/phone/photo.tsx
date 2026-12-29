@@ -4,6 +4,7 @@ import type { Game } from '../../core/types';
 import { useEnv } from '../menus/host';
 import { Btn, Icon, useNav } from '../menus/kit';
 import type { Nav } from '../nav';
+import { Pictures } from './pictures';
 
 const LOOKS = [{ id: 'none', name: 'Natural', css: 'none' }, { id: 'golden', name: 'Golden hour', css: 'sepia(.35) saturate(1.35) contrast(1.05) hue-rotate(-8deg)' }, { id: 'postcard', name: 'Postcard', css: 'saturate(1.5) contrast(1.12) brightness(1.05)' }, { id: 'archive', name: 'Archive', css: 'grayscale(1) contrast(1.15)' }, { id: 'faded', name: 'Faded', css: 'saturate(.65) contrast(.9) brightness(1.1) sepia(.15)' }];
 /** Free camera on a leash around the player. It drives g.camera after the player controller has run. */
@@ -21,14 +22,14 @@ export class PhotoCam {
 }
 
 /** Renders a frame and reads it back in the same task, so the drawing buffer is still there. */
-async function capture(g: Game, css: string): Promise<Blob | null> {
-  g.render(0); const src = g.renderer.domElement, cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height; const c = cv.getContext('2d')!; if (css !== 'none') c.filter = css; c.drawImage(src, 0, 0); return new Promise(r => cv.toBlob(b => r(b), 'image/jpeg', .92));
+export async function shoot(g: Game, css: string, maxWidth = Infinity): Promise<Blob | null> {
+  g.render(0); const src = g.renderer.domElement, cv = document.createElement('canvas'), k = Math.min(1, maxWidth / src.width); cv.width = Math.round(src.width * k); cv.height = Math.round(src.height * k); const c = cv.getContext('2d')!; if (css !== 'none') c.filter = css; c.drawImage(src, 0, 0, cv.width, cv.height); return new Promise(r => cv.toBlob(b => r(b), 'image/jpeg', .92));
 }
 
 export function Photo({ cam }: { cam: PhotoCam }) {
   const { g, core, close, host } = useEnv(), [look, setLook] = useState(0), [shot, setShot] = useState<{ url: string; blob: Blob } | null>(null), [flash, setFlash] = useState(0), [bad, setBad] = useState(false), view = useRef<HTMLDivElement>(null), busy = useRef(false);
   useEffect(() => { const cv = g.renderer.domElement; cv.style.filter = LOOKS[look].css; return () => { cv.style.filter = ''; }; }, [look]); useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url); }, [shot]);
-  const snap = async () => { if (busy.current) return; busy.current = true; setBad(false); core.sound('ui_shutter'); setFlash(n => n + 1); try { const b = await capture(g, LOOKS[look].css); if (b) { setShot({ url: URL.createObjectURL(b), blob: b }); g.economy.stat('photos', 1); } else setBad(true); } catch { setBad(true); } finally { busy.current = false; } };
+  const snap = async () => { if (busy.current) return; busy.current = true; setBad(false); core.sound('ui_shutter'); setFlash(n => n + 1); try { const b = await shoot(g, LOOKS[look].css), small = await shoot(g, LOOKS[look].css, 480); if (b) { setShot({ url: URL.createObjectURL(b), blob: b }); g.economy.stat('photos', 1); const r = core.album.add({ subjects: [] }, g.env.tod); for (const d of r.dropped) void Pictures.remove(d); if (small) await Pictures.put(r.id, small); core.changed.emit(); } else setBad(true); } catch { setBad(true); } finally { busy.current = false; } };
   const save = () => { if (!shot) return; const name = `farm-run-${Math.round(g.time.now)}.jpg`, f = new File([shot.blob], name, { type: 'image/jpeg' }); if (g.input.device === 'touch' && navigator.canShare?.({ files: [f] })) { void navigator.share({ files: [f] }).catch(() => {}); return; } const a = document.createElement('a'); a.href = shot.url; a.download = name; a.click(); };
   const step = (d: number) => setLook(i => (i + d + LOOKS.length) % LOOKS.length), zoom = (d: number) => { cam.fov = Math.max(14, Math.min(90, cam.fov + d)); };
   const ref = useNav<HTMLDivElement>(k => { if (shot) return false; if (k === 'ok') { if (host.nav.keys.has('KeyE')) return true; if (document.activeElement?.closest('.tools')) return false; void snap(); return true; } if (k === 'prev' || k === 'next') { if (host.nav.keys.has('KeyQ')) return true; step(k === 'next' ? 1 : -1); return true; } if (k === 'alt') { step(1); return true; } return k !== 'back' && !document.activeElement?.closest('.tools'); });
@@ -39,7 +40,7 @@ export function Photo({ cam }: { cam: PhotoCam }) {
   }, []);
   const hold = (ax: 'x' | 'y' | 'up', v: number) => ({ onPointerDown: (e: PointerEvent) => { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); cam.move[ax] = v; }, onPointerUp: () => { cam.move[ax] = 0; }, onPointerCancel: () => { cam.move[ax] = 0; } });
   const touch = g.input.device === 'touch';
-  return <div ref={ref} class="photo" data-stick=""><div class="finder" ref={view}><i /><i /><i /><i /></div>{flash > 0 && !core.calm && <div class="flash" key={flash} />}
+  return <div ref={ref} class="photo" data-stick=""><div class="finder" ref={view}><i /><i /><i /><i /></div>{flash > 0 && !core.still && <div class="flash" key={flash} />}
     {shot ? <div class="print panel"><img src={shot.url} alt="Your photo" /><div class="pair"><Btn first kind="primary" onClick={save}>Save photo</Btn><Btn onClick={() => setShot(null)}>Take another</Btn></div></div>
       : <div class="tools"><Btn icon="cross" label="Leave photo mode" onClick={close} /><button type="button" class="btn plain lookname" aria-label={`Look: ${LOOKS[look].name}`} onClick={() => step(1)}><Icon n="layers" /><span>{LOOKS[look].name}</span></button><button type="button" class="shutter" aria-label="Take photo" onClick={() => void snap()} /><Btn icon="minus" label="Zoom out" onClick={() => zoom(8)} /><Btn icon="plus" label="Zoom in" onClick={() => zoom(-8)} /></div>}
     {touch && !shot && <div class="pmove">{([['up', 'y', 1, 'Forward'], ['left', 'x', -1, 'Left'], ['down', 'y', -1, 'Back'], ['right', 'x', 1, 'Right']] as const).map(([n, a, v, l]) => <button type="button" key={n} class={`round ${n}`} aria-label={l} {...hold(a, v)}><Icon n={n} /></button>)}</div>}

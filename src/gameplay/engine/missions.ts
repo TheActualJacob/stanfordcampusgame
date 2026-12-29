@@ -12,7 +12,7 @@ export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 
 export class MissionEngine implements MissionsApi {
   readonly defs = new Map<string, ScriptDef>(); run: Run | null = null; private last: { def: ScriptDef; snap: Snapshot | null } | null = null; private busy = false; private offer = 0; private infoCache = new Map<string, MissionInfo>();
-  /** True while the respawn sequence owns the screen. */ hold = false;
+  /** True while something else owns the screen: no starts, no retry offers. */ hold = false; /** Stops the running script's clock, e.g. while the player is being written up. */ paused = false; private back: { def: ScriptDef; snap: Snapshot | null } | null = null;
   constructor(private kit: Kit) {}
   private get g(): Game { return this.kit.g; }
   add(...defs: ScriptDef[]) { for (const d of defs) { if (this.defs.has(d.id)) throw new Error('duplicate script ' + d.id); this.defs.set(d.id, d); } }
@@ -34,6 +34,8 @@ export class MissionEngine implements MissionsApi {
   // ── running ──
   /** Restart the last failed script from its checkpoint (or from the top). */
   retry(fromStart = false) { const l = this.last; if (!l || this.run || this.busy || this.hold) return; void this.relaunch(l.def, fromStart ? null : l.snap); }
+  /** Run a short script in between, then offer the retry of whatever failed before it. */
+  detour(def: ScriptDef) { if (this.run) return; const back = this.last; this.offer = 0; this.launch(def, null); this.back = back; }
   get canRetry() { return !!this.last && !this.run && !this.busy; }
 
   private launch(def: ScriptDef, snap: Snapshot | null) {
@@ -55,25 +57,26 @@ export class MissionEngine implements MissionsApi {
   }
 
   private finish(run: Run, outcome: 'pass' | 'fail' | 'abort', reason = '') {
-    if (run.ended) return; run.ended = true; const { def, m } = run, { g } = this, eco = g.economy, res: Result = (m.data.result as Result) ?? {}; if (outcome === 'pass') def.onPass?.(m); m.close(); if (this.run === run) this.run = null;
+    if (run.ended) return; run.ended = true; const { def, m } = run, { g } = this, eco = g.economy, res: Result = (m.data.result as Result) ?? {}; if (outcome === 'pass') def.onPass?.(m); else def.onFail?.(m); m.close(); if (this.run === run) this.run = null;
     if (outcome === 'pass') {
       const won = res.won !== false, rec = this.kit.state.d.done, old = rec[def.id]; let reward = res.reward ?? def.reward ?? 0; if (run.replay && def.kind === 'story') reward = Math.round(reward * TUNE.replayShare);
       const medal = res.medal ?? (def.gold ? Math.max(1, timeMedal(m.time, def.gold)) : 0), best = res.best ?? (def.gold ? Math.round(m.time) : undefined), high = res.better === 'high';
-      if (won) { rec[def.id] = { n: (old?.n ?? 0) + 1, best: best === undefined ? old?.best : old?.best === undefined ? best : high ? Math.max(best, old.best) : Math.min(best, old.best), medal: Math.max(medal, old?.medal ?? 0) || undefined }; eco.stat(def.kind === 'story' ? 'missionsPassed' : 'activitiesDone', 1); }
+      if (won && !def.unlisted) { rec[def.id] = { n: (old?.n ?? 0) + 1, best: best === undefined ? old?.best : old?.best === undefined ? best : high ? Math.max(best, old.best) : Math.min(best, old.best), medal: Math.max(medal, old?.medal ?? 0) || undefined }; eco.stat(def.kind === 'story' ? 'missionsPassed' : 'activitiesDone', 1); }
       if (reward) eco.add(reward, def.name); this.kit.state.commit(); const line = [res.sub, reward ? money(reward) : '', medal && won ? `${MEDALS[medal]}${def.kind === 'story' ? ' · ' + Math.round(m.time) + ' s' : ''}` : ''].filter(Boolean).join(' · ');
       g.ui.big(res.title ?? (def.kind === 'story' ? 'Mission passed' : def.name), line || undefined, won ? 'pass' : 'info'); g.audio.play(won ? 'missionPassed' : 'notify'); g.events.emit('missionEnd', { id: def.id, name: def.name, passed: won, reward }); g.save.flush();
     } else {
       if (outcome === 'fail') { eco.stat('missionsFailed', 1); g.ui.big(def.kind === 'story' ? 'Mission failed' : 'Not this time', reason, 'fail'); g.audio.play('missionFailed'); } else g.ui.notify(reason || 'Cancelled', { title: def.name, icon: 'mission' });
       g.events.emit('missionEnd', { id: def.id, name: def.name, passed: false }); this.last = { def, snap: run.from };
       // Offer a retry once the card has been read, unless it failed at once (which would only fail again).
-      if (outcome === 'fail' && m.time > 2) this.offer = 2.2;
+      if (outcome === 'fail' && m.time > 2 && !def.unlisted) this.offer = 2.2;
     }
+    if (def.unlisted) { this.last = this.back; if (this.back) this.offer = 2.2; this.back = null; }
   }
   private async askRetry() {
     const l = this.last; if (!l || this.busy) return; this.busy = true; let i = -1; const opts = l.snap ? ['Retry from checkpoint', 'Start over', 'Leave it'] : ['Try again', 'Leave it'];
     try { i = await this.g.ui.choice(l.def.name, opts); } catch { i = opts.length - 1; } finally { this.busy = false; } if (this.last !== l) return; if (l.snap ? i === 0 : i === 0) this.retry(); else if (l.snap && i === 1) this.retry(true);
   }
-  update(dt: number) { this.run?.m.update(dt); if (this.offer > 0 && !this.hold && !this.run) { this.offer -= dt; if (this.offer <= 0) void this.askRetry(); } }
-  /** Fail whatever is running (busted, wasted). */
+  update(dt: number) { if (!this.paused) this.run?.m.update(dt); if (this.offer > 0 && !this.hold && !this.run) { this.offer -= dt; if (this.offer <= 0) void this.askRetry(); } }
+  /** Fail whatever is running (written up, wiped out). */
   failActive(reason: string) { const r = this.run; r?.m.halt(new Halt('fail', reason)); }
 }

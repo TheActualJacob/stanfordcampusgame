@@ -89,7 +89,7 @@ export class Unit {
   get wedged() { return this.wedge > 4.5 || (this.mode === 'route' && this.driver.arrived && Math.abs(this.v.speed) < 1.5); }
 
   private reroute(q: Quarry) {
-    const { ctx, v } = this, r = ctx.router.route(v.pos, q, { mask: this.mask, oneway: false, heading: v.heading, maxNodes: 5000 });
+    const { ctx, v } = this, r = ctx.router.route(v.pos, q, { mask: this.mask, oneway: false, wrongWay: 1.3, heading: v.heading, maxNodes: 5000 });
     this.nextRoute = ctx.now + ctx.jitter(1.2, 2);
     this.goal = { x: q.x, z: q.z };
     if (r) { this.driver.follow(r); this.mode = 'route'; }
