@@ -35,7 +35,7 @@ export class Driver {
     else if (this.manual && this.still > HOP) { this.still = 0; this.hop(dist(this.g.player.pos, v.pos) > 60 ? 30 : 10); }
     if (this.manual) this.follow(dt, to);
   }
-  private plan(to: XZ) { if (this.o.line) { const at = this.o.line.project(this.v.pos.x, this.v.pos.z, 0, this.o.line.len); this.line = this.o.line; this.s = at.s; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; return; } const p = this.g.map.findPath(this.v.pos, to, MASK.drive, { oneway: false }), end = to; const pts = p ? [this.v.pos.x, this.v.pos.z, ...p.pts, end.x, end.z] : [this.v.pos.x, this.v.pos.z, end.x, end.z]; this.line = new Polyline(pts); this.s = 0; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; }
+  private plan(to: XZ) { if (this.o.line) { const at = this.o.line.project(this.v.pos.x, this.v.pos.z, Math.max(0, this.s - 20), this.s + 90); /* near where it was: on a loop the end lies beside the start */ this.line = this.o.line; this.s = at.s; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; return; } const p = this.g.map.findPath(this.v.pos, to, MASK.drive, { oneway: false }), end = to; const pts = p ? [this.v.pos.x, this.v.pos.z, ...p.pts, end.x, end.z] : [this.v.pos.x, this.v.pos.z, end.x, end.z]; this.line = new Polyline(pts); this.s = 0; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; }
   private follow(dt: number, to: XZ) {
     const v = this.v; this.replan -= dt; if (!this.line || (this.replan <= 0 && dist(this.lineEnd, to) > 20)) this.plan(to);
     const L = this.line!, q = L.project(v.pos.x, v.pos.z, this.s - 6, this.s + 45); this.s = Math.max(this.s, q.s); if (q.dist > 35 && this.replan <= 0) return this.plan(to);
@@ -45,7 +45,7 @@ export class Driver {
     if (sp < want) { c.throttle = clamp((want - sp) / 3, 0.25, 1); c.brake = 0; } else { c.throttle = 0; c.brake = sp > want + 2 ? clamp((sp - want) / 6, 0, 1) : 0; }
   }
   /** Set the vehicle down further along its route. */
-  hop(ahead: number) { const to = at(this.dest); this.plan(to); const p = this.line!.at(Math.min(this.line!.len, ahead)); this.v.teleport(new THREE.Vector3(p.x, this.g.map.height(p.x, p.z) + 0.3, p.z), p.heading); this.s = Math.min(this.line!.len, ahead); this.last = { x: p.x, z: p.z }; }
+  hop(ahead: number) { const to = at(this.dest); this.plan(to); if (this.o.line) ahead += this.s; const p = this.line!.at(Math.min(this.line!.len, ahead)); this.v.teleport(new THREE.Vector3(p.x, this.g.map.height(p.x, p.z) + 0.3, p.z), p.heading); this.s = Math.min(this.line!.len, ahead); this.last = { x: p.x, z: p.z }; }
 }
 
 export class Walker {

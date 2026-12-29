@@ -18,7 +18,7 @@ export class Givers {
   private list() { return new Set([...this.engine.defs.values()].filter(d => !d.unlisted && this.engine.unlocked(d)).map(d => d.id)); }
   /** After a story mission: what is new on the map, and during the first act the way to whoever is next. */
   private tell() {
-    const { g } = this.kit, was = this.open, fresh = [...this.engine.defs.values()].filter(d => d.kind !== 'story' && !d.id.startsWith('life-') && !d.unlisted && this.engine.unlocked(d) && !was?.has(d.id)).map(d => d.name); this.open = null; if (fresh.length) g.ui.notify(fresh.length > 3 ? `${fresh.slice(0, 2).join(', ')} and ${fresh.length - 2} more` : fresh.join(', '), { icon: 'map', title: 'New on the map' });
+    const { g } = this.kit, was = this.open, fresh = [...this.engine.defs.values()].filter(d => d.kind !== 'story' && !d.id.startsWith('life-') && !d.unlisted && this.engine.unlocked(d) && !was?.has(d.id)).map(d => d.name); this.open = null; if (fresh.length) this.kit.mail.post(fresh.length > 3 ? `${fresh.slice(0, 2).join(', ')} and ${fresh.length - 2} more` : fresh.join(', '), { icon: 'map', title: 'New on the map' });
     const next = this.lift.next; this.lift.offer(); if (next && (next.act ?? 1) === 1 && !g.ui.waypoint) { const p = next.at(); g.ui.setWaypoint({ x: p.x, z: p.z }); }
   }
   private person(d: ScriptDef): Person | null { return d.kind === 'story' ? Object.values(CAST).find(c => c.name === d.giver) ?? { name: d.giver } : null; }
@@ -26,7 +26,7 @@ export class Givers {
   private hideAll() { for (const m of this.marks.values()) this.clear(m); this.marks.clear(); }
   get count() { return this.marks.size; }
   update(dt: number) {
-    if (this.news > 0 && !this.engine.run && (this.news -= dt) <= 0) this.tell();
+    if (this.kit.mail.party) { if (this.marks.size) this.hideAll(); this.t = 1; return; } if (this.news > 0 && !this.engine.run && (this.news -= dt) <= 0) this.tell();
     if ((this.t += dt) < 0.5) return; this.t = 0; const { g, places } = this.kit, me = g.player.pos; if (this.engine.run || this.engine.hold) { if (this.marks.size) this.hideAll(); return; }
     for (const d of this.engine.defs.values()) {
       // Finished story missions are replayed from the phone, not from the street.

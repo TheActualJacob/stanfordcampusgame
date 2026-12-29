@@ -92,7 +92,7 @@ export class Mission extends Steps {
   }
 
   /** Race through a course's gates, alone or against rivals. The player may use anything `ok` accepts. */
-  async race(c: Course, o: { rivals?: Rival[]; text?: string; mount?: Vehicle | null; r?: number; limit?: number; countdown?: boolean; speed?: number; onGate?(i: number, t: number): void } = {}): Promise<RaceResult> {
+  async race(c: Course, o: { rivals?: Rival[]; text?: string; mount?: Vehicle | null; r?: number; limit?: number; countdown?: boolean; speed?: number; /** off the roads, so rivals follow the course itself */ trail?: boolean; onGate?(i: number, t: number): void } = {}): Promise<RaceResult> {
     const r = o.r ?? 13, N = c.gates.length, pos = this.meter('place', 'Position'), gate = this.meter('gate', 'Gate'), time = this.meter('time', 'Time'), rivals = (o.rivals ?? []).map((q, i) => {
       const back = c.line.at(6 + 0), side = i % 2 ? 1 : -1, row = 4 + Math.floor(i / 2) * 7, p = c.line.at(row + 6), v = this.car('rival' + i, q.spec, { x: p.x - Math.sin(back.heading) * side * 2.2, z: p.z + Math.cos(back.heading) * side * 2.2, heading: p.heading }), d = this.person('rival' + i, q.person ?? { name: q.name }, p); void this.seat(d, v, 0).catch(() => {}); this.spar(v, d); return { ...q, v, s: 6, i: 1, d: null as Driver | null, done: 0, off: this.blip(v, { icon: 'racer', color: '#b83a4b', label: q.name, edge: false }) }; });
     // Line the player up behind the front row, so nobody starts sideways in the pack.
@@ -101,7 +101,7 @@ export class Mission extends Steps {
     if (o.countdown !== false) { this.objective('Get ready'); this.g.player.lock('gameplay:grid'); const free = this.own(() => this.g.player.unlock('gameplay:grid')); for (const n of ['3', '2', '1']) { this.g.ui.big(n, undefined, 'info'); this.sound('countdown'); await this.wait(0.8); } free(); this.g.ui.big('Go', undefined, 'info'); this.sound('go'); }
     this.objective(o.text ?? (rivals.length ? 'Win the race' : 'Beat the clock')); mark(); const base = o.speed ?? 19, STEP = 60, legs = Math.max(2, Math.round(c.len / STEP)), send = (q: (typeof rivals)[0]) => {
       // Rivals ease off when far ahead and push when behind, within limits, so a race stays a race.
-      const gap = mine() - q.s, sp = base * q.skill * (1 + Math.max(-0.18, Math.min(0.1, gap / 600))), dest = c.line.at((q.i / legs) * c.len); if (q.d) q.d.go(dest, { speed: sp }); else q.d = this.drive(q.v, dest, { speed: sp, aggressive: true, r: 14, roll: true });
+      const gap = mine() - q.s, sp = base * q.skill * (1 + Math.max(-0.18, Math.min(0.1, gap / 600))), dest = c.line.at((q.i / legs) * c.len); if (q.d) q.d.go(dest, { speed: sp }); else q.d = this.drive(q.v, dest, { speed: sp, aggressive: true, r: 14, roll: true, line: o.trail ? c.line : undefined });
     }, mine = () => { const from = me ? c.gates[me - 1].s : 0, to = me < N ? c.gates[me].s : c.len; return me >= N ? c.len : Math.max(from, Math.min(to, c.line.project(this.me.x, this.me.z, from - 10, to + 10).s)); }; rivals.forEach(send);
     const out = this.guard('left', 'You left the race', (() => { let off = 0; return (dt: number) => { off = o.mount && this.ride !== o.mount ? off + dt : 0; if (off > 1) this.nudge(`Get back on, ${Math.ceil(15 - off)} s`); else this.nudge(null); return off > 15; }; })(), o.mount), late = o.limit ? this.guard('timer', 'Too slow', () => t > o.limit!, { get left() { return o.limit! - t; }, set left(v: number) { t = o.limit! - v; } }) : null;
     this.hint = { kind: 'race', course: c, r, get next() { return me; }, by: o.mount ?? 'any' };

@@ -44,7 +44,7 @@ export class Album {
   private check(e: Photo) {
     this.seen = true; if (!(e.score >= ALBUM.least)) return; const { g, state } = this.kit, list = this.found, fresh: Goal[] = [];
     for (const q of this.goals) { if (!this.fits(q, e)) continue; if (!e.subjects.some(s => s.id === q.id)) e.subjects.push({ kind: 'goal', id: q.id, name: q.name, score: e.score }); if (!list.includes(q.id)) { list.push(q.id); fresh.push(q); } }
-    if (!fresh.length) return; state.commit(); const cash = Math.round(fresh.length * (ALBUM.cash + e.score * ALBUM.perPoint)); g.economy.add(cash, 'New in the album'); g.economy.stat('albumFound', fresh.length); g.ui.notify(fresh.map(q => q.name).join(', '), { icon: 'camera', title: `New in the album, ${list.length} of ${this.goals.length}` });
+    if (!fresh.length) return; state.commit(); const cash = Math.round(fresh.length * (ALBUM.cash + e.score * ALBUM.perPoint)); g.economy.add(cash, 'New in the album'); g.economy.stat('albumFound', fresh.length); this.kit.mail.post(fresh.map(q => q.name).join(', '), { icon: 'camera', title: `New in the album, ${list.length} of ${this.goals.length}` });
     for (const q of fresh) g.events.emit('collect', { kind: 'album', id: q.id, count: list.length, total: this.goals.length }); for (const [n, pay] of Object.entries(ALBUM.sets)) if (list.length >= +n && list.length - fresh.length < +n) { g.economy.add(pay, 'Album'); g.ui.big(`${n} pictures`, `${+n === this.goals.length ? 'That is everything worth looking at' : 'The album is getting heavy'} · ${money(pay)}`, 'pass'); }
   }
 }
