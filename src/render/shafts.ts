@@ -14,8 +14,8 @@ export class Shafts {
   }
   get texture() { return this.a.texture; }
   setSize(w: number, h: number) { const x = Math.max(1, w >> 2), y = Math.max(1, h >> 2); this.a.setSize(x, y); this.b.setSize(x, y); this.mask.uniforms.uAspect.value = w / h; }
-  render(r: THREE.WebGLRenderer, scene: THREE.Texture, depth: THREE.Texture, cam: THREE.PerspectiveCamera, sun: THREE.Vector3, power: number) {
-    const f = this.v.set(0, 0, -1).transformDirection(cam.matrixWorld).dot(sun); this.strength = power * Math.min(1, Math.max(0, (f - .25) / .45)); if (this.strength <= .002) return; const e = cam.matrixWorld.elements; this.v.set(e[12], e[13], e[14]).addScaledVector(sun, 1000).project(cam); this.mask.uniforms.uSun.value.set(this.v.x * .5 + .5, this.v.y * .5 + .5);
+  render(r: THREE.WebGLRenderer, scene: THREE.Texture, depth: THREE.Texture, cam: THREE.PerspectiveCamera, sun: THREE.Vector3, power: number, force = false) {
+    const f = this.v.set(0, 0, -1).transformDirection(cam.matrixWorld).dot(sun); this.strength = power * Math.min(1, Math.max(0, (f - .25) / .45)); if (this.strength <= .002 && !force) return; const e = cam.matrixWorld.elements; this.v.set(e[12], e[13], e[14]).addScaledVector(sun, 1000).project(cam); this.mask.uniforms.uSun.value.set(this.v.x * .5 + .5, this.v.y * .5 + .5);
     const pass = (m: THREE.ShaderMaterial, t: THREE.WebGLRenderTarget) => { this.quad.material = m; r.setRenderTarget(t); r.render(this.scene, this.cam); }; this.mask.uniforms.tScene.value = scene; this.mask.uniforms.tDepth.value = depth; pass(this.mask, this.a);
     this.blur.uniforms.tMask.value = this.a.texture; this.blur.uniforms.uLen.value = .75; pass(this.blur, this.b); this.blur.uniforms.tMask.value = this.b.texture; this.blur.uniforms.uLen.value = .18; pass(this.blur, this.a);
   }

@@ -5,7 +5,7 @@ varying vec3 vDir;
 void main() { vDir = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1. ); gl_Position = p.xyww; }`;
 const FRAG = /* glsl */`
 varying vec3 vDir;
-uniform sampler2D tRay, tHaze, tClouds, tCloudsOld; uniform float uCloudMix, uCloudOn;
+uniform sampler2D tRay, tHaze, tClouds, tCloudsOld; uniform float uCloudMix, uCloudOn; uniform vec3 uCloudGain, uCloudGainOld;
 uniform float uEV, uNight, uGrey; uniform vec3 uGreyCol, uGround, uSunDisc, uMoonDir, uMoonCol, uNightTop, uNightLow, uGlow; uniform mat3 uStars;
 ${ENV_GLSL}
 float hash3( vec3 p ) { p = fract( p * .1031 ); p += dot( p, p.zyx + 31.32 ); return fract( ( p.x + p.y ) * p.z ); }
@@ -46,7 +46,7 @@ void main() {
 		}
 	#endif
 	if ( uCloudOn > 0. && d.y > .001 ) {
-		vec2 uv = vec2( atan( d.z, d.x ) / 6.2831853 + .5, pow( asin( clamp( d.y, 0., 1. ) ) / 1.5707963, .6 ) ); vec4 c = mix( cloudTap( tCloudsOld, uv ), cloudTap( tClouds, uv ), uCloudMix );
+		vec2 uv = vec2( atan( d.z, d.x ) / 6.2831853 + .5, pow( asin( clamp( d.y, 0., 1. ) ) / 1.5707963, .6 ) ); vec4 c = mix( cloudTap( tCloudsOld, uv ) * vec4( uCloudGainOld, 1. ), cloudTap( tClouds, uv ) * vec4( uCloudGain, 1. ), uCloudMix );
 		col = col * ( 1. - c.a ) + c.rgb;
 	}
 	#ifdef ENVCAP
@@ -65,7 +65,7 @@ export class Sky {
   uniforms: Record<string, THREE.IUniform>; dome: THREE.Mesh; envScene = new THREE.Scene();
   constructor(atm: Atmosphere) {
     const v = () => ({ value: new THREE.Vector3() });
-    this.uniforms = { uEnv: { value: ENV }, tRay: { value: atm.rayTex }, tHaze: { value: atm.hazeTex }, tClouds: { value: null }, tCloudsOld: { value: null }, uCloudMix: { value: 1 }, uCloudOn: { value: 0 }, uEV: { value: 1 }, uNight: { value: 0 }, uGrey: { value: 0 }, uGreyCol: v(), uGround: v(), uSunDisc: v(), uMoonDir: v(), uMoonCol: v(), uNightTop: v(), uNightLow: v(), uGlow: v(), uSunReal: v(), uStars: { value: new THREE.Matrix3() } };
+    this.uniforms = { uEnv: { value: ENV }, tRay: { value: atm.rayTex }, tHaze: { value: atm.hazeTex }, tClouds: { value: null }, tCloudsOld: { value: null }, uCloudMix: { value: 1 }, uCloudGain: v(), uCloudGainOld: v(), uCloudOn: { value: 0 }, uEV: { value: 1 }, uNight: { value: 0 }, uGrey: { value: 0 }, uGreyCol: v(), uGround: v(), uSunDisc: v(), uMoonDir: v(), uMoonCol: v(), uNightTop: v(), uNightLow: v(), uGlow: v(), uSunReal: v(), uStars: { value: new THREE.Matrix3() } };
     const mat = (defines: Record<string, unknown>) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, defines: defines as any, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false });
     const box = new THREE.BoxGeometry(2, 2, 2); this.dome = new THREE.Mesh(box, mat({})); this.dome.frustumCulled = false; this.dome.renderOrder = 1000; this.dome.name = 'sky'; this.dome.raycast = () => {};
     const cap = new THREE.Mesh(box, mat({ ENVCAP: 1 })); cap.frustumCulled = false; this.envScene.add(cap);

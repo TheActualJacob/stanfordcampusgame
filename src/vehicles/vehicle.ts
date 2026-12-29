@@ -112,7 +112,7 @@ export class VehicleImpl implements Vehicle {
 
   // ── per frame
   update(dt: number, alpha: number) {
-    const o = this.object, near = this.focusDist < 240; if (!this.posed) { if (this.asleep) { o.position.copy(this.pos); o.quaternion.copy(this.quat); this.posed = true; } else { o.position.lerpVectors(this.prevPos, this.pos, alpha); o.quaternion.slerpQuaternions(this.prevQuat, this.quat, alpha); } }
+    const o = this.object, near = this.focusDist < 240; if (this.lift > 0) { this.lift = Math.max(0, this.lift - dt / .36); this.posed = false; } if (!this.posed) { if (this.asleep) { o.position.copy(this.pos); o.quaternion.copy(this.quat); this.posed = true; } else { o.position.lerpVectors(this.prevPos, this.pos, alpha); o.quaternion.slerpQuaternions(this.prevQuat, this.quat, alpha); } if (this.lift > 0) { const k = this.lift * this.lift * (3 - 2 * this.lift); o.position.lerp(this.liftP, k); o.quaternion.slerp(this.liftQ, k); } }
     if (!near) { if (this.parts.smoke) this.fx.update(dt, this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(dt, this.focusDist); if (this.focusDist < 80) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
   }
 
@@ -132,7 +132,7 @@ export class VehicleImpl implements Vehicle {
   }
   setColor(c: number) { this.color = c; this.model.setColor(c); }
   upgrade(kind: string, level: number) { this.upgraded[kind] = Math.max(0, Math.min(3, Math.round(level) || 0)); this.checkUpgrades(); }
-  setDoor(seat: number, open: number) { this.model.setDoor(seat, clamp01(open)); }
+  setDoor(seat: number, open: number) { this.doorAt = this.g.time.now; this.model.setDoor(seat, clamp01(open)); } /** when a door last moved, game time */ doorAt = -9;
   damage(amount: number, at?: THREE.Vector3, by?: unknown) { if (this.removed || !Number.isFinite(amount)) return; this.damages.lose(amount, at, by, false); this.wasHealth = this.health; }
   repair() { if (this.removed) return; this.damages.repair(); this.wasHealth = 1; this.fx.stop(); }
   flip() { if (this.removed || this.remote) return; this.recovery.flip(); }
@@ -161,7 +161,8 @@ export class VehicleImpl implements Vehicle {
     const keep = tmp.copy(this.vel), out = new THREE.Vector3(vel.x * .8, Math.min(5, Math.max(0, vel.y) + 1.4 + vel.length() * .11), vel.z * .8); for (const c of [...this.occupants]) { if (!c || c.remote) continue; this.vel.copy(out); void this.g.characters.alight(c, { instant: true, bail: true }).then(() => { if (!c.down && !c.vehicle && !c.dead && this.g.characters.all.has(c)) c.knock(out.clone(), 2.6); }); if (out.length() > 6) c.hurt(Math.min(45, (out.length() - 5) * 3), null); } this.vel.copy(keep); this.topple();
   }
   /** Back on its wheels (somebody got on). */
-  standUp() { if (!this.fallen) return; const p = new THREE.Vector3(), q = new THREE.Quaternion(); restPose(this.g, this.rig, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); if (!isClear(this.g, this, p, q)) findSpot(this.g, this, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); this.place(p, q); }
+  standUp() { if (!this.fallen) return; const p = new THREE.Vector3(), q = new THREE.Quaternion(); this.liftQ.copy(this.object.quaternion); this.liftP.copy(this.object.position); this.lift = 1; restPose(this.g, this.rig, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); if (!isClear(this.g, this, p, q)) findSpot(this.g, this, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); this.place(p, q); }
+  /** Being picked up is seen, not only done: 1 → 0 while the drawn bike swings up from where it lay. */ /** Draw it swinging up from this pose for a moment. */ riseFrom(p: THREE.Vector3, q: THREE.Quaternion) { this.liftP.copy(p); this.liftQ.copy(q); this.lift = 1; } private lift = 0; private liftQ = new THREE.Quaternion(); private liftP = new THREE.Vector3();
 
   // ── queries
   /** Horizontal distance from a point to the body outline. */

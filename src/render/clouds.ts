@@ -19,7 +19,7 @@ void main() {
 	gl_FragColor = vec4( clamp( w0 + pf * ( 1. - w0 ), 0., 1. ), w1, w2, pf );
 }`;
 const MARCH = (steps: number, lights: number) => /* glsl */`
-varying vec2 vUv; uniform highp sampler3D tNoise; uniform vec3 uSunCol, uHighCol, uSkyTop, uSkyLow, uGroundCol, uLight; uniform vec2 uWindPos; uniform float uCover, uSeed, uFlat, uKeep; uniform sampler2D tPrev; uniform vec2 uWindStep;
+varying vec2 vUv; uniform highp sampler3D tNoise; uniform vec3 uSunCol, uHighCol, uSkyTop, uSkyLow, uGroundCol, uLight; uniform vec2 uWindPos; uniform float uCover, uSeed, uFlat, uKeep; uniform vec3 uAge; uniform sampler2D tPrev; uniform vec2 uWindStep;
 ${ENV_GLSL}
 const float R = 6360., B0 = 1.25, B1 = 3.6;
 float remap( float x, float a, float b ) { return clamp( ( x - a ) / max( b - a, 1e-4 ), 0., 1. ); }
@@ -65,7 +65,7 @@ void main() {
 	}
 	vec4 now = vec4( acc.rgb, 1. - acc.a );
 	// Average with the previous panorama, moved along by the wind, so the dither resolves into real detail.
-	if ( uKeep > 0. ) { vec3 o = d * far; o.xz += uWindStep; o = normalize( o ); vec4 old = textureLod( tPrev, vec2( atan( o.z, o.x ) / 6.2831853 + .5, pow( asin( clamp( o.y, 0., 1. ) ) / 1.5707963, .6 ) ), 0. ); now = mix( now, old, uKeep ); }
+	if ( uKeep > 0. ) { vec3 o = d * far; o.xz += uWindStep; o = normalize( o ); vec4 old = textureLod( tPrev, vec2( atan( o.z, o.x ) / 6.2831853 + .5, pow( asin( clamp( o.y, 0., 1. ) ) / 1.5707963, .6 ) ), 0. ); old.rgb *= uAge; now = mix( now, old, uKeep ); }
 	gl_FragColor = now;
 }`;
 
@@ -74,22 +74,32 @@ export class Clouds {
   /** Finished panoramas: newest and the one before. */ get newest() { return this.bufs[0].texture; } get older() { return this.bufs[1].texture; }
   /** 0..1 fade from older to newest. */ mix = 1; /** work only every n-th frame */ skip = 1; private beat = 0;
   u: Record<string, THREE.IUniform>; private posAt: THREE.Vector2[];
+  /**
+   * Light and weather of this moment; the owner writes it every frame. A panorama takes a second or more to paint, so it keeps the light it started with (or its
+   * tiles would not match at dusk), and is then shown times `gain`: today's light over its own.
+   */
+  readonly live = { uSunCol: new THREE.Vector3(), uHighCol: new THREE.Vector3(), uSkyTop: new THREE.Vector3(), uSkyLow: new THREE.Vector3(), uGroundCol: new THREE.Vector3(), uLight: new THREE.Vector3(), uCover: .3, uFlat: 0 };
+  readonly gain = new THREE.Vector3(1, 1, 1); readonly gainOld = new THREE.Vector3(1, 1, 1); private env = new Float32Array(ENV.length); private keys = [0, 1, 2].map(() => new THREE.Vector3(1, 1, 1)); private key = new THREE.Vector3();
+  private ratio(out: THREE.Vector3, then: THREE.Vector3) { const k = this.key, f = (a: number, b: number) => Math.min(8, Math.max(.05, (a + 1e-5) / (b + 1e-5))); out.set(f(k.x, then.x), f(k.y, then.y), f(k.z, then.z)); }
+  private begin() {
+    const l = this.live, u = this.u; for (const q of ['uSunCol', 'uHighCol', 'uSkyTop', 'uSkyLow', 'uGroundCol', 'uLight'] as const) u[q].value.copy(l[q]); u.uCover.value = l.uCover; u.uFlat.value = l.uFlat; this.env.set(ENV); this.ratio(u.uAge.value, this.keys[0]); this.keys[2].copy(this.key);
+  }
   constructor(private r: THREE.WebGLRenderer, private size: [number, number], frames: number, steps: number, lights: number) {
     const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); const quad = new THREE.Mesh(tri); quad.frustumCulled = false; this.scene.add(quad); this.cols = Math.max(1, Math.round(frames / this.rows));
     this.noise = new THREE.WebGL3DRenderTarget(N3, N3, N3, { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: false }); (this.noise.texture as any).wrapR = THREE.RepeatWrapping;
     const nm = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: NOISE, uniforms: { uZ: { value: 0 } }, depthTest: false, depthWrite: false, toneMapped: false }), old = r.getRenderTarget(); quad.material = nm; for (let z = 0; z < N3; z++) { nm.uniforms.uZ.value = (z + .5) / N3; r.setRenderTarget(this.noise, z); r.render(this.scene, this.cam); } r.setRenderTarget(old); nm.dispose();
     this.bufs = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(size[0], size[1], { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
-    const v = () => ({ value: new THREE.Vector3() }); this.u = { uEnv: { value: ENV }, tNoise: { value: this.noise.texture }, uSunCol: v(), uHighCol: v(), uSkyTop: v(), uSkyLow: v(), uGroundCol: v(), uLight: v(), uWindPos: { value: new THREE.Vector2(7, 3) }, uCover: { value: .3 }, uSeed: { value: 0 }, uFlat: { value: 0 }, uKeep: { value: 0 }, tPrev: { value: null }, uWindStep: { value: new THREE.Vector2() } }; this.posAt = Array.from({ length: this.cols * this.rows }, () => new THREE.Vector2());
+    const v = () => ({ value: new THREE.Vector3() }); this.u = { uEnv: { value: this.env }, uAge: v(), tNoise: { value: this.noise.texture }, uSunCol: v(), uHighCol: v(), uSkyTop: v(), uSkyLow: v(), uGroundCol: v(), uLight: v(), uWindPos: { value: new THREE.Vector2(7, 3) }, uCover: { value: .3 }, uSeed: { value: 0 }, uFlat: { value: 0 }, uKeep: { value: 0 }, tPrev: { value: null }, uWindStep: { value: new THREE.Vector2() } }; this.posAt = Array.from({ length: this.cols * this.rows }, () => new THREE.Vector2());
     this.mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: MARCH(steps, lights), uniforms: this.u, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending }); quad.material = this.mat;
   }
   /** Draw the next tiles; `all` finishes a panorama at once (time jumps, first frame). */
   tick(all: boolean) {
-    if (!all && this.skip > 1 && this.beat++ % this.skip) return;
-    const r = this.r, old = r.getRenderTarget(), ac = r.autoClear, n = this.cols * this.rows, [w, h] = this.size; r.autoClear = false; if (all) this.tile = 0;
+    this.key.copy(this.live.uSkyTop).addScaledVector(this.live.uSunCol, .25); if (!all && this.skip > 1 && this.beat++ % this.skip) { this.ratio(this.gain, this.keys[0]); this.ratio(this.gainOld, this.keys[1]); return; }
+    const r = this.r, old = r.getRenderTarget(), ac = r.autoClear, n = this.cols * this.rows, [w, h] = this.size; r.autoClear = false; if (all) this.tile = 0; if (!this.tile) this.begin();
     const t = this.bufs[2]; t.scissorTest = !all; if (!all) { const c = this.tile % this.cols, q = Math.floor(this.tile / this.cols); const x0 = Math.floor(c * w / this.cols), x1 = Math.floor((c + 1) * w / this.cols); t.scissor.set(x0, q * h / this.rows, x1 - x0, h / this.rows); } else t.scissor.set(0, 0, w, h);
     const at = this.posAt[all ? 0 : this.tile], pos = this.u.uWindPos.value as THREE.Vector2; this.u.uKeep.value = all ? 0 : .72; this.u.tPrev.value = this.bufs[0].texture; (this.u.uWindStep.value as THREE.Vector2).copy(pos).sub(at); if (all) for (const a of this.posAt) a.copy(pos); else at.copy(pos);
     r.setRenderTarget(t); r.render(this.scene, this.cam); this.tile = all ? n : this.tile + 1;
-    if (this.tile >= n) { this.tile = 0; this.seed = (this.seed + .618034) % 1; this.u.uSeed.value = this.seed; const [a, b, c] = this.bufs; this.bufs = [c, a, b]; this.fresh = true; }
-    this.mix = all || !this.fresh ? 1 : this.tile / n; if (all) this.fresh = false; r.autoClear = ac; r.setRenderTarget(old);
+    if (this.tile >= n) { this.tile = 0; this.seed = (this.seed + .618034) % 1; this.u.uSeed.value = this.seed; const [a, b, c] = this.bufs; this.bufs = [c, a, b]; const [x, y, z] = this.keys; this.keys = [z, x, y]; this.fresh = true; }
+    this.mix = all || !this.fresh ? 1 : this.tile / n; if (all) this.fresh = false; this.ratio(this.gain, this.keys[0]); this.ratio(this.gainOld, this.keys[1]); r.autoClear = ac; r.setRenderTarget(old);
   }
 }

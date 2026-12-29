@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 /** Keeps one filtered environment cube in step with the sky. The capture is spread over seven frames, so a refresh never shows as a hitch. */
 export class SkyLight {
-  private src: THREE.WebGLCubeRenderTarget; private cam: THREE.CubeCamera; private pmrem: THREE.PMREMGenerator; private out: THREE.WebGLCubeRenderTarget | null = null; private step = -1; private again = false;
+  private src: THREE.WebGLCubeRenderTarget; private cam: THREE.CubeCamera; /** shared, so its programs are built once */ readonly pmrem: THREE.PMREMGenerator; private out: THREE.WebGLCubeRenderTarget | null = null; private step = -1; private again = false;
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene) {
     this.src = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     this.cam = new THREE.CubeCamera(.1, 10, this.src); this.cam.coordinateSystem = r.coordinateSystem; this.cam.updateCoordinateSystem(); this.cam.updateMatrixWorld(true); this.pmrem = new THREE.PMREMGenerator(r);

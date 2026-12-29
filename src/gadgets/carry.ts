@@ -13,7 +13,7 @@ import { Shots } from './shots';
 /** Props with loose bodies that a person can lift. The props system owns them; `release` gives them a body. */
 const LIFT: Record<string, string> = { cone: 'traffic cone', cafe_chair: 'chair', sandwich_board: 'sign', sign_work: 'road sign', feather_flag: 'flag' }, BIN = /bin|dumpster/;
 interface Prop { body: RAPIER.RigidBody | null; dead?: boolean; gone?: boolean; k: { id: string; mass: number } }
-declare module '../core/types' { interface PropsApi { /** Rigid bodies of props, as the props system exposes them today. */ phys?: { release(p: any, vel: THREE.Vector3, spin: THREE.Vector3, by?: unknown): void } } }
+
 interface Load { name: string; id: string; big: boolean; mass: number; body: RAPIER.RigidBody; item: Item | null; prop: Prop | null }
 interface Flying { l: Load; t: number; from: THREE.Vector3; by: Character; told: Set<Character> }
 const NOROT = { x: 0, y: 0, z: 0, w: 1 }, ZERO = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), q = new THREE.Vector3(), d = new THREE.Vector3(), Q = new THREE.Quaternion(), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

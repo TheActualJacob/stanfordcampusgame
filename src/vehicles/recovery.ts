@@ -8,6 +8,7 @@ import type { VehicleImpl } from './vehicle';
 
 const BLOCK = groups(0xffff, G.STATIC | G.VEHICLE), qy = new THREE.Quaternion(), qp = new THREE.Quaternion(), qr = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
 /** Margin to the invisible border walls. */ export const EDGE = 16;
+/** How far a parked bike or scooter leans on its side stand, to the left, radians. */ export const STAND = .11;
 
 /** Ground height under a point near `y`: decks and kerbs count, roofs far above do not. */
 export function floorAt(g: Game, x: number, z: number, y?: number): number { const t = g.map.height(x, z), from = y ?? t; return g.physics.groundY(x, z, from, 1.3) ?? t; }
@@ -17,7 +18,7 @@ export function restPose(g: Game, rig: Rig, x: number, y: number | undefined, z:
   const T = rig.tune, c = Math.cos(heading), s = Math.sin(heading), t = Math.max(T.track, .01), base = floorAt(g, x, z, y), at = (fx: number, rz: number) => { const h = floorAt(g, x + c * fx - s * rz, z + s * fx + c * rz, base); return Math.abs(h - base) > 1.6 ? base : h; };
   let pitch: number, roll = 0, py: number; const [xf, xr] = T.axle;
   if (T.kind === 'car') { const a = at(xf, -t), b = at(xf, t), d = at(xr, -t), e = at(xr, t), f = (a + b) / 2, r = (d + e) / 2; pitch = Math.atan2(f - r, xf - xr); roll = -Math.atan2((b + e - a - d) / 2, 2 * t); py = r + (f - r) * (-xr / (xf - xr)); }
-  else { const f = at(xf, 0), r = at(xr, 0); pitch = Math.atan2(f - r, xf - xr); py = (f + r) / 2; }
+  else { const f = at(xf, 0), r = at(xr, 0); pitch = Math.atan2(f - r, xf - xr); py = (f + r) / 2; if (T.clear > .1) roll = -STAND; }
   q.copy(qy.setFromAxisAngle(Y, -heading)).multiply(qp.setFromAxisAngle(Z, pitch)).multiply(qr.setFromAxisAngle(X, roll)); p.set(x, py, z); return p;
 }
 /** Is the space above a pose free of walls and other vehicles? */
