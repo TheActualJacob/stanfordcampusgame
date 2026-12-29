@@ -10,6 +10,7 @@ import { areaName, SteadyName } from './logic/areas';
 import { Album, type PhotoIn } from './logic/album';
 import { isFromSomebody, NOT_PEOPLE, say } from './logic/words';
 import { LiveFeeds } from './api';
+import { inParty } from './logic/play';
 import { Hints, type HintWorld } from './logic/hints';
 import { clean } from './logic/format';
 import { Signal } from './logic/signal';
@@ -39,7 +40,7 @@ export class UiCore {
   chat: ChatLine[] = []; chatVersion = 0; private chatIds = 1; cashDelta = 0; cashAge = 99; /** Bumped on every hit the player takes. */ hits: { angleFrom: { x: number; z: number }; id: number }[] = []; private hitIds = 1;
   /** Layout scale and reduced motion, set by the shell. */ unit = 1; still = false;
   /** Slow-changing things the menus show. */ changed = new Signal(); lastVehicle: { name: string; x: number; z: number } | null = null; station: { name: string; age: number } | null = null;
-  private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = []; private area = new SteadyName(); private cargoOn = false;
+  private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = []; private area = new SteadyName(); private cargoOn = false; private party = false;
   /** Goodwill (null while nobody provides it) and its last change. */ goodwill: number | null = null; goodDelta = 0; goodAge = 99;
   /** How the last driving run ended. */ run: { score: number; how: 'banked' | 'crash' | 'scare'; age: number } | null = null;
   /** The shell takes a small picture for the album when a photo is filed. */ onPhoto: ((id: number, dropped: number[]) => void) | null = null;
@@ -102,10 +103,10 @@ export class UiCore {
     ev.on('dodged', e => { if (e.vehicle === g.player.vehicle) this.jumpedAt = this.t; });
     ev.on('goodwill', e => { this.goodDelta = this.goodAge < 2.5 ? this.goodDelta + e.delta : e.delta; this.goodAge = 0; });
     ev.on('flow', e => { if (e.vehicle === g.player.vehicle) this.run = { score: e.score, how: e.ended, age: 0 }; });
-    ev.on('photo', e => this.photo(e));
+    ev.on('photo', e => { this.usedAt = this.t; this.photo(e); });
     ev.on('chat', e => this.addChat(e.name, e.text, e.from === g.net.selfId));
-    ev.on('playerJoin', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} joined`, false, true); this.changed.emit(); });
-    ev.on('playerLeave', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} left`, false, true); this.changed.emit(); });
+    ev.on('playerJoin', () => this.changed.emit()); // net says so in a note
+    ev.on('playerLeave', () => this.changed.emit()); // net says so in a note
     if (!this.messages.items.length) this.messages.add('Campus welcome desk', 'Welcome. Your phone has your jobs, your contacts and a map. Anything with a door, a seat or a grudge can be interacted with.', g.env.tod, 'info');
   }
   addChat(name: string, text: string, own: boolean, system = false) { const t = clean(text, 200); if (!t) return; this.chat.push({ id: this.chatIds++, name: clean(name, 24) || (system ? '' : 'Player'), text: t, age: 0, own, system }); if (this.chat.length > 60) this.chat.shift(); this.chatVersion++; }
@@ -157,6 +158,8 @@ export class UiCore {
   }
   /** Goodwill, and cargo shown as an ordinary meter. Gameplay's own cargo meter wins if it is up. */
   private live() {
+    // A party game takes over the player when it begins: whatever is open gets out of the way.
+    const party = inParty(this.g.net); if (party && !this.party) this.stack.closeAll(); this.party = party;
     const n = this.g.economy.goodwill; this.goodwill = typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
     const c = this.feeds.get('cargo'), own = [...this.counters.map.keys()].some(k => k !== 'feed:cargo' && isCargo(k)); if (c && !own) { const v = Math.max(0, Math.min(1, +c.condition || 0)); this.counters.set('feed:cargo', { label: clean(c.name, 28) || 'Cargo', value: c.total ? `${Math.max(0, c.left ?? c.total)} of ${c.total}` : `${Math.round(v * 100)}%`, bar: v, warn: v < .35 }); this.cargoOn = true; } else if (this.cargoOn) { this.counters.set('feed:cargo', null); this.cargoOn = false; }
   }

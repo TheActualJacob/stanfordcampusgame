@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PartyGame } from '../api';
 import type { Best } from '../logic/album';
 import { clean, clock, distance } from '../logic/format';
@@ -59,11 +59,9 @@ export function CollectionsApp() {
   return <div class="scroll">{sets.map((q, i) => <Btn key={q.id} first={i === 0} kind="row" icon={q.icon ?? 'grid'} right={<span class="num">{count(q)} of {q.items.length}</span>} onClick={() => setOpen(q.id)}>{clean(q.name, 40)}</Btn>)}</div>;
 }
 
-export function PartyApp({ toLobby, close }: { toLobby(): void; close(): void }) {
+export function PartyApp({ toLobby }: { toLobby(): void }) {
   const { g, core } = useEnv(), n = g.net, feed = core.feeds.get('party'); useTick(500);
   const own = partyFromNet(n, id => clean(n.players.get(id)?.name, 20) || 'Player'), games: PartyGame[] = [...(feed?.games ?? []), ...own.games], live = games.filter(q => q.state !== 'idle'), idle = games.filter(q => q.state === 'idle'), here = Math.max(1, n.players.size), from = (q: PartyGame) => (own.games.includes(q) ? own : feed!), why = notFree(g);
-  // The game takes over the player when it begins: put the phone away.
-  const playing = live.some(q => q.party && q.joined && q.state === 'running'), was = useRef(playing); useEffect(() => { if (playing && !was.current) close(); was.current = playing; }, [playing]);
   if (!n.active) return <div class="scroll"><div class="emptybox"><Icon n="party" /><p>Party games are for two or more. Open a session and send a friend the code.</p><Btn first kind="primary" onClick={toLobby}>Play with friends</Btn></div>{idle.length > 0 && <ul class="party">{idle.map(q => <li key={q.id}><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong>{q.desc && <small>{clean(q.desc, 140)}</small>}</div></li>)}</ul>}</div>;
   const now = (q: PartyGame) => <li key={q.id} class="live"><Icon n={q.icon ?? 'party'} /><div><strong>{clean(q.name, 40)}</strong><small>{q.state === 'lobby' ? (q.startsIn !== undefined ? `Starts in ${q.startsIn} s` : 'Starting soon') : 'Playing now'}{q.players?.length ? `. ${q.players.map(p => clean(p, 16)).slice(0, 6).join(', ')}${q.players.length > 6 ? ` and ${q.players.length - 6} more` : ''}` : ''}</small>
     <div class="pair">{q.joined ? <Btn onClick={() => from(q).leave(q.id)}>Leave</Btn> : <Btn kind="primary" disabled={!!q.party && !!why} onClick={() => from(q).join(q.id)}>Join</Btn>}{q.boss && q.state === 'lobby' && (q.players?.length ?? 0) > 1 && from(q).go && <Btn kind="primary" onClick={() => from(q).go!(q.id)}>Start now</Btn>}{q.boss && from(q).cancel && <Btn onClick={() => from(q).cancel!(q.id)}>Call it off</Btn>}</div></div></li>;

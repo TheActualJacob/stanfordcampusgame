@@ -27,7 +27,7 @@ export const HINTS: Hint[] = [
   { id: 'phone', when: w => w.free && w.onFoot && (w.unread > 1 || w.done > 0), done: w => w.phone, wait: 2, ms: 11000, text: w => (w.unread > 1 ? 'Somebody texted you. [P] opens your phone.' : 'Looking for something to do? [P] opens your phone.') },
   { id: 'hands', when: w => w.free && w.onFoot && w.person && w.gadget === 'fists' && w.walked > 12, done: w => w.used, wait: .8, text: '[Left click] waves. Right next to somebody it becomes a high five.' },
   { id: 'run', when: w => w.onFoot && w.walked > 40 && w.speed > 1, done: w => w.sprinting, wait: 1.5, text: 'In a hurry? Hold [Shift] to run.', touch: 'In a hurry? Push the stick all the way up to run.' },
-  { id: 'camera', when: w => w.onFoot && w.gadget === 'camera', wait: .4, ms: 10000, text: 'Hold [Right click] to look through the camera. [Left click] takes the photo.', touch: 'The arc button lifts the camera. The big button takes the photo.' },
+  { id: 'camera', when: w => w.onFoot && w.gadget === 'camera', done: w => w.gadget === 'camera' && w.used, wait: .4, ms: 10000, text: 'Hold [Right click] to look through the camera. [Left click] takes the photo.', touch: 'The arc button lifts the camera. The big button takes the photo.' },
   { id: 'gadgets', when: w => w.free && w.onFoot && w.gadgets > 2 && w.walked > 250, wait: 2, text: 'Hold [Tab] to see what you carry, and pick with the number keys.', pad: 'Hold [Tab] to see what you carry. RB takes the next one.', touch: 'The small gadget button switches between the things you carry.' },
   { id: 'party', when: w => w.friends > 0 && w.free, wait: 6, text: 'You have company. Party games are in your phone, under [P].' },
 ];

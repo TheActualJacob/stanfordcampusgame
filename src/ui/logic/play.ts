@@ -23,5 +23,7 @@ export function partyFromNet(net: Net, name: (id: string) => string): UiFeedMap[
   const busy = live.some(g => g.party), idle: PartyGame[] = NET.filter(n => (n.party ? !busy : !open.some(g => g.kind === n.kind))).map(({ kind: _, ...n }) => ({ ...n, min: 2, state: 'idle' }));
   return { games: [...live, ...idle], start: id => net.chat(id), join: id => api.join(id), leave: id => api.quit(id), go: id => api.go?.(id), cancel: id => api.cancel(id) };
 }
+/** Are we in a party game that has begun? */
+export const inParty = (net: { games?: { all: ReadonlyMap<string, { kind: string; state: string; players: Record<string, unknown> }> }; selfId: string }) => { if (net.games) for (const g of net.games.all.values()) if (g.state === 'running' && Object.hasOwn(g.players, net.selfId) && NET.some(n => n.party && n.kind === g.kind)) return true; return false; };
 /** Why the player cannot take part in a party game right now, in net's own words. */
 export const notFree = (g: { missions: { active: unknown }; wanted: { stars: number } }) => (g.missions.active ? 'Finish your current job first.' : g.wanted.stars > 0 ? 'Shake off campus safety first.' : null);
