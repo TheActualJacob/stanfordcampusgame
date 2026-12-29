@@ -58,7 +58,7 @@ export function bird(o: BirdSpec): Model {
    * long feathers with the uppermost on top, and the tips of the primaries reaching over the tail. All of it follows the surface of the body.
    */
   const folded = (m: Mesh, lod: number) => {
-    const f = o.fold, X0 = f.x0 * c, X1 = f.x1 * c, back = X0 - X1, bone = sk(['foldR', 1]), [t0, b0, t1, b1] = (f.wrap ?? [9, 112, 5, 88]).map(d => d * Math.PI / 180), rump = -L * .4, tl = o.tail, tipY = y0 + D * .13 + D * .07, gl = f.gloss ?? .35, memo = new Map<string, number>();
+    const f = o.fold, X0 = f.x0 * c, X1 = f.x1 * c, back = X0 - X1, bone = sk(['foldR', 1]), [t0, b0, t1, b1] = (f.wrap ?? [9, 112, 5, 88]).map(d => d * Math.PI / 180), rump = -L * .4, tipY = y0 + D * .13 + D * .07, gl = f.gloss ?? .35, memo = new Map<string, number>();
     /** distance from the body's axis to its surface at x in direction a (0 up, 90 degrees to the side) */
     const axisY = (x: number) => y0 + D * .1 * smooth(0, rump, x), radius = (x: number, a: number): number => { const k = `${Math.round(x * 2e4)},${Math.round(a * 200)}`; let v = memo.get(k); if (v !== undefined) return v; const y = axisY(x), s2 = Math.sin(a), c2 = Math.cos(a); let t = D * .04; for (let i = 0; i < 60; i++) { const d = b.dist([x, y + c2 * t, s2 * t]); if (d > -2e-5) break; t += Math.max(-d * .8, 2e-5); } memo.set(k, t); return t; };
     /** wing coordinates: u from the shoulder to the tip, v from the back down to the lower edge */
@@ -76,7 +76,7 @@ export function bird(o: BirdSpec): Model {
     for (let i = nm - 1; i >= 0; i--) { const t = i / (nm - 1); lay(.03, mix(.22, .82, t), mix(.265, .235, t), mix(.17, .93, t), .14, 6.8 + (1 - t) * .8, 50 + i, { tip: .6, segs: 3 }); }
     patch(m, lod ? 3 : 7, lod ? 3 : 12, (u, v) => S(u * (mix(.125, .165, Math.sin(v * Math.PI)) + .016 * Math.abs(Math.sin(v * Math.PI * 6))), v, th * mix(7.9, 7.3, u)), { mat: 'feather', c: (u, v) => f.c(u * .16, v), skin: bone, gloss: gl, flip: true, round: .3, uv: (u, v) => [u * back * .16, v * D * 1.2], ao: (u, v) => mix(1, .85, smooth(.8, 1, u)) * mix(.75, 1, smooth(0, .12, v)) * mix(.7, 1, smooth(1, .86, v)) });
     // shoulder feathers from the back, over the upper edge
-    if (!lod) for (let i = 0; i < 4; i++) { const t = i / 3; lay(mix(.0, .1, t), mix(.02, .1, t), mix(.3, .46, t), mix(.05, .12, t), .2, 8.4 - t * .8, 70 + i, { tip: .55, segs: 4 }); } void tl;
+    if (!lod) for (let i = 0; i < 4; i++) { const t = i / 3; lay(mix(.0, .1, t), mix(.02, .1, t), mix(.3, .46, t), mix(.05, .12, t), .2, 8.4 - t * .8, 70 + i, { tip: .55, segs: 4 }); }
   };
   /** The open wing: a cambered arm with long feathers fanning out behind it. */
   const spread = (m: Mesh, lod: number) => {

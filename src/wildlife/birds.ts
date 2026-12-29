@@ -45,7 +45,7 @@ export class Bird extends Critter {
       this.off(this.rnd() * .06, dx, dz, true); if (sp.flock) for (const m of g.members as Bird[]) if (m !== this && m.state === 'ground' || (m !== this && m.state === 'perch' && this.rnd() < .4)) { const d = Math.hypot(m.S.x - S.x, m.S.z - S.z); m.off(.05 + d * .045 + m.rnd() * .22, dx + (m.rnd() - .5) * .5, dz + (m.rnd() - .5) * .5, true); } return; }
     if (this.pressed && this.state === 'ground') { const a = this.away(o2); this.off(0, a.x, a.z, true); return; }
     if ((this.stay -= dt) < 0 && lv < .6) { // time for a change
-      this.stay = 20 + this.rnd() * 60; const sp2 = this.perch ? this.pickSpot() : null; if (sp.flock && g.next > c.now) { /* the flock is not ready */ } else if (this.rnd() < .7) { const a = this.rnd() * TAU; this.off(0, Math.cos(a), Math.sin(a), false); return; } void sp2;
+      this.stay = 20 + this.rnd() * 60; if (sp.flock && g.next > c.now) { /* the flock is not ready */ } else if (this.rnd() < .7) { const a = this.rnd() * TAU; this.off(0, Math.cos(a), Math.sin(a), false); return; }
     }
     this.left -= dt; const k = this.act, r = this.rnd;
     if (this.state === 'perch') {

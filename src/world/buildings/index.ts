@@ -12,13 +12,14 @@ import { createMaterials, type BuildingMaterials } from './materials';
 import { design } from './generate';
 import { Context } from './site';
 import { FarField } from './farfield';
+import { porchDoors, porchGeometry, porchMaterial } from './porchlights';
 import { S, type ChunkMesh, type Door, type Lod, type SlotMesh } from './types';
 
 export const TUNING = { /** Full detail within this distance of a tile (128 m); shrinks when the budget is spent. */ nearRadius: 140, midRadius: 650, solidRadius: 330, /** Triangles of all levels together. */ budget: 900_000, margin: 32 };
 /** Factors on the near radius, mid radius and budget per quality setting. */
 const QUALITY = { low: [.45, .55, .45], medium: [.7, .75, .65], high: [1, 1, 1], ultra: [1.2, 1.25, 1.35] } as const;
 interface Loaded { meshes: THREE.Mesh[]; tris: number; /** Mid: which quarters are hidden because near detail stands there (bits), triangles per quarter. */ mask?: number; quarter?: number[] }
-interface Solid { collider: RAPIER.Collider | null; doors: Door[]; windows?: Float32Array }
+interface Solid { collider: RAPIER.Collider | null; doors: Door[]; windows?: Float32Array; /** light of the lamps beside front doors */ porch?: THREE.Mesh | null }
 
 export function toGeometry(s: SlotMesh): THREE.BufferGeometry {
   const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(s.position, 3)); q.setAttribute('normal', new THREE.BufferAttribute(s.normal, 4, true)); q.setAttribute('uv', new THREE.BufferAttribute(s.uv, 2)); q.setAttribute('color', new THREE.BufferAttribute(s.color, 4, true)); q.setAttribute('aId', new THREE.BufferAttribute(s.aId, 4));
@@ -32,7 +33,7 @@ const distance = (c: Chunk, x: number, z: number) => Math.hypot(Math.max(c.x0 - 
 const factory: SystemFactory = g => {
   // Without a DOM (tests, servers) only colliders and doors are needed; ?buildings=full forces everything.
   const visuals = typeof document !== 'undefined' || g.params.get('buildings') === 'full', root = new THREE.Group(); root.name = 'buildings';
-  let catalog: Catalog, pool: Pool, mats: BuildingMaterials, far: FarField | null = null, skipped = -1, epoch = 0; const doorCache = new Map<string, Door[]>(), cost = new Map<number, number>();
+  let catalog: Catalog, pool: Pool, mats: BuildingMaterials, far: FarField | null = null, skipped = -1, epoch = 0; let porchMat: THREE.Material | null = null; const doorCache = new Map<string, Door[]>(), cost = new Map<number, number>();
   const all = Array.from({ length: CHUNKS * CHUNKS }, (_, k) => chunkAt(k % CHUNKS, (k / CHUNKS) | 0));
 
   /** One level per tile. Checked every frame: async loads land in any order. */
@@ -52,8 +53,10 @@ const factory: SystemFactory = g => {
     for (const [k, v] of near) if (distance(tiles[k], x, z) > nearRadius + TUNING.margin) { near.delete(k); drop(v); } if (wait.size >= 2) return; let best: Chunk | null = null, bd = nearRadius; for (const t of tiles) { const d = distance(t, x, z); if (d < bd && !near.has(t.key) && !wait.has(t.key)) { bd = d; best = t; } } if (!best) return;
     const k = best.key, chunk = chunkAt((k % TILES) >> 1, ((k / TILES) | 0) >> 1), e = epoch; if (!catalog.tiles[k].length) { near.set(k, { meshes: [], tris: 0 }); return; } wait.add(k); const end = (r: ChunkMesh) => { if (e !== epoch) return; wait.delete(k); cost.set(k, r.tris); const v = place(r, chunk, `near-${k}`, s => mats.near[s]); if (v.meshes[0]) (g as any).shaders?.warmLike('buildings', v.meshes[0], mats.near); for (const m of v.meshes) m.castShadow = false; if (r.cast) { const m = caster(r.cast.position, r.cast.index); m.position.set(chunk.x0, 0, chunk.z0); m.matrixAutoUpdate = false; m.updateMatrix(); m.name = `buildings-cast-${k}`; root.add(m); v.meshes.push(m); } near.set(k, v); }, r = pool.run('near', 1, () => catalog.job(chunk.key, catalog.tiles[k])); r instanceof Promise ? r.then(end, err => { console.error('[buildings] near', k, err); if (e === epoch) wait.delete(k); }) : end(r);
   };
-  const solid = new ChunkStreamer<Solid>({ radius: TUNING.solidRadius, margin: 64, concurrency: 3, unload(v) { if (v.collider) g.physics.removeCollider(v.collider); },
-    load(c) { if (!catalog.chunks[c.key].length) return { collider: null, doors: [] }; const e = epoch, end = (r: ChunkMesh): Solid => ({ collider: r.solid && e === epoch ? g.physics.addTrimesh(r.solid.verts, r.solid.indices, { kind: 'static', name: 'building' }) : null, doors: r.doors, windows: r.windows }), r = build('solid', 0, c); return r instanceof Promise ? r.then(end) : end(r); } });
+  const lampLight = (doors: Door[], c: Chunk): THREE.Mesh | null => {
+    if (!visuals || !porchMat) return null; const q = porchGeometry(porchDoors(doors, id => g.map.buildingById.get(id)), (x, z) => g.map.top(x, z), c.x0, c.z0); if (!q) return null; const m = new THREE.Mesh(q, porchMat); m.position.set(c.x0, 0, c.z0); m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = -1; m.visible = false; m.raycast = () => {}; m.name = `buildings-porch-${c.key}`; root.add(m); return m; };
+  const solid = new ChunkStreamer<Solid>({ radius: TUNING.solidRadius, margin: 64, concurrency: 3, unload(v) { if (v.collider) g.physics.removeCollider(v.collider); if (v.porch) { root.remove(v.porch); v.porch.geometry.dispose(); } },
+    load(c) { if (!catalog.chunks[c.key].length) return { collider: null, doors: [] }; const e = epoch, end = (r: ChunkMesh): Solid => ({ collider: r.solid && e === epoch ? g.physics.addTrimesh(r.solid.verts, r.solid.indices, { kind: 'static', name: 'building' }) : null, doors: r.doors, windows: r.windows, porch: e === epoch ? lampLight(r.doors, c) : null }), r = build('solid', 0, c); return r instanceof Promise ? r.then(end) : end(r); } });
 
   const guess = (k: number) => catalog.tiles[k].reduce((a, b) => a + Math.min(30000, 900 + b.area * 4), 0);
   /** Largest near radius whose tiles fit the budget next to everything else; tiles never built are estimated from their buildings. */
@@ -63,7 +66,7 @@ const factory: SystemFactory = g => {
 
   /** (Re)starts everything when the landmark skip list is first known or changes. */
   const reset = () => {
-    skipped = g.landmarks.replaces.size; epoch++; catalog = new Catalog(g.map, g.landmarks.replaces); doorCache.clear(); cost.clear(); for (const [k, e] of mid.loaded) { drop(e.v); mid.loaded.delete(k); } for (const v of near.values()) drop(v); near.clear(); wait.clear(); for (const [k, e] of solid.loaded) { if (e.v.collider) g.physics.removeCollider(e.v.collider); solid.loaded.delete(k); }
+    skipped = g.landmarks.replaces.size; epoch++; catalog = new Catalog(g.map, g.landmarks.replaces); doorCache.clear(); cost.clear(); for (const [k, e] of mid.loaded) { drop(e.v); mid.loaded.delete(k); } for (const v of near.values()) drop(v); near.clear(); wait.clear(); for (const [k, e] of solid.loaded) { if (e.v.collider) g.physics.removeCollider(e.v.collider); if (e.v.porch) { root.remove(e.v.porch); e.v.porch.geometry.dispose(); } solid.loaded.delete(k); }
     if (!visuals) return; far?.dispose(); const f = (far = new FarField(root, mats.far)), e = epoch, keys = all.filter(c => catalog.chunks[c.key].length); let next = 0; const parts: ChunkMesh[] = []; // the horizon goes last and never blocks nearer work
     const pull = (): void => { const c = keys[next++]; if (!c) return; const r = build('far', 10, c), end = (q: ChunkMesh) => { if (e !== epoch) return; parts.push(q); if (parts.length === keys.length) f.build(parts); else pull(); }; r instanceof Promise ? r.then(end, err => { console.error('[buildings] far', c.key, err); end({ key: c.key, lod: 'far', slots: [], doors: [], tris: 0, ms: 0 }); }) : farSync.push(() => end(r)); }; for (let i = 0; i < 4; i++) pull();
   };
@@ -81,13 +84,13 @@ const factory: SystemFactory = g => {
   let tick = 0;
   return {
     id: 'buildings',
-    init() { pool = new Pool(visuals ? Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) : 0); if (visuals) { mats = createMaterials(g); g.scene.add(root); } },
+    init() { pool = new Pool(visuals ? Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) : 0); if (visuals) { mats = createMaterials(g); porchMat = porchMaterial(g); g.scene.add(root); } },
     start() { reset(); },
     update() {
-      const { x, z } = g.focus; if (g.landmarks.replaces.size !== skipped) reset(); solid.update(x, z); if (!visuals) return;
+      const { x, z } = g.focus; if (g.landmarks.replaces.size !== skipped) reset(); solid.update(x, z); if (!visuals) return; for (const { c, v } of solid.loaded.values()) if (v.porch) v.porch.visible = g.env.night > .2 && distance(c, x, z) < 230;
       if (tick++ % 15 === 0) { mid.radius = TUNING.midRadius * scale()[1]; nearRadius = fitRadius(x, z); } streamNear(x, z); mid.update(x, z); farSync.splice(0, 2).forEach(f => f()); pickLevels();
     },
-    dispose() { epoch++; pool.dispose(); for (const e of mid.loaded.values()) drop(e.v); for (const v of near.values()) drop(v); for (const e of solid.loaded.values()) if (e.v.collider) g.physics.removeCollider(e.v.collider); far?.dispose(); mats?.dispose(); g.scene.remove(root); delete g.buildings; },
+    dispose() { epoch++; pool.dispose(); for (const e of mid.loaded.values()) drop(e.v); for (const v of near.values()) drop(v); for (const e of solid.loaded.values()) if (e.v.collider) g.physics.removeCollider(e.v.collider); far?.dispose(); mats?.dispose(); porchMat?.dispose(); g.scene.remove(root); delete g.buildings; },
   };
 };
 export default factory;

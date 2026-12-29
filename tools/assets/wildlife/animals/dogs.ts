@@ -32,4 +32,4 @@ export const corgi = () => {
 };
 void ({} as BeastSpec);
 /** The lead: a flat strap over thirteen points, one metre at rest. */
-export const lead = (): Model => { const m = new Mesh(), J: Record<string, V> = {}; for (let i = 0; i < 13; i++) J['r' + i] = [i / 12, 0, 0]; const make = (n: number) => { const q = new Mesh(); patch(q, 12, n, (u, v) => [u, Math.cos(v * 6.2832) * .0045, Math.sin(v * 6.2832) * .0075], { mat: 'skin', c: hex('#7d2a28'), gloss: .4, skin: u => [[Math.round(u * 12), 1]], flip: true }); return q; }; void m; return { id: 'lead', kind: 'rope', joints: J, lods: [make(6), make(3)], info: { grain: 1 } }; };
+export const lead = (): Model => { const J: Record<string, V> = {}; for (let i = 0; i < 13; i++) J['r' + i] = [i / 12, 0, 0]; const make = (n: number) => { const q = new Mesh(); patch(q, 12, n, (u, v) => [u, Math.cos(v * 6.2832) * .0045, Math.sin(v * 6.2832) * .0075], { mat: 'skin', c: hex('#7d2a28'), gloss: .4, skin: u => [[Math.round(u * 12), 1]], flip: true }); return q; }; return { id: 'lead', kind: 'rope', joints: J, lods: [make(6), make(3)], info: { grain: 1 } }; };

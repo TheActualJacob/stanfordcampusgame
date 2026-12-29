@@ -35,7 +35,7 @@ const DULL = new Set<string>(['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel
 const SKY: Partial<Record<Layer | 'distant', string>> = { curb: 'vColor.b', water: '1.', distant: '1.' };
 
 /** Underpasses are lit by lamps every few metres, but only the nearest four are real lights: this is what all of them together add under the lid. */
-const LAMPLIT = '\n reflectedLight.indirectDiffuse += (1. - smoothstep(.2, .5, vColor.a)) * RECIPROCAL_PI * diffuseColor.rgb * vec3(1., .86, .62) * .8;';
+const LAMPLIT = '\n reflectedLight.indirectDiffuse += (1. - smoothstep(.36, .52, vColor.a)) * RECIPROCAL_PI * diffuseColor.rgb * vec3(1., .86, .62) * .24;';
 
 function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, number], uniforms: Uniforms, o: Options): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, ...o.params }); m.name = `ground:${layer}`; m.defines = { ...m.defines, G_TAPS: taps, G_FINE: Math.max(fine, 0.001).toFixed(3) };

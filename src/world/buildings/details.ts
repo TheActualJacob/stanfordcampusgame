@@ -4,6 +4,7 @@ import { ALL, BACK, BOTTOM, FRONT, LEFT, RIGHT, TOP, shade, Wall, type MeshBuild
 import { arcPoints, drawOpening, wallPanels } from './openings';
 import { LOGGIA_WALL, type Facade, type Opening, type SidePlan } from './facade';
 import { post, throughArch, volRoof, type Vol } from './volume';
+import { PORCH_USE } from './porchlights';
 import { SIGN, shopName, text, textWidth } from './signs';
 import type { Plate, Stairs } from './massing';
 import type { RoofPlan } from './roof';
@@ -102,6 +103,7 @@ export function porch(m: MeshBuilder | null, solid: SolidBuilder | null, w: Wall
   let half = st.porch === 'gable' ? r.range(1.4, 1.9) : st.porch === 'shed' ? r.range(1.6, 2.2) : Math.max(.9, (door.s1 - door.s0) / 2 + .35), s0 = Math.max(lo, c - half), s1 = Math.min(hi, c + half); const roofed = st.porch !== 'slab'; if (st.porch === 'shed' && r.chance(.62)) { s0 = Math.max(lo, c - r.range(2, 6)); s1 = Math.min(hi, c + r.range(2, 6)); } if (st.porch !== 'shed') { half = Math.min(c - s0, s1 - c); s0 = c - half; s1 = c + half; } if (s1 - s0 < 1.1) return; const W = s1 - s0;
   const d = roofed ? r.range(1.6, 2.3) : 1.3, g = ctx.height(w.wx(c, d), w.wz(c, d)), eave = Math.min(y + 2.5, rp.wallTop - .05), head = roofed && eave - y > 2.05; if (!near && !head && W < 2.6) return;
   solid?.box(w, s0, s1, site.base, y - .01, -.1, d); if (m) { m.shell = false; w.cells = null; w.box(S.concrete, s0, s1, Math.min(site.base, g - .3), y - .01, 0, d, near ? POST | TOP : FRONT | TOP); } steps(m, solid, w, S.concrete, Math.max(s0, c - 1.2), Math.min(s1, c + 1.2), y - .01, d, g, Math.min(site.base, g - .3), near);
+  if (m && near && !m.cast && PORCH_USE.has(site.b.use)) { const q = door.s1 + .5 < hi ? door.s1 + .3 : door.s0 - .44, keep = m.tint[S.trim], room = m.room; m.tint[S.trim] = [206, 196, 172]; m.room = SIGN.porch; w.box(S.trim, q, q + .13, y + 1.8, y + 2.06, .04, .17, ALL & ~BACK); m.room = room; m.tint[S.trim] = [52, 48, 44]; w.box(S.trim, q - .02, q + .15, y + 2.06, y + 2.1, 0, .19, ALL & ~BACK); m.tint[S.trim] = keep; } // lamp beside the door, see porchlights.ts
   if (!head) { if (m) m.shell = true; return; }
   const thick = st.id === 'craftsman' ? .1 : .06, y1 = eave - .16, R = st.roof.slot === S.roofing ? S.shingle : st.roof.slot, n = Math.max(2, Math.round(W / 2.9) + 1), gable = st.porch === 'gable', slope = gable ? r.range(.42, .6) : Math.min(.3, Math.max(.12, (rp.wallTop + .15 - eave) / (d + .3)));
   const v: Vol = { what: 'porch', lod: 1, x: w.x, z: w.z, dx: w.dx, dz: w.dz, s0, s1, d0: 0, d1: d, y0: y, y1, faces: FRONT | LEFT | RIGHT, st: { ...st, cut: S.trim }, roof: { kind: gable ? 'front' : 'shed', slope, eave: .28, slot: R, tint: st.roof.tint, back: gable ? Math.min(3.5, Math.max(0, (eave + (W / 2 + .28) * slope - rp.y0) / Math.max(.2, rp.slope || 1))) : 0 }, sides: [], solid: true };
