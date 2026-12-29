@@ -48,7 +48,7 @@ GMat gMade(int s, vec3 c, vec3 d) { vec3 B = gSlotB[s]; GMat m; m.c = c / .22 * 
 /** Patterned slots (bricks, slabs): one straight sample. */
 GMat gTexPlain(int s, vec2 p, vec2 dx, vec2 dy) { float k = gSlotA[s].w; vec3 c, d; gRead(vec3(p * k, float(s)), dx * k, dy * k, c, d); return gMade(s, c, d); }
 /** One texture slot at p (metres). Shifted copies follow each other across the ground, so the tile does not show; only where one gives way to the next are both read. */
-GMat gTexNear(int s, vec2 p, vec2 dx, vec2 dy) {
+GMat gTex(int s, vec2 p, vec2 dx, vec2 dy) {
   #if G_TAPS > 1
     float a = gSlotA[s].w, L = float(s), k = vGA.a * 9. + L * 2.63, i = floor(k), t = smoothstep(.34, .66, k - i); vec2 u = p * a; vec3 c, d, c1, d1; dx *= a; dy *= a;
     gRead(vec3(u + sin(vec2(3., 7.) * (t < .5 ? i : i + 1.)), L), dx, dy, c, d); if (t > .02 && t < .98) { gRead(vec3(u + sin(vec2(3., 7.) * (t < .5 ? i + 1. : i)), L), dx, dy, c1, d1); float w = t < .5 ? t : 1. - t; c = mix(c, c1, w); d = mix(d, d1, w); } return gMade(s, c, d);
@@ -56,8 +56,6 @@ GMat gTexNear(int s, vec2 p, vec2 dx, vec2 dy) {
     return gTexPlain(s, p, dx, dy);
   #endif
 }
-/** The same, giving way to its mean colour with distance: repeats that no one sees at one's feet draw a pattern on a hillside. The broad noise goes on. */
-GMat gTex(int s, vec2 p, vec2 dx, vec2 dy) { GMat m = gTexNear(s, p, dx, dy); float k = .85 * smoothstep(55., 190., gDist); m.c = mix(m.c, gSlotA[s].rgb, k); m.n *= 1. - k; return m; }
 /** Height-weighted sum: the higher grain wins at a border. */
 void gAdd(inout GMat a, inout float sum, GMat b, float w) { w *= exp((b.h - .5) * 5.); a.c += b.c * w; a.n += b.n * w; a.h += b.h * w; a.r += b.r * w; sum += w; }
 
