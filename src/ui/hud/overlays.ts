@@ -19,7 +19,7 @@ export class Overlays {
     return new Promise(res => { this.fadeDone = () => { this.fadeDone = null; res(); }; this.fadeTimer = window.setTimeout(() => this.fadeDone?.(), Math.max(0, ms) + 16); });
   }
   update(dt: number) {
-    const { core, g } = this, live = g.state === 'playing', s = live ? core.subs.current : null; this.subOn.set(!!s && core.prefs.subtitles); this.subBox.set(core.prefs.subtitleBox); if (s) { this.speaker.set(s.speaker); this.line.set(s.text); }
+    const { core, g } = this, live = g.state === 'playing', s = live ? core.subs.current : null, said = s && core.feeds.get('talk')?.line === s.text; /* the talking panel already shows it */ this.subOn.set(!!s && !said && core.prefs.subtitles); this.subBox.set(core.prefs.subtitleBox); if (s) { this.speaker.set(s.speaker); this.line.set(s.text); }
     this.barsOn.set(core.letterbox && g.state !== 'menu');
     const c = live ? core.cards.current : null; if ((c?.id ?? 0) !== this.card) { this.card = c?.id ?? 0; if (c) { const slip = c.style === 'busted' || c.style === 'wasted', e = slip ? el('div', `card slip ${c.style}`, el('div', 'paper', iconEl(c.style === 'busted' ? 'clipboard' : 'swirl'), el('h2', '', c.title), c.sub ? el('p', '', c.sub) : null)) : el('div', `card ${c.style}`, el('i', 'rule'), el('h2', '', c.title), c.sub ? el('p', '', c.sub) : null, el('i', 'rule')); this.cards.replaceChildren(e); if (c.style !== 'info') core.sound(`card_${c.style}`); } else { const old = this.cards.firstElementChild; old?.classList.add('out'); setTimeout(() => old?.isConnected && old.classList.contains('out') && old.remove(), 420); } }
     this.chatLines(live); this.nameTags(live, dt);
