@@ -43,7 +43,7 @@ function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, numbe
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${o.pars ?? ''}\n vec3 gN = vec3(0., 1., 0.); float gRough = 1., gAO = 1., gSky = 1., gMetal = 0.;`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', /* glsl */`{
-        gBegin(); float wall = step(vGN.y, .5) * step(-.5, vGN.y), ao = 1., alpha = 1., spec = 1., metal = 0., soft = 0.; vec3 bump = vec3(0.);
+        gBegin(); ${SKY[layer] ? '' : 'gLid = smoothstep(.5, .55, vColor.a);'} float wall = step(vGN.y, .5) * step(-.5, vGN.y), ao = 1., alpha = 1., spec = 1., metal = 0., soft = 0.; vec3 bump = vec3(0.);
         ${o.glsl}
         diffuseColor.rgb = clamp(m.c, vec3(.004), vec3(.85)); diffuseColor.a = alpha; gRough = clamp(m.r, .03, 1.); gAO = ao; gSky = ${SKY[layer] ?? 'vColor.a'}; gMetal = metal;
         gN = normalize(mix(normalize(vGN), vec3(0., 1., 0.), soft)); gN = normalize(gN + vec3(m.n.x, 0., m.n.y) * step(.5, gN.y) * smoothstep(400., 60., gDist) + bump); }`)

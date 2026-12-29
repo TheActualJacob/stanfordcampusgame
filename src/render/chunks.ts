@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const ENV_N = 16;
 export const ENV = new Float32Array(ENV_N * 4);
 /** Slots in ENV (vec4 each). */
-export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14 } as const;
+export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14, frame: 15 } as const;
 export const setEnv = (slot: number, x: number, y: number, z: number, w: number) => { const i = slot * 4; ENV[i] = x; ENV[i + 1] = y; ENV[i + 2] = z; ENV[i + 3] = w; };
 
 export const ENV_GLSL = /* glsl */`
@@ -73,7 +73,7 @@ ${ENV_GLSL}
 			float texel = info.x * info.z * 2.;
 			vec3 c = ( M * vec4( P + N * texel * ( 1.1 + 1.6 * ( 1. - nl ) ), 1. ) ).xyz; if ( c.z >= 1. ) return 1.;
 			vec2 o = vec2( float( tileIndex & 1 ), float( tileIndex >> 1 ) ) * .5; vec4 tile = vec4( o + info.z * 1.5, o + .5 - info.z * 1.5 );
-			float perM = .5 / info.x; c.z -= .02 / info.y;
+			float perM = .5 / info.x; c.z -= max( .02 / info.y, 2.6e-5 ); // 2 cm, or a step and a half of the 16 bit depth
 			if ( nl <= 0. ) return frProbe( m, c, vec2( max( texel * 1.35, .05 ) * perM ), phi, tile ); // only light shining through leaves gets here, any softness is lost in it
 			${search ? `if ( info.w > 0. ) {
 				float R = info.w; vec2 wide = vec2( R * perM );
@@ -88,7 +88,7 @@ ${ENV_GLSL}
 		float getSunShadow( sampler2DShadow shadowMap, SunLightShadow sunLightShadow, int shadowIndex ) {
 			${CUT.has('shade') ? 'return 1.;' : ''}
 			vec3 P = vSunShadowWorldPosition.xyz, N = normalize( vSunShadowWorldNormal + vec3( 0., 1e-5, 0. ) );
-			float phi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + uEnv[12].x ), nl = saturate( dot( N, uEnv[0].xyz ) );
+			float phi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * uEnv[15].x, vec2( .06711056, .00583715 ) ) ) ), /* the pattern itself moves every frame: turning a fixed one leaves a weave in half shadows */ nl = saturate( dot( N, uEnv[0].xyz ) );
 			float shadow = 1., weight = 1.;
 			#pragma unroll_loop_start
 			for ( int i = 0; i < 3; i ++ ) {

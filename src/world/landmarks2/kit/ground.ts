@@ -1,8 +1,8 @@
 /** Surfaces and objects that follow the terrain. */
 import type { Game } from '../../../core/types';
 import type { Builder, P2, V3 } from './builder';
-/** Terrain height at a local x, z of the current frame. */
-export const hAt = (b: Builder, g: Game, x: number, z: number) => { const w = b.world([x, 0, z]); return g.map.height(w[0], w[2]); };
+/** Height of the ground at a local x, z of the current frame; over an underpass, of the ground above it. */
+export const hAt = (b: Builder, g: Game, x: number, z: number) => { const w = b.world([x, 0, z]); return g.map.over(w[0], w[2]); };
 /** Paving laid on the terrain: ring sector round (cx, cz). */
 export function drapeRing(b: Builder, g: Game, mat: string, cx: number, cz: number, r0: number, r1: number, a0 = 0, a1 = Math.PI * 2, lift = .03) {
   if (!b.visual) return; const step = b.lod ? 3 : 1.1, nr = Math.max(1, Math.round((r1 - r0) / step)), na = Math.max(6, Math.round((a1 - a0) * r1 / step)), rows: V3[][] = [];

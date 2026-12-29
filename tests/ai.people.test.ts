@@ -13,10 +13,10 @@ describe('pedestrians', () => {
       most = Math.max(most, t.ai.people.peds.size);
       for (const p of t.ai.people.peds.values()) {
         states.add(p.state);
-        if (p.state !== 'walk' || p.c.down) continue;
+        if (p.state !== 'walk' || p.c.down || p.lead) continue; // groups listening to a guide, and friends side by side, stand beside the path
         n++;
         if (!p.walker.waiting) speeds.push(Math.hypot(p.c.vel.x, p.c.vel.z));
-        if (g.map.buildingAt(p.c.pos.x, p.c.pos.z)) inside++;
+        if (g.map.buildingAt(p.c.pos.x, p.c.pos.z) && !g.map.onEdge(p.c.pos.x, p.c.pos.z, undefined, 1.3)) inside++; // arcades are part of a footprint, and paths run through them
         const e = g.map.onEdge(p.c.pos.x, p.c.pos.z, 0b11111, -0.6);
         if (e && isDrivable(e.edge.cls)) road++;
       }

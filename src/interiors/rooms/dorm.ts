@@ -82,7 +82,7 @@ function build(): Plan {
   RAIL.forEach(([c, k, trim, art], i) => m.part('look' + i, { ghost: true }, () => m.at(4.22 + i * .076, 1.728, Z - .3, W + (i % 3 - 1) * .1, () => C.garment(m, c, k, { trim, art }))));
   // chest of drawers and a mirror on the east wall
   m.at(X - .24, 0, 3.12, -W, () => { F.chest(m, .88, .8, .44, [[1, 2], [1.2, 1], [1.2, 1]], { c: 0xd6b487, knob: 'knob' }); m.push(0, .8, 0); m.at(-.27, 0, 0, .3, () => { m.use('wood', 0x7a5236, .5); m.box(-.11, 0, -.08, .11, .09, .08, { r: .008 }); m.use('metal', 0xc9a24b, .3, 1); m.box(-.012, .05, .08, .012, .07, .086); }); m.at(.1, 0, .04, 0, () => C.bottle(m, 0x7fa3a0, .16)); m.at(.17, 0, -.02, 0, () => C.bottle(m, 0xd9b9a0, .12)); m.at(.3, 0, -.04, .2, () => { C.pot(m, .055, .1, 0xe5dccb, 'tile'); m.at(0, .095, 0, 0, () => C.plant(m, 'vine', .7, { drop: .3 })); }); m.at(-.02, 0, .1, .2, () => C.headphones(m, 0x8c4a3a)); m.pop();
-    m.at(0, 1.46, -.215, 0, () => { m.use('metal', 0xffffff, .03, 1); m.rect([-.3, -.4, .012], [.6, 0, 0], [0, .8, 0], { cell: .3 }); m.use('wood', 0x8a5f3c, .4); for (const y of [-1, 1]) m.box(-.325, y * .4 - .02, 0, .325, y * .4 + .02, .026, { r: .005 }); for (const x of [-1, 1]) m.box(x * .3 - .022, -.4, 0, x * .3 + .022, .4, .026, { r: .005 }); }); m.at(-.36, 1.68, -.216, 0, () => C.picture(m, 'photo_friend', .1, .084, { tape: true })); });
+    m.at(0, 1.46, -.215, 0, () => { m.use('plain', 0x9aa3a2, .2); m.rect([-.3, -.4, .012], [.6, 0, 0], [0, .8, 0], { cell: .3 }); m.use('wood', 0x8a5f3c, .4); for (const y of [-1, 1]) m.box(-.325, y * .4 - .02, 0, .325, y * .4 + .02, .026, { r: .005 }); for (const x of [-1, 1]) m.box(x * .3 - .022, -.4, 0, x * .3 + .022, .4, .026, { r: .005 }); }); m.at(-.36, 1.68, -.216, 0, () => C.picture(m, 'photo_friend', .1, .084, { tape: true })); });
 
   // ── walls
   m.at(.86, 1.72, Z - .002, Math.PI, () => C.picture(m, 'poster_dish', .46, .644, { tape: true, curl: .02 })); m.at(.009, 1.62, .72, W, () => {}); m.at(X - .002, 1.72, .62, -W, () => C.picture(m, 'poster_gig', .42, .6, { tape: true })); m.at(3.02, 2.3, .002, 0, () => C.picture(m, 'poster_map', .7, .51, { frame: 0x5a3d2a })); m.at(2.36, 1.5, .002, 0, () => C.picture(m, 'poster_bike', .0001, .0001));
@@ -104,7 +104,7 @@ function build(): Plan {
   m.at(1.2, H - .001, .3, 0, () => { m.use('plain', 0xf4f2ec, .5); m.cyl(3, -.035, .9, .055, .035, 20, { base: true }); });
 
   return {
-    mesh: m, box: [[0, 0, 0], [X, H, Z]], portals: sh.portals, lamps, people: [], spawn: [4.75, 0, 1.76], heading: Math.PI, exit: [X - .35, 0, 1.76], gain: 1.5, lampGain: 1, day: 0, warm: [1, .84, .64], view: { x: 612, y: 5.4, z: 352 },
+    mesh: m, box: [[0, 0, 0], [X, H, Z]], portals: sh.portals, lamps, people: [], spawn: [4.75, 0, 1.76], heading: Math.PI, exit: [X - .35, 0, 1.76], gain: 1.5, lampGain: 1, day: 0, warm: [1, .84, .64], view: { x: 600, y: 5.2, z: 345 }, views: { s: { x: 596, y: 5.2, z: 349, h: 2.35 } }, mirrors: [{ c: [X - .0395, 1.46, 3.12], u: [0, 0, .28], v: [0, .38, 0], n: [-1, 0, 0] }],
     spots: [
       { id: 'bed', deed: 'sleep', label: 'Sleep', at: [2.6, .8, 3.75], r: 1.15, stand: [2.6, 0, 3.3], heading: W },
       { id: 'desk', deed: 'sit', label: 'Sit at the desk', at: [1.12, .6, 2.1], r: .95, stand: [1.12, 0, 2.1], heading: Math.PI, seat: .47 },

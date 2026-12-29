@@ -1,11 +1,12 @@
 import type { Game } from '../../core/types';
 import { isCargo, type UiCore } from '../core';
 import { bindings } from '../logic/bindings';
-import { say } from '../logic/words';
+import { gadgetIcon, say } from '../logic/words';
 import { DriveRun, Goodwill, Story, Trouble } from './play';
 import { Cls, Prop, Txt, cap, el, iconEl } from '../dom';
 import { cash, cashDelta, clean, speed, speedUnit } from '../logic/format';
-import { BINDS, glyph, segments, touchKey, type Device } from '../logic/keys';
+import { BINDS, glyph, type Device } from '../logic/keys';
+import { keyText } from './keytext';
 import type { TileCache } from '../map/tiles';
 import { Radar, safeColour } from './radar';
 
@@ -61,7 +62,7 @@ class Feed {
   update() {
     const f = this.core.notices; if (f.version === this.seen) return; this.seen = f.version;
     for (const [id, r] of this.rows) if (!f.list.some(n => n.id === id)) { this.rows.delete(id); r.classList.add('out'); setTimeout(() => r.remove(), 260); }
-    for (const n of f.list) { const old = this.rows.get(n.id); if (old) { const c = old.querySelector('.times'); if (c) c.textContent = n.count > 1 ? `×${n.count}` : ''; continue; } const body = el('div', 'body', n.title ? el('strong', '', n.title) : null, el('p', '', n.text)), r = el('div', 'note', iconEl(n.icon ?? (n.title ? 'chat' : 'info')), body, el('span', 'times')); this.rows.set(n.id, r); this.el.append(r); }
+    for (const n of f.list) { const old = this.rows.get(n.id); if (old) { const c = old.querySelector('.times'); if (c) c.textContent = n.count > 1 ? `×${n.count}` : ''; continue; } const body = el('div', 'body', n.title ? el('strong', '', n.title) : null, el('p', '', ...keyText(n.text, this.core.g.input.device as Device, !!this.core.g.player.vehicle))), r = el('div', 'note', iconEl(n.icon ?? (n.title ? 'chat' : 'info')), body, el('span', 'times')); this.rows.set(n.id, r); this.el.append(r); }
   }
 }
 
@@ -79,14 +80,14 @@ class InHand {
     const { g, core } = this, v = g.player.vehicle; this.car.set(!!v);
     const st = core.station; this.radioOn.set(!!st && st.age < 4 && !!v); if (st) this.radio.set(st.name);
     if (v) { const m = g.settings.metric; this.speed.set(String(speed(v.speed, m))); this.unit.set(speedUnit(m)); this.name.set(v.spec.name); this.gear.set(/^(bicycle|ebike|scooter|skateboard|cart)$/.test(v.spec.cls) ? '' : v.speed < -.5 ? 'R' : String(Math.max(1, v.gear || 1))); const r = Math.round(Math.max(0, Math.min(1, v.rpm)) * 60) / 60; if (r !== this.rpm) { this.rpm = r; this.needle.setAttribute('stroke-dasharray', `${(r * 100).toFixed(1)} 200`); } this.hp.set(`scaleX(${Math.max(0, v.health).toFixed(2)})`); this.hpLow.set(v.health < .35); this.boost.set(v.controls.boost); this.run.update(); }
-    else { const id = g.gadgets.current, d = g.gadgets.defs.find(q => q.id === id); this.has.set(!!d); if (d) { this.gName.set(say(d.name)); const n = g.gadgets.owned[id]; this.gAmmo.set(Number.isFinite(n) && d.maxAmmo > 0 ? `${n}` : ''); if (this.gId !== id) { this.gId = id; this.gIcon.replaceChildren(iconEl(d.icon || d.id)); } } }
+    else { const id = g.gadgets.current, d = g.gadgets.defs.find(q => q.id === id); this.has.set(!!d); if (d) { this.gName.set(say(d.name)); const n = g.gadgets.owned[id]; this.gAmmo.set(Number.isFinite(n) && d.maxAmmo > 0 ? `${n}` : ''); if (this.gId !== id) { this.gId = id; this.gIcon.replaceChildren(iconEl(gadgetIcon(d))); } } }
     this.gadgets();
   }
   /** Hold Tab: everything you carry, with number keys to pick. */
   private gadgets() {
     const { g } = this, i = g.input, open = i.down('wheel') && g.gadgets.defs.length > 0; this.stripOn.set(open); if (!open) return;
     const own = g.gadgets.defs.filter(d => g.gadgets.owned[d.id] !== undefined), sig = own.map(d => `${d.id}:${g.gadgets.owned[d.id]}`).join() + g.gadgets.current;
-    if (sig !== this.stripSig) { this.stripSig = sig; this.strip.replaceChildren(...own.map((d, k) => { const li = el('li', d.id === g.gadgets.current ? 'cur' : '', el('kbd', 'cap', String((k + 1) % 10)), iconEl(d.icon || d.id), el('span', '', say(d.name)), el('b', 'num', d.maxAmmo > 0 ? String(g.gadgets.owned[d.id]) : '')); return li; })); }
+    if (sig !== this.stripSig) { this.stripSig = sig; this.strip.replaceChildren(...own.map((d, k) => { const li = el('li', d.id === g.gadgets.current ? 'cur' : '', el('kbd', 'cap', String((k + 1) % 10)), iconEl(gadgetIcon(d)), el('span', '', say(d.name)), el('b', 'num', d.maxAmmo > 0 ? String(g.gadgets.owned[d.id]) : '')); return li; })); }
     if (i.digit > 0 && own[i.digit - 1]) g.gadgets.select(own[i.digit - 1].id);
   }
 }
@@ -97,9 +98,9 @@ class PromptLine {
   /** Touch: the prompt is the button. Held for a few frames so fixed-step readers see it too. */
   private tap() { const k = this.core.help.prompt?.key?.toUpperCase(), a = k && BINDS.find(b => b.key.toUpperCase() === k && b.where !== 'vehicle')?.action; if (!a) return; const i = this.g.input; i.press(a, 'prompt', true); setTimeout(() => i.press(a, 'prompt', false), 90); }
   update() {
-    const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt; this.pOn.set(!!p); this.tOn.set(!!help.tip);
+    const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt, tip = help.tip ?? this.core.hints.text(d); this.pOn.set(!!p); this.tOn.set(!!tip);
     if (p) { const s = d + v + p.key + p.text + bindings.version; if (s !== this.sig) { this.sig = s; const k = p.key ? glyph(p.key, d, v) : ''; this.p.replaceChildren(...(d === 'touch' ? [iconEl(v ? 'door' : 'hand')] : k ? [cap(k)] : []), el('span', '', p.text)); } }
-    if (help.tip) { const s = d + v + help.tip + bindings.version; if (s !== this.tsig) { this.tsig = s; this.t.replaceChildren(...segments(help.tip).map(q => { if ('text' in q) return document.createTextNode(q.text); if (d === 'touch') { const t = touchKey(q.key, v); return 'icon' in t ? el('kbd', 'cap', iconEl(t.icon)) : document.createTextNode(t.text); } const k = glyph(q.key, d, v); return k ? cap(k) : document.createTextNode(q.key); })); } }
+    if (tip) { const s = d + v + tip + bindings.version; if (s !== this.tsig) { this.tsig = s; this.t.replaceChildren(...keyText(tip, d, v)); } }
   }
 }
 

@@ -9,11 +9,13 @@ Replaces the baseline and installs `g.vehicles`. All 18 spec ids, prices, masses
 | Handling numbers | `tuning.ts` | One row per vehicle; engine power, drag, springs and inertia are derived from it |
 | Four wheels | `car.ts`, `wheels.ts`, `tyres.ts`, `drivetrain.ts` | Own raycast suspension, weight transfer, slip curves, combined braking and cornering, surface and rain grip, gears, traction, ABS and stability aids, handbrake slides, air control |
 | Bikes, scooters, boards | `cycle.ts` | Lean model, pedal strokes, hops, wheelies, falling over |
-| Damage | `damage.ts`, `crash.ts` | Health from the velocity change of each crash, part states, smoke, 9 s of fire, wreck. Worn vehicles are slower and pull to one side. |
-| People | `people.ts` | Knockdowns and injuries by overlap. Vehicles pass through people and lose only a little speed. |
+| Damage | `damage.ts`, `crash.ts` | Health from the velocity change of each crash, part states, smoke, 9 s of overheating, then a breakdown. Worn vehicles are slower and pull to one side. |
+| Breaking down | `breakdown.ts` | Steam, a wheel that rolls away, coasting to a stop, everyone climbs out. The model opens the bonnet, audio does the noise. |
+| People | `people.ts` | Vehicles give way: people go sideways, the vehicle slows or stops, nobody is touched or hurt |
+| Cargo | `load` in `specs.ts`, `body.ts` | Solid load areas on pickup, vans, carts and bikes |
 | Behaviour | `vehicle.ts`, `lights.ts`, `upgrades.ts`, `recovery.ts`, `score.ts`, `effects.ts` | Pedals and parking, lamps, alarm, upgrades, getting unstuck, airtime, drift and near miss events, marks and smoke |
 | Multiplayer | `remote.ts` | Follows snapshots, blends errors out, coasts to a stop when they end |
-| Looks | `model.ts` | Placeholder meshes behind the `VehicleModel` interface |
+| Looks | `model.ts`, `models/` | See `vehicles-visual.md` |
 
 The suspension is custom instead of Rapier's vehicle controller. It holds vehicles still on slopes without creeping and gives each wheel its own surface.
 
@@ -44,9 +46,10 @@ Headless, dry asphalt, speeds in m/s (26.8 m/s = 60 mph).
 
 Fast cars and the motorcycle are still gaining speed after 1.3 km. The strip is real terrain with grades under 2%, so numbers move by a few percent when the map does.
 
-- **Load:** 60 mixed vehicles driving near the Main Quad take about 1.2 ms per step including Rapier, in a cloud container. 60 parked ones take 0.03 ms.
+- **Load:** 60 mixed vehicles driving near the Main Quad take about 1.4 ms per step including Rapier, in a cloud container. 60 parked ones take 0.03 ms.
 - **Climbing:** from a standstill, bicycles, e-bikes and scooters get up 50% on asphalt and on grass, slowly. Skateboards manage 40% on asphalt and 25% on grass. Motorcycles climb everything tried. Sedans manage 35% on asphalt and 25% on grass, golf carts 25% and 20%.
 - **Hard landings:** 45 drops per vehicle from 0.6, 2 and 4 m at various headings. All end on the wheels with their speed kept, except 6 of the shuttle's, which scrape the nose and lose about half of it.
+- **People:** 216 passes at 1 to 35 m/s with 7 vehicle types and the real characters, half of them unable to jump. The closest was 0.35 m between the bumper and the middle of a person, at walking pace. A sedan slows from 10 to 8 m/s, from 20 to 16 and from 35 to about 26. Ten minutes of wild driving through crowds of 45 put nobody inside the outline of a moving vehicle and hurt nobody.
 - **Soak:** 3 runs of 30 simulated minutes with 6 vehicles each and random inputs, covering all 18 types. No NaN, nothing under the ground, nothing outside the world.
 
 ## Tuning
@@ -65,6 +68,9 @@ Everything is in `src/vehicles/tuning.ts`: change a row, reload, drive.
 | Boost push | `boost` (m/s²) |
 | Bikes and boards | `lean`, `flick`, `tight`, `hop`, `wheelie`, `throwAt`, `climb` (steepest slope at a crawl) |
 | Crash resistance | `tough` |
+| Load areas | `load` in `specs.ts` |
+| Giving way to people | `ASIDE`, `look`, `HARD` in `people.ts` |
+| Timing of a breakdown | `BREAKDOWN` in `breakdown.ts` |
 
 Elsewhere: surface grip in `tyres.ts` (`SURFACES`), crash cost in `damage.ts` (`impactDamage`), upgrade steps in `upgrades.ts` (`STEP`), stunt thresholds in `score.ts`, pedal curve and detail distances in `vehicle.ts` (`pedal`, `MID`, `FAR`).
 
@@ -76,11 +82,12 @@ Elsewhere: surface grip in `tyres.ts` (`SURFACES`), crash cost in `damage.ts` (`
 
 ## Terrain traps
 
-Three quirks of the physics engine shaped this code. `tests/vehicles.terrain.test.ts` covers them.
+Four quirks of the physics engine shaped this code. `tests/vehicles.terrain.test.ts` and `tests/vehicles.cargo.test.ts` cover them.
 
-- **Rays miss the terrain along its grid lines.** The gap is about 0.1 mm to either side of each 4 m line. The offset in `core/physics.ts` moves the gaps to x = 4k + 0.00043 and z = 4k + 0.00071; it does not close them. A motorcycle riding exactly along one lost the ground and fell. `Contacts.cast` in `wheels.ts` therefore tries again a few millimetres away before it accepts a miss. **Other systems that cast rays at the ground can still hit a gap**, `physics.groundY` included.
+- **Rays miss the terrain along its grid lines**, within about 0.1 mm of each 4 m line. `Contacts.cast` in `wheels.ts` tries again a few millimetres away before it accepts a miss. `Physics.raycast` in core does the same for everybody else.
 - **A hull that hits the terrain can catch on the seams between cells** and stop dead. `landing()` in `rigid.ts` stops a fall within the wheel travel that is left, so the hull stays clear.
 - **The riding hull of a bike starts above its wheels**, so that it rolls over kerbs. While a bike lies on the ground, a second collider covers the wheels; without it they sank into walls.
+- **Continuous collision detection freezes a body at its first contact of a step.** With cargo touching a thin bed wall the vehicle stood still while the cargo flew through. Vehicles with a load area switch it on only when they are fast for their length and something is close ahead.
 
 ## For the other systems
 
@@ -89,10 +96,13 @@ Three quirks of the physics engine shaped this code. `tests/vehicles.terrain.tes
 - Cars brake at about 1 g, against almost 2 g in the baseline. Trucks and carts need more room.
 - Brake held for 0.2 s after stopping becomes reverse. Wait with the handbrake.
 - When a driver leaves the seat, the controls reset once. Driving on without a body works.
-- **One ai test fails with this system:** `ai.soak-quad`, lane keeping, 1.01 m against a limit of 1.0 m on the merged code. Faster steering made no difference. The pure-pursuit look-ahead in `driver.ts` (about 6 m at 5 m/s) cuts tight corners, so a shorter one there should help; I have not tried it.
+- Vehicles stop for people by themselves in the last third of a second. AI should still brake earlier.
 
 **gameplay**
-- **One gameplay test fails with this system:** `gameplay.driven`, mission `s07`. Its bot chases a rival e-bike through a junction. If it misses the bike by about a metre, its route planner leads it away from the van and it never comes back. With random steering noise of a few percent it failed 13 of 80 runs before the terrain fixes above and 21 of 80 after them, which is within chance. All vehicles behave normally in the failing runs. The bot should turn back towards the van when it gets far away.
+- **Load areas:** `vehicle.spec.load` gives the floor centre, room, wall heights and capacity, in vehicle space. World position of a point: `p.applyQuaternion(v.quat).add(v.pos)`. Put a dynamic body in the group `G.PROP` there and friction does the rest.
+- A box or stack of width `w` and height `h` tips over at `w / h` g. Boxes with friction 0.55 start to slide at about 0.57 g. Half brake is about 0.7 g, a gentle stop 0.25 g.
+- Cargo in other people's parked cars needs `data.cargo = true`, or it falls through once the player is 75 m away. `teleport`, `flip` and `repair` do not move cargo.
+- `tray()` in `engine/load.ts` still guesses where things ride (0.95 m on a pickup, on the roof of a van). `spec.load` has the measured floors.
 
 **player**
 - `keys.ts` handles lights (H), siren (B) and recover (R) for the driver. Lights and siren stay untouched if another system changes them in the same frame.
@@ -102,20 +112,29 @@ Three quirks of the physics engine shaped this code. `tests/vehicles.terrain.tes
 **net**
 - A remote vehicle is kinematic: a local car bounces off it, and it moves only when its owner's next snapshot says so.
 
+**characters**
+- For somebody in the way, `dodge(dir, 'step' | 'dive')` is called once, with a sideways direction, about a third of a second ahead (half a second at speed). If it returns false: `knock(velocity, 1.6)` with 2 to 3 m/s sideways and nothing upwards, and `move()` sideways until they are clear. Below 2.4 m/s it is a step or `move()` only.
+- The vehicle watches where they really are. If they do not move, it stops in front of them.
+- People who walk on their own pass into the side of parked cars, because the cheap walking mode does not test for vehicles. Moving vehicles make them step back.
+- `vehicle.sway` is how far a crash throws the people inside, in metres, for seated poses. Nobody reads it yet.
+
 **audio, fx**
-- `impact.strength` is a velocity change in m/s. Hits on people have `b.kind === 'character'`.
+- `impact.strength` is a velocity change in m/s. Contact with people has `b.kind === 'character'` and is rare now: only when somebody steps out right in front.
+- The horn sticks and the wheel is heard rolling only in some of the breakdowns, because audio decides that by chance. The wheel itself always rolls away, except on skateboards and when there is a wall on both sides.
 
 ## For the visual pass
 
-- Replace `buildModel` in `model.ts`; nothing else touches meshes. Models face +X, right is +Z, origin on the ground.
+- `buildModel` in `model.ts` is the only door to the meshes, see `vehicles-visual.md`. Models face +X, right is +Z, origin on the ground.
 - `update` receives the wheels (travel, steer, roll), lamp states with blinking applied, and part damage. `parts.version` changes only when something visible did.
+- `parts.wheels[i].lost` marks the wheel that rolled away. The loose one is a simple mesh from `breakdown.ts`, because the wheels of the real models are baked into the fleet's buffer.
+- `load` in `specs.ts` was measured on the models by casting rays into their geometry. If a bed changes, measure again. The utility cart's bed is full of cones and a toolbox that cargo passes through; an empty version would help.
 - `beam.ts` holds the one real headlight, for the player's vehicle. Its brightness is a guess.
 - The shuttle has no door mesh yet. Its boarding point is `DOOR_X` in `specs.ts`.
 
 ## Not verified
 
 - **Feel.** The numbers match their targets, but nobody has driven this with a keyboard or gamepad at 60 fps. Expect to adjust `turnIn`, `counter` and `bite` first.
-- **Looks.** Lamps, dents, smoke, skid marks and doors were checked as state, not by eye.
+- **Looks.** Breakdowns and cargo were looked at in a software-rendered browser. How people jump clear and roll off bikes was tested in simulation only.
 - **Real network.** Tested with simulated delay and loss only.
 - **Speed on a Mac.** All timings come from a cloud container.
 

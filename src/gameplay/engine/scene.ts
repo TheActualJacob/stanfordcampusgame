@@ -71,7 +71,7 @@ export class Scene extends Script {
   dismiss(key: string) { const c = this.people.get(key); if (!c) return; this.people.delete(key); this.release(c); }
   async seat(c: Character, v: Vehicle, seat: number, instant = true): Promise<void> { const ok = await this.ext(this.g.characters.board(c, v, seat, { instant, force: true })); if (!ok && !instant) await this.ext(this.g.characters.board(c, v, seat, { instant: true, force: true })); }
   /** Terrain or steps at a spot, never a roof above it. */
-  ground(x: number, z: number) { const h = this.g.map.height(x, z); return this.g.physics.groundY(x, z, h + 0.6, 1) ?? h; }
+  ground(x: number, z: number) { const h = this.g.map.top(x, z); return this.g.physics.groundY(x, z, h + 0.6, 1) ?? h; }
   v3(p: XZ, up = 0) { return new THREE.Vector3(p.x, this.ground(p.x, p.z) + up, p.z); }
 
   /** Put a small object somewhere. It goes when the script ends. */

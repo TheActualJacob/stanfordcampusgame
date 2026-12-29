@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three'; import { KEEP, LITTER } from './species';
 /** Level bands in normalised metres (distance / tree size). Both the shader and the CPU selection read these. */
-export const BAND = { /** nearest trees carry a second, turned set of twigs */ twin0: 13, twin1: 27, thin0: 22, thin1: 44, clump0: 74, clump1: 94, card0: 134, card1: 154, gone: 168 } as const;
+export const BAND = { /** nearest trees carry a second, turned set of twigs */ twin0: 13, twin1: 27, thin0: 22, thin1: 37, clump0: 64, clump1: 82, card0: 124, card1: 142, gone: 156 } as const;
 /** Low plants shrink away between these normalised distances (metres / plant size). */
 export const LOW = { fade: 170, gone: 205 } as const;
 export const MODEL_N = 64;
@@ -157,7 +157,7 @@ void RE_IndirectSpecular_Veg( const in vec3 mirror, const in vec3 e, const in ve
 const AO = /* glsl */`
 	{ float a = vegAo, k = uVegLook.z; reflectedLight.indirectDiffuse *= mix( 1., a, k ); reflectedLight.indirectSpecular *= mix( 1., a * a, k ) * mix( 1., uVegLook.y, vegLeaf ); reflectedLight.directSpecular *= mix( 1., uVegLook.y, vegLeaf ); 
 	// A leaf passes about as much light as it reflects, greener. Deeper in there is less of it, but it never runs out: leaves light each other.
-	reflectedLight.indirectDiffuse += VEG_SKIN * vegSkin * iblIrradiance * RECIPROCAL_PI * ( .34 + .8 * a ); }
+	reflectedLight.indirectDiffuse += VEG_SKIN * vegSkin * iblIrradiance * RECIPROCAL_PI * ( .48 + .8 * a ); }
 `;
 const through = 'vegAlb = diffuseColor.rgb; vegSkin = diffuseColor.rgb * vec3( 1.1, 1.34, .45 ) * uVegLook.x; vegThrough = vegSkin * mix( .3, 1., vegAo );';
 const swap = (s: string, a: string, b: string) => { if (!s.includes(a)) console.error('[vegetation] shader hook missing:', a); return s.replace(a, () => b); };

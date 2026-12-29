@@ -79,7 +79,7 @@ export class Traffic {
       if (w > 0) { cars += w; this.weights.push({ i: e.i, w }); }
       if (d < TRAFFIC.bikeSpawnMax + e.len / 2 && (goodB[e.i * 2] || goodB[e.i * 2 + 1])) {
         const b = (e.cls === Cls.Cycleway ? 1 / 90 : e.cls === Cls.Pedestrian ? 1 / 150 : e.cls === Cls.Residential || e.cls === Cls.Service || e.cls === Cls.Tertiary ? 1 / 500 : 0) * e.len;
-        if (b > 0) { bikes += b; this.bikeWeights.push({ i: e.i, w: b }); }
+        if (b > 0) { bikes += b; this.bikeWeights.push({ i: e.i, w: b * (d < 60 ? 2 : 1) }); }
       }
     }
     const busy = 1 - 0.09 * ctx.g.wanted.stars, q = ctx.budget * ctx.g.ai.density.traffic * busy;
@@ -163,7 +163,7 @@ export class Traffic {
   }
   private seat(c: TrafficCar) {
     if (c.person || c.v.occupants[0]) return;
-    const { g } = this.ctx, v = c.v, p = g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z }, heading: v.heading });
+    const { g } = this.ctx, v = c.v, young = v.spec.cls === 'skateboard' ? g.characters.looks.filter(l => l.tags.includes('student') && !l.tags.includes('locked')) : [], p = g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z }, heading: v.heading, look: young.length ? this.ctx.rnd.pick(young).id : undefined }); // nobody boards in a suit
     p.data.ai = 'driver';
     c.person = p;
     settled(g.characters.board(p, v, 0, { instant: true }), ok => { if (!ok && c.person === p) { c.person = null; g.characters.remove(p); } });

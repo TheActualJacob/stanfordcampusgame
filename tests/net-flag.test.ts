@@ -1,5 +1,5 @@
 /** Splash flag: one place per flag, soaked players, captures, and people who leave with a flag in their hands. */
-import * as THREE from 'three'; import { expect, it } from 'vitest'; import { BAD_NETWORK, party, type Party, type Peer } from './net-party'; import { agree, begin, clean, closest, game, id, idle, me, metered, sees, walk } from './net-bots'; import { SPLASH, baseOf } from '../src/net/games/flag';
+import * as THREE from 'three'; import { expect, it } from 'vitest'; import { BAD_NETWORK, party, type Party, type Peer } from './net-party'; import { agree, begin, clean, closest, game, id, idle, me, metered, sees, walk } from './net-bots'; import { SPLASH, baseOf } from '../src/net/games/flag'; import gadgets from '../src/gadgets/index'; import { INSTALLED } from './net-party';
 
 const flag = (q: Peer, team: number) => game(q)!.items.find(i => i.team === team)!, team = (p: Party, t: number) => p.peers.filter(q => me(q)?.team === t);
 /** A balloon of q bursts on the picture of this player; the gadgets system reports it like this. */
@@ -14,6 +14,12 @@ it('two players: grab, splash, dry off, score, and win', async () => {
   splash(o, b); await p.run(.8); expect(me(b)!.state).not.toBe('soaked'); await to(o, flag(o, 1).x, flag(o, 1).z); await p.run(1); expect(flag(o, 1).by).toBe(''); // soaked players can neither splash nor carry
   await to(b, flag(b, 1).x, flag(b, 1).z); await p.run(1); expect(flag(o, 1).home).toBe(true); await to(b, home[1].x, home[1].z); await to(o, home[0].x, home[0].z); await p.run(1); expect(me(o)!.state).toBe('dry');
   for (let k = 1; k <= 3; k++) { await to(o, home[1].x, home[1].z + 1); await p.run(1.2); expect(flag(b, 1).by).toBe(id(o)); await to(o, home[0].x, home[0].z); await p.run(1.2); expect(game(b)!.teams[0]).toBe(k); expect(flag(b, 1).home).toBe(true); } expect(game(o)!.state).toBe('done'); expect(me(o)!.score).toBe(15); await agree(p); clean(p); for (const q of p.peers) expect(q.notes.join('|')).toContain('Orange wins'); expect(p.peers[0].g.gadgets.owned.balloon).toBe(3);
+}, 60_000);
+
+it('a real balloon, thrown at the picture of another player, soaks them, and outside the game it only makes them wet', async () => {
+  const p = await party(2, { conditions: BAD_NETWORK, extra: [gadgets], world: INSTALLED }), [a, b] = p.peers, throwAt = async (from: Peer, who: Peer, hit: () => boolean) => { for (let k = 0; k < 14 && !hit(); k++) { const t = sees(from, id(who))!, q = from.g.player.pos; from.g.player.camera.yaw = Math.atan2(t.z - q.z, t.x - q.x); from.g.player.camera.pitch = -.15; from.g.gadgets.select('balloon'); await p.run(.4); from.t.input.tap('attack'); await p.run(1.2, hit); } };
+  a.g.gadgets.give('balloon', 20); await a.g.player.teleport(b.g.player.pos.x - 6, b.g.player.pos.z); await p.run(1); const cash = b.g.economy.cash; let hits = 0; a.g.events.on('gadgetHit', e => { if (e.id === 'balloon') hits++; }); await throwAt(a, b, () => hits > 0); await p.run(.6); expect(hits).toBeGreaterThan(0); expect(b.g.player.char.health).toBe(100); expect(b.g.player.char.down).toBe(false); expect(b.g.economy.cash).toBe(cash);
+  await start(p); const f = game(a)!.field!; await to(a, f.x, f.z); await to(b, f.x + 6, f.z); await p.run(1); await throwAt(a, b, () => me(b)!.state === 'soaked'); expect(me(b)!.state).toBe('soaked'); await p.run(.6); expect(b.g.gadgets.current).toBe('fists'); expect(b.g.player.char.health).toBe(100);
 }, 60_000);
 
 it('two grab at once, a carrier leaves, the host leaves, a flag that lies about goes home', async () => {

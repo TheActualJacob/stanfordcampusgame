@@ -29,7 +29,7 @@ The shared parts are in `kit/`: `builder.ts` (geometry per material), `arch.ts` 
 - Vertex colour multiplies the material. For `glass` it is data: random, share lit, random, room size. Rooms of .8 and up are lobbies, and the value also carries their floor height; set `floor` on an opening whose sill is not at the floor. For `water`, red is foam.
 - Plain paints share two materials (`foldPaint`). Colour is in the vertices and roughness in their alpha.
 - Pool levels must match `waterAt()` of the ground system: 27.403 m at the engineering fountain, 25.67 m at Memorial Hall.
-- Roads marked as tunnels in the map are at street level in this terrain. University Avenue crosses the tracks that way, so the platforms stop before it. A test drives every public road near a site.
+- University Avenue passes under the station's platforms, and so does the old foot tunnel. What stands above either may reach at most .72 m below the platform, or it shows in the ceiling: `platform(..., .72)` for those stretches. Heights come from `hAt`, which gives the ground above an underpass. A test drives every public road near a site.
 - Signs are plain and invented. Do not add donor names, team marks or university marks.
 
 ## Tuning
@@ -46,7 +46,7 @@ The shared parts are in `kit/`: `builder.ts` (geometry per material), `arch.ts` 
 - The ground system draws dry grass in the Old Union courtyard, which is a green lawn in reality, and lawn by the bookstore where the real plaza is brick.
 - Buildings have no interiors. Walls are drawn from outside only, so a camera inside a footprint sees loose trim.
 - Downtown has one modelled building, the picture house. The rest of University Avenue is generic.
-- The footpath under the tracks at the station meets the platforms at street level.
+- The foot tunnel at the station has no stairs into the depot, because the depot has no interior.
 
 ## Checking
 

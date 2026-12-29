@@ -42,10 +42,10 @@ export const LAWN = /* glsl */`
   vec2 p = vG.xz, w = (p - G_X0) / G_SIZE; vec4 nA = vGA, nB = texture(gNoise, gUvB(p)), nC = texture(gNoise, gUvC(p, nB)), sp = texture(gSplat, w); vec3 mac = vGMac, tint = gLin(vColor.rgb);
   float golf = step(vColor.b, .75), near_ = smoothstep(200., 90., gDist), worn = 0., bed = 0., apron = smoothstep(.985, .97, vGN.y) * step(-.05, vGUp) * step(vGUp, .15) * (1. - golf);
   // golf outlines hold fairway and dry rough alike; the photo knows which is which
-  float rough_ = golf * smoothstep(.6, .4, sp.r + (nC.b - .5) * .25 + (nB.g - .5) * .2); rough_ = max(rough_, apron * (1. - smoothstep(.42, .62, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22))); rough_ = max(rough_, smoothstep(.72, .9, nB.r * .55 + nC.g * .5 + sp.g * .12) * (1. - golf) * .55); soft = apron * .75;
+  float rough_ = golf * smoothstep(.6, .4, sp.r + (nC.b - .5) * .25 + (nB.g - .5) * .2); rough_ = max(rough_, apron * (1. - smoothstep(.42, .62, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22))); float lush = smoothstep(.6, .9, sp.r); rough_ = max(rough_, smoothstep(.72, .9, nB.r * .55 + nC.g * .5 + sp.g * .12) * (1. - golf) * .55 * (1. - .8 * lush)); soft = apron * .75; // sprinklers leave few dry patches
   vec4 wide = gCoverAt(p, 2.4);
   if (near_ > .01 && (wide.r < .995 || wide.a > .004)) { // near the rim: a strip of worn soil and dead grass, mulch along walls
-    vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * gCoverRect.w * (1. - golf); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));
+    vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * gCoverRect.w * (1. - golf) * (1. - .55 * lush); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));
     worn = rim * smoothstep(.05, .35, (.96 - covE) * 1.5 + (nC.g - .5) * .8 + (fine - .5) * .7 - .3); rough_ = max(rough_, rim * smoothstep(.0, .5, (1. - covE) * 1.8 + (nC.r - .5) * .9 + (fine - .5) * .4 - .1) * .8); bed = near_ * smoothstep(.2, .42, by + (nC.b - .5) * .1); ao *= 1. - .35 * smoothstep(.75, 1., by);
   }
   GMat m = GMat(vec3(0.), vec2(0.), 0., 0.); float sum = 1e-4, wL = (1. - rough_) * (1. - worn) * (1. - bed); vec3 W = max(vec3(wL, rough_ * (1. - bed), worn * (1. - bed)) - .06, 0.);

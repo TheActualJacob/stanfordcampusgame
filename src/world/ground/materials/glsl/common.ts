@@ -58,7 +58,8 @@ GMat gTex(int s, vec2 p, vec2 dx, vec2 dy) {
 void gAdd(inout GMat a, inout float sum, GMat b, float w) { w *= exp((b.h - .5) * 5.); a.c += b.c * w; a.n += b.n * w; a.h += b.h * w; a.r += b.r * w; sum += w; }
 
 /** 0 on a road that runs below another surface. The maps that follow the camera are drawn from above and know only the upper one, and no rain gets there. */
-float gOpen() { return smoothstep(-3., -2., vGUp); }
+float gLid = 1.; // 0 under a lid, from the vertex colour (index.ts)
+float gOpen() { return smoothstep(-3., -2., vGUp) * gLid; }
 /** R lawn, G open terrain, B raise, A wall closeness. Outside the window: zero. */
 vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); float in_ = smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w * gOpen(); return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
 
