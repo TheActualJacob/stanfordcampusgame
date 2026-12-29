@@ -46,10 +46,10 @@ Headless, dry asphalt, speeds in m/s (26.8 m/s = 60 mph).
 
 Fast cars and the motorcycle are still gaining speed after 1.3 km. The strip is real terrain with grades under 2%, so numbers move by a few percent when the map does.
 
-- **Load:** 60 mixed vehicles driving near the Main Quad take about 1.45 ms per step including Rapier, in a cloud container. 60 parked ones take 0.03 ms.
+- **Load:** 60 mixed vehicles driving near the Main Quad take about 1.4 ms per step including Rapier, in a cloud container. 60 parked ones take 0.03 ms.
 - **Climbing:** from a standstill, bicycles, e-bikes and scooters get up 50% on asphalt and on grass, slowly. Skateboards manage 40% on asphalt and 25% on grass. Motorcycles climb everything tried. Sedans manage 35% on asphalt and 25% on grass, golf carts 25% and 20%.
 - **Hard landings:** 45 drops per vehicle from 0.6, 2 and 4 m at various headings. All end on the wheels with their speed kept, except 6 of the shuttle's, which scrape the nose and lose about half of it.
-- **People:** 108 passes at 1 to 35 m/s with 7 vehicle types. The closest was 0.36 m between the bumper and the middle of a person, at walking pace. A sedan slows from 10 to about 5 m/s for somebody in the middle of its path and from 20 to about 15. Three minutes of wild driving through crowds touched nobody.
+- **People:** 216 passes at 1 to 35 m/s with 7 vehicle types and the real characters, half of them unable to jump. The closest was 0.35 m between the bumper and the middle of a person, at walking pace. A sedan slows from 10 to 8 m/s, from 20 to 16 and from 35 to about 26. Ten minutes of wild driving through crowds of 45 put nobody inside the outline of a moving vehicle and hurt nobody.
 - **Soak:** 3 runs of 30 simulated minutes with 6 vehicles each and random inputs, covering all 18 types. No NaN, nothing under the ground, nothing outside the world.
 
 ## Tuning
@@ -102,7 +102,7 @@ Four quirks of the physics engine shaped this code. `tests/vehicles.terrain.test
 - **Load areas:** `vehicle.spec.load` gives the floor centre, room, wall heights and capacity, in vehicle space. World position of a point: `p.applyQuaternion(v.quat).add(v.pos)`. Put a dynamic body in the group `G.PROP` there and friction does the rest.
 - A box or stack of width `w` and height `h` tips over at `w / h` g. Boxes with friction 0.55 start to slide at about 0.57 g. Half brake is about 0.7 g, a gentle stop 0.25 g.
 - Cargo in other people's parked cars needs `data.cargo = true`, or it falls through once the player is 75 m away. `teleport`, `flip` and `repair` do not move cargo.
-- `gameplay.driven`, mission `s07`, fails on `integration` with or without the changes here. Its bot chases a rival e-bike through a junction; if it misses by about a metre, its route planner leads it away from the van for good.
+- `tray()` in `engine/load.ts` still guesses where things ride (0.95 m on a pickup, on the roof of a van). `spec.load` has the measured floors.
 
 **player**
 - `keys.ts` handles lights (H), siren (B) and recover (R) for the driver. Lights and siren stay untouched if another system changes them in the same frame.
@@ -115,6 +115,7 @@ Four quirks of the physics engine shaped this code. `tests/vehicles.terrain.test
 **characters**
 - For somebody in the way, `dodge(dir, 'step' | 'dive')` is called once, with a sideways direction, about a third of a second ahead (half a second at speed). If it returns false: `knock(velocity, 1.6)` with 2 to 3 m/s sideways and nothing upwards, and `move()` sideways until they are clear. Below 2.4 m/s it is a step or `move()` only.
 - The vehicle watches where they really are. If they do not move, it stops in front of them.
+- People who walk on their own pass into the side of parked cars, because the cheap walking mode does not test for vehicles. Moving vehicles make them step back.
 - `vehicle.sway` is how far a crash throws the people inside, in metres, for seated poses. Nobody reads it yet.
 
 **audio, fx**

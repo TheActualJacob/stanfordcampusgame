@@ -11,9 +11,9 @@ import { ROLL, type VehicleImpl } from './vehicle';
 const smooth = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** Sideways speed people are given, m/s. */ export const ASIDE = { min: 2, max: 3 };
 /** Seconds ahead: a third of a second in town, half at speed. */ const look = (v: number) => .35 + .17 * smooth((v - 8) / 14);
-const LOOK_AIR = .85, WIDTH = .32, WIDTH_DOWN = .6, SPARE = .12, HARD = 45, GENTLE = 2.4, NUDGE = .8, /** m/s per step while there is room */ JERK = 2;
+const LOOK_AIR = .85, WIDTH = .32, WIDTH_DOWN = .6, WIDTH_ROLL = .4, /** together with WIDTH just under .42: that far beside a vehicle people stop getting out of its way (characters/body/evade.ts) */ SPARE = .08, HARD = 45, GENTLE = 2.4, NUDGE = .8, /** m/s per step while there is room */ JERK = 2;
 /** Somebody on the move because of a vehicle. */
-interface Aside { v: VehicleImpl; dx: number; dz: number; speed: number; /** seconds since */ t: number; /** jumped by themselves */ jumped: boolean; gap: number; walking: boolean; /** the vehicle keeps below this closing speed until they are clear, m/s */ most: number; /** and below this speed for a moment in any case */ top: number; /** already slowed in this step */ eased: boolean }
+interface Aside { v: VehicleImpl; dx: number; dz: number; speed: number; /** seconds since */ t: number; /** jumped by themselves */ jumped: boolean; gap: number; walking: boolean; /** the vehicle keeps below this closing speed until they are clear, m/s */ most: number; /** and below this speed for a moment in any case */ top: number; /** already slowed in this step */ eased: boolean; /** where they were */ x0: number; z0: number }
 const dir = new THREE.Vector3();
 
 export class People {
@@ -43,13 +43,13 @@ export class People {
       const s = Math.sign(x) || 1, own = s * (u - r * z), closing = own - s * pu; if (own < .05 || closing <= 0 || gx > closing * look(closing) + .35) return;
       const arrive = Math.max(0, gx) / closing, drift = pw - w - r * s * (Math.abs(x) + hx) / 2, zp = z + drift * arrive, clear = hz + wide + SPARE; if (Math.abs(zp) >= clear && Math.abs(z) >= hz + wide) return;
       const side = pushed ? Math.sign(-a!.dx * sh + a!.dz * ch) || 1 : this.freeSide(c, Math.abs(zp) > .12 ? Math.sign(zp) : z >= 0 ? 1 : -1, ch, sh), going = side * (pw - w - r * x);
-      const moved = pushed || this.aside(v, c, side, closing, gx < .35, ch, sh); if (v.remote || v.removed) return; const aim = this.moving.get(c), need = hz + SPARE + (c.down || aim && !aim.walking && !aim.jumped ? WIDTH_DOWN : wide) - side * z; // rolling takes more room than standing
-      const speed = aim && aim.v === v && aim.t < .2 ? Math.max(aim.speed, going) : going; // then believe only what is measured
+      const moved = pushed || this.aside(v, c, side, closing, gx < .35, ch, sh); if (v.remote || v.removed) return; const aim = this.moving.get(c), rolling = aim && !aim.walking && !aim.jumped && aim.t < 1, need = hz + (rolling ? WIDTH_ROLL : SPARE + wide) - side * z; // tucked up in a roll they take less room than lying flat; more than they give would stop the vehicle for nothing
+      const speed = aim && aim.v === v && aim.t < .2 ? Math.max(aim.speed, going) : aim && aim.v === v && aim.t < 1 ? Math.max(going, ((c.pos.x - aim.x0) * aim.dx + (c.pos.z - aim.z0) * aim.dz) / aim.t * .8) : going; // then believe only what is measured, on average
       let most = need <= 0 ? closing : speed > 1 ? Math.max(0, gx) / (need / speed) : Math.sqrt(2 * HARD * Math.max(0, gx - .04)); if (aim && aim.v === v && need > 0) most = Math.min(most, aim.most); if (gx > 1.5) most = Math.max(most, closing - (aim?.v === v && aim.eased ? 0 : JERK));
       if (most >= closing) return; const next = Math.max(0, s * pu + most); if (next >= own) return; const du = s * (next - own); v.giveWay(now.x + ch * du, now.z + sh * du, 1); return;
     }
-    // beside it: only when the vehicle itself slides or swings that way
-    const s = Math.sign(z) || 1, own = s * (w + r * x), closing = own - s * pw; if (own < .3 || closing <= 0 || gz > closing * .2 + .1 || Math.abs(x) > hx + wide) return;
+    // beside it: when the vehicle itself slides or swings that way. Somebody who walks into the side of a passing vehicle steps back.
+    const s = Math.sign(z) || 1, own = s * (w + r * x), closing = own - s * pw; if (gz < -.04 && Math.abs(x) < hx && Math.abs(u) > .8 && !pushed) this.aside(v, c, s, 1, false, ch, sh); if (v.removed) return; if (own < .02 || closing <= 0 || gz > closing * .2 + .1 || Math.abs(x) > hx + wide) return;
     if (!pushed && own > NUDGE) this.aside(v, c, s, closing, gz < .3, ch, sh); if (v.remote || v.removed) return; const next = Math.max(0, s * pw + Math.max(0, gz) / .15); if (next >= own) return;
     const k = next / own, dw = w * (k - 1); v.giveWay(now.x - sh * dw, now.z + ch * dw, k);
   }
@@ -64,7 +64,7 @@ export class People {
   /** Get somebody moving sideways. True if they are on their way. */
   private aside(v: VehicleImpl, c: Character, side: number, closing: number, touching: boolean, ch: number, sh: number): boolean {
     const g = this.g, now = g.time.now; if (c.remote || c.dead || c.down || now - (this.last.get(c) ?? -9) < .9) return false; this.last.set(c, now);
-    const speed = ASIDE.min + (ASIDE.max - ASIDE.min) * smooth((closing - 3) / 12), a: Aside = { v, dx: -sh * side, dz: ch * side, speed, t: 0, jumped: false, gap: 9, walking: closing < GENTLE, most: closing * NUDGE, top: Math.hypot(v.vel.x, v.vel.z) * NUDGE, eased: false }; dir.set(a.dx, 0, a.dz);
+    const lv = v.remote ? v.vel : v.body.linvel(), speed = ASIDE.min + (ASIDE.max - ASIDE.min) * smooth((closing - 3) / 12), a: Aside = { v, dx: -sh * side, dz: ch * side, speed, t: 0, jumped: false, gap: 9, walking: closing < GENTLE, most: closing * NUDGE, top: Math.hypot(lv.x, lv.z) * NUDGE, eased: false, x0: c.pos.x, z0: c.pos.z }; dir.set(a.dx, 0, a.dz);
     if (touching && closing >= GENTLE) { g.events.emit('impact', { a: v.tag, b: { kind: 'character', ref: c }, pos: new THREE.Vector3(c.pos.x, c.pos.y + .9, c.pos.z), strength: closing }); if (!g.characters.all.has(c) || v.removed) return false; } // a listener may have cleared either of them away
     if (!touching || a.walking) a.jumped = c.dodge?.(dir.clone(), closing > 6 ? 'dive' : 'step') ?? false;
     if (!a.jumped && !a.walking) { c.knock(new THREE.Vector3(a.dx * speed, 0, a.dz * speed), ROLL); }
