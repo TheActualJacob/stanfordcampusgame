@@ -30,6 +30,6 @@ export class Contacts {
     const r = this.ray; r.origin.x = ox; r.origin.y = oy; r.origin.z = oz; r.dir.x = dx; r.dir.y = dy; r.dir.z = dz;
     const h = this.g.physics.world.castRayAndGetNormal(r, max, true, NO_SENSORS, HIT); if (!h || h.normal.y < .15) { w.has = false; return; }
     const t = h.timeOfImpact, n = h.normal; w.has = true; w.d = t; w.nx = n.x; w.ny = n.y; w.nz = n.z; w.px = ox + dx * t; w.py = oy + dy * t; w.pz = oz + dz * t;
-    if ((this.tick + phase) % (every > 1 ? every * 2 : 4) === 0) { const tag = this.g.physics.tagOf(h.collider); w.surface = !tag || tag.kind === 'ground' ? this.g.ground.surfaceAt(w.px, w.pz) : (tag.surface as Surface) ?? 'concrete'; }
+    if ((this.tick + phase) % (4 * every) === 0) { const tag = this.g.physics.tagOf(h.collider); w.surface = !tag || tag.kind === 'ground' ? this.g.ground.surfaceAt(w.px, w.pz) : (tag.surface as Surface) ?? 'concrete'; }
   }
 }
