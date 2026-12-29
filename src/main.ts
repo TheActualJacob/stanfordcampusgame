@@ -1,5 +1,19 @@
-import { boot } from './core/engine';
-const canvas = document.getElementById('game') as HTMLCanvasElement, bar = document.getElementById('boot-bar'), label = document.getElementById('boot-label'), root = document.getElementById('boot');
-boot(canvas, (f, l) => { if (bar) bar.style.transform = `scaleX(${f})`; if (label && l) label.textContent = l; })
-  .then(() => { root?.classList.add('done'); setTimeout(() => root?.remove(), 900); })
-  .catch(e => { console.error(e); if (label) label.textContent = 'Could not start: ' + (e?.message ?? e); });
+import { createLanding } from './landing/app';
+import { skipsTitle } from './landing/config';
+import { unsupportedReason } from './landing/support';
+import { applyReset } from './landing/visits';
+
+const canvas = document.getElementById('game') as HTMLCanvasElement, params = new URLSearchParams(location.search);
+try { applyReset(localStorage, sessionStorage); } catch { /* storage blocked */ }
+
+/** The engine is a separate download so the title screen works long before it arrives. */
+async function run() {
+  if (skipsTitle(params)) {
+    const box = document.getElementById('boot'), bar = box?.firstElementChild as HTMLElement | null; document.getElementById('landing')?.remove();
+    try { const { boot } = await import('./core/engine'); await boot(canvas, f => { if (bar) bar.style.transform = `scaleX(${f})`; }); box?.remove(); } catch (e) { console.error(e); if (box) { box.className = 'failed'; box.textContent = 'Could not start: ' + ((e as Error)?.message ?? e); } } return;
+  }
+  const page = createLanding(document.getElementById('landing')!, params), reason = unsupportedReason(); if (reason) return page.unsupported(reason);
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); // let the drawing reach the screen first
+  try { const { boot } = await import('./core/engine'); page.codeLoaded(); page.ready(await boot(canvas, (f, label) => page.progress(f, label))); } catch (e) { console.error(e); page.failed(e); }
+}
+void run();
