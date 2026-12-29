@@ -25,7 +25,7 @@ export async function tabs(o: { publicRelays?: boolean } = {}): Promise<Tabs> {
     context: async () => { const c = await browser.newContext({ viewport: { width: 192, height: 108 } }); if (!draw) await c.addInitScript(NO_DRAWING); return c; },
     async open(context, query) {
       const page = await context.newPage(); page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if ((m.type() === 'error' || /^\[net/.test(m.text())) && !/favicon|WebGL|GPU|swiftshader/i.test(m.text())) errors.push(m.text()); });
-      await page.goto(`${base}?auto=1&q=low&${/(^|&)at=/.test(query) ? '' : 'at=-62,-330,1.57&'}${query}`); await page.waitForFunction('window.__ready', null, { timeout: 90_000 }); return page;
+      await page.goto(`${base}?auto=1&q=low&${/* packing pictures on a graphics chip that is not there takes most of a minute */ draw ? '' : 'rawtex=1&'}${/(^|&)at=/.test(query) ? '' : 'at=-62,-330,1.57&'}${query}`); await page.waitForFunction('window.__ready', null, { timeout: 90_000 }); return page;
     },
     async close() { await browser.close(); await vite.close(); signal.close(); } };
 }
