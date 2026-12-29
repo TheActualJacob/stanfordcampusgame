@@ -1,0 +1,86 @@
+# Gameplay notes
+
+Missions, side jobs, shops, homes, money and progression. Everything lives in `src/gameplay/` and installs `g.missions` and `g.economy`.
+
+## What exists
+
+| Part | Where | Notes |
+|---|---|---|
+| Story | `story/act1-3.ts` | 14 missions in three acts, with an ending choice in the last one. Cast in `story/cast.ts`, people who stand around and offer work in `story/givers.ts` |
+| Mission engine | `engine/` | Scripts are async functions split into stages. Each stage is a checkpoint: failing offers a retry from there |
+| Side work | `activities/` | Delivery shift, two shuttle lines, golf-cart taxi, bike recovery, stunt session, fountain hopping, six races, five bike trials |
+| Collecting | `activities/finds.ts` | 50 golden acorns, photo spots, fountains |
+| Daily jobs | `activities/daily.ts` | Three a day, picked from the date, so everybody gets the same ones |
+| Town | `town/` | Five homes and three ventures (`economy/property.ts`), mechanic, spray shop, clothes, gadgets, food, garage and valet |
+| Money | `economy/` | Pay formulas, fees, income, save-safe wallet |
+| Busted and wasted | `respawn.ts` | Fee, then the safety office or the health centre |
+| Co-op | `coop.ts` | Shared races and a small crew bonus on finished jobs |
+| Phone | `phone.ts` | Jobs and missions (start, stop, retry, replay), today's challenges and progress, garage valet |
+
+A new game opens with mission 1. A saved game starts at the last home.
+
+## How it was tested
+
+- `tests/gameplay.*`: every mission and side job is run to a pass, and to a fail for each reason its script can fail. Each is also cancelled, busted and knocked out half way, and must leave nothing behind (vehicles, people, blips, locks).
+- Most of those runs use a bot that jumps from step to step. `tests/gameplay.driver.ts` is a second bot that never teleports: it only uses pedals, steering and buttons. `gameplay.driven.test.ts` runs a few missions with it.
+- `GP_AI=1 npx vitest run tests/gameplay.act1` puts the real `src/ai` traffic into the test world.
+- All nine open branches were merged locally (thrown away, never pushed). No conflicts, typecheck clean, all gameplay tests pass on the real vehicles.
+- On that merge the driving bot finished **all 14 missions**, with at least 28% of the clock left on every timed one, and won all six races. The three `fast` races need about 27 m/s on the straights; at 17 m/s the bot lost them.
+
+With the real AI traffic switched on, the story, side job and race tests all pass, on both their pass and fail paths.
+
+On this branch alone, with the baseline cars, the driving bot failed s01, s02, s09 and s14 when tried. s01 and s14 were made easier afterwards and not driven there again. The baseline handling throws passengers and soup about. With the vehicles branch all of them pass, so **merge the vehicles branch before judging difficulty.**
+
+## Tuning
+
+| What | Where | Now |
+|---|---|---|
+| Pay, tips, patience, fees, day length | `TUNE` in `economy/model.ts` | |
+| Home and venture prices and income | `PROPERTIES` in `economy/property.ts` | $2,000 to $60,000, each pays itself back in 4 to 12 hours |
+| Daily share if you keep the co-op at the end | `COOP_SHARE` | $2,000 |
+| Story rewards and medal times | `reward`, `gold` in `story/act*.ts` | $150 to $30,000. Gold is about 85% of the driving bot's time |
+| Shift length, strikes, order distance | `SHIFT` in `activities/delivery.ts` | 8 minutes, 3 strikes |
+| Races and trials: stops, purse, pace | `RACES` in `activities/races.ts` | `pace` is the rivals' speed in m/s, and sets the gold time |
+| Rivals waiting and pushing | `send` in `race()`, `engine/pursuit.ts` | 18% slower when ahead, 10% faster when behind |
+| Stunt goals | `STUNT_GOALS` in `activities/stunts.ts` | 600, 1,500, 3,000 |
+| Acorns, photos, fountains | top of `activities/finds.ts` | |
+| Co-op race lobby, crew bonus | `COOP` in `coop.ts` | 45 s, 15% up to $60 |
+| Mission clocks | `m.clock(...)` in the scripts | `m.allow(stops, pace, slack)` works it out from the real route |
+
+`simulateCurve` in `economy/model.ts` estimates how money grows. Half the time spent on side work gives: story done after about 7 hours, everything bought after about 14.2 hours, $226,000 earned in total. It assumes one story mission every half hour. This is a model, not a playtest.
+
+## Decisions
+
+- Start markers keep at least 8 m from each other and from every spot the story uses. The player module gives the button to the **nearest** prompt and ignores `priority`, so two prompts in one place would hide one of them. If someone takes over the player module, honour `priority`.
+- Homes and shops hide their prompt while a mission is waiting for the button next to them.
+- The player module holds the brake down while the player is locked. With the real vehicles that reverses a standing car, so `index.ts` puts the handbrake on instead. If the player module changes that, delete those two lines.
+- Drivers in missions ask `g.ai` first. If the vehicle has not moved after 2.5 s, a small built-in path follower takes over, so no mission can hang on a jammed car or on the AI stub.
+- A stolen vehicle sells for scrap value, at most $220. Otherwise theft would beat every job.
+- Being knocked out by another player costs nothing and keeps the mission (asked for in the net notes).
+- Races drop parts of a route that go up a street and straight back down, so nobody meets the field head-on.
+- Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.
+- `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
+- Conversations are always filmed from one side, so nobody swaps places on screen. Back skips a scene.
+- No firearms anywhere.
+
+## Contracts
+
+No changes to `src/core`, `package.json`, `index.html` or `src/style.css`. No new dependencies.
+
+Things this relies on from others:
+
+- Events: `airtime`, `drift`, `nearMiss`, `impact`, `gadgetHit`, `knocked`, `ko`, `busted`, `wasted`. Stunt scoring earns nothing until the vehicles system sends the first three.
+- Prop kind `barrier`, screen grades `busted` and `wasted`.
+- Sounds: `notify`, `checkpoint`, `countdown`, `go`, `deliver`, `pickup`, `order`, `door`, `camera`, `gate`, `bells`, `purchase`, `collect`, `splash`, `missionPassed`, `missionFailed`. The audio branch has them.
+- Blip icons: mission, job, race, delivery, activity, objective, vehicle, target, friend, enemy, guard, racer, gate, finish, search, camera, bus, person, pickup, drop, home, venture, bike, mechanic, clothes, gadget, food, fountain. In the ui branch, `enemy`, `guard`, `gate`, `finish`, `drop` and `venture` have no rule and land under "Places"; colours still show.
+- Notice icons: cash, note, stunt, daily, acorn, photo, save, sleep, paint, upgrade, map.
+
+## Not verified
+
+- **How any of it looks.** No GPU here. This branch and the full merge were both booted in a software renderer: they start, mission 1 begins, and there are no errors. The opening conversation was looked at in still frames, on the merge, and is framed properly. The other scenes, markers and movement need a look on a real screen.
+- **How hard it feels to a person.** The bots do not get lost, distracted or impatient. The clocks and gold times are a starting point.
+- **Real wanted level and campus safety.** Missions that raise heat were tested with a fake.
+- **Real gadgets.** Gadget hits were sent as events, not thrown. The gadget system is still the stub.
+- **Real network play.** Shared races were tested with two worlds joined by a fake connection.
+- **Playing for hours.** The longest single run was about 18 minutes of game time.
+- `net` has its own races behind chat commands. Keep whichever feels better; both can be present.
