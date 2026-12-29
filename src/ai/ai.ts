@@ -4,6 +4,7 @@ import { Ctx } from './context';
 import { Manners } from './manners';
 import { Evade } from './peds/evade';
 import { People } from './peds/people';
+import { FOOT_MASK } from './peds/walker';
 import { Crimes } from './police/crimes';
 import { Dispatch } from './police/dispatch';
 import { Wanted } from './police/wanted';
@@ -76,6 +77,7 @@ export class Ai implements System {
     const t = performance.now();
     if (dt > 0) {
       this.ctx.updateView();
+      this.ctx.passages.tick(FOOT_MASK);
       this.traffic.update(dt);
       this.parking.update();
       this.people.update(dt);

@@ -181,7 +181,7 @@ export function pursueOnFoot(o: Officer, q: Quarry, speed: number, reach: number
   }
   if (ctx.now > o.nextRoute) {
     o.nextRoute = ctx.now + ctx.jitter(1.6, 2.6);
-    const r = d > 14 ? ctx.router.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 2500, radius: 60 }) : null;
+    const r = d > 14 ? ctx.passages.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 2500, radius: 60 }) : null;
     if (r) o.walker.follow(r, { x: q.x, z: q.z }); else o.walker.direct({ x: q.x, z: q.z });
   }
   o.walker.update(dt, speed);
