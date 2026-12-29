@@ -256,6 +256,8 @@ export class RoadDriver {
     this.path.sample(this.s, this.hint, 0, spot);
     this.skew = Math.abs(wrap(spot.h - this.v.heading));
     const off = Math.abs(this.lateral - this.nudge) > (this.mode === 'bike' ? 2.4 : 5.5) || (this.turning <= 0 && this.skew > 1.9 && this.pilot.reversing <= 0);
+    // waiting for a light or a gap, even askew, is not being lost: a new path would start the waiting all over
+    if (Math.abs(this.v.speed) < 0.4 && this.holdup !== 'none' && this.holdup !== 'blocked') return;
     this.turning -= dt;
     this.offTrack = off ? this.offTrack + dt : 0;
     if (this.offTrack > 1.2 && !this.trail) this.lost = true;
