@@ -35,7 +35,11 @@ The order of species, variants and layers is stored in the binaries. After chang
 - The nearest trees draw their leaves a third time, turned about each stem, so crowns have depth. This costs triangles but no download.
 - Far trees are camera-facing cards with 36 views per model. Their list is rebuilt only after the camera moved 4 m or turned 3 degrees.
 - All lists are chosen and uploaded in `Forest.prepare`, from `scene.onBeforeRender`, before the first pass. Uploading in the middle of a pass is expensive on tile-based GPUs.
-- Shadows: single twigs near the player (`fine` in `TIER`), clumps up to 95 m, cards beyond.
+- Shadows: single twigs near the player (`fine` in `TIER`, 20 m at high), clumps up to 95 m, cards beyond. Casters are drawn from the sun outward, so what is hidden from it is not shaded. The map nearest the player is redrawn every frame and is the most expensive single part: watch it first.
+- Past the last shadow cascade a far tree shades itself from its own normal and crown darkness (`vegBeyond`), faded in over the edge like env does. Without it the forest turns bright past about 500 m.
+- Leaf cards seen nearly edge-on fade out near the camera (`vegBoost`); they would smear leaves into strokes.
+- Shrubs and flowers fade between `LOW.fade` and `LOW.gone` (`shaders.ts`), times each plant's own range.
+- `build.mjs encode` raises light and dark inside each leaf spray (`SPREAD`, per species) and keeps the average colour.
 - `flat` values are the same at all three corners of every triangle, as Safari needs. The packer keeps it so: a triangle never mixes layers.
 - Plants follow the slope at their foot. Near the camera they also stand on raised lawns and verges, read from the ground system's cover map (`gCover`, taken from the compiled terrain material in `index.ts`). If that uniform is renamed, plants fall back to the bare terrain and sink up to 13 cm into raised ground. An official handle from the ground system would be better.
 - Litter under trees is part of the tree model. It disappears over pavement.
@@ -47,7 +51,7 @@ In `place.ts`: `COURT` is the inner court of the Main Quad. No tree is read out 
 ## Tuning
 
 - `window.__veg.look`: x light through leaves, y leaf sheen, z crown darkening (0 = flat), w alpha cut of far cards.
-- `window.__veg.detail`: level-of-detail distance. `window.__veg.stats`: draws, triangles (depth pass not counted), cards, main thread ms. `window.__veg.skip = { main, cards, under, s0, s1, s2 }` leaves parts out, for profiling.
+- `window.__veg.detail`: level-of-detail distance. `window.__veg.stats`: draws, triangles (depth pass not counted), cards, main thread ms. `window.__veg.skip = { main, cards, under, s0, s1, s2 }` leaves parts out, for profiling; `skip.sun` sorts casters by distance from the camera again.
 - Quality: `TIER` in `index.ts` (shader tier, detail, triangle target, twig shadows, card resolution). It can change while playing, except the card resolution. Triangles are what costs most now; the number of draws hardly matters.
 - Crown darkness: the `.47 + .53 * pow(ao, .6)` lines and `.34 + .8 * a` in `shaders.ts`. The same numbers appear in the near and the card shader; change them together or trees change tone when they switch level.
 

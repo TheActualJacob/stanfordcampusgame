@@ -28,9 +28,14 @@ function deckLine(c: Chain, ground: number[]): Float64Array {
   const y = new Float64Array(ground.length); for (let h = 1; h < hull.length; h++) { const a = hull[h - 1], b = hull[h]; for (let i = a; i <= b; i++) y[i] = ground[a] + ((ground[b] - ground[a]) * (s[i] - s[a])) / (s[b] - s[a] || 1); }
   return y;
 }
+function slab(map: MapData, c: Chain): void {
+  const y = new Float64Array(c.cum.length); for (let i = 0; i < y.length; i++) { let best = 1e9; for (const k of c.edges) { const e = map.edges[k], h = project(Array.from(e.pts), Array.from(e.cum), c.pts[i * 2], c.pts[i * 2 + 1]); if (h.dist >= best || !e.y) continue; best = h.dist; let q = 1; while (q < e.cum.length - 1 && e.cum[q] < h.s) q++; y[i] = e.y[q - 1] + (e.y[q] - e.y[q - 1]) * Math.max(0, Math.min(1, (h.s - e.cum[q - 1]) / (e.cum[q] - e.cum[q - 1] || 1))); } }
+  c.deck = y; c.lift = true;
+}
 /** Gives every bridge chain its deck profile and marks the ones that need a structure. */
 export function liftBridges(map: MapData, chains: Chain[]): void {
   for (const c of chains) {
+    if (c.low && c.bridge) { slab(map, c); continue; } // a path in an underpass: its heights come with the map
     if (!c.bridge || c.len < 4) continue; const ground = groundLine(map, c), y = deckLine(c, ground); let gap = 0;
     for (let i = 0; i < y.length; i++) gap = Math.max(gap, y[i] - map.height(c.pts[i * 2], c.pts[i * 2 + 1]));
     c.deck = y; c.lift = gap > MIN_GAP;

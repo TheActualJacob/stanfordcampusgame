@@ -54,7 +54,7 @@ export function dig({ E, N, H, demAt, rails, world: { x0, z0, cell, n }, log = (
 
     // ── portals ── just outside the outermost ways that cross
     const upper = i => !low.has(i) && !tails.has(i) && !E[i].tu, c0 = XZ(L / 2, axis), crossing = E.map((e, i) => i).filter(i => upper(i) && E[i].pts.some(p => Math.hypot(p[0] - c0[0], p[1] - c0[1]) < L * 1.6 + 40)); let sA = L / 2, sB = L / 2; const over = [];
-    for (const i of crossing) { const e = E[i], c = lengths(e.pts); let a = 1e9, b = -1e9; for (let s = 0; s <= c.at(-1); s += .25) { const p = at(e.pts, c, s), t = T(...p); if (t > tMin && t < tMax && Math.abs(S(...p) - L / 2) < L / 2 + 12) { a = Math.min(a, S(...p)); b = Math.max(b, S(...p)); } } if (b < -3 || a > L + 3) continue; over.push(i); sA = Math.min(sA, a - e.w / 2 - 1); sB = Math.max(sB, b + e.w / 2 + 1); }
+    for (const i of crossing) { const e = E[i], c = lengths(e.pts); let a = 1e9, b = -1e9; for (let s = 0; s <= c.at(-1); s += .25) { const p = at(e.pts, c, s), t = T(...p); if (t > tMin && t < tMax && Math.abs(S(...p) - L / 2) < L / 2 + 12) { a = Math.min(a, S(...p)); b = Math.max(b, S(...p)); } } if (b < -3 || a > L + 3) continue; over.push(i); const w = e.w / 2 + (/left|right|both/.test(e.sw || '') ? 2 : 0) + 1; /* its kerb and the sidewalk that comes with it */ sA = Math.min(sA, a - w); sB = Math.max(sB, b + w); }
     sA = Math.max(sA, -3); sB = Math.min(sB, L + 3);
 
     // ── the level above ── ways carried straight from solid ground to solid ground, the rest hung between them

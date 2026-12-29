@@ -19,7 +19,7 @@ export class Steps {
     const me = this.g.player.char; if (me?.swimming && Math.hypot(me.vel.x, me.vel.z) > .4) { if ((this.swim -= dt) <= 0) { this.swim = 1.05; this.st.play('swim', { pos: me.pos }); } } else this.swim = 0; if (this.told || dt <= 0) return;
     const L = this.st.listener; for (const c of this.g.characters.all) {
       if (c.vehicle || c.down || !c.grounded || c.swimming) continue; const dx = c.pos.x - L.x, dz = c.pos.z - L.z; if (dx * dx + dz * dz > REACH * REACH) continue; const sp = Math.hypot(c.vel.x, c.vel.z); if (sp < .35) { this.gone.set(c, .3); continue; }
-      const s = stride(Math.min(sp, 8)); let d = (this.gone.get(c) ?? 0) + sp * dt; if (d >= s) { d = Math.min(d - s, s * .5); let k = 'concrete'; try { k = this.g.ground.surfaceAt(c.pos.x, c.pos.z); } catch { /* not ready */ } this.step(c, k, sp > 3); } this.gone.set(c, d);
+      const s = stride(Math.min(sp, 8)); let d = (this.gone.get(c) ?? 0) + sp * dt; if (d >= s) { d = Math.min(d - s, s * .5); let k = 'concrete'; try { k = this.g.ground.surfaceAt(c.pos.x, c.pos.z, c.pos.y); } catch { /* not ready */ } this.step(c, k, sp > 3); } this.gone.set(c, d);
     }
   }
   dispose() { this.off(); }

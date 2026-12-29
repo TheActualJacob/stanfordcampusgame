@@ -14,7 +14,7 @@ function beyond(map: MapData, x: number, z: number): number {
 export function farTerrain(map: MapData): FarTerrain {
   const m = N + 1, rings = [0, 40, 160, 400, 900, 1800, 3200, 5200], pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [];
   const add = (x: number, y: number, z: number, h: (a: number, b: number) => number, e: number) => { const gx = (h(x + e, z) - h(x - e, z)) / (2 * e), gz = (h(x, z + e) - h(x, z - e)) / (2 * e), l = Math.hypot(gx, 1, gz); pos.push(x, y, z); nrm.push(-gx / l, 1 / l, -gz / l); uv.push(x, z); return pos.length / 3 - 1; };
-  const H = (x: number, z: number) => map.height(x, z), B = (x: number, z: number) => beyond(map, x, z);
+  const H = (x: number, z: number) => map.over(x, z), B = (x: number, z: number) => beyond(map, x, z);
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const x = WORLD.x0 + i * CELL, z = WORLD.z0 + j * CELL; add(x, H(x, z), z, H, CELL / 2); }
   for (let cz = 0; cz < CHUNKS; cz++) for (let cx = 0; cx < CHUNKS; cx++) for (let j = 0; j < PER; j++) for (let i = 0; i < PER; i++) { const k = (cz * PER + j) * m + cx * PER + i; idx.push(k, k + m, k + 1, k + 1, k + m, k + m + 1); }
   // apron: rings of the border polyline pushed outwards; the first ring starts just inside and below the border

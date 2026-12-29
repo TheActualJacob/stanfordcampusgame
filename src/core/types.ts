@@ -86,7 +86,7 @@ export type Surface = 'asphalt' | 'concrete' | 'brick' | 'grass' | 'dirt' | 'san
 export interface GroundApi {
   /** Terrain height (no bridges). Same triangulation as physics. */ height(x: number, z: number): number;
   normal(x: number, z: number, out?: THREE.Vector3): THREE.Vector3;
-  surfaceAt(x: number, z: number): Surface;
+  /** `y` tells the two levels of an underpass apart. */ surfaceAt(x: number, z: number, y?: number): Surface;
   /** Water surface at a point (lake, pool, fountain) or null. */ waterAt(x: number, z: number): { y: number; depth: number } | null;
   /** True once visuals + colliders within r of the point are streamed in. */ ready(x: number, z: number, r?: number): boolean;
 }

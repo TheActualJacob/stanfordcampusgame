@@ -50,6 +50,7 @@ void main() {
 		col = col * ( 1. - c.a ) + c.rgb;
 	}
 	#ifdef ENVCAP
+		{ float k = uEnv[14].y; col = mix( col, vec3( dot( col, vec3( .2126, .7152, .0722 ) ) ), .4 * k ) * mix( vec3( 1. ), vec3( .8, .97, 1.15 ), k ); } // eyes and cameras lean towards the warm light, which leaves shadows blue
 		col = mix( col, uGround, smoothstep( .01, -.09, d.y ) );
 	#else
 		// Ground fog and haze swallow the lower sky exactly as they swallow the far terrain.

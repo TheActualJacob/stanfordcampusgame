@@ -14,7 +14,7 @@ const VERGE_MAX = 4.5;
 export interface Chain {
   id: number; /** drive = carriageways and driveways, path = everything on foot or bike */ kind: 'drive' | 'path';
   pts: Pts; cum: number[]; len: number; /** unit miters, see geom.miters */ mit: Pts;
-  w: number; half: number; cls: Cls; lanes: number; /** 1 = traffic runs start→end only */ oneway: 0 | 1; layer: number; name?: string; cycle?: string; link: boolean; bridge: boolean; /** 1 bridge, -1 underpass, 0 the rest: which street is on top where two are painted over each other */ grade: number; closed: boolean;
+  w: number; half: number; cls: Cls; lanes: number; /** 1 = traffic runs start→end only */ oneway: 0 | 1; layer: number; name?: string; cycle?: string; link: boolean; bridge: boolean; /** runs in an underpass, below the level of everything else (see `Cut` in mapdata) */ low: boolean; /** 1 bridge, -1 underpass, 0 the rest: which street is on top where two are painted over each other */ grade: number; closed: boolean;
   /** curb along the left / right side */ curb: [boolean, boolean]; /** width of an attached (not separately mapped) sidewalk left / right */ walk: [number, number];
   edges: number[]; /** arc length at each graph node on the chain */ nodeS: { n: number; s: number }[];
   /** Junction setbacks at start and end: markings and stop bars begin after these. */ set0: number; set1: number;
@@ -39,6 +39,8 @@ function defaultLayer(e: RoadEdge): number {
   if (t !== undefined) return t;
   switch (e.cls) { case Cls.Track: case Cls.Path: return L.soil; case Cls.Driveway: case Cls.Footway: case Cls.Sidewalk: case Cls.Crossing: case Cls.Steps: return L.concrete; case Cls.Pedestrian: return L.paver; default: return L.asphalt; }
 }
+/** Is this edge drawn as a bridge? Ways over an underpass lie on its lid like on any other ground. */
+const isDeck = (e: RoadEdge) => e.bridge && !e.over;
 /** Edges that have no visible surface: service tunnels deep under a hill. */
 export const isHidden = (e: RoadEdge) => e.tunnel && e.layer < 0 && e.cls === Cls.Service && e.len > 150;
 
@@ -86,7 +88,7 @@ function linkChains(map: MapData, kind: 'drive' | 'path', out: Chain[], chainOf:
     let best: [number, number] | null = null, bc = -0.5; // at least 120° between the two
     for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
       const p = ends[i], q = ends[j]; if (p.e === q.e && ends.length > 2) continue;
-      if (Math.abs(p.e.w - q.e.w) > 0.05 || p.e.cls !== q.e.cls || p.e.lanes !== q.e.lanes || p.e.bridge !== q.e.bridge || !!p.e.oneway !== !!q.e.oneway || defaultLayer(p.e) !== defaultLayer(q.e) || (p.e.cycle ?? '') !== (q.e.cycle ?? '')) continue;
+      if (Math.abs(p.e.w - q.e.w) > 0.05 || p.e.cls !== q.e.cls || p.e.lanes !== q.e.lanes || isDeck(p.e) !== isDeck(q.e) || !!p.e.low !== !!q.e.low || !!p.e.oneway !== !!q.e.oneway || defaultLayer(p.e) !== defaultLayer(q.e) || (p.e.cycle ?? '') !== (q.e.cycle ?? '')) continue;
       if (p.e.oneway && p.out === q.out) continue; // both leave or both enter
       if (kind === 'drive' && (p.e.sidewalk ?? '') !== (q.e.sidewalk ?? '')) continue;
       const c = p.d[0] * q.d[0] + p.d[1] * q.d[1]; if (c > bc) continue;
@@ -108,8 +110,8 @@ function linkChains(map: MapData, kind: 'drive' | 'path', out: Chain[], chainOf:
       for (let i = 2; i < p.length; i++) pts.push(p[i]); nodes.push({ n: from === 0 ? e.b : e.a, x: p[p.length - 2], z: p[p.length - 1] });
       const q = partner.get(endKey(e.i, from === 0 ? 1 : 0)); if (q === undefined || seen.has(q >> 1)) break; e = map.edges[q >> 1]; from = (q & 1) as 0 | 1;
     }
-    const line = simplify(smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), kind === 'drive' ? 0.03 : 0.05), clean = first.bridge ? densify(line, 2) : line, cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
-    out.push({ id: out.length, kind, pts: clean, cum, len, mit: miters(clean, closed && edges.length === 1), w: first.w, half: first.w / 2, cls: first.cls, lanes: first.lanes, oneway: first.oneway ? 1 : 0, layer: defaultLayer(first), name: first.name, cycle: first.cycle, link: first.link, bridge: first.bridge, grade: first.bridge ? 1 : first.tunnel ? -1 : 0, closed, curb: [false, false], walk: [0, 0], edges, nodeS: nodes.map((q, i) => ({ n: q.n, s: i === 0 ? 0 : i === nodes.length - 1 ? len : project(clean, cum, q.x, q.z).s })), set0: 0, set1: 0, mouths: [] });
+    const line = simplify(smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), kind === 'drive' ? 0.03 : 0.05), clean = isDeck(first) ? densify(line, 2) : line, cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
+    out.push({ id: out.length, kind, pts: clean, cum, len, mit: miters(clean, closed && edges.length === 1), w: first.w, half: first.w / 2, cls: first.cls, lanes: first.lanes, oneway: first.oneway ? 1 : 0, layer: defaultLayer(first), name: first.name, cycle: first.cycle, link: first.link, bridge: isDeck(first), low: !!first.low, grade: isDeck(first) ? 1 : first.tunnel || first.low ? -1 : 0, closed, curb: [false, false], walk: [0, 0], edges, nodeS: nodes.map((q, i) => ({ n: q.n, s: i === 0 ? 0 : i === nodes.length - 1 ? len : project(clean, cum, q.x, q.z).s })), set0: 0, set1: 0, mouths: [] });
   }
 }
 
@@ -120,7 +122,7 @@ function decideCurbs(map: MapData, chains: Chain[]) {
   const walks = new Buckets(16), wp: Pts = [];
   for (const c of chains) if (c.cls === Cls.Sidewalk) for (let s = Math.min(3, c.len / 2); s < c.len; s += 8) { const q = at(c.pts, c.cum, s); walks.add(wp.length / 2, q.x, q.z, q.x, q.z); wp.push(q.x, q.z); }
   for (const c of chains) {
-    if (c.kind !== 'drive' || !isStreet(c.cls) || c.link || c.len < 1) continue;
+    if (c.kind !== 'drive' || !isStreet(c.cls) || c.link || c.low || c.len < 1) continue;
     const e = map.edges[c.edges[0]], tag = e.sidewalk, mid = at(c.pts, c.cum, c.len / 2); if (tag === 'no' && c.cls === Cls.Residential) continue;
     let near = [0, 0], n = 0;
     for (let s = Math.min(6, c.len / 2); s < c.len; s += 12) { n++; const q = at(c.pts, c.cum, s), hit = [false, false]; for (const i of walks.query(q.x - 13, q.z - 13, q.x + 13, q.z + 13)) { const ex = wp[i * 2] - q.x, ez = wp[i * 2 + 1] - q.z, al = ex * q.dx + ez * q.dz, la = -q.dz * ex + q.dx * ez; if (Math.abs(al) < 8 && Math.abs(la) < c.half + VERGE_MAX + 1) hit[la > 0 ? 1 : 0] = true; } if (hit[0]) near[0]++; if (hit[1]) near[1]++; }

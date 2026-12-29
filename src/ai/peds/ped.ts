@@ -3,6 +3,7 @@ import { PEDS } from '../config';
 import type { Ctx } from '../context';
 import { act } from '../contract';
 import { wrap } from '../geom';
+import type { Social } from './social';
 import { FOOT_MASK, steer, Walker } from './walker';
 
 export type PedState = 'walk' | 'idle' | 'dive' | 'flee' | 'watch' | 'call' | 'complain';
@@ -20,6 +21,8 @@ export class Ped {
   partner: Ped | null = null;
   /** Set for members of a group: decides where to walk instead of us. */
   lead: ((dt: number) => void) | null = null;
+  /** Benches, friends, and the way back to them. */
+  social: Social | null = null;
   private until = 0; private from = { x: 0, z: 0 }; private dir = { x: 1, z: 0 }; private action: CharacterAction | null = null; private onCall: (() => void) | null = null; private nextIdle: number; private wasDown = false; private nextWhim = 0;
 
   constructor(readonly ctx: Ctx, readonly c: Character) {
@@ -56,7 +59,7 @@ export class Ped {
 
   // ── things that happen to them ──
   /** Stand somewhere doing something. */
-  settle(a: CharacterAction, seconds: number, heading?: number) { this.set('idle', seconds, a); if (heading !== undefined) this.c.face(heading); }
+  settle(a: CharacterAction | null, seconds: number, heading?: number) { this.set('idle', seconds, a); if (heading !== undefined) this.c.face(heading); }
   chat(other: Ped, seconds: number) {
     this.settle(this.ctx.rnd() < 0.7 ? 'talk' : 'laugh', seconds, Math.atan2(other.c.pos.z - this.c.pos.z, other.c.pos.x - this.c.pos.x));
     other.settle('talk', seconds, Math.atan2(this.c.pos.z - other.c.pos.z, this.c.pos.x - other.c.pos.x));
@@ -134,7 +137,7 @@ export class Ped {
     }
   }
   private watch2() { this.state = 'idle'; this.watch(this.from.x, this.from.z, this.ctx.jitter(2, 5)); }
-  private resume() { this.c.stopAction(); this.action = null; this.c.face(null); this.nextIdle = this.ctx.now + this.ctx.jitter(25, 90); if (this.lead) this.set('walk', 1e9); else if (!this.rejoin()) this.set('idle', 20); }
+  private resume() { this.c.stopAction(); this.action = null; this.c.face(null); this.nextIdle = this.ctx.now + this.ctx.jitter(25, 90); if (!this.lead) this.social?.again(this); if (this.lead) this.set('walk', 1e9); else if (!this.rejoin()) this.set('idle', 20); }
 
   private walk(dt: number) {
     const { ctx, walker: w } = this;
@@ -144,7 +147,7 @@ export class Ped {
     if (ctx.now > this.nextIdle && !w.waiting && this.pace < 2) {
       this.nextIdle = ctx.now + ctx.jitter(35, 120);
       const n = ctx.g.map.onEdge(this.c.pos.x, this.c.pos.z); // never dawdle in the road
-      if (!n) this.settle('phone', ctx.jitter(4, 14));
+      if (!n && !this.social?.rest(this)) this.settle('phone', ctx.jitter(4, 14));
     }
   }
   private run(dt: number) {

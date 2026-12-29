@@ -18,7 +18,7 @@ const factory: SystemFactory = g => {
     },
     update(dt) { if (g.state === 'playing') { played += dt; if (played >= 10) store(); } },
     late(dt) {
-      const page = getLanding(); if (!cinema || !page) return; if (!page.filming) { if (canvas.style.opacity) canvas.style.opacity = ''; return; }
+      const page = getLanding(); if (!cinema || !page) return; if (!page.filming) { cinema.stop(); if (canvas.style.opacity) canvas.style.opacity = ''; return; }
       const arch = page.root.querySelector<HTMLElement>('.t-arch-mark')?.getBoundingClientRect(), w = innerWidth, h = innerHeight; if (arch) g.camera.setViewOffset(w, h, w / 2 - arch.x, h / 2 - arch.y, w, h); // centre the picture on the arch
       cinema.update(dt, matchMedia('(prefers-reduced-motion: reduce)').matches); canvas.style.opacity = String(1 - cinema.veil);
     },

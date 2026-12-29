@@ -48,6 +48,9 @@ export function stripAt(c: Cut, x: number, z: number, open = false, grow = 0): {
   return best;
 }
 
+/** Does a point lie on this line of stations? */
+export function onStrip(st: number[][], x: number, z: number): boolean { for (let i = 1; i < st.length; i++) { const a = st[i - 1], b = st[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L); if (t < -0.01 || t > 1.01) continue; const d = (dx * (z - a[1]) - dz * (x - a[0])) / L; if (d >= -(a[3] + (b[3] - a[3]) * t) && d <= a[4] + (b[4] - a[4]) * t) return true; } return false; }
+
 /** Uniform grid over bounding boxes. */
 export class Grid<T> {
   private c = new Map<number, T[]>(); constructor(private s = 64) {}

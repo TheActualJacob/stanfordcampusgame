@@ -149,3 +149,10 @@ export const POLICE = {
   /** Room they leave when driving next to somebody. */
   berth: 1.1,
 } as const;
+
+/** What people do with each other and around the player (peds/social.ts). */
+export const SOCIAL = {
+  /** Share of walkers who are out with somebody. */ pairs: 0.3,
+  /** Metres to a bench worth walking to. */ bench: 11,
+  /** Metres within which a horn is meant for you. */ horn: 17,
+} as const;
