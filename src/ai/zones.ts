@@ -19,7 +19,7 @@ export class Zones {
     if (kinds.has('zone_retail') || kinds.has('zone_commercial')) return 'downtown';
     if (kinds.has('zone_hospital')) return 'hospital';
     if (kinds.has('zone_school')) return 'school';
-    if (kinds.has('zone_university')) return 'campus';
+    if (kinds.has('zone_university')) { let built = 0; for (const b of this.g.map.buildingGrid.query(x - 90, z - 90, x + 90, z + 90)) if (!b.part) built += b.area; return built > 2500 ? 'campus' : 'open'; }
     if (kinds.has('zone_residential')) return 'residential';
     if (kinds.has('zone_industrial')) return 'industrial';
     const m = this.g.map.nearestEdge(x, z, undefined, 90);
@@ -37,7 +37,7 @@ export class Zones {
     const rain = this.g.env.weather === 'rain' ? 0.55 : 1;
     let k: number;
     if (zone === 'campus') { const rush = h > 8 && h < 17.5 && (minute > 48 || minute < 8) ? 0.55 : 0; k = 0.08 + day * (h < 18.5 ? 0.75 : 0.45) + rush; }
-    else if (zone === 'downtown') k = 0.1 + day * (0.7 + (h > 11.3 && h < 13.7 ? 0.35 : 0) + (h > 17.5 && h < 21.5 ? 0.35 : 0));
+    else if (zone === 'downtown') k = 0.1 + day * (0.95 + (h > 11.3 && h < 13.7 ? 0.35 : 0) + (h > 17.5 && h < 21.5 ? 0.35 : 0));
     else if (zone === 'residential') k = 0.03 + day * 0.24;
     else if (zone === 'open') k = 0.02 + day * 0.3;
     else k = 0.05 + day * 0.4;

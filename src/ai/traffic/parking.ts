@@ -1,0 +1,125 @@
+import { Cls } from '../../core/mapdata';
+import { hash2, rng } from '../../core/rng';
+import type { Vehicle } from '../../core/types';
+import { TRAFFIC } from '../config';
+import type { Ctx } from '../context';
+import { isDrive } from '../road/graph';
+import { isBike } from './traffic';
+
+interface Slot { id: string; x: number; z: number; h: number; bike: boolean; /** 0..1: low ranks fill first */ rank: number; street: boolean }
+const CELL = 128;
+
+/**
+ * Parked cars and bikes. Slots come purely from the map, so every client agrees on where they are and what stands in them;
+ * vehicles get the net id `park:<slot>`, which lets a second client recognise a slot another player already filled.
+ */
+export class Parking {
+  private cells = new Map<number, Slot[]>();
+  private live = new Map<string, Vehicle>();
+  /** Slots emptied by the player, and when. */
+  private taken = new Map<string, number>();
+  private near: Slot[] = []; private next = 0; private nextScan = 0; private last = { x: 1e9, z: 1e9 }; private fill = 0;
+  constructor(private ctx: Ctx, private onTaken: (v: Vehicle) => void) {
+    const ev = ctx.g.events;
+    ev.on('vehicleEnter', e => this.release(e.vehicle));
+    ev.on('vehicleRemove', v => { const id = v.data.slot as string | undefined; if (id && this.live.get(id) === v) this.live.delete(id); });
+  }
+  private release(v: Vehicle) { const id = v.data.slot as string | undefined; if (!id || this.live.get(id) !== v) return; this.live.delete(id); this.taken.set(id, this.ctx.now); this.onTaken(v); }
+
+  update() {
+    const { ctx } = this, { g } = ctx, f = ctx.focus;
+    if (ctx.now >= this.nextScan) {
+      this.nextScan = ctx.now + 1.3;
+      if (Math.hypot(f.x - this.last.x, f.z - this.last.z) > 90) this.fill = 60;
+      this.last = { x: f.x, z: f.z };
+      this.scan();
+    }
+    if (!g.ai.enabled || g.interiors.current || (this.fill <= 0 && ctx.now < this.next)) return;
+    this.next = ctx.now + 0.2;
+    let cars = 0, bikes = 0;
+    for (const v of g.vehicles.all) if (v.role === 'parked' && Math.hypot(v.pos.x - f.x, v.pos.z - f.z) < TRAFFIC.parkedKeep) isBike(v) ? bikes++ : cars++;
+    const k = ctx.budget * g.ai.density.traffic, maxCars = TRAFFIC.maxParked * k, maxBikes = TRAFFIC.maxParkedBikes * k;
+    for (let i = this.fill > 0 ? 4 : 1; i > 0; i--) {
+      this.fill--;
+      const s = this.near.find(q => (q.bike ? bikes < maxBikes : cars < maxCars) && !this.live.has(q.id) && !this.taken.has(q.id));
+      if (!s) { this.fill = 0; return; }
+      this.near.splice(this.near.indexOf(s), 1);
+      if (this.fill <= 0 && ctx.visible(s.x, g.map.height(s.x, s.z), s.z, TRAFFIC.parkedSpawn)) continue;
+      if (Math.hypot(s.x - f.x, s.z - f.z) < 9 || !ctx.obstacles.clear(s.x, s.z, s.bike ? 0.5 : 2.2)) continue;
+      const net = 'park:' + s.id, there = g.vehicles.byNetId(net);
+      if (there) { this.live.set(s.id, there); there.data.slot = s.id; continue; }
+      const v = g.vehicles.spawn(this.model(s), { x: s.x, z: s.z, y: g.map.height(s.x, s.z) + 0.05 }, s.h, { role: 'parked', netId: net });
+      v.data.ai = 'parked'; v.data.slot = s.id;
+      this.live.set(s.id, v);
+      s.bike ? bikes++ : cars++;
+    }
+  }
+  private model(s: Slot): string {
+    const r = rng(s.id), { g } = this.ctx;
+    for (let i = 0; i < 25; i++) { const id = g.vehicles.pick('parked', r), c = g.vehicles.specs[id]; if (!c) break; const two = /bicycle|ebike|scooter|skateboard/.test(c.cls); if (two === s.bike && c.size[0] < 6 && !(c.cls === 'cart' && s.street)) return id; }
+    return s.bike ? 'bicycle' : 'sedan';
+  }
+  private scan() {
+    const { ctx } = this, f = ctx.focus, R = TRAFFIC.parkedSpawn, tod = ctx.g.env.tod, day = tod > 8 && tod < 18.5;
+    for (const [id, v] of this.live) {
+      const d = ctx.playerDistance(v.pos.x, v.pos.z);
+      if (v.remote || v.role !== 'parked') { this.live.delete(id); if (!v.remote) { this.taken.set(id, ctx.now); this.onTaken(v); } } else if (d > TRAFFIC.parkedKeep) { this.live.delete(id); ctx.g.vehicles.remove(v); }
+    }
+    for (const [id, t] of this.taken) if (ctx.now - t > 240) this.taken.delete(id);
+    const list: { s: Slot; d: number }[] = [];
+    for (let i = Math.floor((f.x - R) / CELL); i <= Math.floor((f.x + R) / CELL); i++) for (let j = Math.floor((f.z - R) / CELL); j <= Math.floor((f.z + R) / CELL); j++) for (const s of this.cell(i, j)) {
+      const d = Math.hypot(s.x - f.x, s.z - f.z);
+      if (d < R && s.rank < (s.bike ? (day ? 0.9 : 0.45) : s.street ? (day ? 0.32 : 0.5) : day ? 0.62 : 0.16)) list.push({ s, d });
+    }
+    this.near = list.sort((a, b) => a.d - b.d).map(q => q.s);
+  }
+
+  private cell(i: number, j: number): Slot[] {
+    const k = (i + 512) * 1024 + j + 512;
+    let c = this.cells.get(k);
+    if (!c) this.cells.set(k, (c = this.build(i * CELL, j * CELL)));
+    return c;
+  }
+  private build(x0: number, z0: number): Slot[] {
+    const { ctx } = this, { graph } = ctx, { map } = ctx.g, out: Slot[] = [], x1 = x0 + CELL, z1 = z0 + CELL, p = { x: 0, z: 0 };
+    const add = (x: number, z: number, h: number, bike: boolean, street: boolean, gap: number) => {
+      if (x < x0 || x >= x1 || z < z0 || z >= z1 || !map.inWorld(x, z, 40) || map.buildingAt(x, z)) return;
+      if (!bike) { const c = Math.cos(h) * 1.9, s = Math.sin(h) * 1.9; if (map.buildingAt(x + c, z + s) || map.buildingAt(x - c, z - s)) return; }
+      for (const o of out) if ((o.x - x) ** 2 + (o.z - z) ** 2 < gap * gap) return;
+      out.push({ id: `${Math.round(x * 5)}_${Math.round(z * 5)}`, x, z, h, bike, street, rank: (hash2(x, z) % 997) / 997 });
+    };
+    /** Not standing on a carriageway other than the one it belongs to. */
+    const offRoad = (x: number, z: number, own: number, margin: number) => { for (const e of map.edgeGrid.query(x - 4, z - 4, x + 4, z + 4)) if (e.i !== own && isDrive(e.cls) && map.project(e, x, z).dist < e.w / 2 + margin) return false; return true; };
+    for (const e of map.edgeGrid.query(x0, z0, x1, z1)) {
+      if (e.cls === Cls.Residential && !e.oneway && e.w >= 8.5 && e.len > 14 && !e.bridge) {
+        const ends = [e.a, e.b].map(n => (graph.degree(n) > 2 ? 10 : 4.5));
+        for (const side of [0, 1]) for (let s = side ? ends[1] : ends[0]; s < e.len - (side ? ends[0] : ends[1]); s += 6.4) { graph.point(e.i * 2 + side, s, e.w / 2 - 0.82, p); if (offRoad(p.x, p.z, e.i, 1.5)) add(p.x, p.z, graph.heading(e.i * 2 + side, s), false, true, 5.6); }
+      } else if (e.cls === Cls.ParkingAisle && e.len > 8) {
+        for (const side of [0, 1]) for (let s = 4; s < e.len - 4; s += 2.75) {
+          graph.point(e.i * 2 + side, s, e.w / 2 + 2.5, p);
+          if (!map.areasAt(p.x, p.z).some(a => a.kind === 'parking') || !offRoad(p.x, p.z, e.i, 1.2)) continue;
+          add(p.x, p.z, graph.heading(e.i * 2 + side, s) + (hash2(p.x, p.z) & 1 ? Math.PI / 2 : -Math.PI / 2), false, false, 2.6);
+        }
+      }
+    }
+    for (const a of map.areaGrid.query(x0, z0, x1, z1)) {
+      if (a.kind !== 'stall') continue;
+      const r = a.rings[0];
+      let li = 0, long = 0, cx = 0, cz = 0;
+      const n = r.length / 2 - 1;
+      for (let i = 0; i < n; i++) { cx += r[i * 2] / n; cz += r[i * 2 + 1] / n; const l = Math.hypot(r[i * 2 + 2] - r[i * 2], r[i * 2 + 3] - r[i * 2 + 1]); if (l > long) { long = l; li = i; } }
+      const h = Math.atan2(r[li * 2 + 3] - r[li * 2 + 1], r[li * 2 + 2] - r[li * 2]), ux = Math.cos(h), uz = Math.sin(h);
+      let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < n; i++) { const w = -(r[i * 2] - cx) * uz + (r[i * 2 + 1] - cz) * ux; lo = Math.min(lo, w); hi = Math.max(hi, w); }
+      const depth = hi - lo, across = depth > 3.8, step = across && long > 7.8 ? 2.75 : long > 9 ? 6.2 : long, count = Math.max(1, Math.floor(long / step));
+      for (let i = 0; i < count; i++) { const t = (i + 0.5 - count / 2) * step; add(cx + ux * t, cz + uz * t, across && long > 7.8 ? h + Math.PI / 2 : h, false, false, 2.3); }
+    }
+    for (const q of map.props) if (q.kind === 'bicycle_parking' && q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) {
+      const h = q.dir !== undefined ? ((q.dir - 90) * Math.PI) / 180 : (hash2(q.x, q.z) % 314) / 100, n = 2 + (hash2(q.z, q.x) % 4);
+      for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * 0.75; add(q.x - Math.sin(h) * t, q.z + Math.cos(h) * t, h, true, false, 0.6); }
+    }
+    return out;
+  }
+  clear(x: number, z: number, r: number) { for (const [id, v] of [...this.live]) if (!v.remote && Math.hypot(v.pos.x - x, v.pos.z - z) < r) { this.live.delete(id); this.taken.set(id, this.ctx.now); this.ctx.g.vehicles.remove(v); } }
+  get count() { return this.live.size; }
+}
