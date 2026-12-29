@@ -4,6 +4,8 @@ export const CHUNKS = WORLD.size / WORLD.chunk; // 20 × 20
 export const enum Cls { Motorway, Trunk, Primary, Secondary, Tertiary, Residential, Service, Driveway, ParkingAisle, Track, Cycleway, Footway, Sidewalk, Crossing, Path, Steps, Pedestrian }
 export const isDrivable = (c: number) => c <= Cls.ParkingAisle && c !== Cls.Driveway;
 export const isWalkable = (c: number) => c >= Cls.Cycleway;
+/** A street that is for walking and cycling in real life, though the map calls it a residential one. Cars only end there, they do not pass through. */
+export const CAR_FREE = 'Lasuen Mall';
 /** Bitmasks for nearestEdge / findPath. */
 export const MASK = { drive: 0b1_0111_1111, street: 0b0_0011_1111, foot: 0b1_1111_1100_0000_0000, bike: 0b1_0110_0111_1111_1110, all: 0x1ffff } as const;
 
@@ -134,7 +136,7 @@ export class MapData {
     if (A.edge === B.edge && (!ow || !A.edge.oneway || (B.s - A.s) * A.edge.oneway >= 0)) { const s = this.slice(A.edge, A.s, B.s); return { edges: [{ e: A.edge, fwd: B.s >= A.s }], pts: s, len: Math.abs(B.s - A.s) }; }
     const gS = new Map<number, number>(), came = new Map<number, { p: number; e: RoadEdge; fwd: boolean }>(), heap: [number, number][] = []; const push = (f: number, i: number) => { heap.push([f, i]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
     const pop = () => { const t = heap[0], l = heap.pop()!; if (heap.length) { heap[0] = l; let c = 0; for (;;) { let s = c; const a = c * 2 + 1, b = a + 1; if (a < heap.length && heap[a][0] < heap[s][0]) s = a; if (b < heap.length && heap[b][0] < heap[s][0]) s = b; if (s === c) break; [heap[s], heap[c]] = [heap[c], heap[s]]; c = s; } } return t; };
-    const cost = (e: RoadEdge) => (mask & 1 ? (e.cls >= Cls.Service ? 1.9 : e.cls === Cls.Residential ? 1.25 : 1) : 1) * (e.private ? 1.5 : 1), hx = (i: number) => Math.hypot(N[i].x - B.x, N[i].z - B.z);
+    const car = (mask & 1) === 1 && !(mask & (1 << Cls.Cycleway)), cost = (e: RoadEdge) => (mask & 1 ? (e.cls >= Cls.Service ? 1.9 : e.cls === Cls.Residential ? 1.25 : 1) : 1) * (e.private ? 1.5 : 1) * (car && e.name === CAR_FREE ? 12 : 1), hx = (i: number) => Math.hypot(N[i].x - B.x, N[i].z - B.z);
     const seed = (i: number, d: number) => { if (d < (gS.get(i) ?? 1e9)) { gS.set(i, d); push(d + hx(i), i); } };
     if (!ow || A.edge.oneway !== -1) seed(A.edge.b, (A.edge.len - A.s) * cost(A.edge)); if (!ow || A.edge.oneway !== 1) seed(A.edge.a, A.s * cost(A.edge));
     const goal = new Map<number, number>(); if (!ow || B.edge.oneway !== -1) goal.set(B.edge.a, B.s); if (!ow || B.edge.oneway !== 1) goal.set(B.edge.b, B.edge.len - B.s);
