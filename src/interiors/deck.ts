@@ -16,7 +16,7 @@ export const toWorld = (u: number, v: number): [number, number] => { const c = M
 /** Where the lift lets people out, facing the hills and the evening. */
 export const ARRIVE = (() => { const [x, z] = toWorld(-2.55, 0); return { x, y: FLOOR, z, heading: Math.PI + TURN }; })();
 /** Telescopes: arch (0 east, 2 south, 4 west, 6 north; the turrets stand before the others) and place along it. */
-const SCOPES: [number, number][] = [[4, -1.12], [4, 1.12], [6, -.75], [2, .75], [0, -.75]], SPRING = 3.75 + .03, BAR = .024;
+export const SCOPES: [number, number][] = [[4, -1.12], [4, 1.12], [6, -.75], [2, .75], [0, -.75]]; const SPRING = 3.75 + .03, BAR = .024;
 
 export class Deck {
   private root = new THREE.Group(); private built = false; private off: (() => void)[] = []; private view: { k: number; q: number; yaw: number; pitch: number; zoom: number; left: number; home: number } | null = null; private glass: HTMLElement | null = null; private label: HTMLElement | null = null; private clock: HTMLElement | null = null; private wait = 0; private near = 0;

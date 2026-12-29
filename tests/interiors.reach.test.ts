@@ -21,7 +21,7 @@ describe.each([['the rooms alone', []], ['with gameplay', [gameplay]]] as const)
       // half a step further back than the closest one can get, it still has to show on most places; and on foot: straight at the thing from a good step away
       let foot = false; for (const { q } of near.filter(q => q.d > first + .9 && q.d < first + 1.5).filter((_, i) => i % 5 === 0).slice(0, 8)) { c.teleport(new THREE.Vector3(q[0] + o.x, o.y + .02, q[1] + o.z), 0); t.input.moveY = 1; for (let i = 0; i < 30 && !foot; i++) { look(c.pos.x - o.x, c.pos.z - o.z); t.run(1 / 15); foot = mine(); } t.input.moveY = 0; t.run(.1); if (foot) break; }
       const share = close ? shown / close : 0; if (process.env.TABLE) process.stderr.write('\n' + `${id.padEnd(8)} ${s.id.padEnd(8)} nearest ${first.toFixed(2)} | shows on ${(share * 100).toFixed(0)}% of ${close} places near it, up to ${far.toFixed(2)} m back | on foot ${foot} | instead: ${[...other].map(([k, n]) => `${k || 'nothing'} ${n}`).join(', ')}`);
-      if (share < .6 || !foot) bad.push(`${s.id}: ${(share * 100).toFixed(0)}% of the places near it, on foot ${foot}`);
+      if (share < .9 || !foot) bad.push(`${s.id}: ${(share * 100).toFixed(0)}% of the places near it, on foot ${foot}`);
     }
     expect(bad).toEqual([]); expect(t.errors).toEqual([]);
   }, 60000);

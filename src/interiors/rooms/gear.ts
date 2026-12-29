@@ -44,6 +44,6 @@ function build(): Plan {
 
   return { mesh: m, box: [[0, 0, 0], [X, H, Z]], portals: sh.portals, lamps, spawn: [X - 2.0, 0, Z - 1.1], heading: -W - .25, exit: [X - 2.0, 0, Z - .3], gain: .95, lampGain: 1.7, day: .3, warm: [1, .9, .76], view: { x: -153, y: 1.7, z: 288 },
     people: [{ at: [6.2, 0, 1.5], heading: W, do: 'idleLook', name: 'Imogen', look: 'mustard-tee', says: ['The trombone is loud. The shirt is soft. That is the whole design.', 'Refills are in the coloured drawers. Every colour is a different regret.', 'If it leaks, it is a feature. If it stops leaking, bring it back.'] }, { at: [1.35, 0, 3.1], heading: Math.PI, do: 'stand', from: 9, to: 18, name: 'Teodor', look: 'black-denim', says: ['Printing ducks. Always printing ducks.'] }],
-    spots: [{ id: 'counter', deed: 'shop', label: 'See what is for sale', at: [6.6, 1, cz + .75], r: 1.6, data: 'shop:gadgets' }, { id: 'print', deed: 'look', label: 'Look at the plans', at: [3.55, 1.2, 1.1], r: .8, shot: { pos: [3.55, 1.95, 1.15], look: [3.55, 1.95, 0], fov: 50 } }] };
+    spots: [{ id: 'counter', deed: 'shop', label: 'See what is for sale', at: [6.6, 1, cz + .75], r: 1.6, data: 'gadgets' }, { id: 'print', deed: 'look', label: 'Look at the plans', at: [3.55, 1.2, 1.1], r: .8, shot: { pos: [3.55, 1.95, 1.15], look: [3.55, 1.95, 0], fov: 50 } }] };
 }
 export const gear: RoomFile = { id: 'gear', name: 'The machine shop', build };

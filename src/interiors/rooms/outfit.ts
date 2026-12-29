@@ -51,6 +51,6 @@ function build(): Plan {
 
   return { mesh: m, box: [[0, 0, 0], [X, H, Z]], portals: sh.portals, lamps, spawn: [X - 4.7, 0, Z - 1.25], heading: -W + .12, exit: [X - 4.7, 0, Z - .35], gain: .9, day: .35, warm: [1, .86, .7], view: { x: 55.5, y: 1.6, z: 309 }, mirrors: [{ c: [mx, 1.33, .136], u: [.495, 0, 0], v: [0, 1.04, 0], n: [0, 0, 1] }],
     people: [{ at: [2.2, 0, 1.12], heading: W, do: 'stand', name: 'Odile', look: 'wine-blazer', says: ['Try the green one. No. The other green one.', 'It fits. It fits like a rumour, but it fits.', 'Exchanges within thirty days, regrets any time.'] }, { at: [6.86, 0, 5.62], heading: -2.64, do: 'sit', from: 11, to: 18 }],
-    spots: [{ id: 'till', deed: 'shop', label: 'See the collection', at: [2.35, 1, 2.35], r: 1.3, data: 'shop:clothes' }, { id: 'booth', deed: 'wear', label: 'Try something on', at: [X - 1.0, 1, 1.15], r: 1.1 }, { id: 'mirror', deed: 'look', label: 'Look in the mirror', at: [mx, .9, 1.5], r: 1, stand: [mx, .12, 1.45], heading: -W, shot: { pos: [mx + .62, 1.72, 2.55], look: [mx - .1, 1.2, .1], fov: 50 } }] };
+    spots: [{ id: 'till', deed: 'shop', label: 'See the collection', at: [2.35, 1, 2.35], r: 1.3, data: 'clothes' }, { id: 'booth', deed: 'wear', label: 'Try something on', at: [X - 1.0, 1, 1.15], r: 1.1 }, { id: 'mirror', deed: 'look', label: 'Look in the mirror', at: [mx, .9, 1.5], r: 1, stand: [mx, .12, 1.45], heading: -W, shot: { pos: [mx + .62, 1.72, 2.55], look: [mx - .1, 1.2, .1], fov: 50 } }] };
 }
 export const outfit: RoomFile = { id: 'outfit', name: 'Second thoughts', build };
