@@ -72,6 +72,12 @@ export class Parking {
     for (let i = 0; i < 25; i++) { const id = g.vehicles.pick('parked', r), c = g.vehicles.specs[id]; if (!c) break; const two = /bicycle|ebike|scooter|skateboard/.test(c.cls); if (two === s.bike && c.size[0] < 6 && !(c.cls === 'cart' && s.street)) return id; }
     return s.bike ? 'bicycle' : 'sedan';
   }
+  /** Some racks are mapped on the edge of a platform or a terrace, and a bicycle put there on the ground would pop up on top of it. */
+  private flat(s: Slot): boolean {
+    const { map, physics } = this.ctx.g, y = (map as { top?(x: number, z: number): number }).top?.(s.x, s.z) ?? map.height(s.x, s.z);
+    const c = Math.cos(s.h), q = Math.sin(s.h);
+    return [[0, 0], [0.8, 0.3], [0.8, -0.3], [-0.8, 0.3], [-0.8, -0.3], [0, 0.35], [0, -0.35]].every(([u, w]) => Math.abs((physics.groundY(s.x + c * u - q * w, s.z + q * u + c * w, y + 2.2, 0) ?? y) - y) < 0.4);
+  }
   /** The row of cars along the outer side of the ring around the Oval. One may see far there, so they also appear in view if it is far enough away. */
   private oval() {
     const { ctx } = this, { g } = ctx, f = ctx.focus;
@@ -108,7 +114,7 @@ export class Parking {
       if (!c) { this.missing.push([i, j]); continue; }
       for (const s of c) {
         const d = Math.hypot(s.x - f.x, s.z - f.z);
-        if (d < (s.ring ? TRAFFIC.ring.spawn : R) && s.rank < (s.ring ? (day ? TRAFFIC.ring.day : TRAFFIC.ring.night) : s.bike ? (day ? 0.9 : 0.45) : s.street ? (day ? 0.32 : 0.5) : day ? 0.62 : 0.16)) list.push({ s, d });
+        if (d < (s.ring ? TRAFFIC.ring.spawn : R) && s.rank < (s.ring ? (day ? TRAFFIC.ring.day : TRAFFIC.ring.night) : s.bike ? (day ? 0.9 : 0.45) : s.street ? (day ? 0.32 : 0.5) : day ? 0.62 : 0.16) && (!s.bike || this.flat(s))) list.push({ s, d });
       }
     }
     list.sort((a, b) => a.d - b.d);
