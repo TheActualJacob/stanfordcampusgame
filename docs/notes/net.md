@@ -73,7 +73,7 @@ Simulated network with 120 ms latency (one way), up to 40 ms jitter and 5% loss 
 - Cart ball: never more than 0.6 s without exactly one owner of the ball, also with 6 and 12 players.
 - CPU: 0.1 to 0.2 ms per frame with 6 players and 135 entities (Node on the build machine, not a phone).
 - Real Chromium, two pages on one machine: tabs, `tools/relay.mjs` and WebRTC (with a local matchmaking relay) all connect, drive, chat and survive the host leaving. Joining took 1 to 5 s. Snapshots do use the unordered, lossy data channel.
-- Long sessions with bots on the whole merged game (all systems, no drawing), WebRTC between separate Chromium windows on one machine: LONGRUN
+- Long sessions with bots on the whole merged game (all systems, no drawing), WebRTC between separate Chromium windows on one machine: one session with two tabs (11 min), four with four tabs (7 to 14 min) and one with three (6 min). Driving in a group, riding along, taking over the wheel, group deliveries, the story's delivery shift, every party game, gadgets, chat, guests and hosts who leave and come back. 55 to 60 steps per second in every tab. Positions of other players matched once their usual delay was taken off. No car or person was simulated twice for more than 6 s or by nobody for more than 20 s. A tab uploads 2 to 4 KB/s on average, 15 KB/s at most. Memory stays at 160 to 175 MB after 13 minutes. Problems found and fixed on the way: a crash in the physics engine when a vehicle disappeared under somebody, players taken to a game while campus safety was talking to them, a black screen after calling a game off early. Seen once and not explained: a player who had been driving stood on foot after a group drive.
 
 ## Tuning
 
