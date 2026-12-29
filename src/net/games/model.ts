@@ -5,7 +5,7 @@ import { PLAYER_ID } from '../code';
 import { bool, cleanChat, int, list, num, obj, oneOf, opt, orNull, str, type Check, type Infer } from '../wire';
 
 export const MAX_GAMES = 6, MAX_POINTS = 48, MAX_ORDERS = 24;
-export const PARTY: readonly PartyKind[] = ['freeze', 'hide'];
+export const PARTY: readonly PartyKind[] = ['ball', 'hide', 'freeze'];
 export const isParty = (k: GameKind): k is PartyKind => (PARTY as readonly string[]).includes(k);
 const WORD = /^[a-z]*$/, spot = num(-2800, 2800), time = num(0, 1e12), who = str(8, /^([a-z0-9]{8})?$/);
 

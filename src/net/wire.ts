@@ -10,7 +10,7 @@ export const enum Msg {
   // entities
   Snapshot = 20, Entities = 21, Own = 22, Claim = 23, Deny = 24,
   // everything else
-  World = 30, Status = 31, Chat = 32, App = 33, Shot = 34, Hit = 35, Game = 36,
+  World = 30, Status = 31, Chat = 32, App = 33, Shot = 34, Hit = 35, Game = 36, Ball = 37,
 }
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });

@@ -15,6 +15,7 @@ export class Adoption {
     for (const [e, job] of this.started) if (!e.adoptedAt || !entities.mine.has(e)) { if (!entities.mine.has(e) || e.usedAt) job.stop(); this.started.delete(e); }
     for (const e of entities.mine) {
       if (!e.adoptedAt || !e.ref || e.usedAt > e.adoptedAt || (e.kind === 'v' && asVehicle(e).data.netImportant)) continue;
+      if (e.netId.startsWith('pg:')) { this.remove(e); continue; } // belonged to a party game of a player who left
       const at = e.ref.pos, inside = e.kind === 'v' ? asVehicle(e).occupants : []; if (inside.some(o => o && (o.remote || o === g.player.char))) continue;
       const d = this.c.nearest(at.x, at.z).d; if (d > OWNERSHIP.sweepRadius && !(e.kind === 'c' && asCharacter(e).vehicle)) { this.remove(e); continue; }
       list.push({ e, d }); if (now - e.adoptedAt > 1500 && !this.started.has(e)) this.start(e);
