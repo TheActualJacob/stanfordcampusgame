@@ -32,10 +32,11 @@ export class Catalog {
       const ks = kids.get(b.id); if (!ks) { drawn.set(b.id, b); continue; }
       const cover = ks.reduce((a, p) => a + netArea(p), 0) / netArea(b), guessed = ks.every(p => GUESSED.has(p.h) && !p.minH), big = b.area > 5000;
       const h = plausibleHeight(b); let shown = 0;
-      for (const p of ks) { if (skip.has(p.id)) continue; const ph = guessed && !big && cover > .9 ? h : p.h; if (cover < .85 && !big && ph <= h + .5) continue; shown++; drawn.set(p.id, p); change.set(p.id, { h: ph, use: p.use === 'house' || p.use === 'shed' || p.use === b.use ? b.use : p.use }); }
+      for (const p of ks) { if (skip.has(p.id)) continue; const ph = guessed && !big && cover > .9 ? h : p.h; if (cover < .85 && !big && ph <= h + .5) continue; shown++; drawn.set(p.id, p); change.set(p.id, { h: ph, use: p.use === 'house' || p.use === 'shed' || p.use === b.use || (b.use === 'stadium' && p.roofShape === 'skillion') ? b.use : p.use }); }
       if (cover < .85) { drawn.set(b.id, b); if (shown) change.set(b.id, { inset: .15 }); }
     }
     for (const b of drawn.values()) {
+      if (b.part && b.roofShape === 'skillion' && b.area > 400 && !host.has(b.id)) for (const o of map.buildingGrid.query(...b.bbox)) if (o.use === 'stadium' && o.hasParts) { change.set(b.id, { use: 'stadium' }); break; } // upper tiers mapped outside the stadium's outline
       const c = change.get(b.id), q: Bld = { ...b, h: plausibleHeight(b), inset: 0, rawH: b.h, ...c }; this.byId.set(q.id, q);
       const i = Math.min(CHUNKS - 1, Math.max(0, Math.floor((q.cx - WORLD.x0) / WORLD.chunk))), j = Math.min(CHUNKS - 1, Math.max(0, Math.floor((q.cz - WORLD.z0) / WORLD.chunk))); this.chunks[j * CHUNKS + i].push(q);
     }

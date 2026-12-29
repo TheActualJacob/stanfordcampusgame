@@ -21,6 +21,9 @@ const TILE = [0xb4593a, 0xa9512f, 0xbd6544, 0xa84b33], SHINGLE = [0x5b5751, 0x6b
 const DOORS = [0x6b3f2a, 0x2f3b45, 0x7a2f2a, 0x3d4a38, 0x5a4632, 0x2a2a2c, 0x8a6a3c], CLOTH = [0x7a2a2a, 0x2f4a3a, 0x27384f, 0xb08a3e, 0x8a8478, 0x5a2f44];
 const cssColor = (c?: string): RGB | null => { if (!c) return null; const named: Record<string, number> = { maroon: 0x9a4632, black: 0x2c2c2e, darkgrey: 0x5a5a5a, red: 0xa8452f, white: 0xf0eee8, brown: 0x6b4a35, grey: 0x8a8a8a, beige: 0xe0d3b5 }; if (c[0] === '#' && c.length === 7) return rgb(parseInt(c.slice(1), 16)); return c in named ? rgb(named[c]) : null; };
 
+/** Sandstone and tile whatever OSM calls their use. */
+const HISTORIC = /^(Main Quad|Old Union|Encina (Hall|Commons|Gym)|Memorial (Church|Hall|Auditorium)|Green Library|Toyon Hall|Branner Hall)/;
+
 export function pickStyle(site: Site): Style {
   const { b } = site, r = rng(site.hash ^ 0x51ed), H = site.top - site.floor, A = site.area;
   // streets of similar houses: blend a neighbourhood stream with the building's own
@@ -30,7 +33,7 @@ export function pickStyle(site: Site): Style {
   const shingled = (slope: number, eave: number, kind: 'hip' | 'gable'): RoofStyle => ({ kind, slope, eave, slot: S.shingle, tint: tone(local, SHINGLE, .1), parapet: 0, rafters: false });
   let s: Style = { id: 'plain', form: 'block', wall: S.stucco, wallTint: tone(r, CREAM), plinth: null, trimTint: rgb(0xf1ebdc), doorTint: tone(r, DOORS), metalTint: rgb(0x55585a), fabricTint: tone(r, CLOTH), fh: 3.6, bay: 3.2, margin: .9, win: W({}), ground: null, roof: flat(), course: false, cornice: 0, corner: 'none', gutters: false, porch: 'none', garage: false, chimney: false, balcony: 0, awning: 0, equipment: 0, canopy: false };
 
-  switch (b.use) {
+  if (HISTORIC.test(b.name ?? '')) campus(); else switch (b.use) {
     case 'campus': case 'dorm': case 'stadium': case 'church': campus(); break;
     case 'house': b.campus && (A > 260 || b.name || b.part) ? campus() : house(); break;
     case 'apartments': apartments(); break;
@@ -45,9 +48,9 @@ export function pickStyle(site: Site): Style {
 
   function campus() {
     const n = b.name ?? '', modern = /Engineering|Science|Clark|Packard|Gates|Lab|Bio|Chem|Medic|Cancer|Imaging|Research|Computing|Nano|Beckman|Lokey|Clinic|Pool|Sports|Athletic|Pavilion|Gym/i.test(n), big = A > 3600 || H > 18, y = parseInt(b.year ?? '') || 0;
-    const mission = b.use === 'dorm' ? !big || r.chance(.6) : b.use === 'church' || (y ? y < 1945 : modern || big ? r.chance(.35) : r.chance(.72));
+    const old = HISTORIC.test(n), mission = old || (b.use === 'dorm' ? !big || r.chance(.6) : b.use === 'church' || (y ? y < 1945 : modern || big ? r.chance(.35) : r.chance(.72)));
     if (mission) {
-      const stone = b.use !== 'dorm' && r.chance(.6), arch = r.chance(b.use === 'dorm' ? .15 : .4);
+      const stone = b.use !== 'dorm' && (r.chance(.6) || old), arch = r.chance(b.use === 'dorm' ? .15 : .4);
       s = { ...s, id: stone ? 'quad' : 'mission', wall: stone ? S.stone : S.stucco, wallTint: stone ? tone(r, SAND, .04) : tone(r, CREAM, .04), plinth: { h: .75, slot: S.stone, tint: tone(r, [0xb9a27c, 0xc2ad88]) }, trimTint: stone ? rgb(0xe0cfaa) : rgb(0xd9c8a5), fh: b.use === 'dorm' ? 3.3 : 3.9, bay: b.use === 'dorm' ? 2.9 : 3.5, margin: 1.1,
         win: W({ w: b.use === 'dorm' ? 1.25 : 1.45, h: arch ? 2.3 : 1.9, sill: .85, arch, reveal: stone ? .28 : .2, mx: 1, my: 1, lintel: !arch && stone }), ground: A > 420 && H > 5.5 && b.use !== 'dorm' ? { h: 4.3, bay: 3.8, loggia: true, streetOnly: false, win: W({ kind: Win.Arcade, w: 2.75, h: 3.45, sill: 0, arch: true, reveal: .5, frame: 0, mx: 0, sillBox: false }) } : null,
         roof: tiled(r.range(.42, .55), r.range(.8, 1.15)), course: H > 6.5, cornice: .3, corner: stone && r.chance(.5) ? 'quoin' : 'none', gutters: true, chimney: r.chance(.12), porch: 'slab' };
@@ -58,7 +61,7 @@ export function pickStyle(site: Site): Style {
         win: glassy ? W({ kind: Win.Curtain, w: 2.75, h: 3, sill: .45, reveal: .22, mx: 1, my: 2, sillBox: false }) : W({ w: 2.2, h: 2.1, sill: .9, reveal: .3, mx: 2, my: 0, sillBox: true }), ground: H > 7 && A > 700 ? { h: 4.7, bay: glassy ? 3.4 : 4.4, loggia: false, streetOnly: false, win: W({ kind: Win.Curtain, w: 3, h: 3.6, sill: .2, reveal: .4, mx: 1, my: 1, sillBox: false }) } : null,
         roof: tile ? tiled(.36, 1.25) : flat(1.0), course: true, cornice: tile ? .25 : .45, equipment: .55, canopy: true };
     }
-    if (b.use === 'stadium' && (b.part || A < 1200 || H < 3)) s = { ...s, id: 'stand', form: 'stand', wall: S.concrete, wallTint: rgb(0xc4bcab) };
+    if (b.use === 'stadium' && (b.part ? H < 13 || b.roofShape === 'skillion' : A < 1200 || H < 3)) s = { ...s, id: 'stand', form: 'stand', wall: S.concrete, wallTint: rgb(0xc4bcab) };
   }
   function house() {
     const two = H > 6.1, t = local(), style = !two && H < 4.3 && t < .5 ? 'eichler' : t < .24 ? 'spanish' : t < .52 ? 'craftsman' : t < .85 ? 'ranch' : 'modern', kind = r.chance(.55) ? 'gable' : 'hip';
