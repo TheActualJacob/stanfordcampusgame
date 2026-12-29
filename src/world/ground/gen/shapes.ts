@@ -3,7 +3,7 @@ import { Cls } from '../../../core/mapdata';
 import { at, project, type Pts } from './geom';
 import { makeShape, type Poly, type Shape } from './convex';
 import { outsideCourt } from './court';
-import { pavedVerge } from './fixes';
+import { pathLayer, pavedVerge } from './fixes';
 import { L, WHITE, type Tint } from './layers';
 import { CURB_W, WALK_W, cornerShape, isRoad, type Arm, type Chain, type Corner, type Net } from './net';
 
@@ -101,6 +101,6 @@ export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: nu
   }
   for (const k of net.cornerGrid.query(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) { const q = net.corners[k]; if ((!q.a.chain.lift || !q.b.chain.lift) && (!pick || pick(q.a.chain) || pick(q.b.chain))) cornerShapes(q, net, detail, to); }
   const hit = (s: Shape) => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1, byPrio = (p: Shape, q: Shape) => p.prio - q.prio || p.x0 - q.x0 || p.z0 - q.z0;
-  to.road = to.road.filter(hit).sort(byPrio); to.raised = to.raised.filter(hit).sort(byPrio); to.flat = outsideCourt(to.flat.filter(hit)).sort(byPrio);
+  to.road = to.road.filter(hit).sort(byPrio); to.raised = to.raised.filter(hit).sort(byPrio); to.flat = outsideCourt(to.flat.filter(hit)).sort(byPrio); for (const s of to.flat) s.layer = pathLayer(s.p, s.layer);
   return to;
 }

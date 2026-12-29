@@ -52,7 +52,7 @@ void wPaint( inout vec4 col ) {
 	else if ( kind < 4.5 ) { float a = wNoise( vWRest.xy * 1500. / grain + vWRest.z * 900. ), b = wNoise( vWRest.zy * 420. / grain ); c *= .84 + .3 * a * b + .08; wRough = mix( .8, .24, gloss ); wBump = vec3( a - .5, b - .5, 0. ) * .35; }
 	else if ( kind < 5.5 ) { wRough = .035; wGlass = 1.; }
 	else { wRough = .5; c *= .9 + .2 * wNoise( vWRest.xy * 300. ); }
-	float grey = dot( c, vec3( .3, .59, .11 ) ); c = mix( vec3( grey ), c, .84 ); col.rgb = min( c * ( kind < .5 ? 1.42 : 1.2 ), vec3( .82 ) ) * mix( .66, 1., vWMix.y );
+	float grey = dot( c, vec3( .3, .59, .11 ) ); c = mix( vec3( grey ), c, .84 ); col.rgb = min( c * ( kind < .5 ? 1.2 : 1.16 ), vec3( .82 ) ) * mix( .66, 1., vWMix.y );
 }
 `;
 const NORMAL = /* glsl */ `

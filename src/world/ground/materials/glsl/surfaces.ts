@@ -8,7 +8,7 @@ import { WORLD } from '../../../../core/mapdata';
 /** Shares of lawn, leaf litter and bare earth on open ground. v: vertex tint, which tells yards (white), open ground and woodland apart. Shared by the near and the distant ground. */
 export const LAND_GLSL = /* glsl */`
 vec3 gLand(vec4 sp, vec3 v, float slope, vec4 nB, vec4 nC) {
-  float woody = smoothstep(.86, .68, v.r), lawn = smoothstep(.42, .62, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22) * (1. - woody * .75), litter = smoothstep(.42, .78, max(sp.b * .9, woody * .72) + (nB.r - .5) * .55 + (nC.r - .5) * .35);
+  float woody = smoothstep(.86, .68, v.r), lawn = smoothstep(.36, .68, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22) * (1. - woody * .75), litter = smoothstep(.42, .78, max(sp.b * .9, woody * .72) + (nB.r - .5) * .55 + (nC.r - .5) * .35);
   return vec3(lawn, litter, smoothstep(.5, .72, sp.g * .55 + slope * 2.2 + (nB.b - .5) * .5 + (nC.g - .5) * .45 + .12));
 }
 /** Far away the aerial photo itself, freed of its haze; beyond the map summer hills with oaks to the south-west, marsh and salt ponds on the bay side. */
@@ -45,7 +45,7 @@ export const LAWN = /* glsl */`
   vec2 p = vG.xz, w = (p - G_X0) / G_SIZE; vec4 nA = vGA, nB = texture(gNoise, gUvB(p)), nC = texture(gNoise, gUvC(p, nB)), sp = texture(gSplat, w); vec3 mac = vGMac, tint = gLin(vColor.rgb);
   float golf = step(vColor.b, .75), near_ = smoothstep(200., 90., gDist), worn = 0., bed = 0., apron = smoothstep(.985, .97, vGN.y) * step(-.05, vGUp) * step(vGUp, .15) * (1. - golf);
   // golf outlines hold fairway and dry rough alike; the photo knows which is which
-  float rough_ = golf * smoothstep(.6, .4, sp.r + (nC.b - .5) * .25 + (nB.g - .5) * .2); rough_ = max(rough_, apron * (1. - smoothstep(.42, .62, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22))); float lush = smoothstep(.6, .9, sp.r); rough_ = max(rough_, smoothstep(.72, .9, nB.r * .55 + nC.g * .5 + sp.g * .12) * (1. - golf) * .55 * (1. - .8 * lush)); rough_ = max(rough_, (1. - smoothstep(.2, .44, sp.r)) * (1. - golf)); soft = apron * .75; // sprinklers leave few dry patches, and where none run a verge is as dry as what lies beside it
+  float rough_ = golf * smoothstep(.6, .4, sp.r + (nC.b - .5) * .25 + (nB.g - .5) * .2); rough_ = max(rough_, apron * (1. - smoothstep(.36, .68, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22))); float lush = smoothstep(.6, .9, sp.r); rough_ = max(rough_, smoothstep(.72, .9, nB.r * .55 + nC.g * .5 + sp.g * .12) * (1. - golf) * .55 * (1. - .8 * lush)); rough_ = max(rough_, (1. - smoothstep(.2, .44, sp.r)) * (1. - golf)); soft = apron * .75; // sprinklers leave few dry patches, and where none run a verge is as dry as what lies beside it
   vec4 wide = gCoverAt(p, 2.4);
   if (near_ > .01 && (wide.r < .995 || wide.a > .004)) { // near the rim: a strip of worn soil and dead grass, mulch along walls
     vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * gCoverRect.w * (1. - golf) * (1. - .55 * lush); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));

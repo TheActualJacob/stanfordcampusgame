@@ -16,10 +16,11 @@ export abstract class Critter {
   slope(k = 1) { const S = this.S, m = this.c.g.map, e = .7 * (this.model.info.reach ?? 1), a = (m.height(S.x + e, S.z) - m.height(S.x - e, S.z)) / (2 * e) * k, b = (m.height(S.x, S.z + e) - m.height(S.x, S.z - e)) / (2 * e) * k, l = 1 / Math.hypot(a, 1, b); S.ux = -a * l; S.uy = l; S.uz = -b * l; const c = Math.cos(this.h), s = Math.sin(this.h), d = c * S.ux + s * S.uz; let fx = c - S.ux * d, fy = -S.uy * d, fz = s - S.uz * d; const q = Math.hypot(fx, fy, fz) || 1; fx /= q; fy /= q; fz /= q; S.fx = fx; S.fy = fy; S.fz = fz; }
   to(x: number, z: number, v: number) { this.goal.x = x; this.goal.z = z; this.goal.v = v; this.goal.on = true; }
   stop() { this.goal.on = false; }
+  /** Room it keeps from the foot of a tree, 0 = none (while it runs up one). */ protected get roots() { return Math.min(.3, .05 + this.sp.size[1] * .5); }
   /** Walks towards the goal. True once it is there. `turn` is the fastest turn in rad/s, more when slow. */
   walk(dt: number, turn: number, accel: number, near = .06): boolean {
     const S = this.S, G = this.goal; let want = 0, there = false; if (G.on) { const dx = G.x - S.x, dz = G.z - S.z, d = Math.hypot(dx, dz), e = angle(Math.atan2(dz, dx) - this.h), w = turn * (1 + 1.2 / (1 + S.speed)); this.h += clamp(e, -w * dt, w * dt); const brake = Math.sqrt(2 * accel * Math.max(0, d - near * .5)); want = Math.abs(e) > 1.1 ? Math.min(G.v * .25, d * 2) : Math.min(G.v, brake); if (d < near + S.speed * dt) { there = true; G.on = false; want = 0; } }
-    S.speed += clamp(want - S.speed, -accel * 2 * dt, accel * dt); if (S.speed > .001) { S.x += Math.cos(this.h) * S.speed * dt; S.z += Math.sin(this.h) * S.speed * dt; } else S.speed = 0; this.settle(dt); return there;
+    S.speed += clamp(want - S.speed, -accel * 2 * dt, accel * dt); if (S.speed > .001) { S.x += Math.cos(this.h) * S.speed * dt; S.z += Math.sin(this.h) * S.speed * dt; } else S.speed = 0; if (this.roots) this.c.land.out(S, this.roots); this.settle(dt); return there;
   }
   /** Follows the ground softly. */
   settle(dt: number) { const S = this.S, y = this.c.land.foot(S.x, S.z, S.y); this.floorY = y; S.y += (y - S.y) * (1 - Math.exp(-dt * (Math.abs(y - S.y) > .4 ? 8 : 16))); }
