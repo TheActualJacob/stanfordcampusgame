@@ -6,8 +6,9 @@ import type { Ai } from '../src/ai/ai';
 import type { RoadDriver } from '../src/ai/traffic/driver';
 
 export const PLACES = { palm: [84, -556, -1.3], elCamino: [606, -1322, 0], quad: [0, 0, 0], downtown: [752, -2095, 0], westCampus: [-484, -318, 0] } as const;
-export async function boot(at: readonly [number, number, number], tod = 14): Promise<Headless & { ai: Ai }> {
-  const t = await headless([buildings, vehicles, characters, player, ai], { at: [...at] });
+/** `extra` systems load first, e.g. landmarks: without them the gates and arcades of the Quad are solid walls. */
+export async function boot(at: readonly [number, number, number], tod = 14, extra: Parameters<typeof headless>[0] = []): Promise<Headless & { ai: Ai }> {
+  const t = await headless([...extra, buildings, vehicles, characters, player, ai], { at: [...at] });
   t.g.net.now = () => t.g.time.now; // simulated clock, so lights keep pace with the simulation
   t.g.env.tod = tod;
   return Object.assign(t, { ai: t.g.systems.get('ai') as unknown as Ai });
