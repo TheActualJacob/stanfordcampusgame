@@ -26,7 +26,17 @@ export class Motor {
     // heading: towards face(), else where it is going; turning takes time
     const goal = m.face ?? (l > .2 ? Math.atan2(wz, wx) : c.heading), diff = wrap(goal - c.heading), rate = m.face !== null ? 14 : 5 + Math.min(1, Math.abs(diff)) * 6, turn = diff * Math.min(1, rate * dt); c.heading += turn; m.yaw = turn / dt;
     const idle = l < .01 && Math.abs(m.vx) + Math.abs(m.vz) < .01 && c.grounded && !m.ride; if (idle && !(near && c.kind === 'player') && m.rest++ > 20 && m.rest % 30) { c.vel.set(0, 0, 0); return; } if (!idle) m.rest = 0;
-    if (!near && c.grounded && m.blocked <= 0 && !c.swimming && !m.ride) this.cheap(c, dt); else { this.full++; m.blocked -= dt; this.controller(c, dt); } this.guard(c); c.follow();
+    if (!near && c.grounded && m.blocked <= 0 && !c.swimming && !m.ride) this.cheap(c, dt); else { m.blocked -= dt; if (this.jammed(c)) { c.vel.set(0, 0, 0); m.rx = m.rz = 0; return; } this.full++; this.controller(c, dt); } this.guard(c); c.follow();
+  }
+
+  /**
+   * Somebody who wants to walk and has not moved for 0.4 s, wedged between things: another try only every eighth step, until they move or want to go elsewhere.
+   * Rapier's controller is slowest just then. One such person took a quarter of the time downtown, for as long as they stood there. Never for players.
+   */
+  private jammed(c: Person): boolean {
+    const m = c.m, j = m.jam; if (c.isPlayer || m.ride || c.swimming || m.lift > 0) { j.n = 0; return false; }
+    const p = c.pos, dx = p.x - j.x, dy = p.y - j.y, dz = p.z - j.z; if (dx * dx + dy * dy + dz * dz > .0036 || Math.abs(m.wx - j.wx) + Math.abs(m.wz - j.wz) > .5) { j.x = p.x; j.y = p.y; j.z = p.z; j.wx = m.wx; j.wz = m.wz; j.n = 0; return false; }
+    return ++j.n > 24 && j.n % 8 !== 0;
   }
 
   /** On a bench: held in place, because the bench is solid. Getting up and sitting down is a step of half a metre. Returns false once they stand. */

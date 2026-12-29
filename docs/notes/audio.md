@@ -14,7 +14,7 @@ Everything in `src/audio/`. All sound is computed in code: no audio files, no ne
 | Part | Where | In short |
 |---|---|---|
 | Stage | `engine/` | Context created on the first gesture, suspended when the tab is hidden. Voice pool with priorities, distance, pan, doppler, occlusion by buildings, reverb that follows the surroundings, ducking, limiter. |
-| Sounds | `sfx/` | 265 ids, rendered once in a worker in the first seconds after load (under 60 MB of buffers, checked by a test). |
+| Sounds | `sfx/` | 265 ids, rendered once in a worker in the first seconds after load (under 60 MB unpacked, checked by a test; kept as 16-bit numbers, half of that, see `memory.md`). |
 | Vehicles | `vehicles/` | One AudioWorklet drives up to 12 vehicles: combustion, electric and rolling models with gears, tyres, wind, damage and wet roads. Horns per class, chirps and bells for campus safety. |
 | Radio | `radio/` | Six stations, composed in the worker and played by an AudioWorklet synthesiser. |
 | World | `world/` | Wind, leaves, city, crickets, rain, fountains, streams, birds by hour, crowd, leaf blower, sprinklers, train, plane, thunder, tower bells, footsteps, flow, campus safety, quiet places, and reactions to the events in `g.events`. |

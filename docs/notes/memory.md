@@ -29,3 +29,15 @@ Who owns what: `src/core/squeeze.ts` (packed textures), `free.ts` (arrays), `tig
 ## Measuring
 
 `tools/webkit/wk.swift` for the page's memory, `tools/gpumem.mjs` for textures in Chrome. Compare runs of at least 90 s: garbage from loading moves single readings by 100 MB and more. A leak may only show after 12 minutes, so drive for 15.
+
+## Measured, 29 December, M5 Pro, WebKit, 1512x860 at pixel ratio 2
+
+| | before | after |
+|---|---|---|
+| high, standing 90 s | 3861 MB | 1942 to 1982 MB |
+| medium | 3456 MB | 1556 to 1611 MB |
+| low | 2520 MB | 1391 to 1463 MB (built game 1142 to 1212) |
+| first start, medium, nothing cached | 14.0 and 14.2 s, longest block 2.8 s | 11.6 and 10.8 s, longest block 0.77 s |
+| the same in Chrome | 10.3 and 9.7 s | 8.1 and 8.3 s |
+
+Most of what is left of the start is Metal finishing about 110 programs. Only fewer or smaller programs for the first picture will shorten it much.
