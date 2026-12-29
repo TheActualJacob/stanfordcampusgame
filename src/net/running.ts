@@ -10,6 +10,7 @@ import { Gentle } from './gentle';
 import { Games, GamesView, PLAYS, Party, RULES } from './games/index';
 import { Mesh, type DownReason, type Link } from './mesh';
 import { Ownership } from './ownership';
+import type { People } from './people';
 import { Players } from './players';
 import { Receiver } from './receiver';
 import { Sender } from './sender';
@@ -30,11 +31,12 @@ export class Running {
   private due = new Map<string, number>(); private early = new Map<string, Uint8Array[]>(); private appBudget = new Map<string, Bucket>(); private online = false; private hadHost = false; private netTick: number; private up = { at: 0, bytes: 0 };
   traffic = { up: 0, mine: 0, theirs: 0 };
 
-  constructor(private g: Game, readonly room: string, readonly transport: Transport, selfId: string, private now: () => number, private clock: SharedClock, name: () => string, players: Map<string, NetPlayer>, private hooks: RunningHooks) {
+  constructor(private g: Game, readonly room: string, readonly transport: Transport, selfId: string, private now: () => number, private clock: SharedClock, name: () => string, players: Map<string, NetPlayer>, readonly people: People, private hooks: RunningHooks) {
     this.netTick = now(); const mesh = (this.mesh = new Mesh(selfId, transport, now)), session = (this.session = new Session(selfId, mesh, now)), c = (this.context = new Context(g, selfId, mesh, session, now)), shared = () => clock.now();
     c.entities = this.entities = new Entities(g, selfId, now); this.players = new Players(c, name, players); this.sender = new Sender(c); this.ownership = new Ownership(c); this.receiver = new Receiver(c, this.ownership); this.adoption = new Adoption(c); this.gentle = new Gentle(c); this.actions = new Actions(c, this.gentle); this.world = new WorldSync(c, shared);
     const nameOf = (id: string) => (id === selfId ? name() : (this.players.map.get(id)?.name ?? 'Somebody'));
-    this.games = new Games(c, shared, RULES); this.party = new Party(c, this.games, PLAYS, nameOf); this.gamesApi = this.games.api(); this.view = new GamesView(g, this.gamesApi, this.party, RULES, selfId, nameOf); this.gamesApi.menu = () => this.view.menu();
+    this.games = new Games(c, shared, RULES); this.party = new Party(c, this.games, PLAYS, nameOf); this.gamesApi = this.games.api(); this.view = new GamesView(g, this.gamesApi, this.party, RULES, selfId, nameOf); this.gamesApi.menu = () => this.view.menu(); this.view.extra = () => [{ label: 'People here', desc: 'Mute, hide or report somebody.', icon: 'people', onSelect: () => { people.menu(); } }];
+    people.attach(c, id => { const p = this.party.mine; return !!p && p.state === 'running' && !!p.players[id]; }); this.players.silenced = id => people.muted.has(id) || people.hidden.has(id);
 
     mesh.info = () => ({ host: session.hostId, term: session.term, size: Math.max(1, session.members.size), asleep: session.asleep, name: name() });
     mesh.sharedTime = shared; mesh.onClock = (l, rtt, t) => { if (l.id === session.hostId) clock.sample(t, rtt); };
@@ -74,6 +76,7 @@ export class Running {
       case Msg.Shot: return this.actions.onShot(from, data);
       case Msg.Hit: return this.actions.onHit(from, data);
       case Msg.Game: return this.games.receive(from, data);
+      case Msg.Report: return this.people.onReport(from, data);
       case Msg.Ball: return this.party.packet(from, data);
       case Msg.App: return this.onApp(from, data);
       default: this.mesh.punish(from, 2);
@@ -91,14 +94,14 @@ export class Running {
     const m = readJson(data, v => (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && APP_TYPE.test(v[0]) ? (v as [string, unknown]) : undefined), LIMITS.appMessageBytes); if (!m) return this.mesh.punish(from, 2);
     this.hooks.app(m[0], m[1], from);
   }
-  chat(text: string) { if (text.trim().startsWith('/')) this.view.command(text.trim(), [...this.players.map.values()].filter(p => p.id !== this.context.selfId).map(p => p.name)); else this.players.say(text); }
+  chat(text: string) { const cmd = /^\/(\w+)\s*(.*)$/.exec(text.trim()); if (cmd && this.people.command(cmd[1].toLowerCase(), cmd[2])) return; if (text.trim().startsWith('/')) this.view.command(text.trim(), [...this.players.map.values()].filter(p => p.id !== this.context.selfId).map(p => p.name)); else this.players.say(text); }
 
   // ───────────── time ─────────────
   private every(what: string, ms: number): boolean { const t = this.now(), d = this.due.get(what) ?? 0; if (t < d) return false; this.due.set(what, d < t - ms * 3 ? t + ms : d + ms); return true; }
   /** 60 Hz before physics. */
   fixed(dt: number) { if (!this.online) return; this.receiver.fixed(dt); this.gentle.fixed(dt); this.party.fixed(dt); }
   /** After everybody else has moved things. */
-  late(dt: number) { if (this.online) this.party.frame(dt); }
+  late(dt: number) { if (!this.online) return; this.party.frame(dt); this.people.frame(); }
   /** Per frame, or about once a second while the tab is hidden. */
   update() {
     if (this.every('mesh', 100)) this.mesh.tick(); if (this.every('session', 200)) this.session.tick(); if (!this.online) return;
@@ -109,7 +112,7 @@ export class Running {
     if (this.every('slow', 1000)) this.slow(t);
   }
   private slow(t: number) {
-    this.receiver.checkStale(); this.ownership.slow(); this.adoption.slow(); this.actions.slow();
+    this.entities.slow(); this.receiver.checkStale(); this.ownership.slow(); this.adoption.slow(); this.actions.slow();
     const s = (t - this.up.at) / 1000; if (this.up.at && s > 0) this.traffic.up += ((this.mesh.sentBytes - this.up.bytes) / s - this.traffic.up) * .3; this.up = { at: t, bytes: this.mesh.sentBytes }; this.traffic.mine = this.entities.mine.size; this.traffic.theirs = this.entities.theirs.size;
   }
 
@@ -117,6 +120,6 @@ export class Running {
   sleep(on: boolean) { if (this.session.asleep === on) return; if (on && this.online) this.ownership.handOffAll(); this.session.asleep = on; this.mesh.pingAll(); }
   stop() {
     // Say goodbye first; our entities stay with us, the others adopt their copies.
-    this.mesh.close(); this.actions.stop(); this.party.stop(); this.gentle.stop(); this.ownership.stop(); this.view.stop(); this.online = false; for (const id of [...this.players.map.keys()]) this.players.remove(id); this.entities.stop(); this.session.state = 'idle';
+    this.mesh.close(); this.actions.stop(); this.party.stop(); this.people.detach(); this.gentle.stop(); this.ownership.stop(); this.view.stop(); this.online = false; for (const id of [...this.players.map.keys()]) this.players.remove(id); this.entities.stop(); this.session.state = 'idle';
   }
 }

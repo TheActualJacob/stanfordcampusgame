@@ -1,9 +1,10 @@
 /** Everyday steps: go, enter, talk, pick up, drop off, look for, photograph, race the clock. */
 import * as THREE from 'three';
 import { MASK } from '../../core/mapdata';
+import { G as GROUP } from '../../core/physics';
 import { rng } from '../../core/rng';
-import type { Character, Vehicle } from '../../core/types';
-import { angDiff, dist, headingTo, type XZ } from '../places';
+import type { Character, CharacterAction, Vehicle } from '../../core/types';
+import { angDiff, dist, headingTo, PLACES, type PlaceId, type XZ } from '../places';
 import { playful } from '../peace';
 import { routeLength } from '../routes';
 import { Load, type LoadKind } from './load';
@@ -11,6 +12,7 @@ import { posOf, Scene, type Line, type Target } from './scene';
 
 export type By = 'any' | 'foot' | 'vehicle' | Vehicle;
 export interface GoOpts { r?: number; by?: By; /** must be nearly stopped */ stop?: boolean; label?: string; icon?: string; color?: string; /** leave the objective text alone */ quiet?: boolean }
+/** What to do instead of a chase in calm mode. */ export interface Calm { text: string; reason: string }
 export interface Clock { left: number; readonly total: number; add(s: number): void; stop(): void }
 export interface Cargo { value: number; hit(n: number): void; stop(): void }
 export const clockText = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -90,10 +92,18 @@ export class Steps extends Scene {
     const me = () => this.me, want = list.some(q => q.best) ? list.filter(q => q.best) : list; this.hint = { kind: 'use', get target() { return want.reduce((a, b) => (dist(me(), posOf(b.at)) < dist(me(), posOf(a.at)) ? b : a)).at; }, r, when: o.when ?? 'foot' };
     await this.until(() => done); for (const f of offs) f(); if (!this.ride) this.g.player.char.play('pickup'); return got as T;
   }
+  /** The same thing several times: press, press, press. */
+  async mash(at: Target, label: string, n: number, text: (left: number) => string, each: (i: number) => void, r = 3): Promise<void> { for (let i = 0; i < n; i++) { await this.pick([{ at, label, item: 0 }], text(n - i), { r }); each(i); await this.wait(0.12); } }
+  /** Passers-by who stop, look at something and enjoy it. */
+  onlookers(c: XZ, n: number, acts: CharacterAction[] = ['laugh', 'photo', 'point', 'clap']): Character[] {
+    return this.around(c, n, 9, 14, 'crowd').map((p, i) => { const q = this.person('crowd' + i, { name: 'Passer-by', seed: `crowd${Math.round(c.x)}:${i}` }, p), a = headingTo(p, c), stop = { x: c.x - Math.cos(a) * (3.5 + (i % 3)), z: c.z - Math.sin(a) * (3.5 + (i % 3)) }; this.walk(q, this.places.open(stop.x, stop.z) ? stop : p, { onArrive: () => { q.face(a); q.play(acts[i % acts.length], { hold: true }); } }); return q; });
+  }
+  /** Is a tree, a statue or a wall within arm's reach? Only sees what physics has loaded near the player. */
+  private trunk(p: XZ): boolean { const y = this.g.map.height(p.x, p.z) + 0.9; for (let i = 0; i < 6; i++) { const a = i * 1.047; if (this.g.physics.raycast(new THREE.Vector3(p.x, y, p.z), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 1.1, GROUP.STATIC)) return true; } return false; }
   /** `n` open spots around a point, on level ground off the road, at least 3 m apart. The same seed gives the same spots. */
   around(c: XZ, n: number, near: number, far: number, seed: string): XZ[] {
     const { map } = this.g, r = rng(`${seed}:${Math.round(c.x)},${Math.round(c.z)}`), h = map.height(c.x, c.z), out: XZ[] = [];
-    for (let i = 0; out.length < n && i < n * 40; i++) { const wide = i > n * 20 ? 1.5 : 1, a = r() * Math.PI * 2, d = near + (far * wide - near) * r(), p = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d }; if (this.places.open(p.x, p.z, 1.2) && Math.abs(map.height(p.x, p.z) - h) < 2.5 && !map.onEdge(p.x, p.z, MASK.street, 0.5) && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, b]) => !map.areasAt(p.x + a, p.z + b).some(q => /water|pool|fountain/.test(q.kind))) && playful(map, p, 12) && out.every(q => dist(q, p) > 3)) out.push(p); }
+    for (let i = 0; out.length < n && i < n * 40; i++) { const wide = i > n * 20 ? 1.5 : 1, a = r() * Math.PI * 2, d = near + (far * wide - near) * r(), p = { x: c.x + Math.cos(a) * d, z: c.z + Math.sin(a) * d }; if (this.places.open(p.x, p.z, 1.2) && !this.trunk(p) && Math.abs(map.height(p.x, p.z) - h) < 2.5 && !map.onEdge(p.x, p.z, MASK.street, 0.5) && [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, b]) => !map.areasAt(p.x + a, p.z + b).some(q => /water|pool|fountain/.test(q.kind))) && playful(map, p, 12) && out.every(q => dist(q, p) > 3)) out.push(p); }
     while (out.length < n) { const a = (out.length / n) * Math.PI * 2; out.push(this.places.nearFoot(c.x + Math.cos(a) * near, c.z + Math.sin(a) * near)); } return out;
   }
 
@@ -119,8 +129,14 @@ export class Steps extends Scene {
     const offs = [this.blip(t, { icon: 'camera', route: true, label: o.label }), this.every(() => pos.copy(this.g.player.pos)), this.prompt(pos, 6, () => (facing() ? 'Take the photo' : dist(this.me, posOf(t)) < r ? 'Point the camera at it' : null), () => { if (facing()) shot = true; }, 'any')];
     this.hint = { kind: 'photo', target: t, r }; await this.until(() => shot); this.sound('camera'); for (const f of offs) f();
   }
-  /** Shake off campus safety. */
-  async loseHeat(stars: number, text = 'Lose campus safety'): Promise<void> { const w = this.g.wanted; if (stars > w.stars) w.set(stars); if (w.stars <= 0) return; this.objective(text); this.hint = { kind: 'heat' }; await this.until(() => w.stars <= 0); }
+  /** Calm mode is on: no trouble, and nobody comes after the player. */ get calm() { return !!(this.g.settings as { calm?: boolean }).calm; }
+  /** Calm mode's stand-in for a chase: be somewhere across campus in time. "PLACE" in the text becomes its name. */
+  async rush(o: Calm): Promise<void> {
+    const far = (Object.keys(PLACES) as PlaceId[]).map(id => ({ id, d: Math.abs(dist(this.places.road(id), this.me) - 620) })).sort((a, b) => a.d - b.d)[0].id, to = this.places.road(far), c = this.clock(this.allow([to], 8, 45), o.reason);
+    await this.goTo(to, o.text.replace('PLACE', PLACES[far].name.replace(/^The /, 'the ')), { r: 16 }); c.stop(); this.sound('checkpoint');
+  }
+  /** Shake off campus safety. In calm mode it is a rush across campus instead, or nothing. */
+  async loseHeat(stars: number, text = 'Lose campus safety', calm: Calm | null = null): Promise<void> { if (this.calm) return calm ? this.rush(calm) : undefined; const w = this.g.wanted; if (stars > w.stars) w.set(stars); if (w.stars <= 0) return; this.objective(text); this.hint = { kind: 'heat' }; await this.until(() => w.stars <= 0); }
   /** Stay in it for a while. */
   async hold(seconds: number, text: string, each?: (left: number, dt: number) => void): Promise<void> { this.objective(text); const m = this.meter('hold', 'Hold on'); this.hint = { kind: 'hold', seconds }; let t = seconds; await this.until(dt => { t -= dt; each?.(t, dt); m.set(clockText(t), 1 - t / seconds); return t <= 0; }); m.done(); }
 }

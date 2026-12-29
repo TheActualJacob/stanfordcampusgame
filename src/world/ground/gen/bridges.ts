@@ -12,7 +12,7 @@ const ROAD_THICK = 0.9, PATH_THICK = 0.35, PARAPET_H = 0.85, PARAPET_W = 0.3, RA
 export function bridgeParts(net: Net, map: MapData, b: Builder): void {
   const seen = new Set<number>();
   for (const id of net.segGrid.query(b.x0 - 4, b.z0 - 4, b.x1 + 4, b.z1 + 4)) {
-    const c = net.chains[net.segChain[id]]; if (!c.bridge || seen.has(c.id)) continue; seen.add(c.id);
+    const c = net.chains[net.segChain[id]]; if (!c.bridge || c.low || seen.has(c.id)) continue; /* slabs in an underpass: underpass.ts */ seen.add(c.id);
     if (c.lift) deck(net, map, c, b); else if (isRoad(c.cls)) creekWalls(net, map, c, b);
   }
 }

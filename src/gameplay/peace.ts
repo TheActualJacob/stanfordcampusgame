@@ -4,7 +4,7 @@
  */
 import type { MapData } from '../core/mapdata';
 import { isQuiet } from '../core/quiet';
-import type { XZ } from './places';
+type XZ = { x: number; z: number };
 
 const KINDS = /^(memorial|place_of_worship|kindergarten|childcare|school|prep_school|clinic|doctors|social_facility)$/;
 const NAMES = /Contemplative|In Memory|Memorial Tablet|Gay Liberation|Angel of Grief|Eternal Repose|\bChurch\b|First Hospital|Chapel|Cemetery/i;

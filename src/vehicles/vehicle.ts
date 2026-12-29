@@ -181,7 +181,7 @@ export class VehicleImpl implements Vehicle {
   }
   /** Back on its wheels (somebody got on). */
   standUp() { if (!this.fallen) return; const p = new THREE.Vector3(), q = new THREE.Quaternion(); this.liftQ.copy(this.object.quaternion); this.liftP.copy(this.object.position); this.lift = 1; restPose(this.g, this.rig, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); if (!isClear(this.g, this, p, q)) findSpot(this.g, this, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); this.place(p, q); }
-  /** Being picked up is seen, not only done: 1 → 0 while the drawn bike swings up from where it lay. */ private lift = 0; private liftQ = new THREE.Quaternion(); private liftP = new THREE.Vector3();
+  /** Being picked up is seen, not only done: 1 → 0 while the drawn bike swings up from where it lay. */ /** Draw it swinging up from this pose for a moment. */ riseFrom(p: THREE.Vector3, q: THREE.Quaternion) { this.liftP.copy(p); this.liftQ.copy(q); this.lift = 1; } private lift = 0; private liftQ = new THREE.Quaternion(); private liftP = new THREE.Vector3();
 
   // ── queries
   /** Horizontal distance from a point to the body outline. */

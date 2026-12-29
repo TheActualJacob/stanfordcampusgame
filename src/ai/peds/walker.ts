@@ -199,7 +199,14 @@ export function steer(ctx: Ctx, c: Character, dx: number, dz: number, speed: num
     const rx = o.x - c.pos.x, rz = o.z - c.pos.z;
     if (o.char) {
       const d = Math.hypot(rx, rz) || 0.01;
-      if (d > 2.4) continue;
+      if (d > 2.4) { // coming towards us: keep to the right early, as everybody does, and nobody has to squeeze past
+        if (o.speed < 0.4 || d > 5) continue;
+        const vx = o.vx - c.vel.x, vz = o.vz - c.vel.z, v2 = vx * vx + vz * vz, t = v2 > 0.2 ? -(rx * vx + rz * vz) / v2 : -1;
+        if (t < 0.2 || t > 2.6 || o.vx * dx + o.vz * dz > 0) continue;
+        const mx = rx + vx * t, mz = rz + vz * t, miss = Math.hypot(mx, mz), pass = -mx * dz + mz * dx; // + = it passes on our right
+        if (miss < 0.85) { const k = (0.85 - miss) * (pass > 0.35 ? -0.8 : 0.8), s = Math.sign(k) * 0.9; if (!ctx.g.map.buildingAt(c.pos.x - dz * s, c.pos.z + dx * s)) { px += -dz * k; pz += dx * k; } } // not in an arcade, where there is a wall
+        continue;
+      }
       const ahead = rx * dx + rz * dz, side = -rx * dz + rz * dx; // + = to our right
       if (d < 0.75) { px -= (rx / d) * (0.75 - d) * 2.4; pz -= (rz / d) * (0.75 - d) * 2.4; }
       if (ahead > 0 && Math.abs(side) < 0.75) { const k = ((side > 0.12 ? -1 : 1) * (0.75 - Math.abs(side)) * (2.6 - ahead)) / 1.8; px += -dz * k; pz += dx * k; if (ahead < 0.8 && o.speed < 0.3) brake = 0.6; }

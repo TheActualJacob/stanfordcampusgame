@@ -23,7 +23,7 @@ export class Givers {
     for (const d of this.engine.defs.values()) {
       // Finished story missions are replayed from the phone, not from the street.
       const on = !d.unlisted && this.engine.unlocked(d) && !(d.kind === 'story' && this.engine.done(d.id)); let m = this.marks.get(d.id); if (!on) { if (m) { this.clear(m); this.marks.delete(d.id); } continue; }
-      const p = d.at(); if (!m) { const k = ICON[d.kind]; this.marks.set(d.id, (m = { def: d, prompt: null, npc: null, blip: g.ui.blip({ id: 'gp:start:' + d.id, pos: { x: p.x, z: p.z }, icon: k.icon, color: k.color, label: d.kind === 'story' ? `${d.giver}: ${d.name}` : d.name, edge: d.kind === 'story' }) })); }
+      const p = d.at(); if (!m) { const k = ICON[d.kind]; this.marks.set(d.id, (m = { def: d, prompt: null, npc: null, blip: g.ui.blip({ id: 'gp:start:' + d.id, pos: { x: p.x, z: p.z }, icon: d.icon ?? k.icon, color: k.color, label: d.kind === 'story' ? `${d.giver}: ${d.name}` : d.name, edge: d.kind === 'story' }) })); }
       const r = dist(me, p); if (r < SHOW && !m.prompt) {
         const y = places.map.height(p.x, p.z), who = this.person(d), gy = g.physics.groundY(p.x, p.z, y + 0.6, 1) ?? y; m.prompt = g.interact.add({ pos: new THREE.Vector3(p.x, gy + 0.2, p.z), r: who ? 4 : 6, when: who ? 'foot' : 'any', label: () => (this.engine.run ? null : who ? `Talk to ${who.name}: ${d.name}` : d.name), use: () => this.engine.start(d.id), priority: who ? 4 : 2 });
         if (who) { const h = 'heading' in p ? (p as { heading: number }).heading : 0; m.npc = g.characters.spawn({ kind: 'npc', pos: { x: p.x + 1.5, y: gy, z: p.z }, heading: h, look: this.kit.look(who), name: who.name }); m.npc.data.giver = d.id; }

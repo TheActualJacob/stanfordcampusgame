@@ -207,7 +207,7 @@ const OCT = /* glsl */`
 #ifndef VEG_TIER
 	#define VEG_TIER 2
 #endif
-#define VEG_VIEWS ( VEG_TIER > 1 ? .035 : VEG_TIER > 0 ? .08 : .16 )
+#define VEG_VIEWS ( VEG_TIER > 2 ? .035 : VEG_TIER > 1 ? .055 : VEG_TIER > 0 ? .08 : .16 )
 vec3 vegFrameDir( vec2 g ) { vec2 c = g / ${FRAMES - 1}. * 2. - 1.; c = vec2( c.x + c.y, c.x - c.y ) * .5; return normalize( vec3( c.x, 1. - abs( c.x ) - abs( c.y ), c.y ) ); }
 void vegFrameBasis( vec3 d, out vec3 r, out vec3 u ) { vec3 a = abs( d.y ) > .999 ? vec3( 0., 0., 1. ) : vec3( 0., 1., 0. ); r = normalize( cross( a, d ) ); u = cross( d, r ); }
 `;

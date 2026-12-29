@@ -6,6 +6,7 @@ import { NOKEY, type MeshSet } from './mesh';
 export type P3 = readonly [number, number, number];
 
 export class Builder {
+  /** Share of the sky in view, 0..255, for pieces that lie in the dark. */ alpha: (() => number) | null = null; /** Triangles that throw shadows; the ground itself throws none. */ shade: number[] | null = null;
   constructor(readonly out: MeshSet, readonly x0: number, readonly z0: number, readonly x1: number, readonly z1: number) {}
 
   /** A piece belongs to exactly one chunk: the one that holds its middle. */
@@ -18,11 +19,16 @@ export class Builder {
     const l = Math.hypot(nx, ny, nz); if (l < 1e-9) return;
     if (nx * toward[0] + ny * toward[1] + nz * toward[2] < 0) { const t = b; b = d; d = t; nx = -nx; ny = -ny; nz = -nz; }
     const flat = Math.abs(ny) > 0.7 * l, alongX = Math.abs(nz) > Math.abs(nx), mesh = this.out.get(layer);
-    const v = (p: P3) => mesh.vert(p[0] - this.x0, p[1], p[2] - this.z0, nx, ny, nz, flat || alongX ? p[0] : p[2], flat ? p[2] : p[1], tint, NOKEY);
+    const v = (p: P3) => mesh.vert(p[0] - this.x0, p[1], p[2] - this.z0, nx, ny, nz, flat || alongX ? p[0] : p[2], flat ? p[2] : p[1], tint, NOKEY, this.alpha ? this.alpha() : 255);
     // where a strip folds over itself in a hairpin one half faces backwards; it is covered by its neighbour and left out
     const faces = (p: P3, q: P3, r: P3) => ((q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1])) * nx + ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2])) * ny + ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) * nz > 0;
     if (faces(a, b, c) && faces(a, c, d)) mesh.quad(v(a), v(b), v(c), v(d)); else if (faces(a, b, c)) mesh.tri(v(a), v(b), v(c)); else if (faces(a, c, d)) mesh.tri(v(a), v(c), v(d));
     if (solid) this.solid(a, b, c, d);
+  }
+  /** Single triangle, turned so that it faces `toward`. */
+  tri(layer: number, a: P3, b: P3, c: P3, toward: P3, tint: Tint = WHITE, solid = false): void {
+    let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.hypot(nx, ny, nz) < 1e-6) return;
+    if (nx * toward[0] + ny * toward[1] + nz * toward[2] < 0) { const t = b; b = c; c = t; nx = -nx; ny = -ny; nz = -nz; } const m = this.out.get(layer), v = (p: P3) => m.vert(p[0] - this.x0, p[1], p[2] - this.z0, nx, ny, nz, p[0], p[2], tint, NOKEY, this.alpha ? this.alpha() : 255); m.tri(v(a), v(b), v(c)); if (solid) { const s = this.out.solid, w = (p: P3) => s.vert(p[0], p[1], p[2]); s.tri(w(a), w(b), w(c)); }
   }
   /** Collision-only quad. */
   solid(a: P3, b: P3, c: P3, d: P3): void { const s = this.out.solid, v = (p: P3) => s.vert(p[0], p[1], p[2]); s.quad(v(a), v(b), v(c), v(d)); }

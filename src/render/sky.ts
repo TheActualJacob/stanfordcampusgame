@@ -13,7 +13,7 @@ vec3 clearSky( vec3 d ) {
 	float el = asin( clamp( d.y, -1., 1. ) ), v = .5 + .5 * sign( el ) * sqrt( abs( el ) / 1.5707963 );
 	float c = dot( normalize( d.xz + vec2( 1e-5, 0. ) ), normalize( uSunReal.xz + vec2( 1e-5, 0. ) ) );
 	vec2 uv = vec2( ( acos( clamp( c, -1., 1. ) ) / 3.14159265 * ${(SKY_W - 1).toFixed(1)} + .5 ) / ${SKY_W.toFixed(1)}, clamp( v, .5 / ${SKY_H.toFixed(1)}, 1. ) );
-	return frRose( ( texture2D( tRay, uv ).rgb + texture2D( tHaze, uv ).rgb * frHazePhase( dot( d, uSunReal ) ) ) * uEV );
+	return frMood( ( texture2D( tRay, uv ).rgb + texture2D( tHaze, uv ).rgb * frHazePhase( dot( d, uSunReal ) ) ) * uEV, max( 0., d.y ), c );
 }
 // Four bilinear taps in a rotated square average out the marching dither without softening edges.
 vec4 cloudTap( sampler2D t, vec2 uv ) { vec2 p = 1. / vec2( textureSize( t, 0 ) ); return .25 * ( textureLod( t, uv + p * vec2( .4, .9 ), 0. ) + textureLod( t, uv + p * vec2( -.9, .4 ), 0. ) + textureLod( t, uv + p * vec2( -.4, -.9 ), 0. ) + textureLod( t, uv + p * vec2( .9, -.4 ), 0. ) ); }
@@ -35,7 +35,7 @@ void main() {
 	col = mix( col, uGreyCol * ( .62 + .5 * up.y ), uGrey );
 	#ifndef ENVCAP
 		float open = 1. - uGrey;
-		float cs = dot( d, uSunReal ); if ( cs > .9995 ) { float r = acos( min( cs, 1. ) ) / .0072; float m = 1. - smoothstep( .92, 1.04, r ); if ( m > 0. ) col += uSunDisc * m * open * ( .45 + .55 * sqrt( max( 0., 1. - r * r ) ) ); }
+		float cs = dot( d, uSunReal ); if ( cs > .9995 ) { float r = acos( min( cs, 1. ) ) / uDisc.x; float m = 1. - smoothstep( .92, 1.04, r ); if ( m > 0. ) col += uSunDisc * uDisc.y * m * open * ( .45 + .55 * sqrt( max( 0., 1. - r * r ) ) ); }
 		{ float r = acos( clamp( cs, -1., 1. ) ); col += uSunDisc * open * ( .0034 * exp( - r * 18. ) + .0009 * exp( - r * 4.5 ) ); }
 		if ( uNight > .01 && d.y > -.01 ) {
 			float cm = dot( d, uMoonDir ), rm = acos( min( cm, 1. ) ) / .0125; float disc = 1. - smoothstep( .94, 1.03, rm );
@@ -50,6 +50,7 @@ void main() {
 		col = col * ( 1. - c.a ) + c.rgb;
 	}
 	#ifdef ENVCAP
+		{ float k = uEnv[14].y; col = mix( col, vec3( dot( col, vec3( .2126, .7152, .0722 ) ) ), .4 * k ) * mix( vec3( 1. ), vec3( .8, .97, 1.15 ), k ); } // eyes and cameras lean towards the warm light, which leaves shadows blue
 		col = mix( col, uGround, smoothstep( .01, -.09, d.y ) );
 	#else
 		// Ground fog and haze swallow the lower sky exactly as they swallow the far terrain.
@@ -59,13 +60,13 @@ void main() {
 	gl_FragColor = vec4( max( col, vec3( 0. ) ), 1. );
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
-}`.replace('uniform mat3 uStars;', 'uniform mat3 uStars; uniform vec3 uSunReal;');
+}`.replace('uniform mat3 uStars;', 'uniform mat3 uStars; uniform vec3 uSunReal; uniform vec2 uDisc; // radius, brightness');
 
 export class Sky {
   uniforms: Record<string, THREE.IUniform>; dome: THREE.Mesh; envScene = new THREE.Scene();
   constructor(atm: Atmosphere) {
     const v = () => ({ value: new THREE.Vector3() });
-    this.uniforms = { uEnv: { value: ENV }, tRay: { value: atm.rayTex }, tHaze: { value: atm.hazeTex }, tClouds: { value: null }, tCloudsOld: { value: null }, uCloudMix: { value: 1 }, uCloudGain: v(), uCloudGainOld: v(), uCloudOn: { value: 0 }, uEV: { value: 1 }, uNight: { value: 0 }, uGrey: { value: 0 }, uGreyCol: v(), uGround: v(), uSunDisc: v(), uMoonDir: v(), uMoonCol: v(), uNightTop: v(), uNightLow: v(), uGlow: v(), uSunReal: v(), uStars: { value: new THREE.Matrix3() } };
+    this.uniforms = { uEnv: { value: ENV }, tRay: { value: atm.rayTex }, tHaze: { value: atm.hazeTex }, tClouds: { value: null }, tCloudsOld: { value: null }, uCloudMix: { value: 1 }, uCloudGain: v(), uCloudGainOld: v(), uCloudOn: { value: 0 }, uEV: { value: 1 }, uNight: { value: 0 }, uGrey: { value: 0 }, uGreyCol: v(), uGround: v(), uSunDisc: v(), uMoonDir: v(), uMoonCol: v(), uNightTop: v(), uNightLow: v(), uGlow: v(), uSunReal: v(), uDisc: { value: new THREE.Vector2(.0072, 1) }, uStars: { value: new THREE.Matrix3() } };
     const mat = (defines: Record<string, unknown>) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, defines: defines as any, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false });
     const box = new THREE.BoxGeometry(2, 2, 2); this.dome = new THREE.Mesh(box, mat({})); this.dome.frustumCulled = false; this.dome.renderOrder = 1000; this.dome.name = 'sky'; this.dome.raycast = () => {};
     const cap = new THREE.Mesh(box, mat({ ENVCAP: 1 })); cap.frustumCulled = false; this.envScene.add(cap);

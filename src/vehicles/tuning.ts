@@ -39,7 +39,7 @@ const car: Tune = {
 };
 const bike: Tune = {
   ...car, kind: 'bike', axle: [.52, -.52], track: 0, radius: .33, tyre: .05, clear: .26, com: [-.05, .75], ride: 3, damp: .6, bump: .08, arb: 0,
-  grip: .95, slide: .75, peak: 7, rear: 1, offroad: .5, climb: .36, engine: 'human', gears: 1, first: 1, shift: 0, front: 0, sprint: [8, 5.2], reverse: 1.4,
+  grip: .95, slide: .75, peak: 7, rear: 1, offroad: .5, climb: .36, engine: 'human', gears: 1, first: 1, shift: 0, front: 0, sprint: [8, 3.3], reverse: 1.4,
   brake: .62, abs: 1, tc: 1, lock: 45, turnIn: 5, turnOut: 7, bite: .8, tough: .35, tight: 2, lean: 32, flick: 8, hop: 2.9, wheelie: .5, throwAt: 4.6,
 };
 const TUNES: Record<string, Partial<Tune> & { base?: Tune }> = {
@@ -57,9 +57,9 @@ const TUNES: Record<string, Partial<Tune> & { base?: Tune }> = {
   golfcart: { axle: [.82, -.8], track: .46, radius: .23, tyre: .19, clear: .2, com: [-.08, .57], ride: 1.75, damp: .26, bump: .1, arb: .25, flat: .12, engine: 'electric', gears: 1, first: 1, shift: 0, front: 0, sprint: [10, 5], reverse: 4, grip: .92, rear: 1, peak: 9, offroad: .8, brake: .75, abs: 0, tc: .4, esc: .2, lock: 42, turnIn: 5, turnOut: 7, bite: 1.05, counter: .2, tip: .34, tough: .55 },
   utility: { axle: [1, -.98], track: .52, radius: .27, tyre: .22, clear: .22, com: [-.02, .6], ride: 1.6, damp: .3, bump: .12, arb: .3, flat: .16, engine: 'electric', gears: 1, first: 1, shift: 0, front: 0, sprint: [10, 4.4], reverse: 4.5, grip: .93, peak: 9, offroad: .85, brake: .8, abs: 0, tc: .5, esc: .3, lock: 41, turnIn: 4.6, turnOut: 6.5, counter: .25, tip: .3, tough: .7 },
   bicycle: { base: bike },
-  ebike: { base: bike, axle: [.54, -.54], engine: 'electric', first: 1, sprint: [11, 5.2], radius: .34, tyre: .07, lean: 34, hop: 2.4, throwAt: 4.8 },
-  scooter: { base: bike, kind: 'board', axle: [.42, -.42], radius: .11, clear: .16, com: [0, .7], ride: 4, bump: .05, engine: 'electric', sprint: [8, 4], brake: .55, grip: .85, offroad: .1, tight: 1.6, lean: 16, flick: 9, hop: 2.2, wheelie: 0, throwAt: 3.8, tough: .3 },
-  skateboard: { base: bike, kind: 'board', axle: [.32, -.32], radius: .04, tyre: .05, clear: .07, com: [0, .55], ride: 5, bump: .03, sprint: [6, 4.2], brake: .4, grip: .85, offroad: 0, climb: .24, reverse: .8, tight: 2.4, lean: 12, flick: 7, hop: 3.6, wheelie: 0, throwAt: 3.4, tough: .5 },
+  ebike: { base: bike, axle: [.54, -.54], engine: 'electric', first: 1, sprint: [11, 3.8], radius: .34, tyre: .07, lean: 34, hop: 2.4, throwAt: 4.8 },
+  scooter: { base: bike, kind: 'board', axle: [.42, -.42], radius: .11, clear: .16, com: [0, .7], ride: 4, bump: .05, engine: 'electric', sprint: [8, 2.5], brake: .55, grip: .85, offroad: .1, tight: 1.6, lean: 16, flick: 9, hop: 2.2, wheelie: 0, throwAt: 3.8, tough: .3 },
+  skateboard: { base: bike, kind: 'board', axle: [.32, -.32], radius: .04, tyre: .05, clear: .07, com: [0, .55], ride: 5, bump: .03, sprint: [6, 2.82], brake: .4, grip: .85, offroad: 0, climb: .24, reverse: .8, tight: 2.4, lean: 12, flick: 7, hop: 3.6, wheelie: 0, throwAt: 3.4, tough: .5 },
   motorcycle: { base: bike, axle: [.72, -.7], radius: .32, tyre: .17, clear: .24, com: [-.02, .62], ride: 2.2, damp: .5, bump: .11, engine: 'petrol', gears: 6, first: .27, shift: .1, sprint: [26.8, 3.9], brake: 1.05, grip: 1.12, offroad: .35, climb: 0, tight: 3, turnIn: 4.5, bite: .92, lean: 47, flick: 7.5, hop: 0, wheelie: .62, throwAt: 6.8, tough: .5 },
 };
 export const tuneOf = (id: string): Tune => { const { base = car, ...o } = TUNES[id] ?? {}; return { ...base, ...o }; };

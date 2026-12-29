@@ -19,6 +19,7 @@ export class Context {
   json(type: Msg, data: unknown, to?: string) { const m = packJson(type, data); if (to) this.send(to, m); else this.broadcast(m); }
 
   veiled(id: string) { for (const f of this.veils) if (f(id)) return true; return false; }
+  /** Our player does not want to see this one. */ unseen: (id: string) => boolean = () => false;
   /** Show changes of `veils` right away. */ refresh: () => void = () => {};
 
   get me(): Character | null { return this.g.player.char ?? null; }

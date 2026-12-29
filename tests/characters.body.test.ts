@@ -17,6 +17,10 @@ describe('moving', () => {
     for (let i = 0; i < 60 * 9; i++) { c.move(3, 0); t.run(1 / 60); c.place(1); low = Math.min(low, c.pos.y - g.map.height(c.pos.x, c.pos.z)); if (c.swimming) { swam++; if (swam > 40) { expect(Math.abs(c.drive.y - y)).toBeLessThan(.06); fast = Math.max(fast, Math.hypot(c.vel.x, c.vel.z)); } } }
     expect(swam).toBeGreaterThan(90); expect(fast).toBeLessThan(2.6); expect(low).toBeGreaterThan(-.1); expect(c.pos.x - at[0]).toBeGreaterThan(9); expect(c.swimming).toBe(false); expect(Math.abs(c.drive.y - c.pos.y)).toBeLessThan(.02);
   });
+  it('leaves a carried person to whoever carries them, and lets go without stored-up falling speed', async () => {
+    const { t, g, spawn } = await world(), c = spawn(0, 0, { kind: 'player' }), lands: number[] = []; g.events.on('land', (e: any) => lands.push(e.speed)); t.run(.3); c.data.carried = true; const y = c.pos.y; let x = c.pos.x;
+    for (let i = 0; i < 120; i++) { t.run(1 / 60); c.vel.set(6, .5, 0); c.pos.x = x += .1; c.pos.y = y + 1 + i / 120; expect(c.grounded).toBe(false); } expect(c.pos.x).toBeCloseTo(x, 5); expect(lands.length).toBe(0); c.pos.y = g.map.height(c.pos.x, c.pos.z) + .5; c.data.carried = false; t.run(1.5); expect(c.grounded).toBe(true); expect(Math.max(0, ...lands)).toBeLessThan(4.5);
+  });
   it('ends a roll early when dizzy', async () => { const { t, spawn } = await world(), c = spawn(0, 0, { kind: 'player' }); t.run(.3); expect(c.dodge(V(1, 0, 0), 'dive')).toBe(true); t.run(.3); c.data.dizzy = true; t.run(.2); expect(c.action).toBe('dive'); t.run(.25); expect(c.action).toBe(null); expect(c.evade).toBe(null); c.place(1); expect(c.drive.spent).toBe(true); });
 });
 

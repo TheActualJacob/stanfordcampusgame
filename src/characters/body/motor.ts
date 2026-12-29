@@ -18,6 +18,7 @@ export class Motor {
   init() { const k = (this.kcc = this.g.physics.world.createCharacterController(SKIN)); k.enableAutostep(.42, .18, true); k.enableSnapToGround(.4); k.setMaxSlopeClimbAngle(.95); k.setMinSlopeSlideAngle(1.05); k.setApplyImpulsesToDynamicBodies(true); k.setCharacterMass(55); k.setSlideEnabled(true); }
 
   step(c: Person, dt: number, near: boolean) {
+    if (c.data.sits && !c.evade && !c.down && this.sits(c, dt)) return;
     const m = c.m; if (c.evade) { if (!c.swimming) this.water(c, true); if (c.swimming || (c.data.dizzy && !c.down && c.evade.t > .6) || !advance(this.g, c, c.evade, dt)) c.recovered(); else { this.full++; this.controller(c, dt); this.guard(c); c.follow(); return; } }
     // wanted velocity, limited by what the person can do right now
     let wx = m.wx, wz = m.wz, max = c.crouching ? 1.6 : 9; if (c.swimming) max = 2.4; if (c.anim?.risingNow) max = 0; const l = Math.hypot(wx, wz); if (l > max) { wx *= max / l; wz *= max / l; }
@@ -28,6 +29,11 @@ export class Motor {
     if (!near && c.grounded && m.blocked <= 0 && !c.swimming && !m.ride) this.cheap(c, dt); else { this.full++; m.blocked -= dt; this.controller(c, dt); } this.guard(c); c.follow();
   }
 
+  /** On a bench: held in place, because the bench is solid. Getting up and sitting down is a step of half a metre. Returns false once they stand. */
+  private sits(c: Person, dt: number): boolean {
+    const s = c.data.sits as { x: number; z: number; h: number; t: number; to: number }, m = c.m; s.t = s.to ? Math.min(1, s.t + dt / .6) : Math.max(0, s.t - dt / .5); const k = .5 * (1 - s.t * s.t * (3 - 2 * s.t)), turn = wrap(s.h - c.heading), r = turn * Math.min(1, dt * 12);
+    c.pos.x = s.x + Math.cos(s.h) * k; c.pos.z = s.z + Math.sin(s.h) * k; c.heading += r; m.yaw = r / dt; m.vx = m.vz = m.rx = m.rz = m.vy = 0; m.blocked = .5; m.rest = 0; c.vel.set(0, 0, 0); c.grounded = true; if (!s.to && !s.t) delete c.data.sits; c.follow(); return true;
+  }
   /** Swimming starts where the water is too deep to stand; the body floats with its feet SWIM_DEPTH below the surface. */
   private water(c: Person, near: boolean) { if (!near && c.m.rest > 5) return; if ((c.id + this.g.time.frame) % 6) return; const w = this.g.ground.waterAt(c.pos.x, c.pos.z); c.m.water = w ? w.y : NaN; if (w && w.depth > SWIM_DEPTH + .1 && c.pos.y < w.y + (this.pool(c, w.y) ? .1 : .05 - SWIM_DEPTH)) { c.swimming = true; c.m.pool = this.pool(c, w.y); if (c.m.vy < -3) this.g.fx.burst('splash', new THREE.Vector3(c.pos.x, w.y, c.pos.z), { scale: Math.min(2, -c.m.vy * .15) }); } }
   /** The terrain has no hole under a swimming pool: there the body stays on the ground and only the drawn person floats at the surface (see Person.place). */
@@ -36,7 +42,7 @@ export class Motor {
 
   private controller(c: Person, dt: number) {
     const g = this.g, m = c.m, w = g.physics.world, k = this.kcc, was = c.grounded, fall = m.vy; const up = m.lift > 0; if (up) { m.lift -= dt; k.disableSnapToGround(); m.vy = 0; } else if (!c.swimming) m.vy = c.grounded && m.vy <= 0 ? -1.2 : m.vy - GRAVITY * dt; if (m.vy < -45) m.vy = -45;
-    let px = 0, py = 0, pz = 0; if (m.ride) { const v = m.ride as Vehicle, a = v.body.angvel(), rx = c.pos.x - v.pos.x, rz = c.pos.z - v.pos.z; if ((v as { removed?: boolean }).removed || Math.abs(v.vel.x) + Math.abs(v.vel.z) > 60) m.ride = null; else { px = v.vel.x + a.y * rz; pz = v.vel.z - a.y * rx; py = Math.max(0, v.vel.y); c.heading -= a.y * dt; } }
+    let px = 0, py = 0, pz = 0; if (m.ride) { const v = m.ride as Vehicle; if ((v as { removed?: boolean }).removed || Math.abs(v.vel.x) + Math.abs(v.vel.z) > 60) m.ride = null; /* before touching its body: asking a removed one stops the whole physics engine */ else { const a = v.body.angvel(), rx = c.pos.x - v.pos.x, rz = c.pos.z - v.pos.z; px = v.vel.x + a.y * rz; pz = v.vel.z - a.y * rx; py = Math.max(0, v.vel.y); c.heading -= a.y * dt; } }
     k.computeColliderMovement(c.col, { x: (m.vx + px) * dt, y: (m.vy + py) * dt, z: (m.vz + pz) * dt }, this.flags, this.solid); const o = k.computedMovement(); c.grounded = (up || k.computedGrounded()) && !c.swimming; if (up) k.enableSnapToGround(.4);
     if (c.grounded) { if (!was && fall < -1.5) { g.events.emit('land', { char: c, speed: -fall }); c.landed(-fall); } m.vy = Math.min(0, m.vy); m.air = 0; } else { m.air += dt; if (m.vy > 0 && o.y < m.vy * dt * .3) m.vy = 0; }
     c.pos.x += o.x; c.pos.y += o.y; c.pos.z += o.z; const vx = o.x / dt - px, vz = o.z / dt - pz; c.vel.set(o.x / dt, o.y / dt, o.z / dt); m.rx = vx; m.rz = vz;

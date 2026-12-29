@@ -1,5 +1,5 @@
 import type { Character, Vehicle } from '../../core/types';
-import { TRAFFIC } from '../config';
+import { EVADE, TRAFFIC } from '../config';
 import type { Ctx } from '../context';
 import { clamp, settled } from '../geom';
 import type { Mode } from '../road/graph';
@@ -36,8 +36,10 @@ export class TrafficCar {
   update(dt: number) {
     const { ctx, v } = this, now = ctx.now, d = this.driver;
     if (this.mood === 'out' || this.mood === 'returning') { this.onFoot(); return; }
+    if (this.person && !this.busy && this.person.vehicle !== v && v.occupants[0] !== this.person && ctx.g.characters.all.has(this.person)) { this.mood = 'returning'; this.until = now + 9; this.driver.halt = true; return; } // fell off: pick it up and carry on
     if (v.wrecked) { if (this.person && this.person.vehicle === v && !this.busy) this.stepOut(null, 1e9); return; }
     d.think(dt);
+    if (this.asked) { d.halt = true; this.hand(); return; }
     if (this.mood === 'shaken') { d.halt = true; if (now > this.until && (Math.abs(v.speed) < 1 || now > this.until + 4)) this.settle(); } // come to rest first
     if (this.mood === 'flee' && now > this.until) { this.mood = 'drive'; d.style = this.calm; d.path.latAccel = this.calm.latAccel; }
     if (this.mode === 'car' && this.mood === 'drive' && ctx.sirens.length) this.giveWay();
@@ -45,7 +47,8 @@ export class TrafficCar {
     // boxed in for good: give up on this street and go back the way we came
     else if (d.idle > 32 && d.holdup !== 'light' && d.holdup !== 'told' && now > this.nextTurn) { this.nextTurn = now + ctx.jitter(16, 24); this.rejoin(true); }
     // an impatient tap on the horn when something that should not be there is in the way
-    if (this.mode === 'car' && d.blocked > 1.6 && now > this.nextHonk && ctx.playerDistance(v.pos.x, v.pos.z) < 70) { this.horn = ctx.jitter(0.25, 0.9); this.nextHonk = now + ctx.jitter(3, 9); }
+    if (this.mode === 'car' && d.blocked > 1.6 && now > this.nextHonk && ctx.playerDistance(v.pos.x, v.pos.z) < 70) this.grumble();
+    else if (d.blocked < 0.1 && now > this.nextHonk + 6) this.taps = 0;
     if (this.horn > 0) { this.horn -= dt; v.controls.horn = this.horn > 0; }
   }
 
@@ -57,6 +60,16 @@ export class TrafficCar {
       if (u !== this.v && d < 55 && (dx * u.vel.x + dz * u.vel.z) / (d || 1) > 5) { this.driver.pullOver = 1.6; return; }
     }
   }
+  /** A tap, another one, a long one, and then they have made their point: nobody leans on the horn for minutes, and two cars never honk at once. */
+  private grumble() {
+    const { ctx } = this, now = ctx.now;
+    if (Math.abs(now - TrafficCar.lastHorn) < 1.6) { this.nextHonk = now + ctx.jitter(1, 2.5); return; }
+    TrafficCar.lastHorn = now;
+    this.horn = this.taps < 2 ? ctx.jitter(0.14, 0.26) : ctx.jitter(0.6, 0.95);
+    this.nextHonk = now + (this.taps < 1 ? ctx.jitter(3.5, 6) : this.taps < 2 ? ctx.jitter(6, 10) : ctx.jitter(35, 60));
+    this.taps++;
+  }
+  private taps = 0; private static lastHorn = -9;
   honk(seconds: number) { if (this.mode === 'car' && this.ctx.now > this.nextHonk) { this.horn = seconds; this.nextHonk = this.ctx.now + 2.5; } }
 
   /** Pick up the road again after being shoved off it. */
@@ -67,6 +80,15 @@ export class TrafficCar {
     if (turn) { this.driver.turning = 12; this.driver.pilot.back(1.6, 0); } else this.driver.path.legs[0].lane = this.driver.laneAt(to.d);
   }
 
+  /** Pull up, get out and leave the car to whoever asked. */
+  askOut(done: (ok: boolean) => void) { if (this.asked || !this.person || this.person.vehicle !== this.v || !this.drivable) done(false); else this.asked = done; }
+  private asked: ((ok: boolean) => void) | null = null;
+  private hand() {
+    const done = this.asked!, p = this.person!;
+    if (Math.abs(this.v.speed) > 0.4 || !this.doorClear() || this.busy) return;
+    this.busy = true; this.asked = null;
+    settled(this.ctx.g.characters.alight(p), ok => { this.busy = false; done(ok); });
+  }
   /** Something hit the car. */
   bumped(strength: number, by: { x: number; z: number } | null, hostile: boolean) {
     if (!this.drivable) return;
@@ -75,6 +97,16 @@ export class TrafficCar {
     this.mood = 'shaken';
     this.until = this.ctx.now + clamp(0.8 + strength * 0.12, 0.8, 2.2);
     this.honk(0.7);
+  }
+  /** On two wheels in the way of something: ride aside, or hop off when it is nearly there. */
+  threatened(by: Vehicle, eta: number, to: { x: number; z: number } | null, hop: boolean) {
+    if (!this.drivable || this.busy || !this.person || this.person.vehicle !== this.v) return;
+    if (eta > EVADE.hopOff || !hop) { if (to) this.driver.swerve(to); return; }
+    this.busy = true;
+    this.mood = 'out';
+    this.culprit = by.pos;
+    this.until = this.ctx.now + this.ctx.jitter(4, 6);
+    settled(this.ctx.g.characters.alight(this.person, { instant: true }), () => { this.busy = false; });
   }
   /** Step on it and ignore the rules for a while. */
   panic(seconds: number) {
@@ -87,10 +119,12 @@ export class TrafficCar {
   private settle() {
     this.driver.halt = false;
     const near = this.culprit && this.ctx.playerDistance(this.v.pos.x, this.v.pos.z) < 40;
-    if (near && this.person && this.person.vehicle === this.v && this.ctx.rnd() < 0.75 && Math.abs(this.v.speed) < 1) this.stepOut(this.culprit, this.ctx.jitter(6, 10));
+    if (near && this.person && this.person.vehicle === this.v && this.ctx.rnd() < 0.75 && Math.abs(this.v.speed) < 1 && this.doorClear()) this.stepOut(this.culprit, this.ctx.jitter(6, 10));
     else this.mood = 'drive';
   }
 
+  /** Look before opening the door: nobody coming along that side? */
+  private doorClear() { const p = this.v.doorPoint(0); return this.ctx.roadClear(p.x, p.z, 2, this.v.pos, this.v); }
   private stepOut(at: { x: number; z: number } | null, seconds: number) {
     const c = this.person!;
     this.busy = true;
@@ -102,6 +136,7 @@ export class TrafficCar {
   private onFoot() {
     const { ctx, v } = this, c = this.person;
     if (!c || c.remote || !ctx.g.characters.all.has(c)) { this.mood = 'gone'; return; }
+    if (ctx.evading(c)) return;
     if (this.busy || c.down || c.vehicle) { if (c.vehicle === v && !this.busy) this.mood = 'drive'; return; }
     if (this.mood === 'out') {
       const t = this.culprit;
@@ -116,11 +151,11 @@ export class TrafficCar {
     // walk back to the door and drive off
     if (v.occupants[0] && v.occupants[0] !== c) { this.mood = 'gone'; return; }
     const p = v.doorPoint(0), dx = p.x - c.pos.x, dz = p.z - c.pos.z, d = Math.hypot(dx, dz);
-    if (d > 1.4 && ctx.now < this.until) { c.move((dx / d) * 1.7, (dz / d) * 1.7); return; }
+    if (d > 12 && ctx.now < this.until) { c.move((dx / d) * 1.7, (dz / d) * 1.7); return; } // from here on they find their own way round the car
     c.move(0, 0);
     this.busy = true;
     settled(ctx.g.characters.board(c, v, 0, { instant: ctx.now >= this.until }), ok => { this.busy = false; if (ok) { this.mood = 'drive'; this.driver.blocked = 0; } else this.mood = 'gone'; });
   }
 
-  dispose() { this.driver.dispose(); }
+  dispose() { this.asked?.(false); this.asked = null; this.driver.dispose(); }
 }

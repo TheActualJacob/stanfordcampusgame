@@ -35,15 +35,33 @@ Realistic people with one shared skeleton (64 bones), one animation pack and thr
 | Animation of 70 people | about 0.2 ms per frame in Node |
 | Draw calls | about 3 per person model in view near the camera, plus one for everybody further away and one for distant walkers |
 
+### Frame time, Palm Drive, 25 to 38 people
+
+| | script | drawing | shadows | together | limit |
+|---|---|---|---|---|---|
+| high, 3024 x 1720 | 0.67 ms (was 1.0) | 0.19 ms | 0.10-0.14 ms | about 1.0 ms | 1 ms |
+| medium, 1920 x 1080 | 0.47 ms (was 0.49) | 0.13 ms | 0.03-0.11 ms | about 0.7 ms | 0.5 ms |
+| low, 1366 x 768 | 0.45 ms (was 0.34) | 0.1 ms | not clear, 0.02-0.25 ms | about 0.6 ms | 0.25 ms |
+
+- Script time is what our four system functions take per frame. Drawing and shadows were measured by drawing only the people 24 (12) times per frame and dividing; nothing hides them and every cascade is redrawn, so both are upper bounds. They were not measured before the changes.
+- `tools/perf.mjs` cannot settle this: with a loaded Mac the same setting took 16.5 to 25.9 ms per frame.
+- `medium` and `low` miss their limits, and script time there did not improve. The rest is spread thin (walking, poses, distant walkers, uploads).
+
+### Uploads
+
+Bone matrices go up as blocks of rows with `copyTextureToTexture` from a texture that never reaches the graphics card. Do not use `addUpdateRange` on a data texture for more than one row: three r187 rejects it, and people turn invisible.
+
 ## Tuning
 
-- Distances and ragdoll limit: top of `index.ts`. Distant walkers (count, range, clothes): top of `strollers.ts`. `?nowalkers` turns them off.
+- Distances, pose rates per quality level, reach of the full walking controller and ragdoll limit: top of `index.ts`. Distant walkers (count, range, clothes): top of `strollers.ts`. `?nowalkers` turns them off.
 - Recolouring masks: `LOOK` in `config.mjs` (waist height, bare skin, `plain`, printed marks to `erase`).
 - `c.data.held` closes the right hand around a gadget. `c.object.visible = false` hides the body but keeps its shadow.
+- `c.data.carried = true` switches our motor off, for somebody else who moves the person (paraglider). `c.data.dizzy = true` ends a roll in a sit.
 - `?bodies` runs the animated boarding path without a renderer.
 
 ## Known gaps
 
 - Cars without separate door parts (sedan, SUV, EV at the time of writing): people fade while passing the closed door.
+- Nobody calls `g.characters.preview()` yet, so menus show no people.
 - Clothes do not move on their own; hair cards are rigid.
 - Distant walkers are decoration. They fade out at about 80 m, where the AI's own people take over, and cannot be hit.

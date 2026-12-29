@@ -131,7 +131,8 @@ export const CONCRETE = /* glsl */`
   } else {
     float slab, joint; vec2 id; GKerb kb = gKerbNear(p); vec4 cov = gDist < 120. ? gCoverAt(p, 1.) : vec4(0.);
     if (road && abs(w.d) < w.half_ && vGUp < .06) { float lw = 2. * w.half_ / w.lanes; id = vec2(floor(w.s / 4.6), floor((w.d + w.half_) / lw)); joint = max(gJoint(w.s, 4.6, .009), gJoint(w.d + w.half_, lw, .009)) * str; float c = mod(w.d + w.half_, lw) - lw * .5; m.c *= 1. - (.13 * exp(-pow((abs(c) - .8) / .3, 2.)) + .22 * exp(-pow(c / .36, 2.)) * nB.g) * str; }
-    else if (w.type > 0 && str > .02) { float side = road ? sign(w.d) * (abs(w.d) - w.half_) : w.d; id = vec2(floor(w.s / 1.52), road ? sign(w.d) : step(0., w.d) * step(2.2, w.half_) + w.id * 3.); joint = max(gJoint(w.s, 1.52, .0075), w.half_ > 1.6 && !road ? gJoint(w.d, max(1.5, w.half_), .0075) : 0.) * str; float ex = gJoint(w.s, 1.52 * 6., .011); joint = max(joint, ex * str); }
+    else if (w.type > 0 && str > .02) { float side = road ? sign(w.d) * (abs(w.d) - w.half_) : w.d; id = vec2(floor(w.s / 1.52), road ? sign(w.d) : step(0., w.d) * step(2.2, w.half_) + w.id * 3.); joint = max(gJoint(w.s, 1.52, .0075), w.half_ >= 2.2 && !road ? gJoint(w.d, max(1.5, w.half_), .0075) : 0.) * str; float ex = gJoint(w.s, 1.52 * 6., .011); joint = max(joint, ex * str); }
+    else if (w.type > 0) { id = vec2(0.); joint = 0.; } // where paths run into one another
     else { vec2 q = gTurn(p, ${AXIS}); id = floor(q / 2.4); joint = max(gJoint(q.x, 2.4, .008), gJoint(q.y, 2.4, .008)) * fine; }
     slab = gHash(id + 17.); m.c *= 1. + (slab - .5) * .16 * fine; if (kb.d > -.02) gCurbTop(m, joint, kb, p); m.c *= 1. - .62 * joint; m.h -= joint * .5;
     if (fine > .01) { vec3 mk = textureGrad(gMarks, p / 13.3 + .21, gDx / 13.3, gDy / 13.3).rgb; float crack = mk.r * smoothstep(.62, .85, nB.g) * fine; m.c *= 1. - .55 * crack; m.c *= 1. - .3 * mk.b * fine; } // gum and drips

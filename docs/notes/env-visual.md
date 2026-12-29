@@ -7,7 +7,7 @@ Read the first section if you tune materials; the rest is for whoever changes th
 - **Light units are already exposed.** Noon sun irradiance is about 3.3, and a grey card (albedo .18) in it lands on mid grey. Night is squeezed up to match, so an emissive value or lamp intensity means the same thing at every hour: emissive radiance 1 is a bright surface, 3-6 a lit window or lamp glass, 10-30 a bulb that blooms. Scale emissives by `uNight`.
 - Ambient comes only from `scene.environment` (the live sky, plus light bounced off the ground). There is no hemisphere light. `MeshStandard/Physical`, Lambert and Phong receive it; Basic does not.
 - Sun shadows, cloud shadows and haze reach every built-in material through `ShaderChunk`. Custom `ShaderMaterial`s get haze if they set `fog: true`, merge `THREE.UniformsLib.fog` with `UniformsUtils.merge`, and include the four fog chunks. Additive materials should add `defines: { FR_ADDITIVE: 1 }`; premultiplied ones `PREMULTIPLIED_ALPHA`.
-- Do not set `renderer.toneMapping`; the finish pass does it. Do not add or remove lights or toggle `castShadow` at runtime (it recompiles every material): keep a fixed pool and set `intensity = 0`.
+- Do not set `renderer.toneMapping`; the finish pass does it. Do not add or remove lights or toggle `castShadow` at runtime (it recompiles every material): keep a fixed pool and set `intensity = 0`. Dark point and spot lights are then skipped per pixel (`skipDarkLights` in `chunks.ts`).
 - **Texture sharpness.** The scene is drawn smaller than the canvas and rebuilt by the temporal filter, so textures need a mip bias. Built-in map lookups have it. A shader that computes its own gradients multiplies them by `exp2(uEnv[12].z)`; `uEnv` is declared in `<common>`.
 
 ## Shared values: `uEnv[16]`
@@ -45,10 +45,15 @@ Phones and integrated graphics never get more than `medium`; `ultra` is never au
 
 ## Render targets
 
-At `high` on a 3024x1720 canvas (scene 2372x1349): two colour histories 83 MB, motion 21 MB, two scene buffers 51 MB, one scene depth 13 MB, shadow atlas 67 + 17 MB, clouds 47 MB, bloom 6 MB.
+At `high` on a 3024x1720 canvas (scene 2372x1349): two colour histories 83 MB, motion 21 MB, two scene buffers 51 MB, one scene depth 13 MB, shadow atlas 67 + 17 MB, clouds 47 MB, bloom 9 MB.
 
 - `Post.share()` removes three buffers the libraries make by default. It relies on no pass drawing into the buffer whose depth it reads: a new pass must draw into a target of its own, and get its depth from `composer.inputBuffer.depthTexture` instead of setting `needsDepthTexture`.
 - The colour histories and scene buffers stay half float. The 4-byte format without alpha has steps of 1.6% (3% in blue): blends of 4% per frame would get stuck in the history, and plain blue sky would show bands.
+
+## Start-up and clouds
+
+- `Post.warm()` draws one frame with rain and shafts on during `init()`, so all 22 programs of this folder are built before other systems queue theirs, and none is built during play. A new pass is covered if it draws in that frame.
+- A cloud panorama is painted over about 100 frames. It keeps the light it started with (`Clouds.live` is copied when a panorama starts) and is shown times `gain`, so tiles match and clouds dim in step with the sky at dusk.
 
 ## Knobs
 
@@ -64,6 +69,7 @@ At `high` on a 3024x1720 canvas (scene 2372x1349): two colour histories 83 MB, m
 | haze | `light.ts` `E.rayleigh`, `E.haze` | |
 | weather moods | `weather.ts` `MOODS` | |
 | contrast, saturation, vignette, special looks | `post.ts` `PLAIN`, `LOOKS` | |
+| "Written up", "Wiped out" looks | `post.ts` `LOOKS.busted`, `LOOKS.wasted`: `milk` is the pale veil, `glow` the bloom | |
 | pixels per tier | `quality.ts` `mp`, `out`, `minScale` | high 3.2 / 6 / .87 |
 
 Fill, AO and exposure are what every other material was tuned under. Tell the material owners before changing them.
@@ -74,4 +80,4 @@ Fill, AO and exposure are what every other material was tuned under. Tell the ma
 - `tools/assets/env/cost.mjs` measures each stage at Retina size; run it on a quiet machine. Command in its header.
 - `?envcut=shade,fog,ao,shafts` (any of them) leaves a stage out, for measuring.
 - `tools/webkit/wk.swift` runs the page in Safari's engine.
-- Tests: `env.pace` (giving things up and taking them back), `env.quality` (automatic choice), `env.sky` (time jumps).
+- Tests: `env.pace` (giving things up and taking them back), `env.quality` (automatic choice), `env.sky` (time jumps), `env.lights` (dark lights are skipped).

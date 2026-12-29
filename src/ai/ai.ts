@@ -1,6 +1,8 @@
 import type { Vector3 } from 'three';
 import type { AiApi, Game, System, WantedApi } from '../core/types';
 import { Ctx } from './context';
+import { Manners } from './manners';
+import { Evade } from './peds/evade';
 import { People } from './peds/people';
 import { Crimes } from './police/crimes';
 import { Dispatch } from './police/dispatch';
@@ -19,6 +21,8 @@ export class Ai implements System {
   readonly wanted: Wanted;
   readonly dispatch: Dispatch;
   readonly tasks: Tasks;
+  readonly evade: Evade;
+  readonly manners: Manners;
   private crimes: Crimes;
   /** Milliseconds spent in the last frame, and a running average. */
   lastCost = 0;
@@ -35,13 +39,22 @@ export class Ai implements System {
     this.crimes = new Crimes(ctx, this.wanted, this.dispatch.isOfficer, this.dispatch.isUnit);
     this.tasks = new Tasks(ctx, v => this.traffic.forget(v), c => this.people.let(c));
     this.traffic.onPerson = (c, scared) => this.people.take(c, scared);
-    this.people.onStruck = (c, v) => { if (v === g.player.vehicle) this.wanted.report(this.dispatch.isOfficer(c) ? 'hitCop' : 'hitPed', c.pos); };
+    this.traffic.onWave = c => this.people.peds.get(c)?.settle('wave', 2.5);
+    this.manners = new Manners(ctx, this.wanted, this.dispatch.isOfficer);
+    this.evade = new Evade(ctx, {
+      startled: (c, v, how, seconds) => { this.people.peds.get(c)?.startled(v, how, seconds); this.manners.startled(c, v, how); },
+      clear: (c, v, how) => this.people.peds.get(c)?.shaken(v, how),
+      touched: (c, v) => this.manners.touched(c, v),
+      rider: (v, by, eta, to, hop) => this.traffic.cars.get(v)?.threatened(by, eta, to, hop),
+    });
+    ctx.evading = c => this.evade.busy(c);
 
     const { junctions } = ctx;
     const api: AiApi = {
       density: { traffic: 1, peds: 1 }, enabled: true,
       clearArea: (p: Vector3, r: number) => { this.traffic.clear(p.x, p.z, r); this.parking.clear(p.x, p.z, r); this.people.clear(p.x, p.z, r); if (!this.wanted.stars) this.dispatch.clear(p.x, p.z, r); },
       driveTo: this.tasks.driveTo, walkTo: this.tasks.walkTo,
+      askOut: v => this.traffic.askOut(v), cover: () => this.wanted.hiding.cover,
       signal: (node, edge) => { const q = junctions.phaseFor(node, edge); return q ? junctions.light(q.j, q.phase, g.net.now()).light : 'green'; },
     };
     g.ai = api;
@@ -56,6 +69,7 @@ export class Ai implements System {
     this.traffic.fixed(dt);
     this.dispatch.fixed(dt);
     this.tasks.fixed(dt);
+    this.evade.fixed(dt);
     this.spent += performance.now() - t;
   }
   update(dt: number) {
@@ -69,6 +83,8 @@ export class Ai implements System {
       this.wanted.update(dt);
       this.dispatch.update(dt);
       this.tasks.update(dt);
+      this.evade.update(dt);
+      this.manners.update(dt);
     }
     this.lastCost = this.spent + performance.now() - t;
     this.spent = 0;

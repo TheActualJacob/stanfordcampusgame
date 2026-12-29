@@ -15,11 +15,12 @@ export class RouteTracker {
   /** Current position projected on the line: segment index and point. */ seg = 0; at: P2 = { x: 0, z: 0 };
   /** Metres left along the route, plus the walk from the road to the target. */ remaining = 0;
   /** Increases whenever pts changes. */ version = 0; plans = 0;
-  private left: Float64Array = new Float64Array(0); private planned: P2 | null = null; private nextPlan = 0;
+  private left: Float64Array = new Float64Array(0); private planned: P2 | null = null; private nextPlan = 0; private asked = 0;
+  /** Plans somewhere else (the map worker). Undefined as an answer means: do it here. */ planner: ((from: P2, to: P2, mask: number, oneway: boolean) => Promise<Float32Array | null | undefined>) | null = null;
   constructor(private map: MapData, private o: { offRoute?: number; minInterval?: number } = {}) {}
 
   set(target: P2 | null) {
-    if (!target) { this.target = this.planned = null; this.drop(); return; }
+    if (!target) { this.target = this.planned = null; this.asked++; this.drop(); return; }
     const fresh = !this.target; this.target = { x: target.x, z: target.z };
     if (fresh) this.nextPlan = 0;
   }
@@ -37,12 +38,18 @@ export class RouteTracker {
   }
   private plan(pos: P2, mode: TravelMode, now: number) {
     const t = this.target!; this.plans++; this.mode = mode; this.planned = { x: t.x, z: t.z };
-    const r = this.map.findPath(pos, t, MODE_MASK[mode], { oneway: mode === 'drive' });
-    this.nextPlan = now + (r ? this.o.minInterval ?? 1.2 : 4);
-    if (!r || r.pts.length < 4) { this.drop(); return; }
-    this.pts = r.pts; this.version++; this.seg = 0;
-    const n = r.pts.length / 2, left = (this.left = new Float64Array(n));
-    for (let i = n - 2; i >= 0; i--) left[i] = left[i + 1] + Math.hypot(r.pts[i * 2 + 2] - r.pts[i * 2], r.pts[i * 2 + 3] - r.pts[i * 2 + 1]);
+    const mask = MODE_MASK[mode], here = () => this.map.findPath(pos, t, mask, { oneway: mode === 'drive' })?.pts ?? null;
+    if (!this.planner) { this.take(here(), pos, now); return; }
+    // The old line stays up until the answer arrives. An answer to an older question is dropped.
+    const id = ++this.asked, from = { x: pos.x, z: pos.z }; this.nextPlan = now + 6;
+    void this.planner(from, t, mask, mode === 'drive').then(p => { if (id === this.asked && this.target) this.take(p === undefined ? here() : p, from, now); });
+  }
+  private take(pts: Float32Array | null, pos: P2, now: number) {
+    this.nextPlan = now + (pts ? this.o.minInterval ?? 1.2 : 4);
+    if (!pts || pts.length < 4) { this.drop(); return; }
+    this.pts = pts; this.version++; this.seg = 0;
+    const n = pts.length / 2, left = (this.left = new Float64Array(n));
+    for (let i = n - 2; i >= 0; i--) left[i] = left[i + 1] + Math.hypot(pts[i * 2 + 2] - pts[i * 2], pts[i * 2 + 3] - pts[i * 2 + 1]);
     this.project(pos);
   }
   /** Finds the nearest point on the line (looking just ahead first) and updates progress. Returns the distance to it. */

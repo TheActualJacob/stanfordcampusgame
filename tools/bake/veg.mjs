@@ -2,9 +2,10 @@
 /**
  * Places every tree and shrub: public/world/veg.bin from map.bin and ground.webp. Deterministic; run again after either changes.
  *   node tools/bake/veg.mjs [--debug dir]     writes overlays of the result on the photo
+ *   BAKE_OUT=dir reads and writes there instead, like bake.mjs
  */
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib'; import { fileURLToPath } from 'node:url'; import sharp from 'sharp'; import { rolldown } from 'rolldown';
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), W = path.join(ROOT, 'public/world'), TMP = path.join(ROOT, 'tools/raw/vegetation/place.mjs'); fs.mkdirSync(path.dirname(TMP), { recursive: true });
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), W = process.env.BAKE_OUT || path.join(ROOT, 'public/world'), TMP = path.join(ROOT, 'tools/raw/vegetation/place.mjs'); fs.mkdirSync(path.dirname(TMP), { recursive: true });
 fs.writeFileSync(TMP + '.ts', `export * from '${path.join(ROOT, 'tools/assets/vegetation/place/place.ts')}'; export { MapData } from '${path.join(ROOT, 'src/core/mapdata.ts')}';`);
 const b = await rolldown({ input: TMP + '.ts', platform: 'node' }); await b.write({ file: TMP }); const { place, encode, MapData } = await import(TMP), t = Date.now();
 const gz = f => { const x = zlib.gunzipSync(fs.readFileSync(path.join(W, f))); return x.buffer.slice(x.byteOffset, x.byteOffset + x.length); }, d = new MapData(); d.decodeHeights(gz('height.bin')); d.decode(JSON.parse(new TextDecoder().decode(gz('map.bin'))));

@@ -25,12 +25,14 @@ The rules are in `docs/PLAY.md`. Gadgets make people wet, sticky, slippery or st
 
 | Files in `src/gadgets/` | Summary |
 |---|---|
-| `defs.ts` | Twelve gadgets: names, prices, refills, flight; `REACT` (pushes, slides, cars) and `CARRY` |
+| `defs.ts` | Fourteen gadgets: names, prices, refills, flight; `REACT` (pushes, slides, cars) and `CARRY` |
 | `shots.ts` | Things in the air, swept through physics in the fixed step; shirts that stay on heads, cars and walls |
 | `react.ts` | What happens to people, vehicles and surfaces |
 | `carry.ts` | Pick up, carry, throw, tidy into a bin, play catch |
 | `loose.ts` | Balls on lawns and litter on paths, always in the same places, at most 26 near the player |
 | `peels.ts`, `grapple.ts` | Banana peels, plunger line |
+| `golf.ts`, `disc.ts` | Disc golf: throws, baskets, lies and holes; the flight itself |
+| `glider.ts`, `wing.ts` | Paraglider: take-off, landing, picture and sound; the physics of wing and air |
 | `finder.ts`, `subjects.ts`, `judge.ts` | The camera: finder and shutter, what it recognises, how it scores |
 | `hands.ts` | The object in the right hand, also for other players |
 | `build.ts`, `models.ts` | The models. Launchers use the toy colours at the top of `models.ts`, never black, grey or metal |
@@ -42,6 +44,10 @@ The rules are in `docs/PLAY.md`. Gadgets make people wet, sticky, slippery or st
 - **Goodwill calls made here:** high five +1 (every 20 s at most), litter in a bin +1, or +2 from more than 4 m, a game of catch +1. Everything else can be heard through `gadgetHit`.
 
 The camera: hold aim to look through it, wheel or `[` `]` or RB to zoom, jump for 1x, 2x, 4x, 8x, attack for the shutter. Attack without aiming takes a quick photo. The gold frame means it has focused.
+
+Paraglider: attack on a slope, roof or ledge runs and takes off; jump opens it in a fall. Left and right turn, forward is faster, back brakes. Full brake just before the ground is the flare; held longer, the wing stalls. Hawks circle where the air rises.
+
+Golf discs: hold attack to charge, let go to throw. Wheel, `[` `]` or left and right while charging tilt the disc, jump changes it. The line shows the first part of the flight only.
 
 A new save starts with empty hands, a camera, ten water balloons and a frisbee. Ownership and refills are saved under `gadgets`.
 
@@ -73,6 +79,58 @@ interface PhotoSubject {
 - Subjects in quiet places never count, whoever adds them. Frightened or falling people are never a subject.
 - Marks: subject 38, framing 24, light 22, luck 16, times sharpness. 75 is a very good photo. The rules are in `judge.ts`.
 - `g.economy.stat('photos')` goes up by one per photo. The camera pays nothing by itself.
+
+### Disc golf (stable)
+
+```ts
+g.gadgets.golf?: {
+  start(h: HoleSpec): GolfHole;              // stops a hole that is still running
+  readonly hole: GolfHole | null;
+  basket(x: number, z: number): { remove(): void };   // one to practise at, any time
+  readonly discs: readonly DiscKind[];       // driver, midrange, putter
+  readonly wind: { x: number; z: number; speed: number };  // m/s, blowing towards (x, z)
+}
+interface HoleSpec { id?: string; name?: string; tee: { x: number; z: number; heading?: number }; basket: { x: number; z: number }; par: number;
+  out?(x: number, z: number): boolean;       // out of bounds
+  limit?: number }                           // throws before it ends without a result, default 10
+interface GolfHole { spec; throws: number; penalties: number; lie: { x: number; z: number }; left: number /* m to the basket */;
+  state: 'ready' | 'flying' | 'over'; result: Promise<GolfResult>; stop(): void }
+interface GolfResult { id?; name?; par: number; score: number /* throws + penalties */; throws: number; penalties: number;
+  holed: boolean; word: string /* 'Hole in one', 'Birdie', 'Par', ... */; list: { disc: string; metres: number; landed: string }[] }
+
+g.events.on('golfHole', (r: GolfResult) => {});   // the same as the promise
+g.events.on('disc', e => { e.by; e.disc; e.metres; e.landed /* a surface, 'basket', 'water' or 'quiet' */ });
+```
+
+- `start` puts up the basket and the mat, gives and selects the discs, shows both on the map and offers "Go to your disc". The caller only brings the player to the tee, reads the result and starts the next hole. The gadget the player had before comes back afterwards.
+- Good lengths: par 2 up to 45 m, par 3 up to 95 m, par 4 up to 170 m. A full driver goes 80 to 110 m.
+- Water, out of bounds and quiet places cost one penalty; the next throw comes from the last dry spot. Keep holes at least 20 m away from quiet places.
+- The basket disappears 6 s after the hole. For baskets that always stand there, keep one from `basket()` as well.
+
+### Paraglider (stable)
+
+```ts
+g.gadgets.glider?: {
+  launchSite(s: LaunchSite): { remove(): void };  // "Take off" and a mark on the map; works without owning a glider
+  takeoff(s?: LaunchSite): boolean;               // from a site, or from where the player stands or falls; false if it cannot
+  readonly flight: FlightInfo | null;             // live values, null while nobody flies
+  thermals(x: number, z: number, r: number): { x; z; r; up /* m/s */; top /* m above ground */ }[];
+}
+interface LaunchSite { id: string; name: string; x: number; z: number; heading: number /* outwards */;
+  y?: number;      // floor in metres above sea level, default the ground there
+  wall?: number;   // height of a parapet right in front, up to 1.2 m
+  lift?: number }  // metres ahead where there is always rising air, for launches in the hills
+interface FlightInfo { height; clearance; speed; climb; heading; bank; stalled: boolean; seconds; metres; best; site: string | null }
+
+g.events.on('glideStart', e => { e.by; e.site; e.pos });
+g.events.on('glideEnd', e => { e.by; e.site; e.metres; e.seconds; e.best /* m above ground */; e.drop /* m/s */;
+  e.clean /* stayed on the feet */; e.on /* a surface, 'roof' or 'water' */; e.pos });
+```
+
+- Built in: `tower` (observation deck of Hoover Tower), `alta` (Alta Road hill), `dish` (ridge by the Dish), `alpine` (Alpine Road ridge).
+- For landing targets, compare `glideEnd.pos` with the target and ask for `clean`. A normal landing without flaring is clean; 5 m from the middle is good flying.
+- From the tower to the Oval takes about a minute. From the hills the pilot has to circle in lift first; `thermals` says where a delivery route can go up.
+- The camera works in the air. Everything else in the hand waits until after the landing.
 
 ### Balls and litter (stable)
 
@@ -106,4 +164,4 @@ g.gadgets.carrying?: { name: string; big: boolean } | null;
 
 ## Tests
 
-`tests/player.move.test.ts`, `player.board.test.ts`, `player.camera.test.ts`, `player.gadgets.test.ts`, `player.photo.test.ts`.
+`tests/player.move.test.ts`, `player.board.test.ts`, `player.camera.test.ts`, `player.gadgets.test.ts`, `player.photo.test.ts`, `player.golf.test.ts`, `player.glide.test.ts`.

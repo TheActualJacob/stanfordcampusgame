@@ -82,12 +82,12 @@ function vergeShapes(net: Net, c: Chain, i: number, to: Shape[]) {
   }
 }
 
-export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: number, detail: boolean, decks = false): ShapeSet {
+export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: number, detail: boolean, decks = false, /** only these chains */ pick?: (c: Chain) => boolean): ShapeSet {
   const to: ShapeSet = { road: [], raised: [], flat: [] }, M = 7;
   const put = (s: Shape | null, list: Shape[]) => { if (s) list.push(s); };
   for (const id of net.segGrid.query(x0 - M, z0 - M, x1 + M, z1 + M)) {
-    const c = net.chains[net.segChain[id]], i = net.segIndex[id], last = c.cum.length - 1, caps = (i === 1 ? CAP0 : 0) | (i === last ? CAP1 : 0), h = c.half;
-    if (c.lift) { if (decks) put(stripShape(c, i, -h, h, isRoad(c.cls) ? c.layer : L.wood, -1, WHITE, 0), to.road); continue; } // drawn as a structure; only point queries see it here
+    const c = net.chains[net.segChain[id]], i = net.segIndex[id], last = c.cum.length - 1, caps = (i === 1 ? CAP0 : 0) | (i === last ? CAP1 : 0), h = c.half; if (pick && !pick(c)) continue;
+    if (c.lift) { if (decks) put(stripShape(c, i, -h, h, isRoad(c.cls) || c.low ? c.layer : L.wood, -1, WHITE, 0), to.road); continue; } // drawn as a structure; only point queries see it here
     if (c.kind === 'drive' && isRoad(c.cls)) {
       // gutter pans are drawn by the materials along the curb lines, see curbs.ts
       put(stripShape(c, i, -h, h, c.layer, c.cls * 0.01 - c.grade, WHITE, LEFT | RIGHT | caps, OVERLAP), to.road);
@@ -98,7 +98,7 @@ export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: nu
       put(stripShape(c, i, -h, h, c.layer, 1.2, WHITE, f), to.raised); vergeShapes(net, c, i, to.raised);
     } else put(stripShape(c, i, -h, h, c.layer, FLAT_PRIO[c.cls] ?? 14, WHITE, 0, OVERLAP), to.flat);
   }
-  for (const k of net.cornerGrid.query(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) { const q = net.corners[k]; if (!q.a.chain.lift || !q.b.chain.lift) cornerShapes(q, net, detail, to); }
+  for (const k of net.cornerGrid.query(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) { const q = net.corners[k]; if ((!q.a.chain.lift || !q.b.chain.lift) && (!pick || pick(q.a.chain) || pick(q.b.chain))) cornerShapes(q, net, detail, to); }
   const hit = (s: Shape) => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1, byPrio = (p: Shape, q: Shape) => p.prio - q.prio || p.x0 - q.x0 || p.z0 - q.z0;
   to.road = to.road.filter(hit).sort(byPrio); to.raised = to.raised.filter(hit).sort(byPrio); to.flat = outsideCourt(to.flat.filter(hit)).sort(byPrio);
   return to;
