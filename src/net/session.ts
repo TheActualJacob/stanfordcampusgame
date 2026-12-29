@@ -16,7 +16,7 @@ const REJECT = obj({ why: oneOf('full') });
 
 export class Session {
   state: SessionState = 'idle'; hostId = ''; term = 0; members = new Map<string, Member>(); asleep = false;
-  private ready = new Set<string>(); private hostLostAt = 0; private deadline = 0; private sent = ''; private versionProblem = false;
+  private ready = new Set<string>(); private hostLostAt = 0; private deadline = 0; private sent = ''; private versionProblem = false; private lastTick = 0;
 
   /** A player is in the game and reachable. Also called again when their connection restarted and they need our full state. */
   onReady: (id: string) => void = () => {};
@@ -80,7 +80,8 @@ export class Session {
     if (this.state !== 'online' || !this.isHost || !l.host || l.host === this.selfId) return;
     // Our own members keep naming their previous host until our roster reaches them.
     if (this.members.has(l.id) && l.term < this.term) return;
-    if (this.beats(l)) this.maintainRoster(); else this.stepDown();
+    // The winner's roster must be newer than the loser's, or its members would ignore it.
+    if (this.beats(l)) { this.term = Math.max(this.term, l.term + 1); this.maintainRoster(l.id); } else this.stepDown();
   }
   /** The winner's roster is on its way; only if it never comes do we hold an election. */
   private stepDown() { this.hostId = ''; this.hostLostAt = this.clock() + 4000; this.sent = ''; }
@@ -102,7 +103,9 @@ export class Session {
 
   // ───────────── time ─────────────
   tick() {
-    const now = this.clock();
+    const now = this.clock(), gap = this.lastTick ? now - this.lastTick : 0; this.lastTick = now;
+    // We were frozen: somebody has probably taken over meanwhile. Listen first; if nobody did, the election brings us back.
+    if (gap > SESSION.frozenHost && this.state === 'online' && this.isHost && this.members.size > 1) this.stepDown();
     if (this.state === 'connecting' && now > this.deadline) {
       const somebody = [...this.mesh.links.values()].some(l => l.up);
       return this.fail(this.versionProblem ? 'That game runs a different version. Reload the page and try again.' : somebody ? 'The host of that game is not answering.' : 'No game found with that code.');

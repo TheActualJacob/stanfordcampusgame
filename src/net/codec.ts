@@ -1,6 +1,6 @@
 /**
  * Quantised binary encoding of vehicle and character states, snapshot packets and entity operations.
- * Sizes: a driving car 25 bytes, a parked one 14, a walking person 15, a seated one 5 (all including the 2-byte handle).
+ * Sizes: a driving car 26 bytes, a parked one 17, a walking person 16, a seated one 5 (all including the 2-byte handle).
  */
 import type { CharacterAction, CharacterKind, CharacterNetState, VehicleNetState, VehicleRole } from '../core/types';
 import { BitReader, BitWriter } from './bits';

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BitReader } from './bits';
 import { readEntityOps, readSnapshotHeader, readState, type EntityOp } from './codec';
 import { LIMITS, OWNERSHIP } from './config';
+import type { Vehicle } from '../core/types';
 import type { Context } from './context';
 import { asCharacter, asVehicle, remoteRole, type Entity } from './entities';
 import type { Ownership } from './ownership';
@@ -112,15 +113,25 @@ export class Receiver {
 
   /** A few times per second: retry what could not be placed, put people into the right seats. */
   tidy() { for (const e of [...this.c.entities.theirs]) if (!e.ref) this.place(e); else if (e.kind === 'c') this.seat(e); }
+  /** Vehicles in which somebody is changing seats right now (until time). Getting in and out is asynchronous, and two at once could end in the same seat. */
+  private moving = new Map<Vehicle, number>();
+  private change(e: Entity, v: Vehicle, act: () => Promise<unknown>) {
+    const now = this.c.now(); if ((this.moving.get(v) ?? 0) > now) return; this.moving.set(v, now + 1500); e.seating = now + 1500;
+    const done = () => { e.seating = 0; this.moving.delete(v); if (e.playback) e.playback.snap = true; }; act().then(done, done);
+  }
   private seat(e: Entity) {
-    if (e.meta.kind !== 'c' || !e.ref || e.seating > this.c.now()) return; const c = asCharacter(e), chars = this.c.g.characters, wanted = e.meta.veh ? this.c.entities.all.get(e.meta.veh) : undefined, v = wanted?.kind === 'v' && wanted.ref ? asVehicle(wanted) : null, seat = e.meta.seat;
-    const run = (p: Promise<boolean>) => { e.seating = this.c.now() + 1500; const done = () => { e.seating = 0; }; p.then(done, done); if (e.playback) e.playback.snap = true; };
-    if (!e.meta.veh) { if (c.vehicle) { run(chars.alight(c, { instant: true })); const s = e.playback?.newest as CharacterPlayback['out'] | undefined; if (s && !s.seated && e.playback) c.teleport(tmp.fromArray(s.p), s.h); } return; }
-    if (!v || !wanted || (c.vehicle === v && c.seat === seat) || seat >= v.spec.seats.length) return;
-    const there = v.occupants[seat];
+    if (e.meta.kind !== 'c' || !e.ref || e.seating > this.c.now()) return;
+    const c = asCharacter(e), chars = this.c.g.characters, wanted = e.meta.veh ? this.c.entities.all.get(e.meta.veh) : undefined, v = wanted?.kind === 'v' && wanted.ref ? asVehicle(wanted) : null, seat = e.meta.seat, from = c.vehicle;
+    if (!e.meta.veh) { if (from) this.change(e, from, async () => {
+      const at = c.seat, other = from.occupants[at]; await chars.alight(c, { instant: true });
+      if (other && other !== c && other.vehicle === from && !from.occupants[at]) from.occupants[at] = other; // the seat was already somebody else's
+      const s = e.playback?.newest as CharacterPlayback['out'] | undefined; if (s && !s.seated && e.ref === c) c.teleport(tmp.fromArray(s.p), s.h);
+    }); return; }
+    if (!v || !wanted || seat >= v.spec.seats.length) return;
+    const there = v.occupants[seat]; if (there === c && from === v && c.seat === seat) return;
     if (there && !there.remote) return; // one of ours sits there; the ownership of the vehicle settles who stays
-    if (there && this.c.entities.of(there)?.owner === wanted.owner && wanted.owner !== e.owner) return; // two claim the seat: the vehicle's owner is right
-    run(chars.board(c, v, seat, { instant: true, force: true }));
+    if (there && there !== c && this.c.entities.of(there)?.owner === wanted.owner && wanted.owner !== e.owner) return; // two claim the seat: the vehicle's owner is right
+    this.change(e, v, () => chars.board(c, v, seat, { instant: true, force: true }));
   }
 
   /** Something remote went silent although its owner is online: ask, and give up on it if there is no answer. */

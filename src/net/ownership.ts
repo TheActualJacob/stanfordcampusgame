@@ -70,9 +70,12 @@ export class Ownership {
         if (!wins(epoch, o, e.epoch, e.owner) || epoch > e.epoch + MAX_JUMP) continue;
         const p = this.pending.get(n) ?? null; this.pending.delete(n); this.become(e, epoch, p);
       } else if (e.owner === o && e.epoch >= epoch) continue;
-      else this.accept(from, e, epoch, o);
+      else if (this.accept(from, e, epoch, o)) this.redirect(e);
     }
   }
+
+  /** It went to a third player while we were asking for it: ask them instead, they will say no if they are driving. */
+  private redirect(e: Entity) { const p = this.pending.get(e.netId); if (!p) return; this.pending.delete(e.netId); if (p.why === 'drive' && this.inUse(e)) this.claim(e, 'drive'); }
 
   // ───────────── giving ─────────────
   onClaim(from: string, msg: Uint8Array) {

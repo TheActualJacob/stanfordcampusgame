@@ -27,6 +27,8 @@ export const SESSION = {
   electionStep: 2500,
   /** An unresponsive (sleeping) host keeps the role this long. */
   hostSleepGrace: 1500,
+  /** A host that did not run for this long assumes it has been replaced. */
+  frozenHost: 4000,
 } as const;
 
 export const SEND = {
