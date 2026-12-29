@@ -58,18 +58,19 @@ export interface Notice { id: number; text: string; title?: string; icon?: strin
  */
 export class NoticeFeed {
   list: Notice[] = []; version = 0; hush = false; private waiting: Notice[] = []; private ids = 1; private gap = 0;
-  constructor(private max = 4) {}
+  /** `max`: how many are up at the same time. */
+  constructor(private max = 2) {}
   get idle() { return !this.list.length && !this.waiting.length; }
   push(text: string, o: { icon?: string; title?: string; ms?: number } = {}) {
     const same = [...this.list, ...this.waiting].find(n => n.text === text && n.title === o.title);
     if (same) { same.count++; same.age = 0; this.version++; return; }
     const n: Notice = { id: this.ids++, text, title: o.title, icon: o.icon, ms: o.ms ?? Math.max(4200, readMs(text)), age: 0, count: 1 };
-    if (this.hush || this.waiting.length) { this.waiting.push(n); if (this.waiting.length > this.max) this.waiting.shift(); } else this.show(n);
+    if (this.hush || this.waiting.length || this.list.length >= this.max) { this.waiting.push(n); if (this.waiting.length > 5) this.waiting.shift(); } else this.show(n);
   }
-  private show(n: Notice) { this.list.push(n); while (this.list.length > this.max) this.list.shift(); this.version++; }
+  private show(n: Notice) { this.list.push(n); this.version++; }
   update(dt: number) {
     let gone = false; for (const n of this.list) if ((n.age += dt) * 1000 >= n.ms) gone = true; if (gone) { this.list = this.list.filter(n => n.age * 1000 < n.ms); this.version++; }
-    this.gap = Math.max(0, this.gap - dt); if (!this.hush && this.waiting.length && this.gap <= 0) { this.show(this.waiting.shift()!); this.gap = 1.6; }
+    this.gap = Math.max(0, this.gap - dt); if (!this.hush && this.waiting.length && this.gap <= 0 && this.list.length < this.max) { this.show(this.waiting.shift()!); this.gap = 1.6; }
   }
 }
 

@@ -42,7 +42,7 @@ export class UiCore {
   /** Slow-changing things the menus show. */ changed = new Signal(); lastVehicle: { name: string; x: number; z: number } | null = null; station: { name: string; age: number } | null = null;
   private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = []; private area = new SteadyName(); private cargoOn = false; private party = false;
   /** Goodwill (null while nobody provides it) and its last change. */ goodwill: number | null = null; goodDelta = 0; goodAge = 99;
-  /** How the last driving run ended. */ run: { score: number; how: 'banked' | 'crash' | 'scare'; age: number } | null = null;
+  /** How the last driving run ended. */ run: { score: number; how: 'banked' | 'crash' | 'scare'; age: number; best: boolean } | null = null;
   /** The shell takes a small picture for the album when a photo is filed. */ onPhoto: ((id: number, dropped: number[]) => void) | null = null;
 
   constructor(readonly g: Game) {
@@ -53,7 +53,9 @@ export class UiCore {
   api(): UiApi {
     const c = this;
     return {
-      notify(text, o = {}) { c.notices.push(text, o); if (o.title && isFromSomebody(o.title, o.icon, c.people())) c.messages.add(clean(o.title, 40), clean(text, 400), c.g.env.tod, o.icon); c.sound('ui_notify'); },
+      notify(text, o = {}) {
+        // The end of a driving run is already on the speedometer, and the money beside the cash: a note would be the third time.
+        if (o.icon === 'flow' && c.run && c.run.age < 1) { c.run.best = /best/i.test(text); return; } c.notices.push(text, o); if (o.title && isFromSomebody(o.title, o.icon, c.people())) c.messages.add(clean(o.title, 40), clean(text, 400), c.g.env.tod, o.icon); c.sound('ui_notify'); },
       subtitle: (speaker, text, ms) => c.subs.push(speaker, text, ms),
       big: (title, sub, style) => c.cards.push(say(title), sub, style),
       help: (text, ms) => c.help.set(text, ms),
@@ -61,7 +63,7 @@ export class UiCore {
       stat: (id, v) => c.counters.set(id, v),
       blip: b => c.blips.add(b),
       get waypoint() { return c.waypoint; }, set waypoint(p) { c.setWaypoint(p); },
-      setWaypoint: p => c.setWaypoint(p),
+      setWaypoint: p => c.setWaypoint(p, true),
       menu: o => (c.view ? c.view.menu(o) : c.headlessMenu(o)),
       choice: (prompt, options) => c.choice(prompt, options),
       fade: (to, ms = 500) => (c.view ? c.view.fade(to, ms) : Promise.resolve()),
@@ -73,7 +75,8 @@ export class UiCore {
     };
   }
 
-  setWaypoint(p: { x: number; z: number } | null) { this.waypoint = p && Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null; this.wayRoute.set(null); this.wayRoute.set(this.waypoint); this.slow = 0; this.changed.emit(); }
+  /** `led`: the game leads the way to the next story. Arriving there says enough by itself. */
+  setWaypoint(p: { x: number; z: number } | null, led = false) { this.led = led; this.waypoint = p && Number.isFinite(p.x) && Number.isFinite(p.z) ? { x: p.x, z: p.z } : null; this.wayRoute.set(null); this.wayRoute.set(this.waypoint); this.slow = 0; this.changed.emit(); }
   sound(id: string) { try { this.g.audio.play(id, { bus: 'ui' }); } catch { /* sound is optional */ } }
   /** Only one question at a time; later ones wait their turn. */
   private choice(prompt: string, options: string[]): Promise<number> {
@@ -103,7 +106,7 @@ export class UiCore {
     ev.on('vehicleExit', e => { if (e.char === g.player.char) { this.lastVehicle = { name: e.vehicle.spec.name, x: e.vehicle.pos.x, z: e.vehicle.pos.z }; this.changed.emit(); } });
     ev.on('dodged', e => { if (e.vehicle === g.player.vehicle) this.jumpedAt = this.t; });
     ev.on('goodwill', e => { this.goodDelta = this.goodAge < 2.5 ? this.goodDelta + e.delta : e.delta; this.goodAge = 0; });
-    ev.on('flow', e => { if (e.vehicle === g.player.vehicle) this.run = { score: e.score, how: e.ended, age: 0 }; });
+    ev.on('flow', e => { if (e.vehicle === g.player.vehicle) this.run = { score: e.score, how: e.ended, age: 0, best: false }; });
     ev.on('photo', e => { this.usedAt = this.t; this.photo(e); });
     ev.on('chat', e => this.addChat(e.name, e.text, e.from === g.net.selfId));
     ev.on('playerJoin', () => this.changed.emit()); // net says so in a note
@@ -133,7 +136,7 @@ export class UiCore {
   private goal() { const p = this.g.player.pos; return this.g.missions.active ? this.blips.goal(p.x, p.z) : this.blips.routed(); }
   private routes() {
     const g = this.g, p = g.player.pos, mode = this.travelMode(), w = this.waypoint;
-    if (w && Math.hypot(w.x - p.x, w.z - p.z) < (g.player.vehicle ? 24 : 12)) { this.setWaypoint(null); this.notices.push('You have arrived', { icon: 'pin' }); this.sound('ui_waypoint'); }
+    if (w && Math.hypot(w.x - p.x, w.z - p.z) < (g.player.vehicle ? 24 : 12)) { if (!this.led) this.notices.push('You have arrived', { icon: 'pin' }); this.setWaypoint(null); this.sound('ui_waypoint'); }
     if (this.waypoint) this.wayRoute.update(p, mode, this.t);
     const b = this.goal(); this.jobRoute.set(b ? b.pos : null); if (b) this.jobRoute.update(p, mode, this.t);
   }
@@ -149,7 +152,7 @@ export class UiCore {
     const air = !!g.gadgets.glider?.flight, up = air || !!g.gadgets.balloon?.riding, w: HintWorld = { onFoot: !v && !up, gliding: air, asked: this.help.prompt?.key === 'F', tee: g.gadgets.golf?.hole?.state === 'ready' && g.gadgets.current === 'disc', vehicle: v ? { bike: /^(bicycle|ebike)$/.test(v.spec.cls) } : null, speed: Math.hypot(c.vel.x, c.vel.z), walked: this.walked, sprinting: !v && g.input.down('sprint') && step > .5, near: near && { name: near.spec.name, bike: bike(near.spec.cls) }, person: !!who, gadget: g.gadgets.current, gadgets: Object.keys(g.gadgets.owned).length, used: this.t - this.usedAt < 1,
       target: b ? Math.hypot(b.pos.x - p.x, b.pos.z - p.z) : null, delivering: !!job && (job.kind === 'delivery' || /deliver|drop off|bring/i.test(this.objective ?? '')), cargo: [...this.counters.map.keys()].some(isCargo), trouble: g.wanted.stars, jumped: this.t - this.jumpedAt < 4, goodwill: this.goodwill !== null,
       free: !job && g.wanted.stars === 0, done: L.reduce((n, m) => n + +m.done, 0), unread: this.messages.unread, phone: this.stack.has('phone'), map: this.stack.has('map'), cool: c.health, friends: g.net.active ? g.net.players.size - 1 : 0 };
-    this.hints.update(dt, w, g.state === 'playing' && this.hudOn && !this.letterbox && !this.stack.captured && !g.player.locked && !this.help.tip && !this.cards.current && !this.feeds.get('talk'));
+    this.hints.update(dt, w, g.state === 'playing' && this.hudOn && !this.letterbox && !this.stack.captured && !g.player.locked && !this.help.tip && !this.cards.current && !this.feeds.get('talk'), !this.subs.current);
   }
   /** A new story or favour is a text from the person who has it. One at a time, and never in the middle of a job. */
   private announce() {
@@ -174,7 +177,7 @@ export class UiCore {
     else if (w.state !== 'search') this.search = null;
     this.lastWanted = w.state;
   }
-  private room: { id: string; name: string } | null = null;
+  private led = false; room: { id: string; name: string } | null = null;
   private places() {
     const g = this.g, p = g.player.pos, inside = g.interiors.current;
     if (inside) { if (this.room?.id !== inside) this.room = { id: inside, name: clean(g.interiors.list?.().find(r => r.id === inside)?.name ?? '', 40) }; this.street = ''; this.zone = this.room.name; return; }

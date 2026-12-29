@@ -35,7 +35,8 @@ export class Touch {
     i.press(d.act!, 'touch', down);
   }
   private down = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse' && this.g.input.device !== 'touch') return; e.preventDefault(); this.g.input.device = 'touch'; this.pad.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'mouse' && this.g.input.device !== 'touch') return; e.preventDefault(); this.g.input.device = 'touch'; if (this.core.letterbox) { this.core.subs.skip(); return; } // a scene: a tap anywhere goes on
+    this.pad.setPointerCapture(e.pointerId);
     if (e.clientX < innerWidth * .44 && this.stickId < 0 && e.clientY > innerHeight * .22) { this.stickId = e.pointerId; const r = this.radius, m = r + 8; this.ox = Math.max(m, e.clientX); this.oy = Math.min(innerHeight - m, e.clientY); this.base.style.transform = `translate(${this.ox}px,${this.oy}px)`; this.base.classList.add('on'); this.steer(e); }
     else if (this.lookId < 0) { this.lookId = e.pointerId; this.lx = e.clientX; this.ly = e.clientY; const now = performance.now(); if (now - this.lastTap < 280 && this.g.player.vehicle) { this.g.input.press('lookBack', 'touch', true); } this.lastTap = now; }
   };
