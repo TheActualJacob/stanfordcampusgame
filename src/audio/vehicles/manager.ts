@@ -12,7 +12,7 @@ import { assignSlots, type Candidate } from './select';
 const SLOTS = { low: 6, medium: 8, high: 12, ultra: 12 } as const, RANGE = 170, SEND_EVERY = 2;
 /** [paved, rough] per surface */
 const GROUND: Record<Surface, [number, number]> = { asphalt: [1, 0], concrete: [1, .08], brick: [1, .55], grass: [0, .7], turf: [0, .4], dirt: [0, .75], sand: [0, .6], gravel: [0, 1], water: [0, .4], wood: [1, .35], metal: [1, .25] };
-const HORN: Record<string, string> = { compact: 'horn.compact', sedan: 'horn.sedan', sports: 'horn.sports', suv: 'horn.suv', pickup: 'horn.pickup', van: 'horn.van', truck: 'horn.truck', bus: 'horn.bus', cart: 'horn.cart', police: 'horn.police', fire: 'horn.fire', scooter: 'horn.scooter', motorcycle: 'horn.motorcycle' };
+const HORN: Record<string, string> = { compact: 'horn.compact', sedan: 'horn.sedan', sports: 'horn.sports', suv: 'horn.suv', pickup: 'horn.pickup', van: 'horn.van', truck: 'horn.truck', bus: 'horn.bus', cart: 'horn.cart', police: 'horn.cruiser', fire: 'horn.fire', scooter: 'horn.scooter', motorcycle: 'horn.motorcycle' };
 
 interface State { box: Gearbox; running: boolean; startAt: number; seed: number; horn: Handle | null; hornWas: boolean; siren: Handle | null; sirenId: string; wasFast: boolean; seen: number; paved: number; rough: number }
 interface SlotNodes { lp: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode; send: GainNode }
@@ -67,7 +67,7 @@ export class VehicleSounds {
   private signals(v: Vehicle, now: number) {
     const s = this.of(v), cls = v.spec.cls, horn = v.controls.horn && !v.wrecked;
     if (horn && !s.hornWas) { if (cls === 'bicycle' || cls === 'ebike') this.st.play('bike.bell', { pos: v.object }); else if (cls === 'skateboard') this.st.play('voice.hey', { pos: v.object }); else s.horn = this.st.play(HORN[cls] ?? 'horn.sedan', { pos: v.object }); } else if (!horn && s.horn) { s.horn.stop(.06); s.horn = null; } s.hornWas = horn;
-    const on = v.siren && !v.wrecked, want = !on ? '' : cls === 'fire' ? 'siren.fire' : cls === 'police' ? ((now + v.id * 3.7) % 15 < 5 ? 'siren.yelp' : 'siren.wail') : 'siren.hilo'; if (want !== s.sirenId) { s.siren?.stop(.12); s.siren = want ? this.st.play(want, { pos: v.object, rate: 1 + ((s.seed % 7) - 3) * .006 }) : null; s.sirenId = want; }
+    const on = v.siren && !v.wrecked && this.st.quiet < .5, want = !on ? '' : cls === 'fire' ? 'siren.fire' : cls === 'police' ? ((now + v.id * 3.7) % 24 < 5 ? 'siren.yelp' : 'siren.wail') : 'siren.hilo'; if (want !== s.sirenId) { s.siren?.stop(.12); s.siren = want ? this.st.play(want, { pos: v.object, rate: 1 + ((s.seed % 7) - 3) * .006 }) : null; s.sirenId = want; }
     if (s.horn || s.siren || horn) this.noisy.add(v); else this.noisy.delete(v);
   }
   /** Names of the vehicles currently holding a generator (debug, tests). */

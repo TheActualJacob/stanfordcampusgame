@@ -6,7 +6,7 @@ import { D, Score, type Plan, type Song, type Space } from '../song';
 import { DRUMS, PATCH, type SubPatch } from '../synth/patches';
 import { place, voice } from '../theory';
 
-const TITLES = ['Sunset at the Oval', 'Two Palms Over', 'Neon Bike Lane', 'Eighty-Five in a Twenty-Five', 'Arboretum After Dark', 'Chrome Bicycle', 'Last Shuttle Tonight', 'Permit Zone C', 'Golden Hour, Lot 8', 'Miles of Eucalyptus', 'Your Tail Light Is Out', 'Endless Roundabout', 'Laser Tag Summer', 'Convertible Weather'] as const;
+const TITLES = ['Sunset at the Oval', 'Two Palms Over', 'Neon Bike Lane', 'Twenty-Four in a Twenty-Five', 'Arboretum After Dark', 'Chrome Bicycle', 'Last Shuttle Tonight', 'Permit Zone C', 'Golden Hour, Lot 8', 'Miles of Eucalyptus', 'Your Tail Light Is Out', 'Endless Roundabout', 'Laser Tag Summer', 'Convertible Weather'] as const;
 const ARTISTS = ['Magenta Permit', 'Turbo Sandstone', 'Vector Grove', 'Night Arcade', 'The Late Fees', 'Cassette Horizon'] as const;
 const VERSE = ['0:min | 8:maj | 3:maj | 10:maj', '0:m7 | 0:m7 | 8:maj7 | 10:sus4', '0:min | 10:maj | 8:maj | 10:maj', '0:madd9 | 5:min | 8:maj | 7:min'] as const;
 const CHORUS = ['8:maj | 10:maj | 0:min | 3:maj', '3:maj | 10:maj | 0:min | 8:maj', '5:min | 8:maj | 3:maj | 10:maj', '8:maj7 | 10:maj | 7:m7 | 0:min'] as const;

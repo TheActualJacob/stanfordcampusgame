@@ -27,7 +27,7 @@ const DIESEL = C({ fire: even(6, 1, .07), idle: 620, redline: 2500, body: [[74, 
 
 const ENGINES: Record<VehicleClass, EngineProfile> = {
   compact: FOUR, sedan: { ...SIX, level: .95 }, suv: { ...SIX, body: [[92, 1.4, .7], [330, 1.3, .6], [850, 1.2, .3]], cut: [520, 3000] }, pickup: EIGHT, van: { ...FOUR, redline: 5200, body: [[98, 1.4, .7], [360, 1.3, .65], [900, 1.2, .3]], cut: [560, 2900] },
-  sports: C({ fire: V8, idle: 860, redline: 8200, body: [[125, 1.6, .7], [470, 1.4, .55], [1250, 1.6, .28]], pipe: [11, 13.5], reflect: .6, cut: [800, 5200], pulse: 1.7, hiss: .16, whine: .05, pops: 1, drive: 2 }),
+  sports: C({ fire: V8, idle: 860, redline: 8200, body: [[125, 1.6, .7], [470, 1.4, .55], [1250, 1.6, .28]], pipe: [11, 13.5], reflect: .6, cut: [800, 5200], pulse: 1.7, hiss: .16, whine: .05, pops: .4, drive: 2 }),
   police: { ...EIGHT, redline: 6200, cut: [640, 4200], pulse: 2.2 }, truck: DIESEL, bus: { ...DIESEL, knock: .38, cut: [460, 2100] }, fire: { ...DIESEL, knock: .6, turbo: .24, level: 1.1 },
   motorcycle: C({ fire: TWIN, idle: 950, redline: 8600, body: [[165, 1.3, .55], [620, 1.2, .7], [1500, 1.2, .4]], pipe: [7, 8.4], reflect: .55, cut: [900, 5600], pulse: 2, hiss: .14, whine: .05, pops: .4, rough: .12, drive: 1.9 }),
   cart: { kind: 'electric', base: 46, perMs: 34, partials: [[1, 1], [2, .55], [3, .4], [5, .22], [7.02, .16], [12.1, .09]], inverter: 0, buzz: .5, hum: .3, level: .8 },
