@@ -12,7 +12,7 @@ import type { Wanted } from './wanted';
 
 export type UnitKind = 'bike' | 'cart' | 'cruiser' | 'roadblock';
 /** Where everybody is heading right now. */
-export interface Quarry { x: number; y: number; z: number; vx: number; vz: number; speed: number; /** heading of their vehicle, or of travel */ h: number; vehicle: Vehicle | null; /** officers know exactly where */ live: boolean }
+export interface Quarry { x: number; y: number; z: number; vx: number; vz: number; speed: number; /** heading of their vehicle, or of travel */ h: number; vehicle: Vehicle | null; /** officers know exactly where */ live: boolean; /** on the way there in a hurry, not cruising around */ urgent?: boolean }
 
 export class Officer {
   readonly walker: Walker;
@@ -79,7 +79,7 @@ export class Unit {
     if (direct) this.chase(q, d, top, dt);
     else {
       if (this.mode === 'direct') { this.mode = 'route'; this.nextRoute = 0; }
-      this.driver.style.cap = q.live ? top : Math.min(top, 15);
+      this.driver.style.cap = q.live || q.urgent ? top : Math.min(top, 15);
       const moved = Math.hypot(this.goal.x - q.x, this.goal.z - q.z);
       if (ctx.now > this.nextRoute && (moved > 18 || this.driver.lost || this.driver.arrived || this.driver.path.n < 2)) this.reroute(q);
       if (this.driver.path.n > 1) this.driver.think(dt);

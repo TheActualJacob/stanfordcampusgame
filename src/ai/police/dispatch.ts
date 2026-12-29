@@ -88,12 +88,19 @@ export class Dispatch implements Force {
     q.vehicle = null; q.vx = q.vz = q.speed = 0;
     q.x = wanted.known.x; q.y = wanted.known.y; q.z = wanted.known.z;
   }
-  /** Where one unit goes while the player is out of sight: first to the last known position, then fanning out from it. */
+  /** Where they expect the player by now: a car last seen speeding south is further south. */
+  private guess() {
+    const { wanted } = this, { known: k, knownVel: w } = wanted, t = Math.hypot(w.x, w.z) > 5 ? Math.min(wanted.unseenFor, 14) * 0.85 : 0;
+    return { x: k.x + w.x * t, z: k.z + w.z * t };
+  }
+  /** Where one unit goes while the player is out of sight: straight to where they should be by now, then fanning out from there. */
   private beat(u: Unit): Quarry {
     const { ctx, wanted } = this, s = u.sweep;
-    if (this.responding || ctx.now > u.sweepUntil) {
-      const r = this.responding ? 0 : 14 + wanted.evade * 90, a = u.slot * 2.4 + ctx.rnd() * 1.6, k = wanted.knownVel, lead = this.responding ? 0 : 2 + wanted.evade * 5;
-      s.x = wanted.known.x + k.x * lead * 0.5 + Math.cos(a) * r; s.z = wanted.known.z + k.z * lead * 0.5 + Math.sin(a) * r; s.y = ctx.g.map.height(s.x, s.z);
+    s.urgent = this.responding;
+    if (this.responding) { const p = this.guess(); s.x = p.x; s.z = p.z; s.y = ctx.g.map.height(s.x, s.z); u.sweepUntil = 0; return s; }
+    if (ctx.now > u.sweepUntil) {
+      const r = 14 + wanted.evade * 90, a = u.slot * 2.4 + ctx.rnd() * 1.6, p = this.guess();
+      s.x = p.x + Math.cos(a) * r; s.z = p.z + Math.sin(a) * r; s.y = ctx.g.map.height(s.x, s.z);
       u.sweepUntil = ctx.now + ctx.jitter(8, 12);
     }
     return s;
@@ -101,7 +108,7 @@ export class Dispatch implements Force {
 
   /** Until somebody has looked at the last known position the search has not really begun, so the player gains little by standing still. */
   private arrive() {
-    const { wanted } = this, k = wanted.known;
+    const { wanted } = this, p = this.guess(), k = { x: p.x, y: this.ctx.g.map.height(p.x, p.z), z: p.z };
     if (wanted.state === 'pursuit') this.responding = true; // seen again: that spot comes first once they lose sight
     else if (this.responding) for (const o of this.officers.values()) {
       const c = o.c.pos, d = Math.hypot(c.x - k.x, c.z - k.z);
