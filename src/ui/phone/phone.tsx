@@ -1,0 +1,29 @@
+import type { ComponentType } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { clock } from '../logic/format';
+import type { Screens } from '../menus/screens';
+import { useEnv, useSignal, useTick } from '../menus/host';
+import { Icon } from '../menus/kit';
+import { Contacts, Deliveries, External, Garage, Jobs, MessagesApp, Radio, Stats } from './apps';
+
+interface Built { id: string; name: string; icon: string; tint: string; view?: ComponentType; go?: 'photo' | 'multiplayer' | 'settings' | 'map' }
+const APPS: Built[] = [
+  { id: 'contacts', name: 'Contacts', icon: 'person', tint: '#8c1515', view: Contacts }, { id: 'messages', name: 'Messages', icon: 'chat', tint: '#175e54', view: MessagesApp }, { id: 'jobs', name: 'Jobs', icon: 'star', tint: '#a8721c', view: Jobs },
+  { id: 'deliveries', name: 'Deliveries', icon: 'box', tint: '#5d6b2c', view: Deliveries }, { id: 'map', name: 'Map', icon: 'map', tint: '#2f5a6b', go: 'map' }, { id: 'camera', name: 'Camera', icon: 'camera', tint: '#4b4038', go: 'photo' },
+  { id: 'radio', name: 'Radio', icon: 'radio', tint: '#b5523b', view: Radio }, { id: 'garage', name: 'Garage', icon: 'garage', tint: '#5e4a7a', view: Garage }, { id: 'multiplayer', name: 'Friends', icon: 'people', tint: '#2b6b78', go: 'multiplayer' },
+  { id: 'stats', name: 'Stats', icon: 'stats', tint: '#7a5a2e', view: Stats }, { id: 'settings', name: 'Settings', icon: 'gear', tint: '#4b4038', go: 'settings' },
+];
+export interface PhoneNav { back(): boolean }
+
+export function Phone({ s, start, nav }: { s: Screens; start?: string; nav: PhoneNav }) {
+  const { g, core, host, close } = useEnv(), [app, setApp] = useState<string | null>(start ?? null), body = useRef<HTMLDivElement>(null), last = useRef<string | null>(null); useTick(1000); useSignal(core.changed); useSignal(core.messages.changed);
+  nav.back = () => { if (!app || app === start) return false; setApp(null); return true; };
+  useEffect(() => { const el = body.current!; if (app) { last.current = app; host.nav.first(el); if (!el.contains(document.activeElement)) (el.closest('.phone')!.querySelector('.bar button') as HTMLElement | null)?.focus(); } else ((last.current && el.querySelector<HTMLElement>(`[data-app="${CSS.escape(last.current)}"]`)) || el.querySelector<HTMLElement>('button'))?.focus(); }, [app]);
+  const extra = [...core.apps.values()], built = APPS.filter(a => !core.apps.has(a.id)), home = [...built.map(a => ({ id: a.id, name: a.name, icon: a.icon, tint: a.tint })), ...extra.map(a => ({ id: a.id, name: a.name, icon: a.icon, tint: APPS.find(b => b.id === a.id)?.tint ?? '#6b4a3a' }))];
+  const open = (id: string) => { core.sound('ui_ok'); const b = built.find(q => q.id === id); if (b?.go) { if (b.go === 'photo') { close(); s.open('photo'); } else if (b.go === 'map') { close(); s.open('map'); } else s.open(b.go); return; } setApp(id); };
+  const cur = home.find(a => a.id === app), ext = app ? core.apps.get(app) : undefined, View = built.find(a => a.id === app)?.view, unread = core.messages.unread;
+  return <div class="phone"><div class="screen"><div class="status"><span class="num">{clock(g.env.tod)}</span><span>{core.zone}</span></div>
+    {cur && <div class="bar"><button type="button" aria-label="Home" onClick={() => setApp(null)}><Icon n="left" /></button><h2>{cur.name}</h2></div>}
+    <div class="view" ref={body}>{ext ? <External key={ext.id} app={ext} /> : View ? <View key={app!} /> : <div class="home"><h1>{g.settings.name ? `Hello, ${g.settings.name}` : 'Hello'}</h1><div class="grid">{home.map(a => <button type="button" class="app" key={a.id} data-app={a.id} onClick={() => open(a.id)}><i style={{ background: a.tint }}><Icon n={a.icon} />{a.id === 'messages' && unread > 0 && <b class="badge num">{unread}</b>}</i><span>{a.name}</span></button>)}</div></div>}</div>
+    <button type="button" class="homebar" aria-label="Put the phone away" onClick={() => (app ? setApp(null) : close())}><i /></button></div></div>;
+}

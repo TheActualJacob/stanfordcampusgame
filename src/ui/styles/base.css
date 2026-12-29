@@ -1,0 +1,28 @@
+/* Units: --s menu layout, --h HUD layout, --t text, --k touch controls. All are 1px scaled for the screen and the player's settings. */
+.fr-ui{--s:1px;--h:1px;--t:1px;--k:1px;--warn:#e8505f;--rule:rgb(247 241 227/.14);--glass:rgb(27 20 16/.8);--solid:#211a15;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;color:var(--cream);font:400 calc(var(--t)*16)/1.4 var(--sans);font-synthesis:none;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;text-size-adjust:100%}
+.fr-ui *,.fr-ui *::before,.fr-ui *::after{box-sizing:border-box}
+.fr-ui h1,.fr-ui h2,.fr-ui h3,.fr-ui p,.fr-ui ul,.fr-ui ol,.fr-ui dl,.fr-ui dd{margin:0;padding:0;list-style:none}
+.fr-ui h1,.fr-ui h2{font-family:var(--serif);font-weight:650;letter-spacing:-.012em;line-height:1.08;text-wrap:balance}
+.fr-ui button,.fr-ui input{font:inherit;color:inherit;letter-spacing:inherit}
+.fr-ui button{cursor:pointer;touch-action:manipulation}
+.fr-ui small{font-size:calc(var(--t)*13.5)}
+.fr-ui .num{font-variant-numeric:tabular-nums lining-nums}
+.fr-ui .muted{color:rgb(247 241 227/.68)}
+.fr-ui a{color:var(--gold);text-underline-offset:.2em}
+.fr-ui [hidden]{display:none!important}
+.ic{width:1.25em;height:1.25em;flex:none;display:block}.ic-s path{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ic-f path{fill:currentColor;fill-rule:evenodd}
+.cap{display:inline-grid;place-items:center;min-width:1.55em;height:1.55em;padding:0 .4em;margin:0 .18em 0 0;border-radius:.28em;background:var(--cream);color:var(--ink);font:700 .86em/1 var(--sans);white-space:nowrap;box-shadow:0 .12em 0 rgb(0 0 0/.35);vertical-align:.02em}
+.panel{background:var(--glass);border:1px solid var(--rule);border-radius:calc(var(--s)*6);backdrop-filter:blur(10px)}
+.layers{position:absolute;inset:0}
+.layer{position:absolute;inset:0;pointer-events:auto;outline:none;touch-action:none}
+/* Focus is drawn for keys and gamepad only. */
+.fr-ui :focus{outline:none}
+.fr-ui.keys :focus:not(.layer):not(canvas){outline:calc(var(--s)*2.5) solid var(--gold);outline-offset:calc(var(--s)*2)}
+.fr-ui.keys canvas:focus{box-shadow:none}
+.fade{position:absolute;inset:0;background:#0d0a08;opacity:0;pointer-events:none}.fade.on{pointer-events:auto}
+.bars i{position:absolute;left:0;right:0;height:11.5%;background:#0d0a08;transform:scaleY(0);transition:transform .55s cubic-bezier(.3,0,.1,1)}.bars i:first-child{top:0;transform-origin:top}.bars i:last-child{bottom:0;transform-origin:bottom}.bars.on i{transform:none}
+.fps{position:absolute;top:calc(4px + var(--st));left:50%;transform:translateX(-50%);font-size:12px;color:var(--gold);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+.lockhint{position:absolute;left:50%;top:58%;transform:translate(-50%,0);padding:.4em .9em;border-radius:99px;background:var(--glass);opacity:0;transition:opacity .3s;font-size:calc(var(--t)*15)}.lockhint.on{opacity:1}
+.calm *,.calm *::before,.calm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+.calm .fade{transition-duration:inherit!important}
