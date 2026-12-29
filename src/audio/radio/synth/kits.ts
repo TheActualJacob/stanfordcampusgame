@@ -1,0 +1,39 @@
+/** Drum kits, pre-rendered from recipes. One buffer per drum, played back by the deck at different velocities. */
+import { Sketch, glide, points } from '../../sfx/kit';
+import { D } from '../song';
+
+interface KickSpec { f0: number; f1: number; sweep: number; decay: number; click: number; drive: number }
+interface SnareSpec { tone: number; toneD: number; noise: number; noiseD: number; bright: number; snap: number; gate?: number }
+interface HatSpec { base: number; decay: number; open: number; hp: number; soft: number }
+export interface KitSpec { kick: KickSpec; snare: SnareSpec; hat: HatSpec; clap: { decay: number; bright: number }; tom: { f: number; decay: number; tone: number }; cymbal: { decay: number; bright: number }; room: number; /** final softening low-pass, Hz */ lp?: number; crush?: number }
+
+export const KITS: Record<string, KitSpec> = {
+  neon: { kick: { f0: 210, f1: 48, sweep: .032, decay: .34, click: .5, drive: 1.6 }, snare: { tone: 186, toneD: .13, noise: .9, noiseD: .3, bright: 5200, snap: .5, gate: .27 }, hat: { base: 330, decay: .055, open: .32, hp: 7000, soft: 0 }, clap: { decay: .22, bright: 1500 }, tom: { f: 88, decay: .42, tone: 1 }, cymbal: { decay: 1.9, bright: 5200 }, room: .3 },
+  dusty: { kick: { f0: 130, f1: 52, sweep: .028, decay: .22, click: .22, drive: 1.9 }, snare: { tone: 205, toneD: .1, noise: .74, noiseD: .15, bright: 3300, snap: .5 }, hat: { base: 290, decay: .04, open: .2, hp: 5600, soft: .5 }, clap: { decay: .14, bright: 1200 }, tom: { f: 96, decay: .22, tone: .8 }, cymbal: { decay: 1.2, bright: 3600 }, room: .22, lp: 8600, crush: 11 },
+  mirror: { kick: { f0: 165, f1: 54, sweep: .022, decay: .2, click: .5, drive: 1.3 }, snare: { tone: 218, toneD: .1, noise: .72, noiseD: .16, bright: 4600, snap: .6 }, hat: { base: 360, decay: .042, open: .19, hp: 7400, soft: .1 }, clap: { decay: .17, bright: 1700 }, tom: { f: 104, decay: .26, tone: .9 }, cymbal: { decay: 1.6, bright: 5600 }, room: .14 },
+  orbit: { kick: { f0: 230, f1: 54, sweep: .018, decay: .19, click: .8, drive: 2.2 }, snare: { tone: 208, toneD: .12, noise: .85, noiseD: .17, bright: 4300, snap: .9 }, hat: { base: 380, decay: .034, open: .22, hp: 7800, soft: .1 }, clap: { decay: .16, bright: 1800 }, tom: { f: 98, decay: .24, tone: .8 }, cymbal: { decay: 2, bright: 5600 }, room: .24 },
+  boardwalk: { kick: { f0: 120, f1: 62, sweep: .02, decay: .19, click: .35, drive: .9 }, snare: { tone: 232, toneD: .12, noise: .66, noiseD: .19, bright: 3700, snap: .7 }, hat: { base: 345, decay: .05, open: .28, hp: 6400, soft: .15 }, clap: { decay: .16, bright: 1500 }, tom: { f: 108, decay: .36, tone: 1.1 }, cymbal: { decay: 2.2, bright: 4400 }, room: .4 },
+};
+
+/** Six inharmonic squares, the classic metallic source, plus noise. */
+function metal(s: Sketch, t: number, base: number, level: number, t60: number, hp: number) { const tmp = new Sketch(s.sr, Math.min(s.seconds - t, t60 * 1.3), 'm' + base + t60); for (const r of [1, 1.342, 1.2312, 1.6532, 1.9523, 2.1523]) tmp.tone(0, base * r * 1.9, .16, t60, { wave: 'square' }); tmp.noise(0, t60 * 1.2, .35, { type: 'hp', f: hp, t60 }); tmp.hp(hp).hp(hp * .8); const o = Math.floor(t * s.sr); for (let i = 0; i < tmp.out.length && i + o < s.out.length; i++) s.out[i + o] += tmp.out[i] * level; }
+const cymbal = (sr: number, k: KitSpec, d: number, wash: number, ping: number) => { const s = new Sketch(sr, d * 1.1, 'cym' + d + ping); s.body(0, 46, 900, 14000, .9 * wash, d, { slope: -.1, damp: .25 }); s.noise(0, d, .5 * wash, { type: 'hp', f: k.cymbal.bright, t60: d * .7, attack: .002 }); if (ping) { s.modes(0, [{ f: 3150, a: .5 * ping, d: .5 }, { f: 4870, a: .4 * ping, d: .4 }, { f: 6620, a: .3 * ping, d: .3 }]); s.noise(0, .01, .5 * ping, { type: 'hp', f: 5000, t60: .006 }); } return s.hp(420); };
+
+/** Buffers indexed by D. */
+export function renderKit(name: string, sr: number): Float32Array[] {
+  const k = KITS[name] ?? KITS.neon, out: Float32Array[] = new Array(D.COUNT), fin = (s: Sketch, peak: number, wet = 1) => { if (k.room && wet) s.room(k.room * wet, .32 + k.room * .5); if (k.crush) { const q = Math.pow(2, k.crush - 1); let h = 0; s.each((x, _t, i) => (i % 2 ? h : (h = Math.round(x * q) / q))); } if (k.lp) s.lp(k.lp); return s.done(peak, .02); };
+  { const c = k.kick, s = new Sketch(sr, c.decay * 1.7 + .05, name + 'kick'); s.tone(0, glide(c.f0, c.f1, c.sweep), 1, c.decay * 1.7, { attack: .0008 }); s.tone(0, glide(c.f0 * 3.2, c.f1 * 2, .006), c.click * .5, .03); s.noise(0, .012, c.click * .7, { f: 3400, q: .7, t60: .008 }); s.drive(c.drive); out[D.Kick] = fin(s, .95, .25); }
+  const snare = (v: number, ghost: boolean) => { const c = k.snare, g = c.gate, d = (ghost ? .5 : 1) * c.noiseD, s = new Sketch(sr, (g ?? d) * 1.5 + .12, name + 'sn' + v); s.tone(0, glide(c.tone * 1.55, c.tone, .012), ghost ? .35 : .7, c.toneD * 1.6); s.tone(0, glide(c.tone * 2.4, c.tone * 1.73, .01), ghost ? .15 : .32, c.toneD); s.noise(0, d * 1.5, c.noise * (ghost ? .45 : 1), { f: c.bright, q: .45, t60: d * 1.5 }); s.noise(0, d * 1.2, c.noise * .5, { type: 'hp', f: 2500, t60: d }); s.noise(0, .014, ghost ? .1 : c.snap, { type: 'hp', f: 1800, t60: .01 }); if (g && !ghost) { s.room(1.1, .9, 1.3); s.each((x, t) => x * (t < g ? 1 : Math.exp(-(t - g) * 70))); } s.drive(1.25); return fin(s, ghost ? .5 : .92, g ? 0 : 1); };
+  out[D.Snare] = snare(0, false); out[D.Ghost] = snare(1, true);
+  { const s = new Sketch(sr, k.clap.decay * 2 + .08, name + 'clap'); for (const [t, a] of [[0, .7], [.011, .8], [.023, 1]] as const) s.noise(t, .02, a, { f: k.clap.bright, q: 1.1, t60: .012 }); s.noise(.032, k.clap.decay * 1.6, .85, { f: k.clap.bright * 1.1, q: .9, t60: k.clap.decay * 1.4 }); s.noise(.032, k.clap.decay, .25, { type: 'hp', f: 4500, t60: k.clap.decay * .7 }); out[D.Clap] = fin(s, .85); }
+  { const h = k.hat, s = new Sketch(sr, h.decay * 1.8 + .02, name + 'hh'); metal(s, 0, h.base, 1, h.decay * 1.5, h.hp); if (h.soft) s.lp(9000 - 3000 * h.soft); out[D.Hat] = fin(s, .6, 0); const o = new Sketch(sr, h.open * 1.6, name + 'oh'); metal(o, 0, h.base, 1, h.open * 1.4, h.hp * .9); if (h.soft) o.lp(9000 - 3000 * h.soft); out[D.OpenHat] = fin(o, .6, 0); }
+  out[D.Ride] = fin(cymbal(sr, k, k.cymbal.decay * .8, .35, 1), .55, 0); out[D.Crash] = fin(cymbal(sr, k, k.cymbal.decay, 1, 0), .8, 0);
+  [[D.TomLo, 1], [D.TomMid, 1.38], [D.TomHi, 1.85]].forEach(([i, r]) => { const c = k.tom, s = new Sketch(sr, c.decay * 1.7, name + 'tom' + r); s.tone(0, glide(c.f * r * 1.6, c.f * r, .035), c.tone, c.decay * 1.5); s.tone(0, c.f * r * 1.52, .2, c.decay * .6); s.noise(0, .05, .3, { type: 'lp', f: 2600, t60: .04 }); out[i] = fin(s, .88); });
+  { const s = new Sketch(sr, .14, name + 'rim'); s.modes(0, [{ f: 1720, a: .8, d: .035 }, { f: 480, a: .6, d: .05 }, { f: 2900, a: .3, d: .02 }], 1, { jitter: 0 }); s.noise(0, .006, .5, { type: 'hp', f: 2000, t60: .005 }); out[D.Rim] = fin(s, .7); }
+  { const s = new Sketch(sr, .1, name + 'shk'); s.noise(0, .09, 1, { type: 'hp', f: 5200, env: points([0, 0], [.028, 1], [.09, 0]) }); out[D.Shaker] = fin(s, .5, 0); }
+  { const s = new Sketch(sr, .26, name + 'tmb'); for (const t of [0, .012]) s.body(t, 9, 5200, 12500, .6, .12, { slope: 0, damp: .2 }); s.noise(0, .12, .4, { type: 'hp', f: 7000, t60: .1 }); out[D.Tamb] = fin(s, .55, .5); }
+  [[D.Conga, 196], [D.CongaHi, 294]].forEach(([i, f]) => { const s = new Sketch(sr, .32, name + 'cng' + f); s.tone(0, glide(f * 1.18, f, .015), .9, .26); s.tone(0, f * 2.32, .2, .09); s.noise(0, .012, .4, { f: 2200, q: .8, t60: .01 }); out[i] = fin(s, .8); });
+  { const s = new Sketch(sr, .34, name + 'cow'); s.tone(0, 562, .5, .24, { wave: 'square' }); s.tone(0, 845, .4, .24, { wave: 'square' }); s.hp(500).lp(4200); out[D.Cowbell] = fin(s, .6, .5); }
+  { const s = new Sketch(sr, .22, name + 'brush'); s.noise(0, .2, .8, { f: 3200, q: .5, env: points([0, 0], [.01, 1], [.05, .5], [.2, 0]) }); out[D.Brush] = fin(s, .5, .5); }
+  return out;
+}

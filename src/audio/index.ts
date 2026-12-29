@@ -1,4 +1,6 @@
+/** Audio system: mixer, synthesised effects, vehicles, ambience and radio. Silent and harmless where WebAudio is missing. */
 import type { SystemFactory } from '../core/types';
-/** PLACEHOLDER: replaced by the owning system. */
-const factory: SystemFactory = () => ({ id: 'audio' });
+import { AudioSystem } from './system';
+
+const factory: SystemFactory = g => new AudioSystem(g);
 export default factory;

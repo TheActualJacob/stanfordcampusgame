@@ -1,0 +1,60 @@
+/** Office Hours: baroque chamber music. Functional harmony, sequences, continuo, two violins that listen to each other. */
+import { rng, type Rng } from '../../../core/rng';
+import { absolute, barsFor, layout, makePlan, spansOf, walk, type Composer, type Part } from '../arrange';
+import { harmonise, inventMotif, invert, ornament, singMotifs, vary, type Harmony, type Motif } from '../melody';
+import { Score, type Note, type Plan, type Section, type Song, type Space } from '../song';
+import { PATCH } from '../synth/patches';
+import { chordScale, mod12, place, snap, stepScale, voice, type Mode } from '../theory';
+
+const TITLES = ['Concerto for Unread Email', 'Suite in Room 204', 'Sonata, Please See Me', 'Partita for Tenured Harpsichord', 'Prelude and Faculty Meeting', 'Gigue for the Copier Queue', 'Air on a Broken Projector', 'Minuet of the Waitlist', 'Allegro ma non Funded', 'Fugue State', 'Divertimento With Slides', 'Variations on a Regrade'] as const;
+const ARTISTS = ['The Emeritus Consort', 'Collegium Sandstone', 'The Tenure Players', 'Camerata Room 204'] as const;
+/** Allegro and gigue use a sixteenth or triplet grid; the air is slow; the minuet is in three. */
+type Dance = 'allegro' | 'gigue' | 'air' | 'minuet';
+const MAJ = { a: ['0:maj | 5:maj | 7:7 | 0:maj | 9:min | 2:min | 7:7 | 0:maj', '0:maj | 7:maj/11 | 9:min | 4:min/7 | 5:maj | 0:maj/4 | 2:m7 | 7:7', '0:maj | 0:maj | 5:maj/9 | 0:maj/7 | 2:min/5 | 7:7 | 0:maj | 7:7'], seq: ['0:maj | 5:maj | 11:dim | 4:min | 9:min | 2:min | 7:7 | 0:maj', '9:min | 2:7 | 7:maj | 0:maj | 5:maj | 11:dim | 4:7 | 9:min'], dom: ['7:maj | 2:7/6 | 7:maj | 0:maj/4 | 2:7 | 4:min | 9:7/1 | 2:7', '9:min | 4:7/8 | 9:min | 2:min/5 | 4:7 | 9:min | 2:7/6 | 7:7'] };
+const MIN = { a: ['0:min | 7:7/11 | 0:min | 5:min/8 | 7:7 | 0:min | 2:m7b5 | 7:7', '0:min | 5:min | 7:7 | 0:min | 8:maj | 5:min | 7:7 | 0:min'], seq: ['0:min | 5:min | 10:maj | 3:maj | 8:maj | 2:dim | 7:7 | 0:min', '0:min | 10:maj | 8:maj | 7:7 | 0:min | 5:min/8 | 7:sus4 | 7:7'], dom: ['3:maj | 10:7/2 | 3:maj | 8:maj/0 | 10:7 | 3:maj | 7:7/11 | 7:7', '5:min | 0:7/4 | 5:min | 10:7 | 3:maj | 8:maj | 7:sus4 | 7:7'] };
+const THEMES: Record<Dance, readonly string[]> = { allegro: ['x---x-x-x-x-x---x-x-x-x-x---x---', 'x-x-x-x-x---x---x-xxx-x-x---x---', 'x---xxx-x---xxx-x-x-x-x-x-------'], gigue: ['x-xx-xx-xx-xx-xx-xx-x---', 'x-xxxxx-xx-xx-xxxxx-x---', 'xxxx-xxxxx-xx-xx-xx-x---'], air: ['x-----x-x---x---x---x-x-x-------', 'x---------x-x-x-x-----x-x-------', 'x-------x---x-x-x-------x-x-x---'], minuet: ['x---x-x-x---x---x---....', 'x---x---x-x-x---x-x-x---', 'x-x-x-x-x---x-------x---'] };
+/** Right-hand figures as indices into a four-note voicing. */
+const FIGURES = [[0, 2, 1, 2, 3, 2, 1, 2], [0, 1, 2, 3, 2, 1, 2, 1], [3, 2, 1, 2, 0, 2, 1, 2], [0, 2, 3, 2, 1, 2, 3, 2], [0, 1, 2, 1, 3, 1, 2, 1]] as const;
+const SPACE: Space = { decay: 2.1, damp: .45, echo: 1, feedback: 0, lowDb: 0, highDb: .5 };
+
+const danceOf = (seed: number): Dance => (['allegro', 'air', 'gigue', 'minuet', 'allegro', 'gigue'] as const)[rng(seed ^ 0xda7ce).int(6)];
+const plan = (seed: number): Plan => { const d = danceOf(seed), slow = d === 'air'; return makePlan(seed, { titles: TITLES, artists: ARTISTS, keys: [48, 50, 53, 55, 57, 52, 46], mode: ['major', 'harmonic', 'major'], bpm: d === 'allegro' ? [88, 102] : d === 'gigue' ? [104, 118] : slow ? [58, 66] : [116, 132], beatsPerBar: d === 'minuet' ? 3 : 4, tail: 3.4, sections: (r, mode) => { const P = mode === 'major' ? MAJ : MIN, a = r.pick(P.a), q = r.pick(P.seq), m = r.pick(P.dom), S = (name: string, energy: number, prog: string, bars = 8): Section => ({ name, bars, energy, prog }); return slow ? [S('theme', .5, a), S('theme', .6, q), S('episode', .55, m), S('theme', .7, a), S('coda', .5, q)] : [S('theme', .8, a), S('theme', .6, a), S('episode', .5, q), S('theme', .8, m), S('episode', .45, q), S('solo', .5, m), S('theme', .75, a), S('episode', .6, q), S('theme', .9, a), ...(d === 'gigue' || d === 'minuet' ? [S('solo', .5, m), S('theme', .8, q), S('theme', .9, a)] : []), S('coda', .9, q)]; } }); };
+
+const consonant = (a: number, b: number) => mod12(a - b);
+/** Removes parallel fifths and octaves between a melody and the bass on consecutive beats by moving the melody to another chord tone. */
+export function mendParallels(mel: Note[], bass: Note[], h: Harmony): number {
+  const at = (ns: Note[], t: number) => { let k: Note | null = null; for (const n of ns) { if (n.t > t + 1e-6) break; if (n.t + n.d > t) k = n; } return k; }; let fixed = 0, pm: Note | null = null, pb: Note | null = null;
+  for (const m of mel) { const b = at(bass, m.t); if (!b) { pm = null; continue; } if (pm && pb && pm.p !== m.p && pb.p !== b.p) { const i0 = consonant(pm.p, pb.p), i1 = consonant(m.p, b.p); if (i0 === i1 && (i1 === 7 || i1 === 0) && Math.sign(m.p - pm.p) === Math.sign(b.p - pb.p)) { const q = ((m.t % h.beats) + h.beats) % h.beats; let c = h.spans[0].chord; for (const s of h.spans) if (s.at <= q + 1e-6) c = s.chord; const opts = [-5, -4, -3, 3, 4, 5].map(d => m.p + d).filter(p => c.pcs.includes(mod12(p)) && ![0, 7].includes(consonant(p, b.p))); if (opts.length) { m.p = opts.sort((x, y) => Math.abs(x - m.p) - Math.abs(y - m.p))[0]; fixed++; } } } pm = m; pb = b; } return fixed;
+}
+
+function compose(p: Plan): Song { return write(p, danceOf(p.seed), false); }
+function write(p: Plan, dance: Dance, isBed: boolean): Song {
+  const r = rng(p.seed ^ 0xbac), s = new Score(), key = p.key % 12, grid = dance === 'gigue' ? 1 / 3 : .25, bpb = p.beatsPerBar, theme = inventMotif(r, r.pick(THEMES[dance]), grid, .14), answer = vary(r, theme, .45), fig = r.pick(FIGURES), fig2 = r.pick(FIGURES.filter(f => f !== fig)); let prevV: number[] | null = null, bassAt = 43; const hum = () => (r() - .5) * .012;
+  for (const q of layout(p)) {
+    const { sec, t0 } = q, h = absolute(q), f = sec.energy, spans = spansOf(q), solo = sec.name === 'solo', ep = sec.name === 'episode', coda = sec.name === 'coda', bass: Note[] = [], put = (id: string, n: Note, v = 1) => s.add(id, n.t + hum(), n.d, n.p, n.v * v);
+    spans.forEach((c, i) => {
+      const nx = (spans[i + 1] ?? spans[0]).chord, v = voice(c.chord, 4, 57, 74, prevV); prevV = v; const final = coda && i >= spans.length - 1;
+      // continuo
+      if (final) { const root = place(c.chord.bass, 40, 36, 50); bass.push({ t: c.at, d: c.beats, p: root, v: .8 }); bassAt = root; } else if (dance === 'air') { const w = walk(r, c.chord, nx, key, p.mode, bassAt, 38, 55, 8); w.forEach((n, k) => bass.push({ t: c.at + k * (c.beats / 8), d: (c.beats / 8) * .8, p: n, v: .6 })); bassAt = w[w.length - 1]; } else if (dance === 'minuet') { const w = walk(r, c.chord, nx, key, p.mode, bassAt, 38, 55, 3); w.forEach((n, k) => bass.push({ t: c.at + k, d: .85, p: n, v: k ? .58 : .72 })); bassAt = w[2]; } else { const steps = dance === 'gigue' ? (solo ? 4 : 8) : solo ? 4 : 8, w = walk(r, c.chord, nx, key, p.mode, bassAt, 38, 55, steps), d = c.beats / steps; w.forEach((n, k) => bass.push({ t: dance === 'gigue' && steps === 8 ? c.at + (k >> 1) + (k % 2 ? 2 / 3 : 0) : c.at + k * d, d: (dance === 'gigue' && steps === 8 ? (k % 2 ? 1 / 3 : 2 / 3) : d) * .82, p: n, v: k % 2 ? .55 : .7 })); bassAt = w[w.length - 1]; }
+      // harpsichord: figures in solos and episodes, chords otherwise
+      const F = ep ? fig2 : fig; if (final) s.chord('harpsi', c.at, c.beats, [...v, v[0] + 12], .8, .06); else if ((solo || ep || isBed) && dance !== 'air') { const n = Math.round(c.beats / grid); for (let k = 0; k < n; k++) { const j = dance === 'gigue' ? [0, 1, 2, 3, 2, 1][k % 6] : F[k % 8]; s.add('harpsi', c.at + k * grid + hum(), grid * 1.4, v[j] + (solo ? 12 : 0) * +(k % 16 >= 8), .55 + (k % 4 === 0 ? .15 : 0)); } } else if (dance === 'air') s.chord('organ', c.at, c.beats * .97, v, .5); else { s.chord('harpsi', c.at, c.beats * .4, v, .55, .02); if (c.beats >= 3) s.chord('harpsi', c.at + (dance === 'minuet' ? 1 : 2), .8, v.slice(1), .45, .015); if (dance === 'minuet') s.chord('harpsi', c.at + 2, .8, v.slice(1), .42, .015); }
+      if (sec.name === 'theme' && f > .7 && !isBed) s.chord('strings', c.at, c.beats * .94, [v[0], v[1]], .4);
+    });
+    for (const n of bass) { put('cello', n, .6 + .5 * f); if (dance !== 'air') s.add('harpsiL', n.t, n.d, n.p, n.v * .6); } if (isBed) continue;
+    // violins
+    const opt = { around: 76, lo: 67, hi: 88, vel: .5 + .4 * f, hold: dance === 'air' ? .98 : .86 }, half = theme.beats, run = (ms: Motif[], o = opt, end: 'open' | 'closed' = 'closed') => singMotifs(ms, h, t0, { ...o, ending: end });
+    const n = Math.round((sec.bars * bpb) / half); let first: Note[];
+    if (sec.name === 'theme' || coda) { const seq = Array.from({ length: n }, (_, k) => (k === n - 1 ? vary(r, theme, .3) : k % 2 ? answer : theme)); first = run(seq); if (coda) { const last = first[first.length - 1], endT = t0 + sec.bars * bpb; first = first.filter(x => x.t < endT - bpb); first.push({ t: endT - bpb, d: bpb, p: snap(last.p, spans[spans.length - 1].chord.pcs.slice(0, 2)), v: last.v }); } const orn = dance === 'air' || q.nth > 1 ? ornament(r, first, .3, h) : first; mendParallels(orn, bass, h); for (const x of orn) put('violin1', x); for (const x of harmonise(first, h, -2, .78)) put('violin2', x); }
+    else if (ep) { first = run(Array.from({ length: n }, (_, k) => (k % 2 ? invert(theme) : theme)), opt, 'open'); mendParallels(first, bass, h); const lead = first.filter(x => Math.floor((x.t - t0) / half) % 2 === 0), reply = first.filter(x => Math.floor((x.t - t0) / half) % 2 === 1); for (const x of lead) put('violin1', x); for (const x of reply) put('violin2', { ...x, p: x.p > 79 ? x.p - 12 : x.p }); }
+    else { first = run(Array.from({ length: n }, (_, k) => (k % 2 ? vary(r, answer, .5) : answer)), { ...opt, around: 79, lo: 72, hi: 91, vel: .7 }, 'open'); mendParallels(first, bass, h); for (const x of trills(r, first, h)) put('recorder', x); }
+  }
+  if (!isBed) { const end = p.bars * bpb, third = p.mode === 'major' ? 4 : r.chance(.5) ? 4 : 3, c = [key + 48, key + 55, key + 60, key + 60 + third, key + 67]; s.chord('harpsi', end, 3, c, .8, .07); s.chord('strings', end, 3, [key + 60, key + 60 + third], .6); s.add('cello', end, 3, place(key, 40, 36, 48), .85); s.add('violin1', end, 3, place(key, 76, 70, 84), .8); s.add('violin2', end, 3, place(mod12(key + third), 72, 66, 80), .7); }
+  return { ...p, kit: 'boardwalk', rit: isBed ? undefined : 1.55, space: SPACE, trim: 0, tracks: s.tracks([
+    { id: 'violin1', patch: PATCH.violins, gain: .3, hp: 200, pan: -.32, reverb: .34 }, { id: 'violin2', patch: PATCH.violins, gain: .24, hp: 190, pan: .3, reverb: .34 }, { id: 'strings', patch: PATCH.violins, gain: .14, hp: 170, reverb: .4 }, { id: 'cello', patch: PATCH.cello, gain: .46, pan: .1, reverb: .22, hp: 50 },
+    { id: 'harpsi', patch: PATCH.harpsichord, gain: .42, hp: 160, pan: -.06, reverb: .24 }, { id: 'harpsiL', patch: PATCH.harpsichord, gain: .26, hp: 90, pan: -.06, reverb: .2 }, { id: 'recorder', patch: PATCH.recorder, gain: .32, hp: 300, reverb: .34, pan: .05 }, { id: 'organ', patch: PATCH.chamberOrgan, gain: .26, hp: 120, reverb: .34 }]) };
+}
+/** Long notes in solos end with a short trill from above. */
+function trills(r: Rng, ns: Note[], h: Harmony): Note[] { const o: Note[] = []; for (const n of ns) { if (n.d < .9 || r.chance(.5)) { o.push(n); continue; } const sc = chordScale(h.key, h.mode as Mode, { root: h.key, quality: '5', bass: h.key, pcs: [] }), up = stepScale(snap(n.p, sc), 1, sc), k = 4; for (let i = 0; i < k; i++) o.push({ t: n.t + i * .125, d: .12, p: i % 2 ? n.p : up, v: n.v * .85 }); o.push({ ...n, t: n.t + k * .125, d: n.d - k * .125 }); } return o; }
+export type { Part };
+function bed(seed: number, seconds: number): Song { const base = plan(seed), bpm = 92, bars = barsFor(seconds, bpm), major = base.mode === 'major'; return write({ ...base, title: 'Office Hours', artist: '', bpm, beatsPerBar: 4, sections: [{ name: 'episode', bars, energy: .4, prog: (major ? MAJ : MIN).seq[seed % 2] }], bars, tail: 1.8, seconds }, 'allegro', true); }
+export const office: Composer = { plan, compose, bed };
