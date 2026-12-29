@@ -3,7 +3,7 @@
  * the rider always balances, lean follows cornering, pitch follows the ground plus wheelies. After a crash the body becomes an ordinary tumbling box.
  */
 import { Contacts } from './wheels';
-import { Anchor, Rigid, GRAVITY } from './rigid';
+import { Anchor, Rigid, GRAVITY, landing } from './rigid';
 import { SURFACES, gripCurve, surfaceGrip } from './tyres';
 import type { Lod, VehicleImpl } from './vehicle';
 
@@ -36,12 +36,14 @@ export class CycleSim {
 
     // ── propulsion
     const skidding = d.hand && !board && !c.boost && abs > 1.2, push = this.pedalling(dt, abs, d.throttle, on > 0);
-    const force = v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push, d.over * mods.over);
+    // lowest gear, standing on the pedals or pushing with a foot: holds the slope at a crawl and fades out by 3.5 m/s
+    const uphill = on && ay > 0 && !d.reverse ? Math.min(ay, T.climb) * rig.mass * GRAVITY * d.throttle * hurt.power * clamp((3.5 - speed) / 2, 0, 1) : 0;
+    const force = uphill + v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push, d.over * mods.over);
     const nSub = lod > 1 ? 2 : 3, h = dt / nSub, m = rig.mass, k = (rig.kF + rig.kR) * .5, damp = (rig.cF + rig.cR) * .5, vyaw = -S.wy, A = this.anchor, pr = S.wx * -sh + S.wz * ch; let slip = 0; A.update(d.hold, S.px, S.pz, Math.hypot(S.vx, S.vz));
     for (let q = 0; q < nSub; q++) {
       S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz), drag = rig.drive.drag * hurt.drag * vv; S.Fx -= drag * S.vx; S.Fy -= drag * S.vy; S.Fz -= drag * S.vz;
       if (on) {
-        let n = 0; for (let i = 0; i < 2; i++) { const w = W[i]; if (!w.onGround) continue; const into = -(S.vx * w.nx + S.vy * w.ny + S.vz * w.nz) - pr * w.x * .5; if (q) w.comp = Math.max(0, w.comp + into * h); const stop = rig.sag + T.bump, f = clamp(k * w.comp + damp * clamp(into, -4, 4) + (w.comp > stop ? k * 4 * (w.comp - stop) : 0), 0, m * GRAVITY * (w.comp > stop ? 14 : 3.5)); w.load = f; n += f; }
+        let n = 0; const floor = rig.sag + T.bump + .04; for (let i = 0; i < 2; i++) { const w = W[i]; if (!w.onGround) continue; const into = -(S.vx * w.nx + S.vy * w.ny + S.vz * w.nz) - pr * w.x * .5; if (q) w.comp = Math.max(0, w.comp + into * h); const stop = rig.sag + T.bump, f = Math.max(clamp(k * w.comp + damp * clamp(into, -4, 4) + (w.comp > stop ? k * 4 * (w.comp - stop) : 0), 0, m * GRAVITY * (w.comp > stop ? 14 : 3.5)), landing(m / on, into, floor - w.comp, h)); w.load = f; n += f; }
         S.Fx += nx * n; S.Fy += ny * n; S.Fz += nz * n;
         const px = S.vx - A.vx, py = S.vy - GRAVITY * h, pz = S.vz - A.vz, sp = px * ax + py * ay + pz * az, side = px * bx + py * by + pz * bz, cap = mu * n, stop = Math.abs(sp) * m * .8 / h;
         const fb = d.brake * T.brake * mods.brake * m * GRAVITY + (res + (d.throttle < .05 ? (board ? .006 : .012) : 0)) * n + (skidding ? .45 * cap : 0) + (d.hold ? cap * .8 : 0); let fl = force - Math.sign(sp) * Math.min(fb, stop + (force * sp > 0 ? Math.abs(force) : 0)); fl = clamp(fl, -cap, cap);

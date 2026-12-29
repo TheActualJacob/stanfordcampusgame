@@ -28,7 +28,10 @@ export class Contacts {
       const k = dx * w.nx + dy * w.ny + dz * w.nz; if (k < -.2) { const t = ((w.px - ox) * w.nx + (w.py - oy) * w.ny + (w.pz - oz) * w.nz) / k; if (t >= 0 && t <= max) { w.d = t; return; } if (t > max) { w.has = false; return; } }
     }
     const r = this.ray; r.origin.x = ox; r.origin.y = oy; r.origin.z = oz; r.dir.x = dx; r.dir.y = dy; r.dir.z = dz;
-    const h = this.g.physics.world.castRayAndGetNormal(r, max, true, NO_SENSORS, HIT); if (!h || h.normal.y < .15) { w.has = false; return; }
+    const W = this.g.physics.world; let h = W.castRayAndGetNormal(r, max, true, NO_SENSORS, HIT);
+    // Rapier's heightfield has hairline gaps along its grid lines, so a miss counts only if a ray a few millimetres away misses too
+    if (!h) { r.origin.x = ox += .0037; r.origin.z = oz += .0023; h = W.castRayAndGetNormal(r, max, true, NO_SENSORS, HIT); }
+    if (!h || h.normal.y < .15) { w.has = false; return; }
     const t = h.timeOfImpact, n = h.normal; w.has = true; w.d = t; w.nx = n.x; w.ny = n.y; w.nz = n.z; w.px = ox + dx * t; w.py = oy + dy * t; w.pz = oz + dz * t;
     if ((this.tick + phase) % (4 * every) === 0) { const tag = this.g.physics.tagOf(h.collider); w.surface = !tag || tag.kind === 'ground' ? this.g.ground.surfaceAt(w.px, w.pz) : (tag.surface as Surface) ?? 'concrete'; }
   }

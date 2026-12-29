@@ -31,14 +31,14 @@ export interface Pedals { throttle: number; brake: number; hand: boolean; revers
 export interface Shared { g: Game; contacts: Contacts; onRemoved(v: VehicleImpl): void }
 
 export class VehicleImpl implements Vehicle {
-  readonly rig: Rig; readonly model: VehicleModel; readonly object: THREE.Object3D; readonly body: RAPIER.RigidBody; readonly collider: RAPIER.Collider; readonly tag: Tag;
+  readonly rig: Rig; readonly model: VehicleModel; readonly object: THREE.Object3D; readonly body: RAPIER.RigidBody; readonly collider: RAPIER.Collider; /** solid only while `fallen` */ readonly lying: RAPIER.Collider | null; readonly tag: Tag; private down = false;
   readonly pos = new THREE.Vector3(); readonly quat = new THREE.Quaternion(); readonly vel = new THREE.Vector3(); private prevPos = new THREE.Vector3(); private prevQuat = new THREE.Quaternion();
   heading = 0; speed = 0; sideSpeed = 0; upY = 1; grounded = true; slip = 0; throttle = 0; braking = false;
   controls: VehicleControls = { throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, boost: false }; occupants: (Character | null)[];
   health = 1; wrecked = false; siren = false; headlights: 'auto' | 'on' | 'off' = 'auto'; locked: boolean; upgraded: Record<string, number> = {}; remote = false; data: Record<string, any> = {};
   // extras (contract.ts)
   readonly parts; readonly lights: VehicleLights = { head: false, brake: false, reverse: false, left: false, right: false, siren: 0 }; readonly wheels: Wheel[]; readonly wheelbase: number;
-  indicator: Indicator = 'auto'; fallen = false; lean = 0; steerAngle = 0; steerLimit = .6; boostCharge = 1; stride = 0; removed = false; alarm = 0;
+  indicator: Indicator = 'auto'; lean = 0; steerAngle = 0; steerLimit = .6; boostCharge = 1; stride = 0; removed = false; alarm = 0;
   // simulation state shared with the modules around it
   readonly mods: Mods = { power: 1, over: 1, brake: 1, grip: 1, armour: 1 }; readonly handicap: Handicap = { power: 1, brake: 1, drag: 1, pull: 0 }; readonly expected = { x: 0, y: 0, z: 0 }; readonly crash = new THREE.Vector3(); readonly preCrash = new THREE.Vector3(); readonly touch: Touch = { other: undefined, handle: -1, force: 0 };
   drive: Drivetrain; damages: Damage; score: Score; asleep = false; misfire = 0; immune = 0; crashPaid = 0; sinceHit = 9; lastImpact = -9; lastHitBy: unknown; focusDist = 0; /** seconds since the rider left and nobody else took the controls; 0 = not abandoned */ abandoned = 0; private hadDriver = false; readonly isTwo: boolean;
@@ -47,7 +47,7 @@ export class VehicleImpl implements Vehicle {
 
   constructor(private s: Shared, readonly id: number, readonly spec: VehicleSpec, public netId: string, public color: number, public role: VehicleRole, locked: boolean, at: THREE.Vector3, rot: THREE.Quaternion, heading: number) {
     const g = (this.g = s.g), rig = (this.rig = RIGS[spec.id]), T = rig.tune; this.isTwo = T.kind !== 'car'; this.locked = locked; this.occupants = spec.seats.map(() => null); this.heading = heading;
-    const { body, col } = makeBody(g, spec, rig, at, rot); this.body = body; this.collider = col; this.tag = { kind: 'vehicle', ref: this, name: spec.id }; g.physics.tag(col, this.tag);
+    const { body, col, lying } = makeBody(g, spec, rig, at, rot); this.body = body; this.collider = col; this.lying = lying; this.tag = { kind: 'vehicle', ref: this, name: spec.id }; g.physics.tag(col, this.tag); if (lying) g.physics.tag(lying, this.tag);
     this.wheels = this.isTwo ? T.axle.map((x, i) => new Wheel(x, 0, T.radius, i === 0, `v${id}w${i}`)) : [0, 1, 2, 3].map(i => new Wheel(T.axle[i >> 1], i & 1 ? T.track : -T.track, T.radius, i < 2, `v${id}w${i}`)); this.wheelbase = rig.wheelbase; this.parts = freshParts(this.wheels.length);
     this.drive = new Drivetrain(rig.drive); this.damages = new Damage(g, this); this.score = new Score(g, this); this.lighting = new Lighting(this); this.fx = new Effects(g, this); this.sim = this.isTwo ? new CycleSim(this, s.contacts) : new CarSim(this, s.contacts); this.net = new RemoteSim(this, s.contacts);
     this.model = buildModel(spec, rig, color); this.object = this.model.root; this.object.name = `vehicle:${spec.id}`; this.pos.copy(at); this.quat.copy(rot); this.prevPos.copy(at); this.prevQuat.copy(rot); this.recovery = new Recovery(g, this); this.object.position.copy(at); this.object.quaternion.copy(rot); g.scene.add(this.object);
@@ -56,6 +56,9 @@ export class VehicleImpl implements Vehicle {
   // ── contract: simple state
   get driver() { return this.occupants[0]; } set driver(c) { this.occupants[0] = c; }
   get rpm() { return this.drive.rpm; } get gear() { return this.drive.gear; }
+  get fallen() { return this.down; }
+  /** Lying down swaps the raised riding hull for the real outline; a board's riding hull is mostly its rider, so that one goes. */
+  set fallen(f) { if (f === this.down || this.removed) return; this.down = f; this.lying?.setEnabled(f); if (this.spec.size[1] < .3) this.collider.setEnabled(!f); }
   get airTime() { return this.sim.airTime; }
   /** Someone (or an AI without a body) is working the pedals. */
   get busy() { const c = this.controls; return c.throttle > .01 || c.brake > .01 || Math.abs(c.steer) > .01 || !!c.handbrake; }

@@ -15,9 +15,14 @@ export function hullPoints(spec: VehicleSpec, rig: Rig): Float32Array {
   else { ring(y0, -l * .2, l * .2, .06); ring(y0 + .36, -a + .02, a - .02, b * .4); ring(h, -l * .3, l * .3, b); }
   return new Float32Array(o);
 }
-export function makeBody(g: Game, spec: VehicleSpec, rig: Rig, p: THREE.Vector3Like, q: THREE.QuaternionLike): { body: RAPIER.RigidBody; col: RAPIER.Collider } {
+/** The part of a two-wheeler below its hull. Solid only while it lies on the ground: wheels (or a board's deck) then rest on things instead of sinking in. */
+export function lyingPoints(spec: VehicleSpec, rig: Rig): Float32Array {
+  const [l, h, w] = spec.size, T = rig.tune, o: number[] = []; if (h < .3) { for (const x of [-l / 2, l / 2]) for (const y of [0, h]) for (const z of [-w / 2, w / 2]) o.push(x, y, z); return new Float32Array(o); }
+  const r = T.radius, z = Math.max(.03, T.tyre / 2); for (const x of T.axle) for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; for (const s of [-z, z]) o.push(x + Math.cos(a) * r, r + Math.sin(a) * r, s); } return new Float32Array(o);
+}
+export function makeBody(g: Game, spec: VehicleSpec, rig: Rig, p: THREE.Vector3Like, q: THREE.QuaternionLike): { body: RAPIER.RigidBody; col: RAPIER.Collider; lying: RAPIER.Collider | null } {
   const R = g.physics.R, W = g.physics.world, m = spec.mass, two = rig.tune.kind !== 'car';
   const body = W.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q).setCcdEnabled(true).setGravityScale(0).setAdditionalMassProperties(m, { x: rig.tune.com[0], y: rig.tune.com[1], z: 0 }, { x: rig.inertia[0], y: rig.inertia[1], z: rig.inertia[2] }, { x: 0, y: 0, z: 0, w: 1 }));
-  const col = W.createCollider(R.ColliderDesc.convexHull(hullPoints(spec, rig))!.setDensity(0).setFriction(two ? .45 : .28).setRestitution(.12).setCollisionGroups(groups(G.VEHICLE, G.ALL & ~G.CHARACTER)).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 40), body);
-  return { body, col };
+  const add = (points: Float32Array, on: boolean) => W.createCollider(R.ColliderDesc.convexHull(points)!.setDensity(0).setFriction(two ? .45 : .28).setRestitution(.12).setCollisionGroups(groups(G.VEHICLE, G.ALL & ~G.CHARACTER)).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(m * 40).setEnabled(on), body);
+  return { body, col: add(hullPoints(spec, rig), true), lying: two ? add(lyingPoints(spec, rig), false) : null };
 }

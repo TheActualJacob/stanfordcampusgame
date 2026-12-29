@@ -44,3 +44,9 @@ export class Anchor {
     const dx = this.x - px, dz = this.z - pz, d = Math.hypot(dx, dz); if (d > .2) { this.on = false; this.vx = this.vz = 0; return; } const k = Math.min(5, .15 / Math.max(1e-6, d)); this.vx = dx * k; this.vz = dz * k;
   }
 }
+/**
+ * Force that stops a falling mass within the travel a wheel has left, so that hard landings end on the wheels. If the hull reaches the ground instead,
+ * the physics engine may report false sideways contacts at the seams of the terrain grid and stop the vehicle dead.
+ * @param into closing speed m/s  @param room travel left before the hull touches, m  @param h substep, s
+ */
+export function landing(mass: number, into: number, room: number, h: number): number { return into <= 0 ? 0 : mass * Math.min(into * into / (2 * Math.max(.02, room)), into / h, 300); }
