@@ -23,6 +23,8 @@ export const asVehicle = (e: Entity) => e.ref as Vehicle, asCharacter = (e: Enti
 
 export const wins = (epochA: number, ownerA: string, epochB: number, ownerB: string) => epochA > epochB || (epochA === epochB && ownerA < ownerB);
 
+/** ms */ const GRAVE = 20_000;
+
 export class Entities {
   readonly all = new Map<string, Entity>(); readonly mine = new Set<Entity>(); readonly theirs = new Set<Entity>();
   private refs = new Map<object, Entity>(); private handles = new Map<string, Map<number, Entity>>(); private nextHandle = 1; private busy = false; private doubles: { kind: Kind; ref: Vehicle | Character }[] = [];
@@ -41,7 +43,7 @@ export class Entities {
     for (const v of this.g.vehicles.all) this.local('v', v); for (const c of this.g.characters.all) this.local('c', c);
   }
   /** Leave the session: everything remote disappears, everything of ours stays. */
-  stop() { for (const f of this.off) f(); this.off = []; for (const e of [...this.theirs]) this.drop(e); this.all.clear(); this.mine.clear(); this.refs.clear(); this.handles.clear(); }
+  stop() { for (const f of this.off) f(); this.off = []; for (const e of [...this.theirs]) this.drop(e); this.all.clear(); this.mine.clear(); this.refs.clear(); this.handles.clear(); this.graves.clear(); }
 
   of(ref: object | null | undefined): Entity | undefined { return ref ? this.refs.get(ref) : undefined; }
   byHandle(owner: string, handle: number) { return this.handles.get(owner)?.get(handle); }
@@ -100,9 +102,13 @@ export class Entities {
   /** Remove the object but keep the record. */
   dematerialise(e: Entity) { const r = e.ref; if (!r) return; this.refs.delete(r); e.ref = null; this.destroy(e.kind, r); }
   private destroy(kind: Kind, r: Vehicle | Character) { this.busy = true; try { if (kind === 'v') { for (const c of (r as Vehicle).occupants) if (c && !c.remote) void this.g.characters.alight(c, { instant: true }); this.g.vehicles.remove(r as Vehicle); } else this.g.characters.remove(r as Character); } finally { this.busy = false; } }
+  /** What was removed lately, and by whose right. */ private graves = new Map<string, { epoch: number; owner: string; at: number }>();
+  /** Two players may take over the same thing at once. If the rightful one has already deleted it, the late announcement of the other must not bring it back. */
+  buried(netId: string, epoch: number, owner: string): boolean { const g = this.graves.get(netId); return !!g && g.owner !== owner && this.now() - g.at < GRAVE && !wins(epoch, owner, g.epoch, g.owner); }
+  /** About once per second. */ slow() { const t = this.now(); for (const [k, g] of this.graves) if (t - g.at > GRAVE) this.graves.delete(k); }
   /** Remove a remote entity for good. */
   drop(e: Entity) { this.dematerialise(e); this.forget(e); }
-  private forget(e: Entity) { this.unhandle(e); this.all.delete(e.netId); this.mine.delete(e); this.theirs.delete(e); }
+  private forget(e: Entity) { this.graves.set(e.netId, { epoch: e.epoch, owner: e.owner, at: this.now() }); this.unhandle(e); this.all.delete(e.netId); this.mine.delete(e); this.theirs.delete(e); }
   /** Delete one of ours the normal way: the game's remove event then informs everybody. */
   removeOwn(e: Entity) { if (!e.ref) return; if (e.kind === 'v') this.g.vehicles.remove(asVehicle(e)); else this.g.characters.remove(asCharacter(e)); }
 

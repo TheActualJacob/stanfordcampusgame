@@ -2,6 +2,7 @@
  * Additive, optional members the vehicles system puts on every Vehicle, declared by module augmentation so that
  * src/core/types.ts stays untouched. Other systems see them through `Vehicle` without importing anything from here.
  */
+import type * as THREE from 'three';
 import type { Vehicle } from '../core/types';
 
 export type PanelId = 'front' | 'rear' | 'left' | 'right' | 'top';
@@ -45,6 +46,8 @@ declare module '../core/types' {
     /** Car alarm seconds left. */ alarm?: number;
     /** Set an upgrade level 0..3 ('engine' | 'brakes' | 'tyres' | 'armour'). Writing `upgraded` directly works too. */ upgrade?(kind: string, level: number): void;
     /** Open (1) or close (0) the door of a seat; animated by the model. */ setDoor?(seat: number, open: number): void;
+    /** Two-wheelers and boards: pick it up off the ground. Seen as a swing upright over a third of a second. */ standUp?(): void;
+    /** Draw it swinging into its place from this pose for a third of a second. */ riseFrom?(p: THREE.Vector3, q: THREE.Quaternion): void;
   }
 }
 export type { Vehicle };

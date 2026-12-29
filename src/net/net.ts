@@ -2,6 +2,7 @@
 import type { Game, NetApi, NetPlayer, System } from '../core/types';
 import './api';
 import { makePlayerId, makeRoomCode, parseRoomCode, shareLink } from './code';
+import { People } from './people';
 import { Running } from './running';
 import { SharedClock } from './timeline';
 import { pickTransport } from './transport/index';
@@ -19,7 +20,7 @@ export interface NetOptions { /** Default: by URL and env, see transport/index.t
 export function createNet(g: Game, o: NetOptions = {}): System & { running(): Running | null } {
   const local = o.clock ?? (() => performance.now()), selfId = makePlayerId(), clock = new SharedClock(local), handlers = new Map<string, Set<(d: unknown, from: string) => void>>(), players = new Map<string, NetPlayer>(), guest = `Player ${10 + Math.floor(Math.random() * 90)}`;
   let run: Running | null = null, joining: { code: string; promise: Promise<void> } | null = null, givenName = '', lastFrame = local(), hiddenAt = 0, timer: ReturnType<typeof setInterval> | null = null;
-  const name = () => cleanName(givenName || g.settings.name, guest);
+  const name = () => cleanName(givenName || g.settings.name, guest), people = new People(g, id => players.get(id)?.name ?? 'Somebody');
 
   const api: NetApi = {
     active: false, selfId, isHost: true, room: null, status: 'offline', players, error: null,
@@ -35,6 +36,7 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
     on(type, cb) { let s = handlers.get(type); if (!s) handlers.set(type, (s = new Set())); s.add(cb); return () => { s.delete(cb); }; },
     chat(text) { if (run && api.active) run.chat(String(text)); },
     link: () => (api.room ? shareLink(api.room, g.params) : null),
+    people: people.api(),
     get games() { return run && api.active ? run.gamesApi : undefined; }, get traffic() { return run?.traffic; },
   };
   g.net = api;
@@ -42,9 +44,9 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
   function open(code: string, hosting: boolean): Promise<void> {
     api.status = 'connecting'; api.error = null; api.room = code;
     return new Promise((resolve, reject) => {
-      const fail = (message: string) => { if (run !== r) return; shut(message); reject(new Error(message)); };
+      const fail = (message: string) => { if (run !== r) return; const playing = api.active; shut(message); if (playing) g.ui.notify(message, { title: 'Multiplayer' }); reject(new Error(message)); };
       let transport: Transport; try { transport = (o.transport ?? (() => pickTransport(g.params)))(); } catch (e) { api.status = 'error'; api.error = text(e); return reject(new Error(api.error)); }
-      const r: Running = new Running(g, code, transport, selfId, local, clock, name, players, {
+      const r: Running = new Running(g, code, transport, selfId, local, clock, name, players, people, {
         online() { api.active = true; api.status = 'online'; resolve(); },
         failed: fail, host(id) { api.isHost = id === selfId; },
         app(type, data, from) { for (const cb of [...(handlers.get(type) ?? [])]) try { cb(data, from); } catch (e) { console.error(`[net ${type}]`, e); } },

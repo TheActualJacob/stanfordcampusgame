@@ -8,6 +8,8 @@ import { Carry } from './carry';
 import './contract';
 import { GADGETS, type Gadget } from './defs';
 import { Finder } from './finder';
+import { DISCS } from './disc';
+import { Golf } from './golf';
 import { Grapple } from './grapple';
 import { Hands } from './hands';
 import { KINDS, Loose } from './loose';
@@ -19,7 +21,7 @@ import { Subjects } from './subjects';
 
 const BALLOONS = [0xd7263d, 0x1c7ed6, 0xf2b705, 0x2f9e58, 0xe8590c, 0xb5179e], SHIRTS = [0xf4f1ea, 0x8c2f39, 0x2c5f7c, 0xe0a030, 0x3f7d58, 0x5b4a8a], pick = (l: number[]) => l[(Math.random() * l.length) | 0];
 const factory: SystemFactory = g => {
-  const defs = new Map(GADGETS.map(d => [d.id, d])), owned: Record<string, number> = {}, root = new THREE.Group(), mat = kitMaterial(), make: Record<string, () => THREE.BufferGeometry> = { ...held, balloon: thrown.balloon, 'glitter-bomb': () => thrown.popper().rotateZ(.5), banana: () => thrown.peel().scale(1.3, 1.3, 1.3), frisbee: thrown.frisbee }; root.name = 'gadgets';
+  const defs = new Map(GADGETS.map(d => [d.id, d])), owned: Record<string, number> = {}, root = new THREE.Group(), mat = kitMaterial(), make: Record<string, () => THREE.BufferGeometry> = { ...held, balloon: thrown.balloon, 'glitter-bomb': () => thrown.popper().rotateZ(.5), banana: () => thrown.peel().scale(1.3, 1.3, 1.3), frisbee: thrown.frisbee, disc: thrown.golfdisc }; root.name = 'gadgets';
   let lob = -1; let current = 'fists', dirty = false, saveIn = 0, cool = 0, wind = -1, spray = 0, sprayed = 0, jet: { pos: THREE.Vector3; dir: THREE.Vector3; stop(): void } | null = null, out = 0, nagged = -9, tint = pick(BALLOONS), quiet = false;
   /** What is in the hand now: in quiet places everything else stays in the bag. */ const now = () => (quiet ? 'fists' : current);
   const shots = new Shots(g, thrown, mat, (s, at, n, tag) => {
@@ -28,17 +30,18 @@ const factory: SystemFactory = g => {
     if (s.id === 'tennis-launcher') { if (tag && s.vel.lengthSq() > 50 && (tag.kind === 'character' || tag.kind === 'vehicle')) react.ball(at, s.vel, tag, s.by); return false; }
     if (s.id === 'frisbee' && tag?.kind === 'character') { if (tag.ref === s.by) return true; if (s.vel.lengthSq() > 40) react.disc(at, s.vel, tag, s.by); } return false;
   }, s => { if (s.id === 'glitter-bomb') react.glitter(s.pos, s.by); else if (s.id === 'fizz-rocket') react.fizz(s.pos, UP, s.by); });
-  const react = new React(g, p => shots.pin(p)), peels = new Peels(g, react), loose = new Loose(g), carry = new Carry(g, loose, react), subjects = new Subjects(g), finder = new Finder(g, subjects), hands = new Hands(make, kitMaterial(), root), hook = new Grapple(g, root, mat), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), tmp = new THREE.Vector3(), others = new Map<Character, { h: Hands; until: number; spray: number; dir: THREE.Vector3; tick: number }>(); root.add(shots.group);
+  const react = new React(g, p => shots.pin(p)), peels = new Peels(g, react), loose = new Loose(g), carry = new Carry(g, loose, react), subjects = new Subjects(g), finder = new Finder(g, subjects), golf = new Golf(g, root, mat, react), hands = new Hands(make, kitMaterial(), root), hook = new Grapple(g, root, mat), UP = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), tmp = new THREE.Vector3(), others = new Map<Character, { h: Hands; until: number; spray: number; dir: THREE.Vector3; tick: number }>(); root.add(shots.group);
   const touch = () => { dirty = true; }, spend = (d: Gadget, n = 1) => { if (d.maxAmmo) { owned[d.id] = Math.max(0, owned[d.id] - n); touch(); } }, has = (d: Gadget) => !d.maxAmmo || owned[d.id] > 0;
   const api: GadgetsApi = {
     defs: GADGETS, owned, get current() { return now(); }, set current(id) { api.select(id); },
     give(id, ammo) { const d = defs.get(id); if (!d) return; owned[id] = d.maxAmmo ? Math.min(d.maxAmmo, (owned[id] ?? 0) + (ammo ?? d.ammoPack)) : 1; touch(); }, select(id) { if (id === current || owned[id] === undefined || !defs.has(id)) return; stop(); if (carry.load) carry.down(g.player.char); current = id; if (quiet && id !== 'fists') hush(); wind = -1; cool = .18; tint = pick(BALLOONS); g.audio.play('ui.move', { volume: .4 }); touch(); },
     within: (c, yaw) => (now() === 'fists' && !quiet ? carry.within(c, yaw) : null), get carrying() { return carry.info; }, putDown() { carry.down(g.player.char); },
     photo: { add: s => subjects.add(s), list: () => subjects.list(), get last() { return finder.last; } }, finder: finder.view,
+    golf: { start: h => golf.begin(h), get hole() { return golf.hole; }, basket: (x, z) => golf.addBasket(x, z), discs: DISCS, wind: golf.wind }, keys: golf.keys,
     loose: { kinds: Object.keys(KINDS), add(kind, x, z, y) { const it = loose.add(kind, x, z, y); return it && { get pos() { return it.pos; }, get gone() { return !loose.items.has(it); }, remove() { loose.remove(it); } }; } },
     fireRemote(id, p, d, by) {
       const def = defs.get(id); if (!def || !by || id === 'fists' || isQuiet(p.x, p.z)) return; let o = others.get(by); if (!o) others.set(by, (o = { h: new Hands(make, kitMaterial(), root), until: 0, spray: 0, dir: new THREE.Vector3(), tick: 0 })); o.h.show(id); o.h.kick = def.kick ?? .04; o.until = g.time.now + 2.6; o.dir.copy(d);
-      if (def.use === 'spray') o.spray = .95; else if (def.use === 'toot') react.horn(p, d, by); else if (def.flight) launch(def, p, dir.copy(d), by, false); g.events.emit('gadgetFired', { id, from: p.clone(), dir: d.clone(), by });
+      if (def.use === 'spray') o.spray = .95; else if (def.use === 'toot') react.horn(p, d, by); else if (def.use === 'golf') golf.remote(p, d, by); else if (def.flight) launch(def, p, dir.copy(d), by, false); g.events.emit('gadgetFired', { id, from: p.clone(), dir: d.clone(), by });
     },
   };
   g.gadgets = api;
@@ -69,21 +72,21 @@ const factory: SystemFactory = g => {
     id: 'gadgets',
     /** Everything here is drawn with one material, alone or instanced. Both programs are built behind the loading screen. */
     init() { const gate = (g as { shaders?: { warm(o: THREE.Object3D): void } }).shaders; if (!gate) return; const geo = thrown.ball(), many = new THREE.InstancedMesh(geo, mat, 1), one = new THREE.Mesh(geo, mat), set = new THREE.Group(); many.setColorAt(0, new THREE.Color(1, 1, 1)); one.receiveShadow = many.receiveShadow = true; set.add(one, many); gate.warm(set); },
-    start() { g.scene.add(root); g.events.on('characterRemove', c => { const o = others.get(c); if (o) { o.h.mesh.removeFromParent(); o.h.mat.dispose(); others.delete(c); } for (const s of shots.list) if (s.on && s.by === c) s.by = g.player.char; }); },
-    fixed(dt) { if (g.player.char) carry.fixed(g.player.char, dt); shots.step(dt); peels.fixed(); react.fixed(dt); if (out && !shots.list.some(s => s.on && s.id === 'frisbee' && s.real)) out = 0; },
+    start() { g.scene.add(root); golf.start(); g.events.on('characterRemove', c => { const o = others.get(c); if (o) { o.h.mesh.removeFromParent(); o.h.mat.dispose(); others.delete(c); } for (const s of shots.list) if (s.on && s.by === c) s.by = g.player.char; }); },
+    fixed(dt) { if (g.player.char) carry.fixed(g.player.char, dt); shots.step(dt); golf.fixed(dt); peels.fixed(); react.fixed(dt); if (out && !shots.list.some(s => s.on && s.id === 'frisbee' && s.real)) out = 0; },
     postFixed(dt) { loose.postFixed(dt); },
     update(dt) {
       const c = g.player.char, i = g.input; if (!c) return; loose.update(); const hushNow = isQuiet(c.pos.x, c.pos.z, quiet ? 4 : 0); if (hushNow !== quiet) { quiet = hushNow; stop(); wind = -1; if (quiet) { hook.drop(); if (current !== 'fists') hush(); } } const on = g.state === 'playing' && !g.player.locked && !c.vehicle && !c.down && !c.dead && !c.swimming && !g.player.climbing && !g.ui.captured && !g.params.has('cam') && !g.params.has('fly'), d = defs.get(now())!;
-      if (g.state === 'playing' && !c.vehicle && !g.player.locked) { const pad = i.device === 'pad'; if (finder.view.on) { /* the wheel zooms */ } else if (!pad || i.down('wheel')) { if (i.pressed('nextGadget')) next(1); else if (i.pressed('prevGadget')) next(-1); } }
-      if (d.use === 'hands') { if (lob >= 0) { if ((lob -= dt) < 0) { const a = g.player.aim; carry.toss(c, a?.dir ?? dir.set(Math.cos(c.heading), 0, Math.sin(c.heading)), a?.active ? a.point : null); } } else if (on && carry.load && carry.t > .3 && dt > 0 && i.pressed('attack')) { c.stopAction(); c.play('throw', { speed: 1.25 }); g.player.square?.(.5); lob = .17; } } else if (d.use === 'lens') { stop(); if (dt > 0) finder.update(c, dt, on && !g.player.vehicle); } else { if (on && dt > 0) use(d, c, i.pressed('attack'), i.down('attack'), dt); else { stop(); wind = -1; } } if (d.use !== 'lens') finder.off(); hook.hand.copy(hands.muzzle); if (hook.busy && dt > 0) hook.update(c, dt, (tag, at) => react.hit('grapple', at, tag, c));
+      if (g.state === 'playing' && !c.vehicle && !g.player.locked) { const pad = i.device === 'pad'; if (finder.view.on || golf.keys.wheel) { /* the wheel zooms, or tilts the disc */ } else if (!pad || i.down('wheel')) { if (i.pressed('nextGadget')) next(1); else if (i.pressed('prevGadget')) next(-1); } }
+      if (d.use === 'hands') { if (lob >= 0) { if ((lob -= dt) < 0) { const a = g.player.aim; carry.toss(c, a?.dir ?? dir.set(Math.cos(c.heading), 0, Math.sin(c.heading)), a?.active ? a.point : null); } } else if (on && carry.load && carry.t > .3 && dt > 0 && i.pressed('attack')) { c.stopAction(); c.play('throw', { speed: 1.25 }); g.player.square?.(.5); lob = .17; } } else if (d.use === 'lens') { stop(); if (dt > 0) finder.update(c, dt, on && !g.player.vehicle); } else if (d.use === 'golf') { stop(); if (dt > 0) golf.update(c, dt, on); } else { if (on && dt > 0) use(d, c, i.pressed('attack'), i.down('attack'), dt); else { stop(); wind = -1; } } if (d.use !== 'lens') finder.off(); if (d.use !== 'golf') golf.off(); hook.hand.copy(hands.muzzle); if (hook.busy && dt > 0) hook.update(c, dt, (tag, at) => react.hit('grapple', at, tag, c));
       for (const [k, o] of others) if (o.spray > 0) { o.spray -= dt; o.tick += dt; from.copy(o.h.muzzle); g.fx.burst('foam', from, { count: 1, dir: tmp.copy(o.dir).multiplyScalar(13) }); while (o.tick > .08) { o.tick -= .08; react.foam(from, o.dir, k, .08); } }
       if (dirty && (saveIn -= dt) <= 0) { dirty = false; saveIn = 2; g.save.set('gadgets', { owned: { ...owned }, current }); }
     },
     late(dt) {
-      const c = g.player.char; if (!c) return; finder.late(dt); let inHands = hands.tris; for (const o of others.values()) inHands += o.h.tris; shots.begin(inHands); shots.draw(); peels.draw(shots); loose.draw(shots); hook.draw(shots); const d = defs.get(now())!, pose = c.action === 'aim' || !!g.player.aim?.active || spray > 0 || hook.busy; hands.show(now()); if (d.use !== 'hands') { const a = g.player.aim, away = (d.use === 'throw' && (!has(d) || (cool > 0 && wind < 0 && cool > d.gap - .3 && d.gap > .3 && cool < d.gap - .01) || (d.id === 'frisbee' && !!out))) || !!g.player.climbing || finder.view.on || c.action === 'photo'; hands.update(c, pose && a ? a.dir : null, away, dt, g.player.view === 'first' && !c.vehicle); hands.mat.color.setHex(d.id === 'balloon' ? tint : 0xffffff); } else { hands.mesh.visible = false; c.data.held = carry.load && !carry.load.big ? 'item' : undefined; }
+      const c = g.player.char; if (!c) return; finder.late(dt); let inHands = hands.tris; for (const o of others.values()) inHands += o.h.tris; shots.begin(inHands); shots.draw(); peels.draw(shots); loose.draw(shots); golf.late(dt, now() === 'disc'); golf.draw(shots); hook.draw(shots); const d = defs.get(now())!, pose = c.action === 'aim' || !!g.player.aim?.active || spray > 0 || hook.busy; hands.show(now()); if (d.use !== 'hands') { const a = g.player.aim, away = (d.use === 'throw' && (!has(d) || (cool > 0 && wind < 0 && cool > d.gap - .3 && d.gap > .3 && cool < d.gap - .01) || (d.id === 'frisbee' && !!out))) || !!g.player.climbing || finder.view.on || c.action === 'photo'; hands.update(c, pose && a ? a.dir : null, away, dt, g.player.view === 'first' && !c.vehicle); hands.mat.color.setHex(d.id === 'balloon' ? tint : d.id === 'disc' ? golf.kind.color : 0xffffff); } else { hands.mesh.visible = false; c.data.held = carry.load && !carry.load.big ? 'item' : undefined; }
       for (const [k, o] of others) { if (g.time.now > o.until) { o.h.mesh.visible = false; continue; } o.h.update(k, o.dir, false, dt); } shots.finish();
     },
-    dispose() { finder.dispose(); stop(); root.removeFromParent(); mat.dispose(); hands.mat.dispose(); },
+    dispose() { finder.dispose(); golf.dispose(); stop(); root.removeFromParent(); mat.dispose(); hands.mat.dispose(); },
   };
 };
 export default factory;

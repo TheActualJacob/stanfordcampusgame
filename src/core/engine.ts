@@ -19,7 +19,7 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   g.render = () => g.renderer.render(g.scene, g.camera);
   const frac = new Map<string, number>(); g.loading = { frac: 0, label: '', report(id, f, label) { frac.set(id, f); let s = 0; for (const v of frac.values()) s += v; this.frac = s / frac.size; if (label) this.label = label; onProgress(this.frac, this.label); } };
   g.loading.report('map', 0, 'Surveying campus'); g.map = await MapData.load(g.assets.base + 'world/', f => g.loading.report('map', f)); g.physics = new Physics(); await g.physics.init(g.map); installStubs(g);
-  const at = params.get('at')?.split(',').map(Number) ?? [-62, -330, 1.57]; g.focus.set(at[0], g.map.height(at[0], at[1]), at[1]);
+  const at = params.get('at')?.split(',').map(Number) ?? [28, -238, 1.84]; g.focus.set(at[0], g.map.height(at[0], at[1]), at[1]);
   const only = params.get('sys')?.split(','), no = params.get('no')?.split(',') ?? [], want = SYSTEMS.filter(s => (!only || only.includes(s.id)) && !no.includes(s.id)); for (const s of want) frac.set(s.id, 0);
   const mods = await Promise.all(want.map(s => s.load().then(m => ({ s, m }), e => { console.error(`[system ${s.id}] failed to load`, e); return null; })));
   const list: System[] = []; for (const x of mods) if (x) try { const sys = x.m.default(g); list.push(sys); g.systems.set(x.s.id, sys); } catch (e) { console.error(`[system ${x.s.id}] factory failed`, e); }

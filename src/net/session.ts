@@ -12,7 +12,7 @@ export interface Member { id: string; /** seniority: lower joined earlier */ ord
 export type SessionState = 'idle' | 'connecting' | 'online';
 
 const ROSTER = obj({ term: int(1, 1e9), host: str(8, PLAYER_ID), members: list(obj({ id: str(8, PLAYER_ID), order: int(0, 1e9), slot: int(0, MAX_PLAYERS - 1) }), MAX_PLAYERS) });
-const REJECT = obj({ why: oneOf('full') });
+const REJECT = obj({ why: oneOf('full', 'removed') });
 
 export class Session {
   state: SessionState = 'idle'; hostId = ''; term = 0; members = new Map<string, Member>(); asleep = false;
@@ -55,11 +55,15 @@ export class Session {
   }
 
   // ───────────── host duties ─────────────
+  /** Host: this player has to go and cannot come back. They keep their connection to nobody: everyone follows the roster. */
+  remove(id: string) { if (!this.isHost || id === this.selfId || !this.members.has(id)) return; this.removed.add(id); this.mesh.send(id, packJson(Msg.Reject, { why: 'removed' }), true); this.members.delete(id); this.maintainRoster(); }
+  private readonly removed = new Set<string>();
   private maintainRoster(resend?: string) {
     if (!this.isHost || this.state !== 'online') return;
     for (const id of [...this.members.keys()]) if (id !== this.selfId && !this.mesh.up(id)) this.members.delete(id);
     for (const l of this.mesh.links.values()) {
       if (!l.up || this.members.has(l.id) || (l.host && l.host !== this.selfId && !this.beats(l))) continue;
+      if (this.removed.has(l.id)) { if (resend === l.id) this.mesh.send(l.id, packJson(Msg.Reject, { why: 'removed' }), true); continue; }
       if (this.members.size >= MAX_PLAYERS) { if (resend === l.id) this.mesh.send(l.id, packJson(Msg.Reject, { why: 'full' }), true); continue; }
       if (l.host && l.host !== this.selfId) this.term = Math.max(this.term, l.term + 1);
       const used = new Set([...this.members.values()].map(m => m.slot)); let slot = 0; while (used.has(slot)) slot++;
@@ -89,7 +93,7 @@ export class Session {
   // ───────────── messages ─────────────
   receive(l: Link, type: Msg, data: Uint8Array) {
     if (this.state === 'idle') return;
-    if (type === Msg.Reject) { const r = readJson(data, REJECT); if (r && this.state === 'connecting') this.fail('That game is full.'); return; }
+    if (type === Msg.Reject) { const r = readJson(data, REJECT); if (r?.why === 'removed' && (this.state === 'connecting' || l.id === this.hostId)) this.fail('The host has removed you from this game.'); else if (r?.why === 'full' && this.state === 'connecting') this.fail('That game is full.'); return; }
     const r = readJson(data, ROSTER); if (!r) return this.mesh.punish(l.id, 3);
     if (r.host !== l.id || !r.members.some(m => m.id === this.selfId) || !r.members.some(m => m.id === l.id)) return;
     const newer = this.state === 'connecting' || r.term > this.term || (r.term === this.term && (l.id === this.hostId || l.id < (this.hostId || '~')));

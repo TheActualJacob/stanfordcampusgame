@@ -6,7 +6,7 @@ Realistic people with one shared skeleton (64 bones), one animation pack and thr
 ## What is where
 
 - `index.ts` lists, per-frame budget, level of detail, loading. `person.ts` the `Character`. `boarding.ts` walking to a door, climbing in and out.
-- `body/motor.ts` capsule movement: full controller near the player, cheap ground following elsewhere. Kerbs and stairs up to 0.44 m use our own step-up; Rapier's stepping stops below a brisk walk.
+- `body/motor.ts` capsule movement: full controller near the player, cheap ground following elsewhere. Kerbs and stairs up to 0.44 m use our own step-up; Rapier's stepping stops below a brisk walk. In swimming pools, where the terrain has no hole, the capsule stays on the ground and only the drawn person floats at the surface (`Motor.pool`, `Person.float`).
 - `body/evade.ts` getting out of the way: `dodge(dir, 'step' | 'dive')` and the tumble that `knock()` gives everybody except players. It moves the capsule itself, slides it off an approaching bumper, and never lets anybody end under a car.
 - `body/ragdoll.ts` eleven parts, joints with muscle tone set on velocities. Only for players (falls, crashes, bailing out). At most 7 at once, the calmest one freezes first. Further than 90 m a falling clip is used.
 - `anim/animator.ts` gaits matched to speed, foot planting and foot IK, lean, look-at, blinking, action layers (`anim/actions.ts`), get-up from back and front, the dives and rolls (`stunt`), sitting out of breath (`spent`).
@@ -30,7 +30,8 @@ Realistic people with one shared skeleton (64 bones), one animation pack and thr
 |---|---|
 | Models | 20 adults, about 57 outfits; hair is only dyed where the hair mask is clean (`DYE` in `looks.ts`) |
 | Download | 11.5 MB of 16 MB; the crowd and clips (about 1.7 MB) come first, then the player's model, the rest in the background |
-| Levels | full model 7-8.4k triangles up to 9 m, 2.6k up to 34 m, 760 up to 150 m, 170 beyond (distances scale with field of view and quality) |
+| Levels | full model 7-8.4k triangles up to 7 m, 2.6k up to 24 m, 760 up to 46 m, 170 up to 150 m, dots beyond (distances scale with field of view and quality) |
+| Shadows | 760 triangles within 11 m, 170 beyond; each person only in the cascades that cover them, nobody in the widest one or in the rain map |
 | Animation of 70 people | about 0.2 ms per frame in Node |
 | Draw calls | about 3 per person model in view near the camera, plus one for everybody further away and one for distant walkers |
 

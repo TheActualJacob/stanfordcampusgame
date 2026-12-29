@@ -80,7 +80,7 @@ export class BallPlay implements Play {
     k.stat(`${TEAM[0].name} ${g.teams[0]}, ${TEAM[1].name} ${g.teams[1]}`, g.phase === 'golden' ? 'Next goal wins' : k.clock(g.phase === 'play' ? k.left : g.goal), undefined, g.phase === 'play' && k.left < 20);
   }
   fixed(dt: number) {
-    this.ball.fixed(dt); const v = this.cart; if (v && !v.remote && this.k.me && this.k.game.phase === 'ready') { const l = v.body.linvel(); v.body.setLinvel({ x: 0, y: Math.min(0, l.y), z: 0 }, true); } // nobody creeps before the kick-off
+    this.ball.fixed(dt); if (this.k.game.phase === 'ready') this.k.park(this.cart); // nobody creeps before the kick-off
   }
   frame() { const a = this.k.g.time.alpha, b = this.ball; this.look.position.lerpVectors(b.prev, b.pos, a); if (b.mine) this.look.position.add(b.offset); this.look.quaternion.slerpQuaternions(b.prevQuat, b.quat, a); }
   end() { this.putAway(); this.ball.dispose(); this.k.setBall(null); }

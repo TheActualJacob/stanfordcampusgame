@@ -79,7 +79,7 @@ if ( vDent > .02 ) { vec3 fl = normalize( cross( dFdx( vViewPosition ), dFdy( vV
 		else if ( det == 3. ) h = .0006 * vnoise( vCar * 420. ) + .0004 * vnoise( vCar * 900. ); else if ( det == 4. ) { vec3 q = vCar * 520.; h = .0004 * ( sin( q.x + q.y ) * sin( q.y - q.z ) + sin( q.z + q.x ) ); } else if ( det == 11. ) h = .003 * vnoise( vCar * 600. );
 		else if ( det == 9. ) { float a = vTx.x; h = .0; } else if ( det == 14. ) h = .0011 * ( stripe( vCar.x * 160., .5, .2 ) + stripe( vCar.z * 160., .5, .2 ) ); else if ( det == 6. ) { h = 0.; }
 		if ( h != 0. ) normal = normalize( mix( normal, bump( normal, - vViewPosition, h, faceDirection ), near ) );
-		if ( det == 9. || det == 10. ) { vec3 q = vCar * ( det == 9. ? vec3( 34., 34., 34. ) : vec3( 70. ) ); float w = clamp( 1.4 - fwidth( q.z + q.y ), 0., 1. ) * near; vec3 t = ( viewMatrix * vec4( 0., sin( q.y * 6.283 ), sin( q.z * 6.283 + q.x * 3. ), 0. ) ).xyz; normal = normalize( normal + t * .16 * w ); }
+		if ( det == 9. || det == 10. ) { vec3 q = vCar * ( det == 9. ? 260. : 170. ); vec3 t = ( vec3( vnoise( q ), vnoise( q + 17. ), vnoise( q + 41. ) ) - .5 ) * clamp( 1.5 - 1.6 * length( fwidth( q ) ), 0., 1. ) * near; normal = normalize( normal + t * .3 ); }
 		#ifndef FLEET_GLASS
 		if ( vLook.z > .5 && vDent < .5 ) { // orange peel, the reason real paint never mirrors perfectly
 			vec3 q = vCar * 190.; vec3 t = ( vec3( vnoise( q ), vnoise( q + 17. ), vnoise( q + 41. ) ) - .5 ) * clamp( 1.5 - 2.5 * length( fwidth( q ) ), 0., 1. );

@@ -2,6 +2,7 @@ import type { Character, Vehicle } from '../../core/types';
 import { MASK } from '../../core/mapdata';
 import { POLICE } from '../config';
 import type { Ctx } from '../context';
+import { act } from '../contract';
 import { clamp, footprintGap, wrap } from '../geom';
 import { steer, FOOT_MASK, footCost, Walker } from '../peds/walker';
 import { BIKE_MASK } from '../road/graph';
@@ -16,7 +17,7 @@ export interface Quarry { x: number; y: number; z: number; vx: number; vz: numbe
 export class Officer {
   readonly walker: Walker;
   state: 'riding' | 'foot' | 'moving' = 'riding';
-  nextLook = 0; nextRoute = 0; seesAt = -1e9; tackleAt = 0;
+  nextLook = 0; nextRoute = 0; seesAt = -1e9; slowUntil = 0;
   /** Getting unstuck: where we were at the last check, and the way round being tried. */
   checkAt = 0; lastX = 0; lastZ = 0; detour = 0; way = 1; dirX = 0; dirZ = 0;
   /** Offset used when several officers surround someone. */
@@ -37,6 +38,8 @@ export class Unit {
   /** Personal beat while searching. */
   readonly sweep: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, h: 0, vehicle: null, live: false };
   sweepUntil = 0;
+  /** Bothered by a gadget until then. */
+  slowUntil = 0;
   private nextRoute = 0; private goal = { x: 1e9, z: 1e9 }; private aim = { x: 0, z: 0, v: 0 }; private bend = 0; private wedge = 0; private clearRun = false; private nextFeel = 0;
 
   constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly kind: UnitKind, private wanted: Wanted) {
@@ -70,7 +73,7 @@ export class Unit {
     if (!this.usable || !this.crewed || this.mode === 'hold') return;
     const { v, ctx } = this, d = Math.hypot(q.x - v.pos.x, q.z - v.pos.z);
     if (this.mode === 'leave') { this.driver.think(dt); if (this.driver.lost || this.driver.path.ended) this.wander(); return; }
-    const top = Math.min(POLICE.maxPursuitSpeed, v.spec.topSpeed * POLICE.pace[stars]);
+    const top = Math.min(POLICE.maxPursuitSpeed, v.spec.topSpeed * POLICE.pace[stars]) * (ctx.now < this.slowUntil ? POLICE.gadgetPace : 1);
     if (ctx.now > this.nextFeel) { this.nextFeel = ctx.now + 0.3; this.clearRun = q.live && d < 95 && ctx.clearSight(v.pos.x, v.pos.y + 0.7, v.pos.z, q.x, q.y + 0.7, q.z); }
     const direct = this.clearRun && (d < 26 || (q.vehicle && d < 60) || (this.driver.arrived && d < 95));
     if (direct) this.chase(q, d, top, dt);
@@ -101,12 +104,12 @@ export class Unit {
     let tx = q.x, tz = q.z, want: number;
     if (q.vehicle && q.speed > 2) {
       const lead = clamp(d / Math.max(8, Math.abs(v.speed)), 0, 1.4), f = { x: Math.cos(q.h), z: Math.sin(q.h) }, half = q.vehicle.spec.size[0] / 2 + v.spec.size[0] / 2, wide = q.vehicle.spec.size[2] / 2 + v.spec.size[2] / 2;
-      // slot 0 stays on the bumper; 1 and 2 draw level and pinch; 3 gets in front and slows
-      const [fx, rx] = ([[-half - 1.5, 0], [half * 0.7, -wide - 0.5], [half * 0.7, wide + 0.5], [half + 5, 0], [-half - 7, 1.5]] as const)[this.slot % 5];
+      // slot 0 follows; 1 and 2 draw level; 3 gets in front and slows. They box in, they never push
+      const [fx, rx] = ([[-half - 3, 0], [half * 0.6, -wide - POLICE.berth], [half * 0.6, wide + POLICE.berth], [half + 6, 0], [-half - 8, 1.5]] as const)[this.slot % 5];
       tx = q.x + q.vx * lead + f.x * fx - f.z * rx; tz = q.z + q.vz * lead + f.z * fx + f.x * rx;
       const ahead = (tx - v.pos.x) * f.x + (tz - v.pos.z) * f.z;
       want = clamp(q.speed + ahead * 0.55, 0, top);
-    } else want = clamp((d - (q.vehicle ? v.spec.size[0] / 2 + q.vehicle.spec.size[0] / 2 + 0.8 : 6.5)) * 0.85, 0, Math.min(top, 18));
+    } else want = clamp((d - (q.vehicle ? v.spec.size[0] / 2 + q.vehicle.spec.size[0] / 2 + 1.4 : 6.5)) * 0.7, 0, Math.min(top, 18));
     // feel for walls
     const h = Math.atan2(tz - v.pos.z, tx - v.pos.x), reach = 5 + Math.abs(v.speed) * 0.8, y = v.pos.y + 0.6;
     let best = 0, score = -1e9;
@@ -122,7 +125,7 @@ export class Unit {
     // do not run over bystanders or fellow officers
     const cs = Math.cos(v.heading), sn = Math.sin(v.heading);
     for (const o of ctx.obstacles.near(v.pos.x + cs * 7, v.pos.z + sn * 7, 8, v.pos)) {
-      if (o.vehicle === v || (o.vehicle && (o.vehicle === q.vehicle))) continue;
+      if (o.vehicle === v) continue;
       const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * cs + rz * sn - v.spec.size[0] / 2 - o.hl, side = Math.abs(-rx * sn + rz * cs);
       if (along > -0.5 && side < v.spec.size[2] / 2 + o.hw + 0.3) want = Math.min(want, Math.max(0, along - 0.8) * 1.3 + (o.vehicle ? Math.max(0, o.vx * cs + o.vz * sn) : 0));
     }
@@ -153,7 +156,7 @@ export function pursueOnFoot(o: Officer, q: Quarry, speed: number, reach: number
   const near = q.vehicle ? footprintGap(q.vehicle, c.pos.x, c.pos.z) < 1.15 : d < reach;
   if (near && Math.abs(q.y - c.pos.y) < 2.5) {
     c.move(0, 0); c.face(Math.atan2(dz, dx));
-    if (!c.action) c.play(ctx.rnd() < 0.5 ? 'point' : 'talk');
+    if (!c.action) c.play(ctx.rnd() < 0.3 ? 'point' : ctx.rnd() < 0.4 ? act('annoyed') : 'talk');
     return true;
   }
   c.face(null);

@@ -5,7 +5,7 @@ import { PLAYER_ID } from '../code';
 import { bool, cleanChat, int, list, num, obj, oneOf, opt, orNull, str, type Check, type Infer } from '../wire';
 
 export const MAX_GAMES = 6, MAX_POINTS = 48, MAX_ORDERS = 24;
-export const PARTY: readonly PartyKind[] = ['ball', 'flag', 'hide', 'freeze'];
+export const PARTY: readonly PartyKind[] = ['ball', 'flag', 'hide', 'freeze', 'relay'];
 export const isParty = (k: GameKind): k is PartyKind => (PARTY as readonly string[]).includes(k);
 const WORD = /^[a-z]*$/, spot = num(-2800, 2800), time = num(0, 1e12), who = str(8, /^([a-z0-9]{8})?$/);
 
@@ -29,7 +29,7 @@ export const GAME: Check<NetGame> = obj({
 });
 /** What the host sends: a whole game, the difference to the previous revision, or the end of one. */
 const loose: Check<Record<string, unknown>> = v => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined);
-export const UPDATE = obj({ set: opt(orNull(GAME), null), del: opt(str(16), ''), id: opt(str(16), ''), rev: opt(int(0, 1e9), 0), g: opt(loose, {}), p: opt(loose, {}) });
+export const UPDATE = obj({ set: opt(orNull(GAME), null), del: opt(str(16), ''), id: opt(str(16), ''), rev: opt(int(0, 1e9), 0), g: opt(loose, {}), p: opt(loose, {}), /** a game that cannot be played where the asker is */ no: opt(orNull(oneOf<PartyKind>(...PARTY)), null) });
 
 export const ASK = obj({
   op: oneOf('race', 'tag', 'delivery', 'open', 'go', 'join', 'quit', 'cancel', 'step', 'take', 'deliver', 'act', 'sync'), id: opt(str(16), ''), kind: opt(oneOf<PartyKind>(...PARTY), 'freeze'),
