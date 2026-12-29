@@ -8,6 +8,8 @@ import { isBike } from './traffic';
 
 interface Slot { id: string; x: number; z: number; h: number; bike: boolean; /** 0..1: low ranks fill first */ rank: number; street: boolean }
 const CELL = 128;
+/** Footprint samples of a parked car: along, across. */
+const CORNERS = [[2.6, 1], [2.6, -1], [0, 1], [0, -1], [-2.6, 1], [-2.6, -1]] as const;
 
 /**
  * Parked cars and bikes. Slots come purely from the map, so every client agrees on where they are and what stands in them;
@@ -88,17 +90,25 @@ export class Parking {
       for (const o of out) if ((o.x - x) ** 2 + (o.z - z) ** 2 < gap * gap) return;
       out.push({ id: `${Math.round(x * 5)}_${Math.round(z * 5)}`, x, z, h, bike, street, rank: (hash2(x, z) % 997) / 997 });
     };
-    /** Not standing on a carriageway other than the one it belongs to. */
-    const offRoad = (x: number, z: number, own: number, margin: number) => { for (const e of map.edgeGrid.query(x - 4, z - 4, x + 4, z + 4)) if (e.i !== own && isDrive(e.cls) && map.project(e, x, z).dist < e.w / 2 + margin) return false; return true; };
+    /** The whole car stays out of the lanes of every street and aisle except the one it is parked along. */
+    const offRoad = (x: number, z: number, h: number, own: number) => {
+      const c = Math.cos(h), q = Math.sin(h);
+      for (const e of map.edgeGrid.query(x - 6, z - 6, x + 6, z + 6)) {
+        if (e.i === own || !isDrive(e.cls)) continue;
+        const need = Math.min(e.w / 2, e.cls >= Cls.Service ? 2.7 : 9) + 0.1;
+        for (const [u, w] of CORNERS) if (map.project(e, x + c * u - q * w, z + q * u + c * w).dist < need) return false;
+      }
+      return true;
+    };
     for (const e of map.edgeGrid.query(x0, z0, x1, z1)) {
       if (e.cls === Cls.Residential && !e.oneway && e.w >= 8.5 && e.len > 14 && !e.bridge) {
         const ends = [e.a, e.b].map(n => (graph.degree(n) > 2 ? 10 : 4.5));
-        for (const side of [0, 1]) for (let s = side ? ends[1] : ends[0]; s < e.len - (side ? ends[0] : ends[1]); s += 6.4) { graph.point(e.i * 2 + side, s, e.w / 2 - 0.82, p); if (offRoad(p.x, p.z, e.i, 1.5)) add(p.x, p.z, graph.heading(e.i * 2 + side, s), false, true, 5.6); }
+        for (const side of [0, 1]) for (let s = side ? ends[1] : ends[0]; s < e.len - (side ? ends[0] : ends[1]); s += 6.4) { graph.point(e.i * 2 + side, s, e.w / 2 - 0.82, p); const h = graph.heading(e.i * 2 + side, s); if (offRoad(p.x, p.z, h, e.i)) add(p.x, p.z, h, false, true, 5.6); }
       } else if (e.cls === Cls.ParkingAisle && e.len > 8) {
         for (const side of [0, 1]) for (let s = 4; s < e.len - 4; s += 2.75) {
-          graph.point(e.i * 2 + side, s, e.w / 2 + 2.5, p);
-          if (!map.areasAt(p.x, p.z).some(a => a.kind === 'parking') || !offRoad(p.x, p.z, e.i, 1.2)) continue;
-          add(p.x, p.z, graph.heading(e.i * 2 + side, s) + (hash2(p.x, p.z) & 1 ? Math.PI / 2 : -Math.PI / 2), false, false, 2.6);
+          graph.point(e.i * 2 + side, s, Math.max(e.w / 2, 2.7) + 2.7, p);
+          const h = graph.heading(e.i * 2 + side, s) + (hash2(p.x, p.z) & 1 ? Math.PI / 2 : -Math.PI / 2);
+          if (map.areasAt(p.x, p.z).some(a => a.kind === 'parking') && offRoad(p.x, p.z, h, -1)) add(p.x, p.z, h, false, false, 2.6);
         }
       }
     }
@@ -112,7 +122,7 @@ export class Parking {
       let lo = 1e9, hi = -1e9;
       for (let i = 0; i < n; i++) { const w = -(r[i * 2] - cx) * uz + (r[i * 2 + 1] - cz) * ux; lo = Math.min(lo, w); hi = Math.max(hi, w); }
       const depth = hi - lo, across = depth > 3.8, step = across && long > 7.8 ? 2.75 : long > 9 ? 6.2 : long, count = Math.max(1, Math.floor(long / step));
-      for (let i = 0; i < count; i++) { const t = (i + 0.5 - count / 2) * step; add(cx + ux * t, cz + uz * t, across && long > 7.8 ? h + Math.PI / 2 : h, false, false, 2.3); }
+      for (let i = 0; i < count; i++) { const t = (i + 0.5 - count / 2) * step; const x = cx + ux * t, z = cz + uz * t, q = across && long > 7.8 ? h + Math.PI / 2 : h; if (offRoad(x, z, q, -1)) add(x, z, q, false, false, 2.3); }
     }
     for (const q of map.props) if (q.kind === 'bicycle_parking' && q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) {
       const h = q.dir !== undefined ? ((q.dir - 90) * Math.PI) / 180 : (hash2(q.x, q.z) % 314) / 100, n = 2 + (hash2(q.z, q.x) % 4);

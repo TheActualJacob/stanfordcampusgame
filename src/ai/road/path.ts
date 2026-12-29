@@ -155,7 +155,16 @@ export class LanePath {
       const v = Math.max(2.4, Math.sqrt((this.latAccel * Math.max(1.6, (la + lb) / 2)) / turn));
       if (v < this.v[i]) this.v[i] = v;
     }
+    // several gentle kinks in a row are still a hairpin: judge the turning over a few metres as well
+    for (let i = Math.max(1, from - 4); i < to; i++) {
+      let turn = 0, k = i;
+      for (; k < to && this.s[k] - this.s[i] < 7; k++) turn += wrap(this.course(k + 1) - this.course(k));
+      if (Math.abs(turn) < 0.7) continue;
+      const v = Math.max(2.4, Math.sqrt((this.latAccel * (Math.max(1, this.s[k - 1] - this.s[i]) + 2)) / Math.abs(turn)));
+      for (let q = i; q < k; q++) if (v < this.v[q]) this.v[q] = v;
+    }
   }
+  private course(i: number) { return Math.atan2(this.z[i] - this.z[i - 1], this.x[i] - this.x[i - 1]); }
   /** Where the two offset lane lines meet, as signed distances before the end of A and after the start of B. */
   private corner(a: number, offA: number, b: number, offB: number) {
     const g = this.graph, ha = g.headEnd[a], hb = g.headStart[b], P = g.point(a, 1e9, offA, { x: 0, z: 0 }), Q = g.point(b, 0, offB, { x: 0, z: 0 });

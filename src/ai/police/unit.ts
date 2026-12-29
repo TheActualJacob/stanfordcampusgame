@@ -2,7 +2,7 @@ import type { Character, Vehicle } from '../../core/types';
 import { MASK } from '../../core/mapdata';
 import { POLICE } from '../config';
 import type { Ctx } from '../context';
-import { clamp, wrap } from '../geom';
+import { clamp, footprintGap, wrap } from '../geom';
 import { steer, FOOT_MASK, footCost, Walker } from '../peds/walker';
 import { BIKE_MASK } from '../road/graph';
 import { CALM, HURRIED, RoadDriver } from '../traffic/driver';
@@ -17,6 +17,8 @@ export class Officer {
   readonly walker: Walker;
   state: 'riding' | 'foot' | 'moving' = 'riding';
   nextLook = 0; nextRoute = 0; seesAt = -1e9; tackleAt = 0;
+  /** Getting unstuck: where we were at the last check, and the way round being tried. */
+  checkAt = 0; lastX = 0; lastZ = 0; detour = 0; way = 1; dirX = 0; dirZ = 0;
   /** Offset used when several officers surround someone. */
   readonly angle: number;
   constructor(readonly ctx: Ctx, readonly c: Character, public unit: Unit | null) { this.walker = new Walker(ctx, c); this.angle = ctx.rnd() * 6.28; this.nextLook = ctx.now + ctx.rnd() * 0.3; }
@@ -149,16 +151,22 @@ export class Unit {
 /** On foot: run at them when visible, otherwise use the paths. Returns true while within arm's reach. */
 export function pursueOnFoot(o: Officer, q: Quarry, speed: number, reach: number, dt: number): boolean {
   const { ctx, c } = o, dx = q.x - c.pos.x, dz = q.z - c.pos.z, d = Math.hypot(dx, dz) || 1;
-  // stand beside a vehicle rather than trying to walk into it
-  const gap = q.vehicle ? Math.max(q.vehicle.spec.size[2] / 2 + 0.9, 1.3) : 1;
-  if (d < Math.max(reach, gap + 0.5) && Math.abs(q.y - c.pos.y) < 2.5) {
+  const near = q.vehicle ? footprintGap(q.vehicle, c.pos.x, c.pos.z) < 1.15 : d < reach;
+  if (near && Math.abs(q.y - c.pos.y) < 2.5) {
     c.move(0, 0); c.face(Math.atan2(dz, dx));
     if (!c.action) c.play(ctx.rnd() < 0.5 ? 'point' : 'talk');
     return true;
   }
   c.face(null);
   if (q.live && d < 32 && ctx.clearSight(c.pos.x, c.pos.y + 1, c.pos.z, q.x, q.y + 1, q.z)) {
-    const lead = Math.min(0.7, d / 12), s = d > 5 ? 1.3 : 0, ax = dx + q.vx * lead + Math.cos(o.angle) * s, az = dz + q.vz * lead + Math.sin(o.angle) * s, l = Math.hypot(ax, az) || 1, v = steer(ctx, c, ax / l, az / l, speed);
+    const lead = Math.min(0.7, d / 12), s = d > 5 ? 1.3 : 0, ax = dx + q.vx * lead + Math.cos(o.angle) * s, az = dz + q.vz * lead + Math.sin(o.angle) * s, l = Math.hypot(ax, az) || 1;
+    // wedged behind a car: go round it one way, then the other
+    if (ctx.now > o.checkAt) {
+      if (ctx.now - o.checkAt < 0.4 && Math.hypot(c.pos.x - o.lastX, c.pos.z - o.lastZ) < speed * 0.15 && !c.down) { o.way = -o.way; o.detour = 0.6 + ctx.rnd() * 0.9; o.dirX = (-az * o.way * 0.95 - ax * 0.35) / l; o.dirZ = (ax * o.way * 0.95 - az * 0.35) / l; }
+      o.checkAt = ctx.now + 0.6; o.lastX = c.pos.x; o.lastZ = c.pos.z;
+    }
+    o.detour -= dt;
+    const v = o.detour > 0 ? steer(ctx, c, o.dirX, o.dirZ, speed) : steer(ctx, c, ax / l, az / l, speed);
     c.move(v.x, v.z);
     o.nextRoute = 0;
     return false;

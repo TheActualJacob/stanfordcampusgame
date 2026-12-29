@@ -6,7 +6,7 @@ import { clamp, wrap } from '../geom';
  * the path curvature produced by full lock is measured per vehicle type and speed while driving, so any physics works.
  */
 const BUCKETS = [2, 4, 6.5, 9.5, 13, 18, 25, 34];
-const learned = new Map<string, Float32Array>();
+export const learned = new Map<string, Float32Array>();
 const table = (v: Vehicle) => {
   let t = learned.get(v.spec.id);
   if (!t) {

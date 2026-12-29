@@ -38,6 +38,8 @@ export class RoadDriver {
   /** Set by the owner: come to a stop here and stay. */
   halt = false;
   lost = false;
+  /** Seconds during which facing the wrong way is fine, because we are turning round. */
+  turning = 0;
   /** Sideways shift applied to dodge something, metres to the right. */
   nudge = 0;
   private nudgeTo = 0; private hint = 1; private accel = 0; private offTrack = 0; private claims: { j: Junction; c: Claim; g: Gate }[] = []; private jam = 1e9; private backs = 0; private seg = { x: 0, z: 0 };
@@ -146,7 +148,8 @@ export class RoadDriver {
   /** Notice when we have been pushed off the road or spun around. */
   private track(dt: number) {
     this.path.sample(this.s, this.hint, 0, spot);
-    const off = Math.abs(this.lateral - this.nudge) > (this.mode === 'bike' ? 2.4 : 5.5) || (Math.abs(wrap(spot.h - this.v.heading)) > 1.9 && this.pilot.reversing <= 0);
+    const off = Math.abs(this.lateral - this.nudge) > (this.mode === 'bike' ? 2.4 : 5.5) || (this.turning <= 0 && Math.abs(wrap(spot.h - this.v.heading)) > 1.9 && this.pilot.reversing <= 0);
+    this.turning -= dt;
     this.offTrack = off ? this.offTrack + dt : 0;
     if (this.offTrack > 1.2) this.lost = true;
   }
@@ -160,6 +163,7 @@ export class RoadDriver {
       const u = Math.sqrt(lim * lim + 2 * b * d);
       if (u < best) best = u;
     }
+    if (this.turning > 0 && Math.abs(wrap(spot.h - this.v.heading)) > 0.7) best = Math.min(best, 3.2);
     if (Math.abs(this.nudgeTo) > 0.6 && st.lawful) best = Math.min(best, 7.5);
     return best;
   }
@@ -253,8 +257,21 @@ export class RoadDriver {
     const room = o.char ? 0.85 : 0.55;
     for (const off of [at.lat - wide - hw - room, at.lat + wide + hw + room]) {
       if (off < left || off > right) continue;
-      if (this.free(off, hw, this.gap + o.hl * 2 + 10, false)) { this.nudgeTo = off; return; }
+      if (!this.free(off, hw, this.gap + o.hl * 2 + 10, false)) continue;
+      this.nudgeTo = off;
+      // too close to steer round it from here: back up a little first
+      if (this.gap < Math.abs(off) * 1.1 + 0.6 && sp < 0.5 && this.rearClear()) this.pilot.back(1.4, 0);
+      return;
     }
+  }
+  private rearClear(): boolean {
+    const v = this.v, c = Math.cos(v.heading), s = Math.sin(v.heading), hl = v.spec.size[0] / 2;
+    for (const o of this.ctx.obstacles.near(v.pos.x - c * (hl + 2.5), v.pos.z - s * (hl + 2.5), 6)) {
+      if (o.vehicle === v) continue;
+      const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = -(rx * c + rz * s) - hl - o.hl, side = Math.abs(-rx * s + rz * c);
+      if (along > -1 && along < 4 && side < v.spec.size[2] / 2 + o.hw + 0.3) return false;
+    }
+    return true;
   }
   /** Would the corridor shifted by `off` be free for `len` metres, including of oncoming traffic? */
   private free(off: number, hw: number, len: number, behind: boolean): boolean {

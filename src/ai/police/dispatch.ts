@@ -66,10 +66,15 @@ export class Dispatch implements Force {
   }
   fixed(dt: number) { for (const u of this.units) u.control(dt); }
 
-  /** What the force believes about the player: the truth while anyone can see them (and just after), a search pattern otherwise. */
+  /** What the force believes about the player: the truth while anyone can see them, a guess from their last course just after, the last sighting otherwise. */
   private track() {
     const { ctx, wanted, q } = this, p = ctx.g.player;
     q.live = wanted.state === 'pursuit';
+    if (q.live && wanted.unseenFor > 1) {
+      const lead = Math.min(wanted.unseenFor, 3), { known: k, knownVel: w } = wanted;
+      q.vehicle = null; q.vx = w.x; q.vz = w.z; q.speed = Math.hypot(w.x, w.z); q.x = k.x + w.x * lead; q.z = k.z + w.z * lead; q.y = q.speed > 1 ? ctx.g.map.height(q.x, q.z) : k.y;
+      return;
+    }
     if (q.live) {
       const v = p.vehicle, vel = v ? v.vel : p.char.vel;
       q.x = p.pos.x; q.y = p.pos.y; q.z = p.pos.z; q.vx = vel.x; q.vz = vel.z; q.speed = Math.hypot(vel.x, vel.z); q.vehicle = v; q.h = v ? v.heading : q.speed > 0.5 ? Math.atan2(vel.z, vel.x) : p.char.heading;
@@ -159,15 +164,15 @@ export class Dispatch implements Force {
   }
   /** Bring a unit in by road, out of sight, preferably from ahead. */
   private send(kind: UnitKind): boolean {
-    const { ctx, wanted } = this, { g, graph } = ctx, t = wanted.state === 'pursuit' ? g.player.pos : wanted.known, mode: Mode = kind === 'bike' ? 'bike' : 'car', good = graph.good(mode), vel = wanted.knownVel, sp = Math.hypot(vel.x, vel.z);
-    for (let i = 0; i < 6; i++) {
+    const { ctx, wanted } = this, { g, graph } = ctx, t = wanted.known, mode: Mode = kind === 'bike' ? 'bike' : 'car', good = graph.good(mode), vel = wanted.knownVel, sp = Math.hypot(vel.x, vel.z);
+    for (let i = 0; i < 7; i++) {
       const lead = sp > 6 && ctx.rnd() < 0.65 ? Math.atan2(vel.z, vel.x) + ctx.jitter(-0.9, 0.9) : ctx.rnd() * 6.28, r = ctx.jitter(POLICE.spawnMin, kind === 'bike' ? 110 : POLICE.spawnMax), x = t.x + Math.cos(lead) * r, z = t.z + Math.sin(lead) * r;
       const hit = g.map.nearestEdge(x, z, mode === 'bike' ? 0b1_0010_0111_0000 : 0b0_0011_1111 | 0b100_0000, 45, e => !!(good[e.i * 2] || good[e.i * 2 + 1]));
       if (!hit) continue;
       const d0 = Math.hypot(hit.x - ctx.focus.x, hit.z - ctx.focus.z);
-      if (d0 < POLICE.spawnMin * 0.8 || d0 > POLICE.spawnMax + 50) continue;
+      if (d0 < POLICE.spawnMin * 0.8 || d0 > (wanted.state === 'pursuit' ? POLICE.spawnMax + 50 : 290)) continue;
       const way = ctx.router.route(hit, t, { mask: mode === 'bike' ? BIKE_MASK : MASK.drive, oneway: true, maxNodes: 4000 });
-      if (!way || way.len > r * 3.5 + 150) continue;
+      if (!way || way.len > r * (i < 3 ? 1.7 : 2.6) + 80) continue; // divided roads can make a nearby spot a long drive
       // face the way the route starts, so nobody has to turn round in the road
       const d = way.d[0], s = way.s0, p = graph.point(d, s, graph.offset(d, 0, mode), { x: 0, z: 0 }), y = roadY(ctx, d, s, p.x, p.z);
       if (ctx.visible(p.x, y, p.z, 200) || !ctx.obstacles.clear(p.x, p.z, 6)) continue;

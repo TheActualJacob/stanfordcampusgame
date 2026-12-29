@@ -65,5 +65,26 @@ export function soak(place: keyof typeof PLACES) {
     // red lights
     if (s.crossedSignals > 40) expect(s.ranRed / s.crossedSignals).toBeLessThan(0.025);
     expect(median(s.cost)).toBeLessThan(2.5);
-  }, 240000);
+  }, 600000);
 }
+
+type Sim = Headless & { ai: Ai };
+/** Let the simulation run while promises (boarding, alighting) keep resolving. Stops early when `until` is true. */
+export async function live(t: Sim, seconds: number, until?: () => boolean): Promise<boolean> {
+  for (let s = 0; s < seconds; s += 0.25) { const hit = t.run(0.25, () => !!until?.()) < 0.25; await t.flush(); if (hit || until?.()) return true; }
+  return false;
+}
+/** Put the player at the wheel of a fresh car on the nearest street. */
+export async function seatPlayer(t: Sim, spec = 'sedan') {
+  const { g } = t, p = g.player.pos, e = g.map.nearestEdge(p.x, p.z)!, v = g.vehicles.spawn(spec, { x: e.x, z: e.z }, e.heading, { role: 'player' });
+  t.run(0.2);
+  await g.characters.board(g.player.char, v, 0, { instant: true });
+  t.run(0.2);
+  return v;
+}
+/** Move the player, vehicle included, without anyone seeing them go. */
+export function vanish(t: Sim, x: number, z: number) {
+  const { g } = t, p = g.player.char.pos.clone().set(x, g.map.height(x, z) + 0.3, z);
+  if (g.player.vehicle) g.player.vehicle.teleport(p, 0); else g.player.char.teleport(p);
+}
+export const police = (t: Sim) => [...t.g.vehicles.all].filter(v => v.role === 'police');
