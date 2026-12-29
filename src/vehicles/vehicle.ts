@@ -25,6 +25,7 @@ import { Wheel, type Contacts } from './wheels';
 /** Simulation detail: 0 full, 1 mid, 2 far. */ export type Lod = 0 | 1 | 2;
 const STILL = .12, SETTLE = .45, BOOST_DRAIN = 1 / 4.5, BOOST_FILL = 1 / 13, INDICATORS: Indicator[] = ['auto', 'left', 'right', 'hazard'];
 const T3 = { x: 0, y: 0, z: 0 }, Q4 = { x: 0, y: 0, z: 0, w: 1 }, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tq = new THREE.Quaternion(), clamp01 = (x: number) => (x > 0 ? (x < 1 ? x : 1) : 0);
+/** Pedal feel: the first half does more than half the work, full is full. */ const pedal = (x: number) => 1 - Math.pow(1 - clamp01(x), 1.45);
 /** What the pedals mean this step once direction, parking and boost are worked out. */
 export interface Pedals { throttle: number; brake: number; hand: boolean; reverse: boolean; /** hold still like a parked car */ hold: boolean; /** gear stretch */ over: number; power: number }
 export interface Shared { g: Game; contacts: Contacts; onRemoved(v: VehicleImpl): void }
@@ -62,8 +63,8 @@ export class VehicleImpl implements Vehicle {
   // ── per step
   /** Turns raw controls into forces' inputs: brake becomes reverse after a stop, empty vehicles park themselves. */
   pedals(dt: number, speed: number): Pedals {
-    const c = this.controls, p = this.ped, abs = Math.abs(speed), manned = !!this.driver || this.busy, th = this.wrecked ? 0 : clamp01(c.throttle), br = clamp01(c.brake), hand = !!c.handbrake;
-    if (this.rev) { if (th > .05 || br < .05 || hand) { if (speed > -.8 || th > .05) this.rev = false; } } else if (br > .12 && th < .05 && !hand && speed < .6 && !this.wrecked) { if ((this.revT += dt) > .2) this.rev = true; } else this.revT = 0;
+    const c = this.controls, p = this.ped, abs = Math.abs(speed), manned = !!this.driver || this.busy, th = this.wrecked ? 0 : pedal(c.throttle), br = pedal(c.brake), hand = !!c.handbrake;
+    if (this.rev) { if (th > .05 || br < .05 || hand) { if (speed > -.8 || th > .05) this.rev = false; } } else if (br > .12 && th < .05 && !hand && speed < .3 && !this.wrecked) { if ((this.revT += dt) > .2) this.rev = true; } else this.revT = 0;
     p.reverse = this.rev; p.hand = hand && abs > .4; p.throttle = this.rev ? br : th; p.brake = this.rev ? 0 : br; if (!this.rev && speed < -1 && th > 0) { p.brake = Math.max(br, th); p.throttle = 0; }
     if (this.wrecked) p.brake = Math.max(p.brake, .25);
     if (!manned) p.brake = abs < 1.5 ? .6 : .22;
