@@ -37,6 +37,10 @@ describe('respawn', () => {
   it.each([['busted', 'safety', 'Busted'], ['wasted', 'vaden', 'Wasted']] as const)('%s wakes up in the right place, poorer and healthy', async (kind, place, title) => {
     const t = await rich({ cash: 1000 }); t.g.missions.start('taxi'); await t.play(1); t.g.wanted.set(2); await t.play(0.2); t.g.player.char.health = 5; t.g.events.emit(kind, kind === 'wasted' ? { cause: 'test' } : ({} as any)); await t.play(6); expect(t.g.missions.active).toBeNull(); expect(dist(t.g.player.pos, t.gp.kit.places.foot(place))).toBeLessThan(15); expect(t.g.player.char.health).toBe(100); expect(t.g.wanted.stars).toBe(0); expect(t.g.economy.cash).toBeLessThan(1000); expect(t.g.economy.cash).toBeGreaterThan(700); expect(t.g.player.locked).toBe(false); expect(t.g.time.scale).toBe(1); expect(t.ui.faded).toBe(0); expect(t.ui.big.some(b => b.startsWith(title))).toBe(true); expect(await leaks(t)).toEqual([]);
   });
+  it('forgives a knockout by another player: no bill, mission kept', async () => {
+    const t = await rich({ cash: 1000 }); t.g.missions.start('taxi'); await t.play(1); const c = t.g.player.char, rival = t.g.characters.spawn({ kind: 'remote', pos: { x: c.pos.x + 2, y: c.pos.y, z: c.pos.z }, remote: true }), at = c.pos.clone(); c.hurt(1000, rival); await t.play(6);
+    expect(t.g.economy.cash).toBe(1000); expect(t.g.missions.active?.id).toBe('taxi'); expect(t.g.player.char.health).toBe(100); expect(t.g.player.locked).toBe(false); expect(t.g.player.pos.distanceTo(at)).toBeLessThan(40);
+  });
   it('turns an unreported knockout into wasted', async () => { const t = await rich(); t.g.player.char.hurt(1000); await t.play(7); expect(t.log.wasted?.length).toBe(1); expect(t.g.player.char.health).toBe(100); expect(t.g.player.char.dead).toBe(false); });
 });
 describe('collecting', () => {
