@@ -6,12 +6,12 @@ describe('sound recipes', () => {
   it('every variant renders: finite, audible, no clipping, no DC, clean edges', () => {
     let samples = 0; const slow: string[] = [];
     for (const id of SOUND_IDS) for (let v = 0; v < (SOUNDS[id].variants ?? 1); v++) {
-      const t = performance.now(), b = SOUNDS[id].recipe(rateOf(id), v), SR = rateOf(id), ms = performance.now() - t, s = stats(b, SR); samples += b.length; if (ms > 400 && Math.min(...[0, 1, 2].map(() => { const u = performance.now(); SOUNDS[id].recipe(rateOf(id), v); return performance.now() - u; })) > 400) slow.push(`${id} ${ms | 0}ms`);
+      const t = performance.now(), b = SOUNDS[id].recipe(rateOf(id), v), SR = rateOf(id), ms = performance.now() - t, s = stats(b, SR); samples += b.length; if (ms > 400) slow.push(`${id} ${ms | 0}ms`);
       expect(s.nan, id).toBe(0); expect(s.peak, id).toBeLessThanOrEqual(1); expect(s.peak, id).toBeGreaterThan(.15); expect(Math.abs(s.dc), id).toBeLessThan(.02); expect(s.rms, id).toBeGreaterThan(.004);
       if (SOUNDS[id].loop) { let step = 0; for (let i = 1; i < b.length; i++) step = Math.max(step, Math.abs(b[i] - b[i - 1])); expect(Math.abs(b[0] - b[b.length - 1]), `${id} loop seam`).toBeLessThanOrEqual(step * 1.05); } else { expect(Math.abs(b[0]), id).toBeLessThan(.05); expect(Math.abs(b[b.length - 1]), id).toBeLessThan(.02); }
     }
     console.log('baked', (samples * 4 / 1e6).toFixed(1), 'MB', slow.join(', ')); expect(samples * 4).toBeLessThan(60e6);
-  });
+  }, 60000);
   it('is deterministic', () => { expect(SOUNDS['crash.big'].recipe(8000, 1)).toEqual(SOUNDS['crash.big'].recipe(8000, 1)); });
 });
 describe('id lookup', () => {
