@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Character, Game, Vehicle } from '../core/types';
 import './contract';
 import type { RoadEdge } from '../core/mapdata';
+import { thrift } from '../core/thrift';
 import { rng, type Rng } from '../core/rng';
 import { RoadGraph, type Mode } from './road/graph';
 import { Junctions } from './road/junctions';
@@ -108,7 +109,7 @@ export class Ctx {
   get liked(): number { return this.g.economy?.goodwill ?? 50; }
   goodwill(amount: number, reason: string) { this.g.economy?.addGoodwill?.(amount, reason); }
   /** Scale for entity budgets. */
-  get budget(): number { const q = this.g.settings.quality; return q === 'low' ? 0.6 : q === 'medium' ? 0.8 : 1; }
+  get budget(): number { return thrift(this.g).crowd; }
   pick<T>(items: readonly T[], weight: (t: T) => number): T | null {
     let sum = 0;
     for (const i of items) sum += weight(i);

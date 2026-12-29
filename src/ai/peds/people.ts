@@ -1,3 +1,4 @@
+import { thrift } from '../../core/thrift';
 import type * as THREE from 'three';
 import { Cls, type RoadEdge } from '../../core/mapdata';
 import type { Character } from '../../core/types';
@@ -77,11 +78,11 @@ export class People {
   }
 
   update(dt: number) {
-    const { ctx } = this, f = ctx.focus;
+    const { ctx } = this, f = ctx.focus, { calm } = thrift(ctx.g);
     for (const p of this.peds.values()) {
       if (p.c.remote) { p.dispose(); this.peds.delete(p.c); this.foreign.add(p.c); continue; }
       if ((p.think -= dt) > 0) continue;
-      const near = p.state === 'dive' || ctx.playerDistance(p.c.pos.x, p.c.pos.z) < PEDS.nearRange, step = near ? PEDS.thinkNear : PEDS.thinkFar;
+      const near = p.state === 'dive' || ctx.playerDistance(p.c.pos.x, p.c.pos.z) < Math.min(PEDS.nearRange, calm), step = near ? PEDS.thinkNear : PEDS.thinkFar;
       p.update(step);
       p.think = Math.max(0, p.think + step);
     }

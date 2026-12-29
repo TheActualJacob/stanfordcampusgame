@@ -48,6 +48,7 @@ export class FinishPass extends Pass {
     for (const t of [...b.downsamplingMipmaps, ...b.upsamplingMipmaps]) { t.texture.format = THREE.RGBFormat; t.texture.type = THREE.UnsignedInt101111Type; }
   }
   setSize() {}
+  /** How many sizes of glow are drawn. */ glow(n: number) { if (this.blur.levels !== n) this.blur.levels = n; }
   /** Bloom works at scene size; everything else in the finish at output size. */
   fit(w: number, h: number, sw: number, sh: number) { this.blur.setSize(sw, sh); this.mat.uniforms.uPx.value.set(1 / w, 1 / h); }
   render(r: THREE.WebGLRenderer, input: THREE.WebGLRenderTarget | null, output: THREE.WebGLRenderTarget | null) {

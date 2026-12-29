@@ -1,4 +1,5 @@
 import type { Character, Vehicle } from '../../core/types';
+import { thrift } from '../../core/thrift';
 import { Cls } from '../../core/mapdata';
 import { CLASSES, HARMLESS, TRAFFIC } from '../config';
 import type { Ctx } from '../context';
@@ -114,10 +115,10 @@ export class Traffic {
   update(dt: number) {
     const { ctx } = this, { g } = ctx, f = ctx.focus;
     this.classes.tick();
-    const think = 1 / TRAFFIC.thinkHz;
+    const think = 1 / TRAFFIC.thinkHz, { calm, slower } = thrift(g);
     for (const c of this.cars.values()) {
       if (c.v.remote) { c.dispose(); this.cars.delete(c.v); this.foreign.add(c.v); continue; }
-      if ((c.think -= dt) <= 0) { const far = ctx.playerDistance(c.v.pos.x, c.v.pos.z) > 120; if (c.v.spec.cls === 'bus') this.stops.update(c); c.update(far ? think * 1.6 : think); c.think += far ? think * 1.6 : think; if (c.think < 0) c.think = 0; }
+      if ((c.think -= dt) <= 0) { const far = ctx.playerDistance(c.v.pos.x, c.v.pos.z) > calm; if (c.v.spec.cls === 'bus') this.stops.update(c); c.update(far ? think * slower : think); c.think += far ? think * slower : think; if (c.think < 0) c.think = 0; }
     }
     if (ctx.now >= this.nextCensus) {
       this.nextCensus = ctx.now + 1.5;

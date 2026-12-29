@@ -1,3 +1,4 @@
+import { thrift } from '../core/thrift';
 import '../core/theme.css';
 import './styles/base.css'; import './styles/hud.css'; import './styles/menus.css'; import './styles/map.css'; import './styles/phone.css'; import './styles/touch.css';
 import type { Game } from '../core/types';
@@ -49,6 +50,7 @@ export function mount(g: Game, core: UiCore) {
   // Prevent long-press menus and double-tap zoom over the interface.
   root.addEventListener('contextmenu', e => { if (!(e.target as HTMLElement).closest('input,.link')) e.preventDefault(); });
 
+  /** seconds the display has not seen yet, see core/thrift.ts */ let owed = 0;
   /** Keys that open things, read only when nothing was open at the start of the frame. */
   const shortcuts = () => {
     const i = g.input, free = !core.letterbox; if (g.state !== 'playing') return; // no map or phone in the middle of a scene
@@ -73,7 +75,7 @@ export function mount(g: Game, core: UiCore) {
       cost += performance.now() - now;
     },
     late() {
-      const t = performance.now(), dt = Math.min(.1, g.time.dt || 1 / 60); if (screens.photo) screens.photo.update(0, nav); if (g.state === 'playing' || g.state === 'paused') { hud.update(dt); over.update(dt); } else hud.update(0);
+      const t = performance.now(), dt = Math.min(.1, g.time.dt || 1 / 60); if (screens.photo) screens.photo.update(0, nav); owed += dt; if (g.state === 'playing' || g.state === 'paused') { if (g.time.frame % thrift(g).hud === 0) { const d = Math.min(.1, owed); owed = 0; hud.update(d); over.update(d); } } else { owed = 0; hud.update(0); }
       const all = cost + performance.now() - t; cost = 0; stats.ms = stats.ms * .97 + all * .03; stats.max = Math.max(stats.max * .999, all); (root as unknown as { __cost: unknown }).__cost = stats;
     },
   };

@@ -15,3 +15,13 @@ describe('planning elsewhere', () => {
   });
   it('does it here when the worker cannot say', async () => { const r = new RouteTracker(m); r.planner = async () => undefined; r.set(goal); r.update(start, 'drive', 0); await wait(); expect(r.pts!.length).toBeGreaterThan(8); });
 });
+
+describe('tile cache', () => {
+  it('keeps the tile that was just asked for when it is full, and never piles up pictures', async () => {
+    const made: { closed: boolean }[] = [], drafter = { alive: true, tile: async () => { const b = { closed: false, close() { this.closed = true; } }; made.push(b); return b; } };
+    const { TileCache } = await import('../src/ui/map/tiles'); const c = new TileCache(null as never, drafter as never, 12);
+    // a long drive: three rows of tiles around a point that moves over the map, 60 frames per step
+    for (let step = 0; step < 17; step++) for (let f = 0; f < 60; f++) { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) c.get(0, step + i, 4 + j, true); c.work(1); await Promise.resolve(); await Promise.resolve(); if (f === 59) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) expect(c.get(0, step + i, 4 + j)!.ready).toBe(true); }
+    expect(made.length).toBeLessThan(80); expect(made.filter(b => !b.closed).length).toBeLessThanOrEqual(13);
+  });
+});

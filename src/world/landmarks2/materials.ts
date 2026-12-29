@@ -33,7 +33,7 @@ const OWN = 500;
 /** Dressed stones of the bigger buildings: colour, block length and height (0 = no joints), relief 0 sawn .. 1.4 rock-faced, seed, weathering. */
 const STONE: Record<string, [number, number, number, number, number, number]> = {
   mstone: [0xc3ae84, 1.15, .46, .22, 1, .8], mdrum: [0xc3ae84, 0, 0, .5, 2, .8], mbase: [0xb39d74, 1.3, .52, .85, 3, 1], mtrim: [0xd2c8b4, 0, 0, .4, 4, .7],
-  hstone: [0xe9dcc3, .92, .46, .2, 5, .3], hband: [0xcdc3b0, 0, 0, .4, 6, .6], gbase: [0xcfb27c, .74, .36, 1.0, 7, .8], gtrim: [0xcdb588, 0, 0, .5, 8, .7],
+  hstone: [0xf2dfba, .92, .46, .2, 5, .3], hband: [0xcdc3b0, 0, 0, .4, 6, .6], gbase: [0xcfb27c, .74, .36, 1.0, 7, .8], gtrim: [0xcdb588, 0, 0, .5, 8, .7],
   // memorials: pale grey granite
   granite: [0xa3a5a6, 1.45, .7, .12, 14, .45], granitefine: [0xa9abab, 0, 0, .14, 15, .45],
   // concert hall and alumni center

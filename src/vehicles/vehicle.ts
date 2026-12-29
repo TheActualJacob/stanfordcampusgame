@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { G, type Tag } from '../core/physics';
+import { thrift } from '../core/thrift';
 import type { Character, Game, Vehicle, VehicleControls, VehicleNetState, VehicleRole, VehicleSpec } from '../core/types';
 import { makeBody } from './body';
 import { Breakdown } from './breakdown';
@@ -84,7 +85,7 @@ export class VehicleImpl implements Vehicle {
     const f = this.g.focus, p = this.pos; this.focusDist = Math.hypot(f.x - p.x, f.z - p.z); if (this.immune > 0) this.immune -= dt; if (this.health !== this.wasHealth) { this.wasHealth = this.health = clamp01(this.health); if (!this.health) this.damages.wreck(this.lastHitBy); else this.damages.refresh(); }
     if (this.bed.length) this.openBed(); this.breakdown.fixed(dt); if (this.removed) return; this.settleSway(dt); if (this.remote) { this.net.step(dt, this.focusDist < 90); return; }
     if (this.asleep) { if (!this.driver && !this.busy && !this.parts.fire && this.body.isSleeping()) return; this.wake(); }
-    this.whoDrives(dt); this.checkUpgrades(); if (this.spec.load) this.guardAgainstTunnels(); const lod: Lod = this.focusDist < MID || this.driver?.kind === 'player' ? 0 : this.focusDist < FAR ? 1 : 2; this.sim.step(dt, lod, this.g.env.wet); this.damages.step(dt); if (lod < 2) this.fx.step(dt, this.focusDist);
+    this.whoDrives(dt); this.checkUpgrades(); if (this.spec.load) this.guardAgainstTunnels(); const [mid, far] = thrift(this.g).wheels, lod: Lod = this.focusDist < mid || this.driver?.kind === 'player' ? 0 : this.focusDist < far ? 1 : 2; this.sim.step(dt, lod, this.g.env.wet); this.damages.step(dt); if (lod < 2) this.fx.step(dt, this.focusDist);
   }
   /** Load areas are solid near the player, and always on vehicles that players or missions use: their cargo has to stay put while nobody looks. */
   private openBed() {
