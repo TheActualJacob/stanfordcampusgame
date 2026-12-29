@@ -82,7 +82,7 @@ export class Receiver {
   /** Two worlds that merge both have cars in the same parking spaces. The player who joined earlier keeps theirs. */
   private overlaps(e: Entity, p: readonly number[]): boolean {
     if (e.meta.kind !== 'v' || (e.meta.role !== 'parked' && e.meta.role !== 'traffic')) return false;
-    const size = this.c.g.vehicles.specs[e.meta.spec]?.size[2] ?? 2;
+    const { specs } = this.c.g.vehicles, size = Object.hasOwn(specs, e.meta.spec) ? specs[e.meta.spec].size[2] : 2; // the name comes from a peer
     for (const o of this.c.entities.mine) {
       if (o.kind !== 'v' || !o.ref || o.usedAt) continue; const v = asVehicle(o);
       if ((v.role !== 'parked' && v.role !== 'traffic') || Math.hypot(v.pos.x - p[0], v.pos.z - p[2]) > (size + v.spec.size[2]) * .55 || Math.abs(v.pos.y - p[1]) > 2 || v.occupants.some(q => q && (q === this.c.me || q.remote))) continue;

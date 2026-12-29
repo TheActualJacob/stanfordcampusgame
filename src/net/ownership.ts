@@ -25,6 +25,7 @@ const MAX_JUMP = 1000;
 export class Ownership {
   private pending = new Map<string, Pending>(); private denied = new Map<string, number>(); private reasserted = new Map<string, number>(); private budgets = new Map<string, Bucket>(); private enteredAt = 0; private velocity = new THREE.Vector3(); private discards = new Set<Entity>();
   /** Send the full description of one of ours to a peer again. */ again: (id: string, e: Entity) => void = () => {};
+  /** Describe one of ours to everybody again: they refused our last announcement as outdated. */ announce: (e: Entity) => void = () => {};
   /** Does this peer currently have a copy of our entity? */ knows: (id: string, e: Entity) => boolean = () => false;
   /** An entity became ours without a player driving it. */ onAdopted: (e: Entity) => void = () => {};
   constructor(private c: Context) {}
@@ -55,7 +56,7 @@ export class Ownership {
     if (!wins(epoch, owner, e.epoch, e.owner)) { if (e.owner === this.c.selfId && owner !== e.owner) this.publish([e], from); return false; }
     if (e.owner === this.c.selfId && owner !== this.c.selfId && epoch > e.epoch && this.inUse(e)) {
       // They took over while we were cut off (or without asking), but our player is in the driver's seat. Insist, once.
-      const now = this.c.now(); if (now - (this.reasserted.get(e.netId) ?? -1e9) > 10_000) { this.reasserted.set(e.netId, now); e.epoch = epoch + 1; this.publish([e]); return false; }
+      const now = this.c.now(); if (now - (this.reasserted.get(e.netId) ?? -1e9) > 10_000) { this.reasserted.set(e.netId, now); e.epoch = epoch + 1; this.publish([e]); this.announce(e); return false; }
     }
     this.c.entities.setOwner(e, owner, epoch); return true;
   }

@@ -38,14 +38,15 @@ export class Running {
 
     mesh.info = () => ({ host: session.hostId, term: session.term, size: Math.max(1, session.members.size), asleep: session.asleep, name: name() });
     mesh.sharedTime = shared; mesh.onClock = (l, rtt, t) => { if (l.id === session.hostId) clock.sample(t, rtt); };
-    mesh.onMessage = (l, type, data) => this.route(l, type, data);
+    // Whatever a peer sends, it must not be able to interrupt our frame.
+    mesh.onMessage = (l, type, data) => { try { this.route(l, type, data); } catch (e) { console.warn('[net] dropped a message of type', type, e); mesh.punish(l.id, 3); } };
     session.onOnline = () => { this.online = true; this.entities.start(); this.actions.start(); hooks.online(); };
     session.onFailed = m => hooks.failed(m);
     session.onHostChange = id => { clock.rebase(); if (id === selfId && this.hadHost) g.ui.notify('You are hosting now.'); this.hadHost = true; hooks.host(id); };
     session.onReady = id => this.ready(id); session.onGone = (id, why) => this.gone(id, why);
     this.entities.onDestroyed = (e, ref) => { const handed = this.ownership.handOver(e, e.kind === 'v' ? (ref as never) : null); this.sender.forget(e, !handed); };
     this.entities.onOwner = (e, previous) => { if (previous === selfId) this.sender.forget(e, false); };
-    this.ownership.again = (id, e) => this.sender.again(id, e); this.ownership.knows = (id, e) => this.sender.knows(id, e);
+    this.ownership.again = (id, e) => this.sender.again(id, e); this.ownership.announce = e => this.sender.forget(e, false); this.ownership.knows = (id, e) => this.sender.knows(id, e);
   }
 
   // ───────────── peers ─────────────
