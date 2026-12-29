@@ -141,12 +141,12 @@ export class UiCore {
   /** First-time tips, about five times a second. Facts come from the contracts only, so a system that is missing just stays quiet. */
   private teach(dt: number) {
     const g = this.g, c = g.player.char, p = g.player.pos, v = g.player.vehicle; if (!c || !this.running) { this.hints.current = null; return; }
-    const step = Math.hypot(p.x - this.from.x, p.z - this.from.z); this.from = { x: p.x, z: p.z }; if (!v && step < 3) this.walked += step; if (/^(wave|highfive)$/.test(c.action ?? '')) this.usedAt = this.t;
+    const step = Math.hypot(p.x - this.from.x, p.z - this.from.z); this.from = { x: p.x, z: p.z }; if (!v && !c.data.carried && step < 3) this.walked += step; if (/^(wave|highfive)$/.test(c.action ?? '')) this.usedAt = this.t;
     if ((this.news -= dt) <= 0) { this.news = 3; this.announce(); }
     if (!this.prefs.hints) { this.hints.current = null; return; }
     const b = this.goal(), job = g.missions.active; // during a job, only the vehicle the job wants
-    const near = v ? null : g.vehicles.nearest(p, 4.5, q => !q.wrecked && !q.locked && !q.driver && (!job || (!!b && Math.hypot(b.pos.x - q.pos.x, b.pos.z - q.pos.z) < 3))), who = v ? null : g.characters.nearest(p, 3.2, q => q !== c && !q.vehicle && !q.down && q.kind !== 'cop'), L = g.missions.list(), bike = (s: string) => /^(bicycle|ebike|scooter|skateboard|motorcycle)$/.test(s);
-    const w: HintWorld = { onFoot: !v, vehicle: v ? { bike: /^(bicycle|ebike)$/.test(v.spec.cls) } : null, speed: Math.hypot(c.vel.x, c.vel.z), walked: this.walked, sprinting: !v && g.input.down('sprint') && step > .5, near: near && { name: near.spec.name, bike: bike(near.spec.cls) }, person: !!who, gadget: g.gadgets.current, gadgets: Object.keys(g.gadgets.owned).length, used: this.t - this.usedAt < 1,
+    const near = v || c.data.carried ? null : g.vehicles.nearest(p, 4.5, q => !q.wrecked && !q.locked && !q.driver && (!job || (!!b && Math.hypot(b.pos.x - q.pos.x, b.pos.z - q.pos.z) < 3))), who = v ? null : g.characters.nearest(p, 3.2, q => q !== c && !q.vehicle && !q.down && q.kind !== 'cop'), L = g.missions.list(), bike = (s: string) => /^(bicycle|ebike|scooter|skateboard|motorcycle)$/.test(s);
+    const air = !!g.gadgets.glider?.flight, up = air || !!g.gadgets.balloon?.riding, w: HintWorld = { onFoot: !v && !up, gliding: air, tee: g.gadgets.golf?.hole?.state === 'ready' && g.gadgets.current === 'disc', vehicle: v ? { bike: /^(bicycle|ebike)$/.test(v.spec.cls) } : null, speed: Math.hypot(c.vel.x, c.vel.z), walked: this.walked, sprinting: !v && g.input.down('sprint') && step > .5, near: near && { name: near.spec.name, bike: bike(near.spec.cls) }, person: !!who, gadget: g.gadgets.current, gadgets: Object.keys(g.gadgets.owned).length, used: this.t - this.usedAt < 1,
       target: b ? Math.hypot(b.pos.x - p.x, b.pos.z - p.z) : null, delivering: !!job && (job.kind === 'delivery' || /deliver|drop off|bring/i.test(this.objective ?? '')), cargo: [...this.counters.map.keys()].some(isCargo), trouble: g.wanted.stars, jumped: this.t - this.jumpedAt < 4, goodwill: this.goodwill !== null,
       free: !job && g.wanted.stars === 0, done: L.reduce((n, m) => n + +m.done, 0), unread: this.messages.unread, phone: this.stack.has('phone'), map: this.stack.has('map'), cool: c.health, friends: g.net.active ? g.net.players.size - 1 : 0 };
     this.hints.update(dt, w, g.state === 'playing' && this.hudOn && !this.letterbox && !this.stack.captured && !g.player.locked && !this.help.tip && !this.cards.current && !this.feeds.get('talk'));
@@ -174,9 +174,10 @@ export class UiCore {
     else if (w.state !== 'search') this.search = null;
     this.lastWanted = w.state;
   }
+  private room: { id: string; name: string } | null = null;
   private places() {
     const g = this.g, p = g.player.pos, inside = g.interiors.current;
-    if (inside) { this.street = ''; return; }
+    if (inside) { if (this.room?.id !== inside) this.room = { id: inside, name: clean(g.interiors.list?.().find(r => r.id === inside)?.name ?? '', 40) }; this.street = ''; this.zone = this.room.name; return; }
     this.street = streetName(g.map, p.x, p.z, !!g.player.vehicle);
     const z = this.area.see(this.zoneFrom ?? areaName(g.map, p.x, p.z)); this.zone = z === this.street ? '' : z;
   }

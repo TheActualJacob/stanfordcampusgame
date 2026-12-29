@@ -29,9 +29,11 @@ export function mount(g: Game, core: UiCore) {
   const touchy = new Cls(root, 'touching'), still = new Cls(root, 'still'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'), slipped = new Cls(root, 'slipped'), lens = new Cls(root, 'lens'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
 
   /** Sizes: --s scales layout, --t scales text. Phones keep 1:1, large screens grow. */
+  /** For panels that other systems draw outside our root: `hud-touch` (thumbs own the bottom corners), `hud-short` (a phone on its side), `hud-busy` (a phone, map or menu is open). */
+  const page = document.documentElement, thumbs = new Cls(page, 'hud-touch'), busy = new Cls(page, 'hud-busy');
   const layout = () => {
     const w = innerWidth, h = innerHeight, p = core.prefs, phone = Math.min(w, h) < 500, base = phone ? 1 : Math.min(2.6, Math.max(.92, Math.min(w / 1440, h / 810))); core.unit = base * p.hudSize; root.classList.toggle('narrow', w < 620); root.classList.toggle('short', h < 480); root.classList.toggle('tight', w / core.unit < 1240);
-    root.style.setProperty('--s', `${base}px`); root.style.setProperty('--h', `${core.unit}px`); root.style.setProperty('--t', `${base * p.textSize}px`); root.style.setProperty('--th', `${base * Math.min(p.textSize, phone ? (h < 480 ? 1.2 : 1.4) : 2)}px`); root.style.setProperty('--k', `${base * p.touchSize}px`);
+    root.style.setProperty('--s', `${base}px`); root.style.setProperty('--h', `${core.unit}px`); root.style.setProperty('--t', `${base * p.textSize}px`); root.style.setProperty('--th', `${base * Math.min(p.textSize, phone ? (h < 480 ? 1.2 : 1.4) : 2)}px`); root.style.setProperty('--k', `${base * p.touchSize}px`); page.style.setProperty('--hud-k', `${base * p.touchSize}px`); page.classList.toggle('hud-short', root.classList.contains('short'));
     const u = core.unit * (phone ? .62 : device === 'touch' ? .8 : 1); hud.radar.resize(Math.round(186 * u), Math.round(208 * u), Math.min(2, devicePixelRatio || 1), Math.max(.72, u));
     still.set((core.still = p.motion === 'reduced' || (p.motion === 'auto' && reduce.matches)));
   };
@@ -64,7 +66,7 @@ export function mount(g: Game, core: UiCore) {
     update() {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000), was = core.stack.captured; last = now;
       nav.poll(dt); if (!was) shortcuts(); core.update(dt); if (g.input.device !== device) { device = g.input.device; root.dataset.device = device; touchy.set(device === 'touch'); layout(); }
-      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); slipped.set(/busted|wasted/.test(core.cards.current?.style ?? '')); asking.set(core.stack.has('choice')); lens.set(!!g.gadgets.finder?.on);
+      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); slipped.set(/busted|wasted/.test(core.cards.current?.style ?? '')); asking.set(core.stack.has('choice')); lens.set(!!g.gadgets.finder?.on); thumbs.set(device === 'touch'); busy.set(core.stack.captured || g.state !== 'playing');
       free = g.state === 'playing' && !core.stack.captured && g.input.wantLock && !g.input.locked && device === 'kbm' ? free + dt : 0; hinted.set(free > 2.5 && !g.params.has('fly') && !navigator.webdriver);
       touch.update(dt); if (!core.stack.has('map')) tiles.work(g.state === 'playing' ? (Math.abs(q) > 25 ? .8 : .5) : 6);
       if (screens.photo) screens.photo.update(dt, nav); fps.el.hidden = !g.settings.showFps; if (g.settings.showFps) { const f = (g as unknown as { cost?: { frame?: number } }).cost?.frame; fps.set(f ? `${Math.round(1000 / f)} fps, ${f.toFixed(1)} ms` : ''); }
