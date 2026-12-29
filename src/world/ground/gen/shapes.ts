@@ -91,7 +91,7 @@ export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: nu
     const c = net.chains[net.segChain[id]], i = net.segIndex[id], last = c.cum.length - 1, caps = (i === 1 ? CAP0 : 0) | (i === last ? CAP1 : 0), h = c.half;
     if (c.lift) { if (decks) put(stripShape(c, i, -h, h, isRoad(c.cls) ? c.layer : L.wood, -1, WHITE, 0), to.road); continue; } // drawn as a structure; only point queries see it here
     if (c.kind === 'drive' && isRoad(c.cls)) {
-      const gl = detail && c.curb[0] ? GUTTER_W : 0, gr = detail && c.curb[1] ? GUTTER_W : 0, prio = c.cls * 0.01;
+      const gl = detail && c.curb[0] ? GUTTER_W : 0, gr = detail && c.curb[1] ? GUTTER_W : 0, prio = c.cls * 0.01 - c.grade;
       put(stripShape(c, i, -h + gl, h - gr, c.layer, prio, WHITE, (gl ? 0 : LEFT) | (gr ? 0 : RIGHT) | caps, OVERLAP), to.road);
       if (gl) { put(stripShape(c, i, -h, -h + gl, L.concrete, 1, WHITE, LEFT), to.road); put(stripShape(c, i, -h - CURB_W - c.walk[0], -h, L.concrete, c.walk[0] ? 1 : 0, WHITE, LEFT | caps), to.raised); }
       if (gr) { put(stripShape(c, i, h - gr, h, L.concrete, 1, WHITE, RIGHT), to.road); put(stripShape(c, i, h, h + CURB_W + c.walk[1], L.concrete, c.walk[1] ? 1 : 0, WHITE, RIGHT | caps), to.raised); }

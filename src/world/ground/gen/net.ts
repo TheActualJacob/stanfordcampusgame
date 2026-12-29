@@ -14,7 +14,7 @@ const VERGE_MAX = 4.5;
 export interface Chain {
   id: number; /** drive = carriageways and driveways, path = everything on foot or bike */ kind: 'drive' | 'path';
   pts: Pts; cum: number[]; len: number; /** unit miters, see geom.miters */ mit: Pts;
-  w: number; half: number; cls: Cls; lanes: number; /** 1 = traffic runs start→end only */ oneway: 0 | 1; layer: number; name?: string; cycle?: string; link: boolean; bridge: boolean; closed: boolean;
+  w: number; half: number; cls: Cls; lanes: number; /** 1 = traffic runs start→end only */ oneway: 0 | 1; layer: number; name?: string; cycle?: string; link: boolean; bridge: boolean; /** 1 bridge, -1 underpass, 0 the rest: which street is on top where two are painted over each other */ grade: number; closed: boolean;
   /** curb along the left / right side */ curb: [boolean, boolean]; /** width of an attached (not separately mapped) sidewalk left / right */ walk: [number, number];
   edges: number[]; /** arc length at each graph node on the chain */ nodeS: { n: number; s: number }[];
   /** Junction setbacks at start and end: markings and stop bars begin after these. */ set0: number; set1: number;
@@ -106,7 +106,7 @@ function linkChains(map: MapData, kind: 'drive' | 'path', out: Chain[], chainOf:
       const q = partner.get(endKey(e.i, from === 0 ? 1 : 0)); if (q === undefined || seen.has(q >> 1)) break; e = map.edges[q >> 1]; from = (q & 1) as 0 | 1;
     }
     const line = simplify(smooth(dedupe(pts), kind === 'drive' ? 0.35 : 0.25), kind === 'drive' ? 0.03 : 0.05), clean = first.bridge ? densify(line, 2) : line, cum = cumLen(clean), len = cum[cum.length - 1], closed = nodes.length > 1 && nodes[0].n === nodes[nodes.length - 1].n;
-    out.push({ id: out.length, kind, pts: clean, cum, len, mit: miters(clean, closed && edges.length === 1), w: first.w, half: first.w / 2, cls: first.cls, lanes: first.lanes, oneway: first.oneway ? 1 : 0, layer: defaultLayer(first), name: first.name, cycle: first.cycle, link: first.link, bridge: first.bridge, closed, curb: [false, false], walk: [0, 0], edges, nodeS: nodes.map((q, i) => ({ n: q.n, s: i === 0 ? 0 : i === nodes.length - 1 ? len : project(clean, cum, q.x, q.z).s })), set0: 0, set1: 0, mouths: [] });
+    out.push({ id: out.length, kind, pts: clean, cum, len, mit: miters(clean, closed && edges.length === 1), w: first.w, half: first.w / 2, cls: first.cls, lanes: first.lanes, oneway: first.oneway ? 1 : 0, layer: defaultLayer(first), name: first.name, cycle: first.cycle, link: first.link, bridge: first.bridge, grade: first.bridge ? 1 : first.tunnel ? -1 : 0, closed, curb: [false, false], walk: [0, 0], edges, nodeS: nodes.map((q, i) => ({ n: q.n, s: i === 0 ? 0 : i === nodes.length - 1 ? len : project(clean, cum, q.x, q.z).s })), set0: 0, set1: 0, mouths: [] });
   }
 }
 

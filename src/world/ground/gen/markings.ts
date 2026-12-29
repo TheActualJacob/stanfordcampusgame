@@ -20,8 +20,8 @@ export function onRoad(net: Net, x: number, z: number, margin = 0, not?: Chain):
 }
 
 /** Is a point on any carriageway or path at ground level, with every edge pushed out by `grow`? */
-export function onAnyWay(net: Net, x: number, z: number, grow = 0, not?: Chain): boolean {
-  for (const id of net.segGrid.at(x, z)) { const c = net.chains[net.segChain[id]]; if (c !== not && !c.lift && project(c.pts, c.cum, x, z).dist < c.half + (c.curb[0] || c.curb[1] ? 0.15 : 0) + Math.max(c.walk[0], c.walk[1]) + grow) return true; }
+export function onAnyWay(net: Net, x: number, z: number, grow = 0, not?: Chain, kind?: Chain['kind']): boolean {
+  for (const id of net.segGrid.at(x, z)) { const c = net.chains[net.segChain[id]]; if (c !== not && !c.lift && (!kind || c.kind === kind) && project(c.pts, c.cum, x, z).dist < c.half + (c.curb[0] || c.curb[1] ? 0.15 : 0) + Math.max(c.walk[0], c.walk[1]) + grow) return true; }
   return false;
 }
 
@@ -51,10 +51,21 @@ export function laneLayout(c: Chain): LaneLayout {
   return { lane: (wide - sides * bike) / Math.max(two ? 2 : 1, n), perDir: two ? Math.max(1, turn ? (n - 1) / 2 : n / 2) : n, turn, bike, edge };
 }
 
+const coveredOf = new WeakMap<Chain, Chain['mouths']>();
+/** Stretches of a street that pass under another one painted at the same height, in the form of mouths on both sides (side 0). */
+function covered(net: Net, c: Chain): Chain['mouths'] {
+  let o = coveredOf.get(c); if (o) return o; o = []; coveredOf.set(c, o); if (c.grade > 0) return o;
+  const seen = new Set<Chain>([c]);
+  for (let i = 1; i < c.cum.length; i++) for (const id of net.segGrid.query(Math.min(c.pts[i * 2 - 2], c.pts[i * 2]), Math.min(c.pts[i * 2 - 1], c.pts[i * 2 + 1]), Math.max(c.pts[i * 2 - 2], c.pts[i * 2]), Math.max(c.pts[i * 2 - 1], c.pts[i * 2 + 1]))) {
+    const b = net.chains[net.segChain[id]]; if (seen.has(b)) continue; seen.add(b); if (b.grade <= c.grade || b.lift || b.kind !== 'drive' || !isRoad(b.cls) || b.nodeS.some(q => c.nodeS.some(r => r.n === q.n))) continue;
+    let from = -1; for (let s = 0; s <= c.len + 0.5; s += 0.5) { const q = at(c.pts, c.cum, Math.min(s, c.len)), h = project(b.pts, b.cum, q.x, q.z), on = s <= c.len && h.dist < b.half + 0.4 && h.s > 0.01 && h.s < b.len - 0.01; if (on && from < 0) from = s; if (!on && from >= 0) { o.push([from - 0.5, s, 0, -1]); from = -1; } }
+  }
+  return o;
+}
 /** Stretches of [s0, s1] outside the mouths of joining streets on the given sides. */
-function clearRuns(c: Chain, s0: number, s1: number, side: -1 | 0 | 1, maxCls: Cls): [number, number][] {
+function clearRuns(net: Net, c: Chain, s0: number, s1: number, side: -1 | 0 | 1, maxCls: Cls): [number, number][] {
   let runs: [number, number][] = s1 > s0 ? [[s0, s1]] : [];
-  for (const [a, b, sd, cls] of c.mouths) { if ((side && sd !== side) || cls > maxCls) continue; const o: [number, number][] = []; for (const [p, q] of runs) { if (b <= p || a >= q) { o.push([p, q]); continue; } if (a > p) o.push([p, a]); if (b < q) o.push([b, q]); } runs = o; }
+  for (const [a, b, sd, cls] of [...c.mouths, ...covered(net, c)]) { if ((side && sd && sd !== side) || cls > maxCls) continue; const o: [number, number][] = []; for (const [p, q] of runs) { if (b <= p || a >= q) { o.push([p, q]); continue; } if (a > p) o.push([p, a]); if (b < q) o.push([b, q]); } runs = o; }
   return runs.filter(([a, b]) => b - a > 1);
 }
 
@@ -84,7 +95,7 @@ function streetLines(net: Net, map: MapData, c: Chain, pen: Pen, lo: number, hi:
   // stop lines sit behind the crosswalk nearest to the junction
   const stopAt = (end: 0 | 1) => { let s = end ? s1 - 0.6 : s0 + 0.6; for (const w of walks) if (end ? w.s > c.len - c.set1 - 9 : w.s < c.set0 + 9) s = end ? Math.min(s, w.s - w.reach - 1.2) : Math.max(s, w.s + w.reach + 1.2); return s; };
   const long = s1 - s0 > (ctl0 && ctl1 ? 14 : 5), stop1 = ctl1 && c.set1 > 0 && long ? stopAt(1) : null, stop0 = ctl0 && c.set0 > 0 && long && two ? stopAt(0) : null, a = stop0 ?? (c.set0 ? s0 + 0.5 : 0), b = stop1 ?? (c.set1 ? s1 - 0.5 : c.len), inner = L.turn ? L.lane / 2 : 0;
-  const runs = (side: -1 | 0 | 1, cls: Cls) => clearRuns(c, Math.max(a, lo), Math.min(b, hi), side, cls), skipWalk = (r: [number, number][]) => { let o = r; for (const w of walks) o = o.flatMap(([p, q]): [number, number][] => { const x = w.s - w.hw - 0.3, y = w.s + w.hw + 0.3; return y <= p || x >= q ? [[p, q]] : [[p, x], [y, q]].filter(([m, n]) => n - m > 0.5) as [number, number][]; }); return o; };
+  const runs = (side: -1 | 0 | 1, cls: Cls) => clearRuns(net, c, Math.max(a, lo), Math.min(b, hi), side, cls), skipWalk = (r: [number, number][]) => { let o = r; for (const w of walks) o = o.flatMap(([p, q]): [number, number][] => { const x = w.s - w.hw - 0.3, y = w.s + w.hw + 0.3; return y <= p || x >= q ? [[p, q]] : [[p, x], [y, q]].filter(([m, n]) => n - m > 0.5) as [number, number][]; }); return o; };
   const solid = (d: number, w: number, tint: Tint, side: -1 | 0 | 1, cls: Cls = Cls.Residential) => { for (const [p, q] of skipWalk(runs(side, cls))) pen.along(c, d, w, p, q, tint); };
   const dashed = (d: number, on: number, off: number, tint: Tint) => { const cyc = on + off; for (const [p, q] of skipWalk(runs(0, Cls.Tertiary))) for (let k = Math.floor((p - a) / cyc); a + k * cyc < q; k++) { const u = Math.max(p, a + k * cyc), v = Math.min(q, a + k * cyc + on); if (v - u > 0.8) pen.along(c, d, LINE, u, v, tint); } };
   const fast = c.cls <= Cls.Trunk, on = fast ? 3.6 : 2.4, off = fast ? 9 : 4.9;
