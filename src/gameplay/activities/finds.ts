@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MASK, pointInRing, type Area } from '../../core/mapdata';
 import { hash, rng } from '../../core/rng';
+import { hasKit, KIT_FX } from '../economy/kit';
 import { money } from '../economy/model';
 import type { Kit } from '../engine/scene';
 import type { MissionEngine } from '../engine/missions';
@@ -43,7 +44,7 @@ export class Finds {
   readonly acorns: Acorn[]; readonly photos: PhotoSpot[]; readonly fountains: Fountain[]; private t = 0; private dips = new Set<(f: Fountain) => void>(); private inside: Fountain | null = null; private lens = new THREE.Vector3(); private subject: PhotoSpot | null = null; private camOff: (() => void) | null = null;
   constructor(private kit: Kit, private engine: MissionEngine, private sites: Sites) {
     this.acorns = acorns(kit); this.photos = PHOTO.map(([id, name, r]) => ({ id, name, at: kit.places.raw(id), r })); this.fountains = fountains(kit); const found = kit.state.found('acorn');
-    for (const a of this.acorns) if (!found.includes(a.id)) sites.add({ id: 'acorn:' + a.id, at: a, r: 0, label: () => null, use() {}, show: p => this.model(p), enabled: () => !kit.state.found('acorn').includes(a.id) });
+    for (const a of this.acorns) if (!found.includes(a.id)) sites.add({ id: 'acorn:' + a.id, at: a, r: 0, label: () => null, use() {}, show: p => this.model(p), blip: { icon: 'activity', label: 'Golden acorn', color: '#e0a83a' }, get blipWithin() { return hasKit(kit.g, 'map') ? KIT_FX.acorns : -1; }, enabled: () => !kit.state.found('acorn').includes(a.id) });
     for (const p of this.photos) sites.add({ id: 'photo:' + p.id, at: p.at, spot: () => p.at, r: 0, label: () => null, use() {}, blip: { icon: 'camera', label: `Photo: ${p.name}` }, blipWithin: 450, enabled: () => !kit.state.found('photo').includes(p.id) });
   }
   start() { this.camOff ??= this.kit.g.interact.add({ pos: this.lens, r: 6, when: 'any', priority: 0, label: () => (this.subject ? `Photograph ${this.subject.name}` : null), use: () => { if (this.subject) this.snap(this.subject); } }); }
