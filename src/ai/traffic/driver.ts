@@ -1,0 +1,364 @@
+import { TRAFFIC } from '../config';
+import type { Ctx } from '../context';
+import type { Body2 } from '../obstacles';
+import type { Vehicle } from '../../core/types';
+import { clamp, wrap } from '../geom';
+import { maskOf, type Mode } from '../road/graph';
+import type { Claim, Junction } from '../road/junctions';
+import { LanePath, type Gate, type RouteSource } from '../road/path';
+import type { Route } from '../road/router';
+import { Pilot } from './pilot';
+
+export interface Style {
+  /** Multiplier on road limits. */ pace: number; /** Absolute cap, m/s. */ cap: number; accel: number; brake: number; headway: number;
+  /** Obeys lights, signs and right of way. */ lawful: boolean; latAccel: number;
+}
+export const CALM: Style = { pace: 1, cap: 40, accel: 1.9, brake: 2.6, headway: 1.35, lawful: true, latAccel: TRAFFIC.latAccel };
+export const HURRIED: Style = { pace: 1.6, cap: 40, accel: 4.5, brake: 6, headway: 0.55, lawful: false, latAccel: TRAFFIC.latAccelAggressive };
+
+/** Why the vehicle is not moving at full speed. */
+export type Holdup = 'none' | 'leader' | 'light' | 'sign' | 'yield' | 'zebra' | 'blocked' | 'end' | 'told';
+
+const at = { i: 1, s: 0, lat: 0 }, spot = { x: 0, z: 0, h: 0 }, lamp = { light: 'green' as 'green' | 'yellow' | 'red', left: 0 };
+
+/** Lane-level driver: follows a LanePath with car-following, junction right of way and obstacle avoidance. Used by traffic, cyclists, police and missions. */
+export class RoadDriver {
+  /** Live drivers by vehicle, so cars can tell a queue from an obstruction. */
+  static readonly of = new Map<Vehicle, RoadDriver>();
+  readonly path: LanePath;
+  readonly pilot: Pilot;
+  /** Arc length of the vehicle centre on the path, and its offset to the right of it. */
+  s = 0; lateral = 0;
+  holdup: Holdup = 'none';
+  leader: Body2 | null = null; gap = 1e9;
+  /** Seconds held up by something that is not normal traffic. */
+  blocked = 0;
+  /** Seconds since the vehicle last made real progress. */
+  idle = 0;
+  /** Set by the owner: come to a stop here and stay. */
+  halt = false;
+  lost = false;
+  /** Sideways shift applied to dodge something, metres to the right. */
+  nudge = 0;
+  private nudgeTo = 0; private hint = 1; private accel = 0; private offTrack = 0; private claims: { j: Junction; c: Claim; g: Gate }[] = []; private jam = 1e9; private backs = 0; private seg = { x: 0, z: 0 };
+
+  constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly mode: Mode, public style: Style, route: RouteSource) {
+    this.path = new LanePath(ctx.graph, ctx.junctions, mode, route);
+    this.path.latAccel = style.latAccel;
+    this.pilot = new Pilot(v);
+    RoadDriver.of.set(v, this);
+  }
+  dispose() { this.releaseAll(); if (RoadDriver.of.get(this.v) === this) { RoadDriver.of.delete(this.v); if (!this.v.remote && this.ctx.g.vehicles.all.has(this.v)) this.pilot.release(); } }
+
+  /** Begin at arc length s of directed edge d. */
+  start(d: number, s: number, lane: number) {
+    this.releaseAll();
+    this.path.latAccel = this.style.latAccel;
+    this.path.reset(d, s, lane);
+    this.path.grow(60);
+    this.s = 0; this.hint = 1; this.lost = false; this.offTrack = 0; this.blocked = 0; this.idle = 0; this.nudge = this.nudgeTo = 0;
+    const p = this.path.project(this.v.pos.x, this.v.pos.z, 1, at);
+    this.s = p.s; this.hint = p.i;
+  }
+  /** Follow a finite route from the router. */
+  follow(r: Route) {
+    let i = 0;
+    const list = r.d;
+    this.path.endAt = { d: list[list.length - 1], s: r.s1 };
+    this.path.reset(list[0], r.s0, this.laneAt(list[0]), { next: () => (++i < list.length ? list[i] : -1) });
+    this.start(list[0], r.s0, this.laneAt(list[0]));
+  }
+  /** Lane of d whose centre is closest to the vehicle. */
+  laneAt(d: number): number {
+    const g = this.ctx.graph, n = g.lanes(d), e = g.edge(d), h = g.map.project(e, this.v.pos.x, this.v.pos.z), rev = d & 1, a = h.heading + (rev ? Math.PI : 0), lat = -(this.v.pos.x - h.x) * Math.sin(a) + (this.v.pos.z - h.z) * Math.cos(a);
+    let best = 0, bd = 1e9;
+    for (let k = 0; k < n; k++) { const q = Math.abs(g.offset(d, k, this.mode) - lat); if (q < bd) { bd = q; best = k; } }
+    return best;
+  }
+  get arrived() { return this.path.ended && this.s > this.path.length - this.v.spec.size[0] * 0.5 - 2.5; }
+
+  // ── every fixed step: cheap tracking and control ──
+  control(dt: number) {
+    const v = this.v, p = this.path;
+    p.project(v.pos.x, v.pos.z, this.hint, at);
+    this.hint = at.i; this.s = at.s; this.lateral = at.lat;
+    const rate = (0.7 + Math.abs(v.speed) * 0.13) * dt;
+    this.nudge += clamp(this.nudgeTo - this.nudge, -rate, rate);
+    const look = clamp(v.spec.size[0] * 0.55 + 1.1 + Math.max(0, v.speed) * 0.5, 2, 17);
+    p.sample(this.s + look, this.hint, this.nudge, spot);
+    this.pilot.aim(spot.x, spot.z, dt);
+    this.pilot.pedals(this.accel, this.accel < 0.05 && (this.halt || this.holdup !== 'none'), dt);
+    this.idle = Math.abs(v.speed) > 0.7 ? 0 : this.idle + dt;
+  }
+
+  // ── a few times a second: perception and decisions ──
+  think(dt: number) {
+    const v = this.v, p = this.path, st = this.style, sp = Math.max(0, v.speed), hl = v.spec.size[0] / 2;
+    p.grow(this.s + Math.max(48, sp * 6));
+    const cut = p.trim(this.s);
+    this.hint = Math.max(1, this.hint - cut);
+    if (cut) p.project(v.pos.x, v.pos.z, this.hint, at), (this.hint = at.i), (this.s = at.s);
+    this.track(dt);
+    this.releasePassed();
+
+    const front = this.s + hl;
+    let v0 = this.targetSpeed(sp), a = sp > v0 ? Math.max(-st.brake * 2, (v0 - sp) * 1.6) : st.accel * (1 - (sp / Math.max(0.5, v0)) ** 4);
+    this.holdup = 'none';
+    const stopAt = (d: number, why: Holdup) => { const q = this.follow1(sp, 0, d + TRAFFIC.minGap - 0.4); if (q < a) { a = q; if (d < 12 || q < -0.3) this.holdup = why; } };
+
+    this.scan(sp, front);
+    if (this.leader) { const l = this.leader, q = this.follow1(sp, this.leadSpeed, this.gap); if (q < a) { a = q; if (this.gap < 14 && Math.abs(this.leadSpeed) < 3) this.holdup = this.queued(l) ? 'leader' : 'blocked'; } }
+    if (p.ended) stopAt(p.length - front, 'end');
+    if (st.lawful) for (const z of p.zebras) {
+      const d = z.s - 2.3 - front;
+      if (d < -1.5) continue;
+      if (d > 45) break;
+      if (this.ctx.zebras.busy(z.node, this.ctx.now, this) && (sp * sp) / (2 * Math.max(0.3, d)) < 5) { stopAt(d, 'zebra'); break; }
+    }
+    if (st.lawful) this.merge(front, dt, stopAt);
+    this.gates(sp, front, dt, stopAt);
+    if (this.halt) { a = Math.min(a, sp > 0.2 ? -3.5 : 0); this.holdup = 'told'; }
+    this.accel = clamp(a, -9, st.accel);
+
+    this.blocked = this.holdup === 'blocked' ? this.blocked + dt : Math.max(0, this.blocked - dt * 2);
+    this.dodge(sp);
+    if (this.pilot.stuck > 2.2) {
+      this.backs++;
+      this.pilot.back(1.3 + (this.backs % 3) * 0.5, this.lateral - this.nudge > 0 ? 0.6 : -0.6);
+      if (this.backs > 4) { this.lost = true; this.backs = 0; }
+    } else if (sp > 4) this.backs = 0;
+  }
+
+  /** Cyclists: look before riding from a path onto a street. */
+  private merge(front: number, dt: number, stopAt: (d: number, why: Holdup) => void) {
+    for (const m of this.path.merges) {
+      if (m.clear || m.s < this.s) continue;
+      const n = this.ctx.g.map.nodes[m.node], half = this.ctx.graph.roadHalf(m.node), d = m.s - half - 0.5 - front;
+      if (d > 14) return;
+      if (d < 9) this.ctx.zebras.use(m.node, this, this.ctx.now + 1.2);
+      m.wait += dt;
+      if (d < 5 && (this.ctx.roadClear(n.x, n.z, 1.6 + half / 2.5, this.v) || m.wait > 25)) { m.clear = true; this.ctx.zebras.use(m.node, this, this.ctx.now + 2.5 + half / 2); continue; }
+      stopAt(Math.max(0, d), 'yield');
+      return;
+    }
+  }
+
+  /** Notice when we have been pushed off the road or spun around. */
+  private track(dt: number) {
+    this.path.sample(this.s, this.hint, 0, spot);
+    const off = Math.abs(this.lateral - this.nudge) > (this.mode === 'bike' ? 2.4 : 5.5) || (Math.abs(wrap(spot.h - this.v.heading)) > 1.9 && this.pilot.reversing <= 0);
+    this.offTrack = off ? this.offTrack + dt : 0;
+    if (this.offTrack > 1.2) this.lost = true;
+  }
+  private targetSpeed(sp: number): number {
+    const p = this.path, st = this.style, b = st.brake, fast = st.pace;
+    let best = Math.min(st.cap, this.v.spec.topSpeed * 0.95), reach = (sp * sp) / (2 * b) + sp * 1.2 + 8;
+    for (let i = this.hint; i < p.n; i++) {
+      const d = Math.max(0, p.s[i] - this.s);
+      if (d > reach) break;
+      const lim = p.v[i] < 6 && !st.lawful ? p.v[i] * 1.15 : p.v[i] * fast;
+      const u = Math.sqrt(lim * lim + 2 * b * d);
+      if (u < best) best = u;
+    }
+    if (Math.abs(this.nudgeTo) > 0.6 && st.lawful) best = Math.min(best, 7.5);
+    return best;
+  }
+  /** Intelligent driver model interaction with something `gap` ahead moving at `vl`. */
+  private follow1(v: number, vl: number, gap: number): number {
+    const st = this.style;
+    if (gap < 0.35) return v > 0.1 ? -9 : 0;
+    const want = TRAFFIC.minGap + Math.max(0, v * st.headway + (v * (v - vl)) / (2 * Math.sqrt(st.accel * st.brake)));
+    const a = st.accel * (1 - (want / gap) ** 2);
+    return a > 0 ? a : Math.max(-9, a);
+  }
+
+  private leadSpeed = 0;
+  /** Distance along my path, from my centre, to an obstacle overlapping the corridor shifted by `off`; Infinity if none. */
+  private scan(sp: number, front: number) {
+    this.leader = null; this.gap = 1e9; this.leadSpeed = 0; this.jam = 1e9;
+    const p = this.path, reach = Math.max(16, sp * 3.6 + 12), hw = this.v.spec.size[2] / 2;
+    p.sample(this.s + reach / 2, this.hint, 0, spot);
+    for (const o of this.ctx.obstacles.near(spot.x, spot.z, reach / 2 + 8)) {
+      if (o.vehicle === this.v || Math.abs(o.y - this.v.pos.y) > 3.5) continue;
+      const h = this.overlap(o, sp, front, reach, hw, this.nudge);
+      if (h < 0) continue;
+      if (o.vehicle && o.speed < 1.5) this.jam = Math.min(this.jam, h + front);
+      // the most demanding obstacle, not simply the nearest: a slow one further on can matter more
+      if (this.follow1(sp, this.along, h) < (this.leader ? this.follow1(sp, this.leadSpeed, this.gap) : 1e9)) { this.leader = o; this.gap = h; this.leadSpeed = this.along; }
+    }
+  }
+  private along = 0;
+  /** Bumper gap to o if it is, or is about to be, in my corridor; -1 otherwise. Sets `along` to its speed along my path. */
+  private overlap(o: Body2, sp: number, front: number, reach: number, hw: number, off: number): number {
+    const p = this.path, me = this.s;
+    let best = 1e9, bs = 0, bl = 0, bi = -1;
+    for (let i = this.hint; i < p.n && p.s[i - 1] < me + reach; i++) {
+      const ax = p.x[i - 1], az = p.z[i - 1], dx = p.x[i] - ax, dz = p.z[i] - az, l2 = dx * dx + dz * dz || 1e-6, t = clamp(((o.x - ax) * dx + (o.z - az) * dz) / l2, 0, 1), ex = o.x - ax - dx * t, ez = o.z - az - dz * t, d = ex * ex + ez * ez;
+      if (d < best) { best = d; bi = i; bs = p.s[i - 1] + (p.s[i] - p.s[i - 1]) * t; bl = (dx * ez - dz * ex) / Math.sqrt(l2); }
+    }
+    if (bi < 0 || bs <= me + 0.4) return -1;
+    const l = p.s[bi] - p.s[bi - 1] || 1, tx = (p.x[bi] - p.x[bi - 1]) / l, tz = (p.z[bi] - p.z[bi - 1]) / l;
+    const c = Math.abs(o.cos * tx + o.sin * tz), n = Math.abs(o.cos * tz - o.sin * tx), eL = o.hl * c + o.hw * n, eW = o.hl * n + o.hw * c, va = o.vx * tx + o.vz * tz, vl = -o.vx * tz + o.vz * tx;
+    this.along = va;
+    const gap = bs - eL - front, lat = bl - off;
+    // cars coming the other way are allowed to pass closely; people get more room
+    let need = hw + eW + (o.char ? 0.55 : va < -0.8 ? 0 : o.speed < 0.4 ? 0.12 : 0.28);
+    const mine = o.vehicle ? RoadDriver.of.get(o.vehicle) : undefined;
+    if (Math.abs(lat) < need) {
+      // side by side with another of ours (lanes merging): whoever is ahead goes first, and only one of us waits
+      if (mine && mine.style.lawful && gap < 0.5) {
+        const lead = bs + eL - front;
+        if (lead < -0.4 || (mine.leader?.vehicle === this.v && mine.gap < 1 && this.v.id < o.vehicle!.id)) return -1;
+      }
+      return Math.max(0, gap);
+    }
+    // people and vehicles we do not control: look where they are heading
+    if ((o.char || !mine || !mine.style.lawful) && Math.abs(vl) > 0.5) {
+      const t = clamp(gap / Math.max(sp, 2.5), 0, o.char ? 2.4 : 2), l2 = lat + vl * t;
+      if (o.char) need += 0.3;
+      if (lat * l2 < 0 || Math.abs(l2) < need) return Math.max(0, gap);
+    }
+    return -1;
+  }
+  /** Is that vehicle just waiting its turn like everybody else? */
+  private queued(o: Body2): boolean {
+    let v = o.vehicle, hops = 0;
+    while (v && hops++ < 12) {
+      const d = RoadDriver.of.get(v);
+      if (!d) return false;
+      if (d.holdup === 'leader' && d.leader?.vehicle && d.leader.vehicle !== this.v) { v = d.leader.vehicle; continue; }
+      return d.holdup !== 'told' && d.holdup !== 'blocked' && d.holdup !== 'end' && !d.lost;
+    }
+    return hops >= 12;
+  }
+
+  // ── going around things ──
+  private dodge(sp: number) {
+    const p = this.path, hw = this.v.spec.size[2] / 2;
+    if (this.nudgeTo !== 0) {
+      if (this.free(0, hw, 9 + sp * 1.2, true)) this.nudgeTo = 0;
+      else if (!this.free(this.nudgeTo, hw, 8 + sp, false) && this.blocked > TRAFFIC.blockedSwerve) this.nudgeTo = 0;
+      return;
+    }
+    const o = this.leader;
+    if (!o || this.gap > 26) return;
+    const slow = o.vehicle && /bicycle|ebike|scooter|skateboard|cart/.test(o.vehicle.spec.cls) && o.speed < this.style.cap && o.speed < p.v[this.hint] * 0.62 && this.leadSpeed > 0.5;
+    if (!slow && this.blocked < (this.style.lawful ? TRAFFIC.blockedSwerve : 0.25)) return;
+    const d = p.edgeAt(this.s);
+    if (d < 0) return;
+    const e = this.ctx.graph.edge(d), lane = this.ctx.graph.offset(d, Math.min(this.path.legs[0]?.lane ?? 0, this.ctx.graph.lanes(d) - 1), this.mode), half = e.w / 2, wide = o.hl * Math.abs(o.sin * Math.cos(this.v.heading) - o.cos * Math.sin(this.v.heading)) + o.hw;
+    p.project(o.x, o.z, this.hint + 2, at);
+    // room to the left edge and to the right edge (a little over the kerb when we have waited long enough)
+    const spare = this.blocked > 9 ? 2.6 : this.blocked > 5 ? 1.2 : 0, left = -(lane + half) + hw - spare, right = half - lane - hw + 0.4 + spare;
+    const room = o.char ? 0.85 : 0.55;
+    for (const off of [at.lat - wide - hw - room, at.lat + wide + hw + room]) {
+      if (off < left || off > right) continue;
+      if (this.free(off, hw, this.gap + o.hl * 2 + 10, false)) { this.nudgeTo = off; return; }
+    }
+  }
+  /** Would the corridor shifted by `off` be free for `len` metres, including of oncoming traffic? */
+  private free(off: number, hw: number, len: number, behind: boolean): boolean {
+    const p = this.path, front = this.s + this.v.spec.size[0] / 2, reach = Math.max(len, off < -0.5 ? 55 : 0) + 4;
+    p.sample(this.s + reach / 2, this.hint, 0, spot);
+    const list = this.ctx.obstacles.near(spot.x, spot.z, reach / 2 + 8);
+    for (const o of list) {
+      if (o.vehicle === this.v || Math.abs(o.y - this.v.pos.y) > 3.5) continue;
+      const h = this.overlap(o, 6, front, reach, hw + 0.1, off);
+      if (h >= 0 && (h < len || this.along < -1)) return false;
+      if (behind && o.vehicle && Math.hypot(o.x - this.v.pos.x, o.z - this.v.pos.z) < o.hl + this.v.spec.size[0] / 2 + 0.6) return false;
+    }
+    return true;
+  }
+
+  // ── junctions ──
+  private gates(sp: number, front: number, dt: number, stopAt: (d: number, why: Holdup) => void) {
+    const st = this.style;
+    for (const g of this.path.gates) {
+      if (g.end < this.s) continue;
+      const d = g.stop - front;
+      if (g.cleared) { if (!st.lawful || d < 0.3 || !this.turnedRed(g, sp, d)) continue; this.revoke(g); }
+      if (!st.lawful) { g.cleared = true; continue; }
+      if (d < -5) { this.claim(g); continue; } // already over the line: get out of the way
+      const braking = (sp * sp) / (2 * st.brake);
+      if (d > braking * 1.25 + sp * 1.4 + 9) return;
+      const rule = g.j.approaches.get(g.approach)?.rule ?? 'yield';
+      let why: Holdup = 'yield', ok = true;
+      if (rule === 'signal') {
+        this.ctx.junctions.light(g.j, g.j.approaches.get(g.approach)!.phase, this.ctx.g.net.now(), lamp);
+        const canStop = (sp * sp) / (2 * Math.max(0.2, d)) < 3.4, patient = g.turn < 0 && g.wait > 6 && d < 3.5 && lamp.left > 1.3;
+        if (lamp.light === 'red' || (lamp.light === 'yellow' && canStop && !patient)) { ok = false; why = 'light'; }
+      } else if (rule === 'stop' && !g.stopped) {
+        if (sp < 0.35 && d < 3.2) g.stopped = true;
+        ok = false; why = 'sign';
+      }
+      if (ok && rule !== 'main' && rule !== 'signal' && d > 5 + sp) ok = false; // give way from the line, not from afar
+      if (sp < 0.5 && d < 5) g.wait += why === 'light' ? 0 : dt;
+      if (ok) ok = this.mayEnter(g, sp, rule);
+      if (ok) { this.claim(g); continue; }
+      stopAt(d, why);
+      return;
+    }
+  }
+  /** The light changed after we were waved through but before we got there. */
+  private turnedRed(g: Gate, sp: number, d: number): boolean {
+    if (!g.j.plan) return false;
+    this.ctx.junctions.light(g.j, g.j.approaches.get(g.approach)?.phase ?? 0, this.ctx.g.net.now(), lamp);
+    return lamp.light !== 'green' && (sp * sp) / (2 * d) < (lamp.light === 'red' ? 7 : 3.4);
+  }
+  private revoke(g: Gate) { g.cleared = false; const i = this.claims.findIndex(q => q.g === g); if (i >= 0) this.release(i); }
+  private claim(g: Gate) {
+    g.cleared = true;
+    const me = this, hl = this.v.spec.size[0] / 2;
+    const c: Claim = { owner: this, approach: g.approach, pts: g.pts, len: g.end - g.start, halfW: this.v.spec.size[2] / 2, rear: () => me.s - hl - 0.6 - g.start, speed: () => Math.abs(me.v.speed), since: this.ctx.now, rank: 0 };
+    g.j.claims.push(c);
+    this.claims.push({ j: g.j, c, g });
+  }
+  private mayEnter(g: Gate, sp: number, rule: string): boolean {
+    const len = this.v.spec.size[0], hw = this.v.spec.size[2] / 2, j = g.j;
+    // never stop inside the box
+    if (this.jam > g.stop && this.jam < g.end + len + 2.2 && g.wait < 22) return false;
+    for (const c of j.claims) {
+      if (c.owner === this) continue;
+      if (c.approach === g.approach) continue; // same queue: ordinary following applies
+      if (g.wait > 11 && c.speed() < 0.3 && this.ctx.now - c.since > 6) continue; // they are stuck, squeeze by
+      if (conflict(g.pts, c, hw)) return false;
+    }
+    if (g.wait > 16) return true;
+    // vehicles we do not control: assume they carry on as they are
+    for (const o of this.ctx.obstacles.near(j.x, j.z, 48)) {
+      if (!o.vehicle || o.vehicle === this.v || o.speed < 1.5) continue;
+      const d = RoadDriver.of.get(o.vehicle);
+      if (d && d.style.lawful) continue;
+      const rx = o.x - this.v.pos.x, rz = o.z - this.v.pos.z, ahead = rx * Math.cos(this.v.heading) + rz * Math.sin(this.v.heading);
+      if (ahead < 0 && Math.cos(Math.atan2(o.vz, o.vx) - this.v.heading) > 0.6) continue; // behind us, same way
+      for (let t = 0.4; t <= 3.2; t += 0.4) {
+        const x = o.x + o.vx * t, z = o.z + o.vz * t;
+        for (let i = 0; i < g.pts.length; i += 2) if ((g.pts[i] - x) ** 2 + (g.pts[i + 1] - z) ** 2 < (hw + o.hw + 0.9) ** 2) return false;
+      }
+    }
+    return rule === 'main' || sp < 60;
+  }
+  private releasePassed() {
+    for (let i = this.claims.length - 1; i >= 0; i--) { const q = this.claims[i]; if (q.c.rear() > q.c.len || q.g.start > this.s + 90) this.release(i); }
+  }
+  private release(i: number) { const q = this.claims[i], k = q.j.claims.indexOf(q.c); if (k >= 0) q.j.claims.splice(k, 1); this.claims.splice(i, 1); }
+  private releaseAll() { while (this.claims.length) this.release(this.claims.length - 1); }
+
+  mask() { return maskOf(this.mode); }
+}
+
+/** Do my curve and the part of theirs they have not yet cleared come too close? */
+function conflict(mine: Float32Array, c: Claim, hw: number): boolean {
+  const need = (hw + c.halfW + 0.45) ** 2, rear = c.rear(), p = c.pts;
+  let run = 0;
+  for (let i = 2; i < p.length; i += 2) {
+    const ax = p[i - 2], az = p[i - 1], dx = p[i] - ax, dz = p[i + 1] - az, l = Math.hypot(dx, dz);
+    run += l;
+    if (run < rear) continue;
+    for (let k = 0; k < mine.length; k += 2) {
+      const t = clamp(((mine[k] - ax) * dx + (mine[k + 1] - az) * dz) / (l * l || 1e-6), 0, 1), ex = mine[k] - ax - dx * t, ez = mine[k + 1] - az - dz * t;
+      if (ex * ex + ez * ez < need) return true;
+    }
+  }
+  return false;
+}
