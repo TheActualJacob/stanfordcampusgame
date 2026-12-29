@@ -75,7 +75,12 @@ export function Stats() {
 /** An app supplied by another system. It draws plain DOM into its own root and may return a cleanup. */
 export function External({ app, head }: { app: PhoneApp; head?: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null), [bad, setBad] = useState(false);
-  useEffect(() => { const root = ref.current!; let stop: void | (() => void); try { stop = app.render(root); } catch (e) { console.error(`[ui] phone app ${app.id}`, e); setBad(true); } return () => { try { if (typeof stop === 'function') stop(); } catch (e) { console.error(`[ui] phone app ${app.id}`, e); } root.replaceChildren(); }; }, [app]);
+  useEffect(() => {
+    const root = ref.current!; let stop: void | (() => void), id = 0; try { stop = app.render(root); } catch (e) { console.error(`[ui] phone app ${app.id}`, e); setBad(true); }
+    // A long page appears over a few frames: laying out thirty rows at once is what costs time, not making them.
+    const rest = [...root.children].slice(7); for (const e of rest) e.classList.add('later'); const more = () => { for (const e of rest.splice(0, 6)) e.classList.remove('later'); if (rest.length) id = requestAnimationFrame(more); }; if (rest.length) id = requestAnimationFrame(more);
+    return () => { cancelAnimationFrame(id); try { if (typeof stop === 'function') stop(); } catch (e) { console.error(`[ui] phone app ${app.id}`, e); } root.replaceChildren(); };
+  }, [app]);
   return <div class="scroll ext">{head}{bad && <Empty icon="warning">This app is not working.</Empty>}<div ref={ref} /></div>;
 }
 export function Empty({ icon, children }: { icon: string; children: string }) { return <div class="emptybox"><Icon n={icon} /><p>{children}</p></div>; }

@@ -22,7 +22,7 @@ void animal() {
 `;
 const FRAG = /* glsl */ `
 varying vec3 vWCol; varying float vWKind; varying vec2 vWUv; varying vec4 vWMix; varying vec3 vWRest; varying vec4 vWInst; uniform float uWWet, uWFrame;
-float wHair = 0., wRough = .8, wGlass = 0., wThin = 0., wLong = 0., wLobe = 60.; vec3 wBump = vec3( 0. ), wSheen = vec3( 0. ), wTan = vec3( 0. ); float wSpec = 1.;
+float wHair = 0., wRough = .8, wGlass = 0., wThin = 0., wLong = 0., wLobe = 60.; vec3 wBump = vec3( 0. ), wSheen = vec3( 0. ), wTan = vec3( 0. ); float wSpec = 1., wTight = 3.;
 float wHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( .1031, .103, .0973 ) ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float wNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( wHash( i ), wHash( i + vec2( 1., 0. ) ), f.x ), mix( wHash( i + vec2( 0., 1. ) ), wHash( i + vec2( 1., 1. ) ), f.x ), f.y ); }
 /** Overlapping rounded feathers, the front ones on top. x runs towards the tail. Returns how far along its feather this point is (1 = tip), where across, and a number per feather. */
@@ -39,7 +39,7 @@ void wPaint( inout vec4 col ) {
 		c *= 1. - uWWet * .4; wRough -= uWWet * .25;
 	} else if ( kind < 1.5 ) { // small feathers
 		vec2 f = vec2( 135., 120. ) / grain, s = q * f; s += ( vec2( wNoise( s * .7 ), wNoise( s * .7 + 40. ) ) - .5 ) * .55; float near = 1. - smoothstep( .25, .8, max( px.x * f.x, px.y * f.y ) ); vec3 w = wScales( s ); float barb = wNoise( vec2( ( w.y * 1.4 + w.x * .5 * sign( w.y ) ) * 16., w.x * 4. ) + w.z * 50. ), soft = wNoise( s * .31 + seed * 20. );
-		c *= 1. + near * ( ( w.z - .5 ) * .12 + ( barb - .5 ) * .18 + smoothstep( .74, .98, w.x ) * .06 - smoothstep( .6, .3, w.x ) * .1 ) + ( soft - .5 ) * .14; wBump = near * vec3( ( w.x - .6 ) * .16, w.y * .14 + ( barb - .5 ) * .22, 0. ); wHair = .35; wSpec = .3; wRough = mix( .82, .46, gloss ); wLobe = 46.; wSheen = mix( vec3( .34, .42, .66 ), c * 2.2, smoothstep( .015, .07, dot( c, vec3( .33 ) ) ) ) * gloss * gloss * .6;
+		c *= 1. + near * ( ( w.z - .5 ) * .12 + ( barb - .5 ) * .18 + smoothstep( .74, .98, w.x ) * .06 - smoothstep( .6, .3, w.x ) * .1 ) + ( soft - .5 ) * .14; wBump = near * vec3( ( w.x - .6 ) * .16, w.y * .14 + ( barb - .5 ) * .22, 0. ); wHair = .35; wSpec = .28 + .3 * gloss * gloss; wRough = mix( .82, .46, gloss ); wLobe = 0.; wTight = 16.; wSheen = mix( vec3( .34, .42, .66 ), c * 2.2, smoothstep( .015, .07, dot( c, vec3( .33 ) ) ) ) * gloss * gloss * .6;
 		if ( gloss > .8 ) { float v = saturate( dot( normalize( vNormal ), normalize( vViewPosition ) ) ), k = fract( v * .75 + .1 ); vec3 sheen = .5 + .5 * cos( 6.2832 * ( k + vec3( .02, .36, .68 ) ) ); c = mix( c, c * ( .55 + sheen * 1.3 ) + sheen * .006, smoothstep( .8, 1., gloss ) * .5 ); wRough = .4; }
 		c *= 1. - uWWet * .18; wRough -= uWWet * .2;
 	} else if ( kind > 6.5 ) { // a closed wing: long feathers side by side, each with a paler rim on its lower edge
@@ -47,12 +47,12 @@ void wPaint( inout vec4 col ) {
 		c *= 1. + ( wHash( vec2( id, 3. ) ) - .5 ) * .14; c = mix( c, c * 1.45 + .012, rim * nb * .7 ); c *= 1. - gap * nb * .42 + ( barb - .5 ) * .18 * fb; wBump = vec3( ( barb - .5 ) * .18 * fb, ( e - .5 ) * .5 * nb, 0. ); wRough = mix( .72, .38, gloss ); wHair = .2; c *= 1. - uWWet * .15;
 	} else if ( kind < 2.5 ) { // long feathers: v runs across, 0 is the shaft
 		float near = 1. - smoothstep( .3, 1., px.y * 9. ), shaft = 1. - smoothstep( .03, .09 + px.y, abs( q.y * 1e4 * 1e-4 ) ), barb = wNoise( vec2( ( q.x * 900. / grain - abs( q.y ) * 5. ), q.y * 2. ) );
-		float nb = 1. - smoothstep( .3, 1., px.x * 900. / grain ); c *= 1. + ( barb - .5 ) * .22 * nb - shaft * .3 * near; wBump = vec3( ( barb - .5 ) * .2 * nb, shaft * .2 * near + q.y * .12, 0. ); wRough = mix( .7, .42, gloss ); wThin = 1.; wSpec = .32; wLobe = 80.; wSheen = mix( vec3( .34, .42, .66 ), c * 2.2, smoothstep( .015, .07, dot( c, vec3( .33 ) ) ) ) * gloss * gloss * .95; c *= 1. - uWWet * .15;
+		float nb = 1. - smoothstep( .3, 1., px.x * 900. / grain ); c *= 1. + ( barb - .5 ) * .22 * nb - shaft * .3 * near; wBump = vec3( ( barb - .5 ) * .2 * nb, shaft * .2 * near + q.y * .12, 0. ); wRough = mix( .7, .42, gloss ); wThin = 1.; wSpec = .28 + .3 * gloss * gloss; wLobe = 24.; wTight = 14.; wSheen = mix( vec3( .34, .42, .66 ), c * 2.2, smoothstep( .015, .07, dot( c, vec3( .33 ) ) ) ) * gloss * gloss * .95; c *= 1. - uWWet * .15;
 	} else if ( kind < 3.5 ) { wRough = mix( .7, .22, gloss ); c *= .92 + .16 * wNoise( vWRest.xy * 900. / grain ); }
 	else if ( kind < 4.5 ) { float a = wNoise( vWRest.xy * 1500. / grain + vWRest.z * 900. ), b = wNoise( vWRest.zy * 420. / grain ); c *= .84 + .3 * a * b + .08; wRough = mix( .8, .24, gloss ); wBump = vec3( a - .5, b - .5, 0. ) * .35; }
 	else if ( kind < 5.5 ) { wRough = .035; wGlass = 1.; }
 	else { wRough = .5; c *= .9 + .2 * wNoise( vWRest.xy * 300. ); }
-	float grey = dot( c, vec3( .3, .59, .11 ) ); c = mix( vec3( grey ), c, .86 ); col.rgb = min( c * 1.22, vec3( .85 ) ) * mix( .62, 1., vWMix.y );
+	float grey = dot( c, vec3( .3, .59, .11 ) ); c = mix( vec3( grey ), c, .84 ); col.rgb = min( c * ( kind < .5 ? 1.42 : 1.2 ), vec3( .82 ) ) * mix( .66, 1., vWMix.y );
 }
 `;
 const NORMAL = /* glsl */ `
@@ -64,8 +64,8 @@ void RE_Direct_Animal( const in IncidentLight L, const in vec3 P, const in vec3 
 	RE_Direct_Physical( L, P, N, V, Nc, M, R ); float nl = dot( N, L.direction ), plain = saturate( nl ), w = wHair * .38, wrap = saturate( ( nl + w ) / ( ( 1. + w ) * ( 1. + w ) ) ); vec3 e = L.color * M.diffuseContribution * RECIPROCAL_PI;
 	R.directDiffuse += e * ( wrap - plain * .6 ) * wHair;
 	float rim = pow( 1. - saturate( dot( N, V ) ), 2.5 ), away = pow( saturate( - dot( V, L.direction ) * .5 + .5 ), 3. ); R.directDiffuse += e * rim * away * ( .25 + saturate( nl + .6 ) ) * wHair * 1.5;
-	if ( wSheen.b > 0. ) { float th = dot( wTan + N * .12, normalize( L.direction + V ) ); R.directSpecular += L.color * wSheen * pow( max( 0., 1. - th * th ), wLobe ) * saturate( nl * 1.4 + .15 ) * .22; }
-	R.directDiffuse += e * wLong * ( .22 + .9 * away * saturate( - nl + .4 ) ) * vec3( 1.1, .95, .7 );
+	if ( wSheen.b > 0. ) { vec3 H = normalize( L.direction + V ); float th = dot( wTan + N * .12, H ); R.directSpecular += L.color * wSheen * pow( max( 0., 1. - th * th ), wLobe ) * pow( saturate( dot( N, H ) ), wTight ) * saturate( nl * 1.4 + .15 ) * .3; }
+	R.directDiffuse += e * wLong * ( .05 + .9 * away * saturate( - nl + .4 ) ) * vec3( 1.1, .95, .7 );
 	R.directDiffuse += e * saturate( - nl ) * wThin * vec3( .5, .42, .3 );
 }
 #undef RE_Direct

@@ -32,6 +32,8 @@ ${TONE_GLSL}
 vec2 gDx, gDy; float gFoot, gDist, gSharp, gFine; // filled by gBegin
 float gHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 gTurn(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x + s * p.y, c * p.y - s * p.x); }
+/** Direction of the paving grid: the campus lies 15 degrees off the compass, the streets of the town 38, those round California Avenue 33. */
+float gAxis(vec2 p) { return p.x - p.y < 1900. ? ${f(CAMPUS_AXIS)} : p.x > 1600. ? .576 : .663; }
 vec3 gLin(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
 /** Noise with an explicit level, safe where p jumps between neighbouring pixels. */
 vec4 gNz(vec2 p, float scale) { return textureLod(gNoise, p / scale, max(0., log2(gFoot * 256. / scale))); }

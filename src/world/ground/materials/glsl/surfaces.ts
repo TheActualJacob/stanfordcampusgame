@@ -91,7 +91,7 @@ export const TURF = /* glsl */`
 export const SOIL = /* glsl */`
   vec2 p = vG.xz; vec4 nB = texture(gNoise, p / 37.), nC = texture(gNoise, p / 5.3); vec3 tint = gLin(vColor.rgb); float bed = step(vColor.b, .5) * step(.6, vColor.r), farm = step(vColor.r, .62), plain = 1. - bed - farm;
   GMat m = GMat(vec3(0.), vec2(0.), 0., 0.); float sum = 0., mulch = clamp(bed + plain * smoothstep(.6, .8, nB.g * .6 + nC.b * .4) * .5, 0., 1.);
-  GMat a = gTex(S_dirt, p, gDx, gDy); a.c *= mix(.82, 1.14, nB.r) * mix(1., .72, farm); if (farm > .5) { float r = sin(gTurn(p, ${AXIS}).x * 6.2832 / .9); a.h += r * .25; a.c *= 1. + r * .12 * smoothstep(.5, .1, gFoot); } gAdd(m, sum, a, 1. - mulch + .001);
+  GMat a = gTex(S_dirt, p, gDx, gDy); a.c *= mix(.82, 1.14, nB.r) * mix(1., .72, farm); if (farm > .5) { float r = sin(gTurn(p, gAxis(vG.xz)).x * 6.2832 / .9); a.h += r * .25; a.c *= 1. + r * .12 * smoothstep(.5, .1, gFoot); } gAdd(m, sum, a, 1. - mulch + .001);
   if (mulch > .01) { GMat b = gTex(S_mulch, p, gDx, gDy); b.c *= mix(.85, 1.2, nB.r); gAdd(m, sum, b, mulch); } float over = gDist > 120. ? 0. : smoothstep(.4, .8, gCoverAt(p, 2.2).g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9) * smoothstep(120., 60., gDist); if (over > .01) { GMat b = gTex(S_dry, p, gDx, gDy); b.c *= gDryTone(gSlotA[S_dry].rgb, nB, nB) / gSlotA[S_dry].rgb; gAdd(m, sum, b, over * 3.); }
   m.c /= sum; m.n /= sum; m.h /= sum; m.r /= sum; gWetten(m, spec, p, .9, 0.);`;
 
@@ -104,7 +104,7 @@ export const ASPHALT = /* glsl */`
   vec2 p = vG.xz; vec4 nA = vGA, nB = texture(gNoise, gUvB(p)), nC = texture(gNoise, gUvC(p, nB)); GWay w = gWayAt(p); vec3 tint = gLin(vColor.rgb);
   bool road = w.type == 1 || w.type == 2 || w.type == 5; float str = w.str * smoothstep(210., 120., gDist), fresh = w.type > 0 ? step(.74, gHash(vec2(w.id, w.half_ * 3.))) * w.str : 0., old = clamp(.25 + .75 * nA.r - fresh * .7, 0., 1.);
   GMat m = gTex(S_asphalt, p, gDx, gDy); float grain = dot(m.c, G_LUM) / dot(gSlotA[S_asphalt].rgb, G_LUM); m.c *= mix(vec3(.66, .67, .7), vec3(1.28, 1.25, 1.19), old * .7 + nB.r * .3) * mix(.93, 1.07, nC.r); m.c = mix(m.c, m.c * grain, .35 * old);
-  float low = 0.; vec2 q = road ? vec2(w.s, w.d) : gTurn(p, ${AXIS}), qx = road ? gAlong(w, gDx) : gTurn(gDx, ${AXIS}), qy = road ? gAlong(w, gDy) : gTurn(gDy, ${AXIS});
+  float low = 0.; vec2 q = road ? vec2(w.s, w.d) : gTurn(p, gAxis(vG.xz)), qx = road ? gAlong(w, gDx) : gTurn(gDx, gAxis(vG.xz)), qy = road ? gAlong(w, gDy) : gTurn(gDy, gAxis(vG.xz));
   if (road && str > .01) {
     float n = w.lanes, lw = 2. * w.half_ / n, x = w.d + w.half_, lane = clamp(floor(x / lw), 0., n - 1.), c = x - (lane + .5) * lw, inside = smoothstep(w.half_ + .1, w.half_ - .3, abs(w.d));
     if (w.type == 5) { lw = 2. * w.half_; c = w.d; lane = 0.; } float half_ = w.type == 5 && w.half_ > 2.4 ? w.half_ * .5 : 0.; if (half_ > 0.) { c = abs(w.d) - half_; }
@@ -133,7 +133,7 @@ export const CONCRETE = /* glsl */`
     if (road && abs(w.d) < w.half_ && vGUp < .06) { float lw = 2. * w.half_ / w.lanes; id = vec2(floor(w.s / 4.6), floor((w.d + w.half_) / lw)); joint = max(gJoint(w.s, 4.6, .009), gJoint(w.d + w.half_, lw, .009)) * str; float c = mod(w.d + w.half_, lw) - lw * .5; m.c *= 1. - (.13 * exp(-pow((abs(c) - .8) / .3, 2.)) + .22 * exp(-pow(c / .36, 2.)) * nB.g) * str; }
     else if (w.type > 0 && str > .02) { float side = road ? sign(w.d) * (abs(w.d) - w.half_) : w.d; id = vec2(floor(w.s / 1.52), road ? sign(w.d) : step(0., w.d) * step(2.2, w.half_) + w.id * 3.); joint = max(gJoint(w.s, 1.52, .0075), w.half_ >= 2.2 && !road ? gJoint(w.d, max(1.5, w.half_), .0075) : 0.) * str; float ex = gJoint(w.s, 1.52 * 6., .011); joint = max(joint, ex * str); }
     else if (w.type > 0) { id = vec2(0.); joint = 0.; } // where paths run into one another
-    else { vec2 q = gTurn(p, ${AXIS}); id = floor(q / 2.4); joint = max(gJoint(q.x, 2.4, .008), gJoint(q.y, 2.4, .008)) * fine; }
+    else { vec2 q = gTurn(p, gAxis(vG.xz)); id = floor(q / 2.4); joint = max(gJoint(q.x, 2.4, .008), gJoint(q.y, 2.4, .008)) * fine; }
     slab = gHash(id + 17.); m.c *= 1. + (slab - .5) * .16 * fine; if (kb.d > -.02) gCurbTop(m, joint, kb, p); m.c *= 1. - .62 * joint; m.h -= joint * .5;
     if (fine > .01) { vec3 mk = textureGrad(gMarks, p / 13.3 + .21, gDx / 13.3, gDy / 13.3).rgb; float crack = mk.r * smoothstep(.62, .85, nB.g) * fine; m.c *= 1. - .55 * crack; m.c *= 1. - .3 * mk.b * fine; } // gum and drips
     if (gFoot < .02) { vec2 g = floor(p * 3.); vec2 go = fract(p * 3.) - .5 - (vec2(gHash(g), gHash(g + 5.)) - .5) * .7; float gum = step(.93, gHash(g + 2.)) * smoothstep(.075, .05, length(go)) * smoothstep(.02, .006, gFoot); m.c *= 1. - .42 * gum; }
@@ -143,12 +143,12 @@ export const CONCRETE = /* glsl */`
   m.c *= tint; gWetten(m, spec, p, .8, low);`;
 
 export const PAVER = /* glsl */`
-  GWay w = gWayAt(vG.xz); bool path = w.type == 3 && w.str > .02 && w.half_ < 4.5; vec2 p = wall > .5 ? vGUv : path ? vec2(w.s, w.d) : gTurn(vG.xz, ${AXIS}), dx = wall > .5 ? dFdx(vGUv) * gSharp : path ? gAlong(w, gDx) : gTurn(gDx, ${AXIS}), dy = wall > .5 ? dFdy(vGUv) * gSharp : path ? gAlong(w, gDy) : gTurn(gDy, ${AXIS});
+  GWay w = gWayAt(vG.xz); bool path = w.type == 3 && w.str > .02 && w.half_ < 4.5; vec2 p = wall > .5 ? vGUv : path ? vec2(w.s, w.d) : gTurn(vG.xz, gAxis(vG.xz)), dx = wall > .5 ? dFdx(vGUv) * gSharp : path ? gAlong(w, gDx) : gTurn(gDx, gAxis(vG.xz)), dy = wall > .5 ? dFdy(vGUv) * gSharp : path ? gAlong(w, gDy) : gTurn(gDy, gAxis(vG.xz));
   vec4 nB = gNz(vG.xz, 41.), nC = gNz(vG.xz, 5.9); GMat m; float fine = smoothstep(140., 40., gDist);
   // plazas are slabs with a brick band every 7.2 m; narrow paths are brick
   vec2 q = abs(fract(p / 7.2) - .5) * 7.2; float band = path ? 1. : smoothstep(gFoot, -gFoot, min(q.x, q.y) - .3) * (1. - wall);
   if (band < .99) m = gTexPlain(S_paver, p, dx, dy); if (band > .01) { GMat b = gTexPlain(S_brick, p, dx, dy); if (band < .99) { m.c = mix(m.c, b.c, band); m.n = mix(m.n, b.n, band); m.h = mix(m.h, b.h, band); m.r = mix(m.r, b.r, band); } else m = b; if (path) m.c = mix(m.c, m.c * vec3(1.25, 1.35, 1.4), smoothstep(.4, .9, nB.g)); }
-  vec2 n = m.n; float a = path ? atan(w.dir.y, w.dir.x) : ${AXIS}; if (wall < .5) m.n = vec2(cos(a) * n.x - sin(a) * n.y, sin(a) * n.x + cos(a) * n.y);
+  vec2 n = m.n; float a = path ? atan(w.dir.y, w.dir.x) : gAxis(vG.xz); if (wall < .5) m.n = vec2(cos(a) * n.x - sin(a) * n.y, sin(a) * n.x + cos(a) * n.y);
   vec2 id = floor(p / .6); m.c *= 1. + (gHash(id) - .5) * .12 * fine; m.c *= mix(.86, 1.12, nB.r * .6 + nC.r * .4) * mix(vec3(1.), gLin(vColor.rgb), .8); m.c *= mix(vec3(1.), vec3(.76, .73, .68), smoothstep(.5, 1., nC.g * .7 + nB.b * .4) * .55); if (fine > .01) m.c *= 1. - .3 * textureGrad(gMarks, vG.xz / 13.3, gDx / 13.3, gDy / 13.3).b * fine;
   float low = 0.; vec4 cov = gDist < 120. ? gCoverAt(vG.xz, 1.) : vec4(0.); if (wall < .5 && gDist < 118.) { gPanAt(m, ao, low, gKerbAt(vG.xz), vG.xz); gSpill(m, vG.xz, nC.b, .8, cov); } m.c *= 1. - .3 * smoothstep(.45, 1., cov.a); gWetten(m, spec, vG.xz, .75, low);`;
 
@@ -160,7 +160,7 @@ export const PAINT = /* glsl */`
   vec2 p = vG.xz; vec4 nB = texture(gNoise, p / 23.), nC = texture(gNoise, p / 2.3); GMat a = gTex(S_asphalt, p, gDx, gDy); vec3 tint = gLin(vColor.rgb), white = vec3(.7, .69, .65); GWay w = gWayAt(p);
   float grain = clamp(dot(a.c, G_LUM) / .107, .5, 1.6), fresh = gHash(vec2(w.id, 4.)), n = w.lanes, lw = 2. * w.half_ / n, c = mod(w.d + w.half_, lw) - lw * .5, tyre = w.type == 1 || w.type == 2 ? exp(-pow((abs(c) - .8) / .34, 2.)) * w.str : 0.;
   float wear = .27 + .3 * nB.r + .32 * tyre - .2 * fresh, chip = a.h * .45 + nC.b * .4 + nC.r * .2, fade = smoothstep(.06, .012, gFoot);
-  vec2 rq = w.type > 0 ? vec2(w.s, w.d) : gTurn(p, ${AXIS}), rx = w.type > 0 ? gAlong(w, gDx) : gTurn(gDx, ${AXIS}), ry = w.type > 0 ? gAlong(w, gDy) : gTurn(gDy, ${AXIS}); vec3 mk = textureGrad(gMarks, rq / 16., rx / 16., ry / 16.).rgb;
+  vec2 rq = w.type > 0 ? vec2(w.s, w.d) : gTurn(p, gAxis(vG.xz)), rx = w.type > 0 ? gAlong(w, gDx) : gTurn(gDx, gAxis(vG.xz)), ry = w.type > 0 ? gAlong(w, gDy) : gTurn(gDy, gAxis(vG.xz)); vec3 mk = textureGrad(gMarks, rq / 16., rx / 16., ry / 16.).rgb;
   float keep = mix(1. - wear * mix(.35, .75, nC.r), smoothstep(wear - .08, wear + .1, chip), fade) * (1. - .75 * mk.r * smoothstep(.12, .03, gFoot)) * (1. - .8 * mk.g * step(.5, nB.b)); GMat m = a; m.c = white * tint * mix(.84, 1.04, nB.g) * mix(1., grain, .18); m.c *= 1. - .22 * tyre; m.n *= .6; m.r = mix(.72, .6, uWet); alpha = clamp(keep, 0., 1.) * .95 * smoothstep(420., 260., gDist); m.c *= mix(1., .72, uWet);`;
 
 export const METAL = /* glsl */`

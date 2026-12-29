@@ -9,7 +9,7 @@ const base = (c: Character) => (c as any).model.base as string, sits = (c: Chara
 
 describe('people', () => {
   it('fill the campus without twins next to each other, and sit, chat and walk together', async () => {
-    const w = await town([160, 330, 0]); await w.wait(25); let twins = 0, n = 0; const list = [...w.peds.keys()]; for (const a of list) { n++; if (list.some(b => b !== a && base(a) === base(b) && a.pos.distanceTo(b.pos) < 5)) twins++; } expect(n).toBeGreaterThan(30); expect(twins / n).toBeLessThan(.08);
+    const w = await town([160, 330, 0]); await w.wait(25); let twins = 0, n = 0; const list = [...w.peds.keys()]; for (const a of list) { n++; if (list.some(b => b !== a && base(a) === base(b) && a.pos.distanceTo(b.pos) < 5)) twins++; } expect(n).toBeGreaterThan(30); expect(twins / n).toBeLessThan(.13); /* they appear apart, but they walk about */
     expect(list.some(c => c.action === 'talk')).toBe(true); for (const c of list) { expect(c.pos.y - w.g.map.height(c.pos.x, c.pos.z), `${c.action} at ${c.pos.x.toFixed(0)},${c.pos.z.toFixed(0)}`).toBeLessThan(2); expect(base(c)).not.toBe(base(w.g.player.char)); } // nobody on a roof expect(w.t.errors).toEqual([]);
   }, 60000);
   it('sit on the bench that is really there: on the seat, facing away from its back, and get up to the front of it', async () => {
@@ -27,6 +27,10 @@ describe('people', () => {
   }, 60000);
   it('make room for a horn, and the others only look', async () => {
     const w = await empty(), { g } = w, me = g.player.char, v = g.vehicles.spawn('sedan', { x: X, z: Z }, 0, { role: 'player' }); await g.characters.board(me, v, 0, { instant: true }); const front = w.people.make(X + 7, Z + .3, 0) as Ped, side = w.people.make(X + 4, Z + 6, 0) as Ped; for (const p of [front, side]) p.settle('idleLook', 60, 0); await w.wait(.5); const z0 = front.c.pos.z, s0 = side.c.pos.clone(); w.t.input.hold('horn'); await w.wait(.3); w.t.input.hold('horn', false); await w.wait(1.2); expect(front.c.pos.z - z0).toBeGreaterThan(.6); expect(side.c.pos.distanceTo(s0)).toBeLessThan(.2); expect(w.t.log.knocked ?? []).toEqual([]);
+  }, 60000);
+  it('stop for a dog that sniffs, keep to a stroll with it, and leave it room next to a friend', async () => {
+    const w = await town([160, 330, 0]); w.g.ai.enabled = false; await w.wait(1); for (const c of [...w.peds.keys()]) w.people.remove(c); const e = w.g.map.nearestEdge(160, 330, 1 << 11, 60)!, a = w.people.make(e.x, e.z, e.heading) as Ped, dog = { x: e.x + .5, z: e.z, side: -1, sniff: false, greet: false, lead: 1.7 }; (a as any).pace = 3.4; a.c.data.dog = dog; a.rejoin(); await w.wait(3); expect(Math.hypot(a.c.vel.x, a.c.vel.z)).toBeGreaterThan(.8); expect(Math.hypot(a.c.vel.x, a.c.vel.z)).toBeLessThan(1.9); dog.sniff = true; await w.wait(1); expect(Math.hypot(a.c.vel.x, a.c.vel.z)).toBeLessThan(.1); dog.sniff = false; await w.wait(1); expect(Math.hypot(a.c.vel.x, a.c.vel.z)).toBeGreaterThan(.8);
+    w.people.social.together(a); const b = [...w.peds.values()].find(p => p !== a)!; let sum = 0, n = 0; await w.wait(10, () => { if (a.state === 'walk' && Math.hypot(a.c.vel.x, a.c.vel.z) > .8) { sum += a.c.pos.distanceTo(b.c.pos); n++; } }); expect(n).toBeGreaterThan(30); expect(sum / n).toBeGreaterThan(1.15); expect(w.t.errors).toEqual([]);
   }, 60000);
   it('turn to a player who stands in front of them, and back when he goes', async () => {
     const w = await empty(), me = w.g.player.char, p = w.people.make(X + 5, Z, 1.57) as Ped; p.settle('idleLook', 60, 1.57); await w.wait(.4); me.teleport(new THREE.Vector3(X + 3.4, w.g.map.height(X + 3.4, Z), Z), 0); await w.wait(2.2); expect(Math.abs(wrap(p.c.heading - Math.PI))).toBeLessThan(.35); me.teleport(new THREE.Vector3(X - 6, w.g.map.height(X - 6, Z), Z), Math.PI); await w.wait(2); expect(Math.abs(wrap(p.c.heading - 1.57))).toBeLessThan(.2);

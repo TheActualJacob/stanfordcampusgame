@@ -49,7 +49,7 @@ const w = blur(ok, N, N, 1).map((v, i) => Math.min(v, ok[i])), [mr, mg, mb, gl, 
 const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
 for (let i = 0; i < n; i++) {
   // under canopy and on masked pixels the class comes from the surroundings; woods always have a leaf floor
-  const c = Math.max(leaf[i], wood[i] * 0.55); B[i] = clamp(c); const wet = Math.max(water[i], home[i] * .1, trade[i] * .3) * (1 - wood[i] * .7); R[i] = clamp(mix(gl[i] + wet, 1, lawnArea[i] * .8)); G[i] = clamp(gb[i] * (1 - wet) * (1 - lawnArea[i] * .6) + scrub[i] * 0.18);
+  const c = Math.max(leaf[i], wood[i] * 0.55); B[i] = clamp(c); const wet = Math.max(water[i], home[i] * .1, trade[i] * .45) * (1 - wood[i] * .7); R[i] = clamp(mix(gl[i] + wet, 1, lawnArea[i] * .8)); G[i] = clamp(gb[i] * (1 - wet) * (1 - lawnArea[i] * .6) + scrub[i] * 0.18);
 }
 const splat = [blur(R, N, N, 1, 2), blur(G, N, N, 1, 2), blur(B, N, N, 1, 3)];
 await sharp(bytes(splat, n), { raw: { width: N, height: N, channels: 3 } }).webp({ quality: 74, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'splat.webp'));

@@ -38,7 +38,7 @@ function lineUpAt(g: NetGame, id: string) {
 }
 
 export class BallPlay implements Play {
-  private ball: SharedBall; private look: THREE.Mesh; private cart: Vehicle | null = null; private blip: ReturnType<Kit['g']['ui']['blip']> | null = null; private over = 0; private busy = false; private kickedOff = false;
+  private ball: SharedBall; private look: THREE.Mesh; private cart: Vehicle | null = null; private blip: ReturnType<Kit['g']['ui']['blip']> | null = null; private over = 0; private busy = false; private kickedOff = false; private retryAt = 0;
   constructor(private k: Kit) {
     const f = k.field, s = k.stage; this.ball = new SharedBall(k.c, tagOf(k.game.id), () => Object.keys(k.game.players), f.x, s.ground(f.x, f.z) + BALL.radius, f.z); this.ball.contain = b => this.contain(b); k.setBall(this.ball); k.onPacket = (from, m) => this.ball.receive(from, m);
     const geo = s.shape(new THREE.SphereGeometry(BALL.radius, 36, 24)), n = geo.attributes.position.count, colors = new Float32Array(n * 3), c = new THREE.Color(), at = geo.attributes.position; for (let i = 0; i < n; i++) { const a = Math.atan2(at.getZ(i), at.getX(i)) + Math.PI; c.set([0xe4472e, 0xfaf6ea, 0x2f8fd8, 0xfaf6ea, 0xf2b134, 0xfaf6ea][Math.floor((a / (2 * Math.PI)) * 6 - 1e-6) % 6] ?? 0xfaf6ea).toArray(colors, i * 3); }
@@ -76,6 +76,7 @@ export class BallPlay implements Play {
     const { k } = this, g = k.game, me = k.me, v = this.cart; for (const e of [...k.c.entities.mine]) if (e.netId.startsWith('pg:') && e.ref && e.ref !== v && e.adoptedAt) k.c.entities.removeOwn(e); // carts of players who left
     if (!me) return; k.hold(g.phase === 'ready'); if (v?.color !== undefined && me.team >= 0 && v.color !== TEAM[me.team].color) v.setColor(TEAM[me.team].color);
     if (v && !v.remote) { const up = 1 - 2 * (v.quat.x ** 2 + v.quat.z ** 2); this.over = up < .5 ? this.over + 1 : 0; if (this.over > 14) { this.over = 0; v.flip(); } const p = toField(k.field, v.pos.x, v.pos.z); if (Math.abs(p.u) > k.field.l + 25 || Math.abs(p.v) > k.field.w + 25) void this.lineUp(); }
+    if ((!v || !k.g.vehicles.all.has(v)) && !this.busy && k.now > this.retryAt) { this.retryAt = k.now + 1.5; void this.lineUp(); } // never without a cart for long
     const b = this.ball.pos; if (this.blip) this.blip.update({ pos: { x: b.x, z: b.z } }); else this.blip = k.g.ui.blip({ id: 'net-ball', pos: { x: b.x, z: b.z }, icon: 'target', color: '#f2b134', label: 'The ball', edge: true });
     k.stat(`${TEAM[0].name} ${g.teams[0]}, ${TEAM[1].name} ${g.teams[1]}`, g.phase === 'golden' ? 'Next goal wins' : k.clock(g.phase === 'play' ? k.left : g.goal), undefined, g.phase === 'play' && k.left < 20);
   }

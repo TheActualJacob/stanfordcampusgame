@@ -26,6 +26,14 @@ describe('vegetation placement', () => {
   });
 });
 
+describe('hedges', () => {
+  it('stop a person who walks into them, lengthwise as placed', async () => {
+    const h = await headless([vegetation], { at: [120, -640] }), { g } = h, U = V.under; let done = 0;
+    for (let i = 0; i < U.n && done < 6; i += 4001) { let k = i; while (k < U.n && MODELS[U.model[k]].sp.id !== 'hedge') k++; if (k >= U.n) break; const x = U.x[k], z = U.z[k]; g.focus.set(x, U.y[k], z); h.run(.1); const nx = Math.sin(U.yaw[k]), nz = Math.cos(U.yaw[k]), hit = g.physics.raycast({ x: x - nx * 2, y: U.y[k] + .3, z: z - nz * 2 }, { x: nx, y: 0, z: nz }, 3); expect(hit?.tag?.name).toBe('hedge'); done++; }
+    expect(done).toBeGreaterThan(2); expect(h.errors).toHaveLength(0);
+  }, 60000);
+});
+
 describe('tree trunks', () => {
   it('are solid near the player, follow them, and go away behind them', async () => {
     const h = await headless([vegetation], { at: [120, -640] }), { g } = h, count = () => { let n = 0; g.physics.world.forEachCollider(c => { if (g.physics.tagOf?.(c)?.name === 'tree') n++; }); return n; };

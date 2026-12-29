@@ -37,6 +37,8 @@
 .party li{display:flex;align-items:center;gap:calc(var(--s)*12);padding:calc(var(--s)*11) calc(var(--s)*4);border-bottom:1px solid rgb(247 241 227/.09)}.party li>.ic{flex:none;font-size:calc(var(--s)*20);color:var(--gold)}.party li>div{flex:1;min-width:0;display:grid;line-height:1.28}.party strong{font-weight:600}.party small{opacity:.78}
 .cardwrap{overflow-x:auto;margin-top:calc(var(--s)*10);background:var(--cream);color:var(--ink);border-radius:calc(var(--s)*4)}.golfcard{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:calc(var(--t)*14.5);text-align:center}.golfcard th,.golfcard td{padding:calc(var(--s)*4) calc(var(--s)*6);border-bottom:1px solid rgb(27 21 18/.14)}.golfcard thead th{font-size:calc(var(--t)*13);background:#e9dfc9;max-width:8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.golfcard .now{background:#f3d99a}.golfcard .birdie{color:#175e54;font-weight:700}.golfcard .bogey{color:#8a5a2b}.golfcard tfoot td,.golfcard tfoot th{font-weight:700;border:0}.golfcard small{font-weight:500}
 .emptybox .btn{margin-top:calc(var(--s)*4)}
+/* Rows of another system's page that have not had their turn yet. */
+.ext .later{display:none!important}
 /* Gameplay's apps style their rows inline; headings and notes match the rest here. */
 .gp-head{margin-top:calc(var(--s)*16)!important}.gp-note{opacity:.8}.gp-row-title{font-weight:600}.gp-row-right{color:var(--gold);white-space:nowrap}.ticks .head{border:0;padding:0}.party .live{align-items:flex-start}.party .live .pair{margin-top:calc(var(--s)*8);display:flex;flex-wrap:wrap;gap:calc(var(--s)*8)}.party .live .pair .btn{flex:none}
 /* The browser may lay out and paint the phone by itself. */

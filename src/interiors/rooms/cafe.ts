@@ -57,7 +57,7 @@ function build(): Plan {
   return {
     mesh: m, glass, box: [[0, 0, 0], [X, H, Z]], portals: sh.portals, lamps, spawn: [X - 5.3, 0, Z - 1.35], heading: -W, exit: [X - 5.3, 0, Z - .4], gain: .8, day: .3, warm: [1, .85, .66], view: { x: 55.5, y: 1.5, z: 281 },
     people: [
-      { at: [4.0, 0, 1.32], heading: W, do: 'idleLook', name: 'Marisol', says: ['Name for the cup? I will spell it wrong with care.', 'The machine is louder than my opinions. Barely.', 'Lids are on your left. Everybody asks.'] }, { at: [6.3, 0, 1.25], heading: W + .3, do: 'stand', from: 8, to: 15 },
+      { at: [4.0, 0, 1.32], heading: W, do: 'idleLook', name: 'Marisol', look: 'sage-blouse', says: ['Name for the cup? I will spell it wrong with care.', 'The machine is louder than my opinions. Barely.', 'Lids are on your left. Everybody asks.'] }, { at: [6.3, 0, 1.25], heading: W + .3, do: 'stand', from: 8, to: 15 },
       { at: [X - .42, 0, 3.5], heading: Math.PI, do: 'sit' }, { at: [X - .42, 0, 5.0], heading: Math.PI, do: 'sit', from: 9, to: 21 }, { at: [X - 1.83, 0, 5.0], heading: 0, do: 'sit', from: 9, to: 21 }, { at: [1.15, 0, 3.83], heading: W, do: 'study', from: 7, to: 19 }, { at: [1.2, 0, 7.0], heading: -W, do: 'talk', from: 11, to: 14 },
     ],
     spots: [

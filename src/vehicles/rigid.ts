@@ -47,6 +47,7 @@ export class Anchor {
 /**
  * Force that stops a falling mass within the travel a wheel has left, so that hard landings end on the wheels. If the hull reaches the ground instead,
  * the physics engine may report false sideways contacts at the seams of the terrain grid and stop the vehicle dead.
+ * The limit has to cover a 4 m drop on a board: 8.9 m/s within 7 cm take 560 m/s².
  * @param into closing speed m/s  @param room travel left before the hull touches, m  @param h substep, s
  */
-export function landing(mass: number, into: number, room: number, h: number): number { return into <= 0 ? 0 : mass * Math.min(into * into / (2 * Math.max(.02, room)), into / h, 300); }
+export function landing(mass: number, into: number, room: number, h: number): number { return into <= 0 ? 0 : mass * Math.min(into * into / (2 * Math.max(.02, room)), into / h, 700); }

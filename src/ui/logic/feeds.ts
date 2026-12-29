@@ -52,16 +52,25 @@ export class CardQueue {
 }
 
 export interface Notice { id: number; text: string; title?: string; icon?: string; ms: number; age: number; count: number }
+/**
+ * Notes at the edge of the screen. While `hush` is on (a card has the floor, or the game has only just begun) new ones wait, and then come
+ * one after the other, so nobody has to read two things at once.
+ */
 export class NoticeFeed {
-  list: Notice[] = []; version = 0; private ids = 1;
+  list: Notice[] = []; version = 0; hush = false; private waiting: Notice[] = []; private ids = 1; private gap = 0;
   constructor(private max = 4) {}
+  get idle() { return !this.list.length && !this.waiting.length; }
   push(text: string, o: { icon?: string; title?: string; ms?: number } = {}) {
-    const same = this.list.find(n => n.text === text && n.title === o.title);
+    const same = [...this.list, ...this.waiting].find(n => n.text === text && n.title === o.title);
     if (same) { same.count++; same.age = 0; this.version++; return; }
-    this.list.push({ id: this.ids++, text, title: o.title, icon: o.icon, ms: o.ms ?? Math.max(4200, readMs(text)), age: 0, count: 1 });
-    while (this.list.length > this.max) this.list.shift(); this.version++;
+    const n: Notice = { id: this.ids++, text, title: o.title, icon: o.icon, ms: o.ms ?? Math.max(4200, readMs(text)), age: 0, count: 1 };
+    if (this.hush || this.waiting.length) { this.waiting.push(n); if (this.waiting.length > this.max) this.waiting.shift(); } else this.show(n);
   }
-  update(dt: number) { let gone = false; for (const n of this.list) if ((n.age += dt) * 1000 >= n.ms) gone = true; if (gone) { this.list = this.list.filter(n => n.age * 1000 < n.ms); this.version++; } }
+  private show(n: Notice) { this.list.push(n); while (this.list.length > this.max) this.list.shift(); this.version++; }
+  update(dt: number) {
+    let gone = false; for (const n of this.list) if ((n.age += dt) * 1000 >= n.ms) gone = true; if (gone) { this.list = this.list.filter(n => n.age * 1000 < n.ms); this.version++; }
+    this.gap = Math.max(0, this.gap - dt); if (!this.hush && this.waiting.length && this.gap <= 0) { this.show(this.waiting.shift()!); this.gap = 1.6; }
+  }
 }
 
 export interface Counter { label: string; value: string; bar?: number; warn?: boolean }

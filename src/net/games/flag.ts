@@ -59,7 +59,7 @@ export class FlagPlay implements Play {
     this.off = k.g.events.on('gadgetHit', e => { if (e.id !== 'balloon' || e.by !== k.c.me || !k.me || !on(k.game)) return; const hit = (e.target as { ref?: unknown } | undefined)?.ref ?? e.target; for (const id of k.others(p => p.team !== k.me!.team && p.state !== 'soaked')) { const c = k.c.avatars.get(id), p = c?.ref ? asCharacter(c) : null; if (p && (p === hit || (Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < SPLASH.wide && Math.abs(p.pos.y + .9 - e.pos.y) < 2))) k.act('splash', id); } });
   }
   private cloth(t: number) { const m = this.k.stage.paint(TEAM[t].color, { glow: .15 }); m.side = THREE.DoubleSide; return m; }
-  mine(joined: boolean) { if (joined) { this.arm(); void this.toBase(); } else this.disarm(); }
+  mine(joined: boolean) { if (joined) { this.arm(); void this.toBase(); } else { this.disarm(); if (this.told) { this.told = false; this.k.g.ui.objective(null); } } }
   phase() {
     const { k } = this, me = k.me; if (!me) return; const g = k.game;
     if (g.phase === 'ready') { this.arm(); void this.toBase(); k.g.ui.big(`You play for ${TEAM[me.team]?.name ?? 'Orange'}`, `Bring the ${TEAM[1 - me.team]?.name.toLowerCase() ?? 'other'} flag to your base`, 'info'); } else if (g.phase === 'play') k.g.audio.play('countdown.go'); else if (g.phase === 'golden') k.g.ui.big('Next flag wins', undefined, 'info');

@@ -9,7 +9,7 @@ export function squirrel(): Model {
     FRa: [.043, .064, .02], FRb: [.024, .035, .027], FRc: [.041, .0125, .0245], FRd: [.05, .0048, .025], HRa: [-.058, .062, .025], HRb: [-.016, .044, .041], HRc: [-.072, .0155, .037], HRd: [-.033, .0055, .039],
   };
   for (const k of Object.keys(J)) if (/^[FH]R/.test(k)) J[k[0] + 'L' + k[2]] = [J[k][0], J[k][1], -J[k][2]];
-  const back = hex('#6f675b'), side = hex('#7d7263'), rust = hex('#b27f43'), foot = hex('#ab7d47'), dark = hex('#35302b'), pale = hex('#c29a66'), face = hex('#756a5b'), tailTop = hex('#5d5144'), tailEdge = hex('#b78c55');
+  const back = hex('#786c5b'), side = hex('#857661'), rust = hex('#ac8049'), foot = hex('#a67d4d'), dark = hex('#35302b'), pale = hex('#c29a66'), face = hex('#756a5b'), tailTop = hex('#5d5144'), tailEdge = hex('#b78c55');
   const b = new Body(N, (p, n, part, near) => {
     const g = noise(p[0] * 260, p[1] * 260, p[2] * 260), q = noise(p[0] * 60 + 9, p[1] * 60, p[2] * 60), tail = part.startsWith('tail'), x = p[0];
     if (tail) { const under = smooth(.2, -.7, n[1]), e = smooth(.45, .95, Math.abs(n[2])); return { c: tint(tint(tint(tailTop, dark, .3 * q), tailEdge, .8 * e), rust, .7 * under), fur: mix(.012, .034, smooth(-.098, -.15, x)), gloss: 1 }; }

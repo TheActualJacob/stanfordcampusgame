@@ -17,10 +17,10 @@ export class Trouble {
 
 /** Goodwill: a small sun and a number. Absent until gameplay provides one. */
 export class Goodwill {
-  el = el('div', 'good'); private on = new Cls(this.el, 'on'); private v = new Txt(el('span', 'num')); private d = new Txt(el('em')); private show = new Cls(this.d.el, 'on'); private low = new Cls(this.el, 'low'); private glow = new Prop(this.el, '--g');
+  el = el('div', 'good'); private on = new Cls(this.el, 'on'); private v = new Txt(el('span', 'num')); private d = new Txt(el('em')); private show = new Cls(this.d.el, 'on'); private low = new Cls(this.el, 'low'); private less = new Cls(this.d.el, 'neg'); private glow = new Prop(this.el, '--g');
   constructor(private core: UiCore) { this.el.setAttribute('aria-label', 'Goodwill'); this.el.append(this.d.el, iconEl('sun'), this.v.el); }
   update() {
-    const c = this.core, n = c.goodwill; this.on.set(n !== null); if (n === null) return; this.v.set(String(Math.round(n))); this.low.set(n < 25); this.glow.set((.45 + n / 180).toFixed(2));
+    const c = this.core, n = c.goodwill; this.on.set(n !== null); if (n === null) return; this.v.set(String(Math.round(n))); this.low.set(n < 25); this.less.set(c.goodDelta < 0); this.glow.set((.45 + n / 180).toFixed(2));
     const on = c.goodAge < 2.4 && Math.abs(c.goodDelta) >= .5; if (on) this.d.set(`${c.goodDelta > 0 ? '+' : '-'}${Math.round(Math.abs(c.goodDelta))}`); this.show.set(on);
   }
 }

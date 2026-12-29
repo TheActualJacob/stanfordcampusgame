@@ -6,6 +6,7 @@ import { Adoption } from './adoption';
 import { LIMITS, SEND } from './config';
 import { Context } from './context';
 import { Entities } from './entities';
+import { isParty } from './games/model';
 import { Gentle } from './gentle';
 import { Games, GamesView, PLAYS, Party, RULES } from './games/index';
 import { Mesh, type DownReason, type Link } from './mesh';
@@ -35,7 +36,7 @@ export class Running {
     this.netTick = now(); const mesh = (this.mesh = new Mesh(selfId, transport, now)), session = (this.session = new Session(selfId, mesh, now)), c = (this.context = new Context(g, selfId, mesh, session, now)), shared = () => clock.now();
     c.entities = this.entities = new Entities(g, selfId, now); this.players = new Players(c, name, players); this.sender = new Sender(c); this.ownership = new Ownership(c); this.receiver = new Receiver(c, this.ownership); this.adoption = new Adoption(c); this.gentle = new Gentle(c); this.actions = new Actions(c, this.gentle); this.world = new WorldSync(c, shared);
     const nameOf = (id: string) => (id === selfId ? name() : (this.players.map.get(id)?.name ?? 'Somebody'));
-    this.games = new Games(c, shared, RULES); this.party = new Party(c, this.games, PLAYS, nameOf); this.gamesApi = this.games.api(); this.view = new GamesView(g, this.gamesApi, this.party, RULES, selfId, nameOf); this.gamesApi.menu = () => this.view.menu(); this.view.extra = () => [{ label: 'People here', desc: 'Mute, hide or report somebody.', icon: 'people', onSelect: () => { people.menu(); } }];
+    this.games = new Games(c, shared, RULES); this.party = new Party(c, this.games, PLAYS, nameOf); this.gamesApi = this.games.api(); this.view = new GamesView(g, this.gamesApi, this.party, RULES, selfId, nameOf); this.gamesApi.menu = () => this.view.menu(); this.askFirst(); this.view.extra = () => [{ label: 'People here', desc: 'Mute, hide or report somebody.', icon: 'people', onSelect: () => { people.menu(); } }];
     people.attach(c, id => { const p = this.party.mine; return !!p && p.state === 'running' && !!p.players[id]; }); this.players.silenced = id => people.muted.has(id) || people.hidden.has(id);
 
     mesh.info = () => ({ host: session.hostId, term: session.term, size: Math.max(1, session.members.size), asleep: session.asleep, name: name() });
@@ -49,6 +50,12 @@ export class Running {
     this.entities.onDestroyed = (e, ref) => { const handed = this.ownership.handOver(e, e.kind === 'v' ? (ref as never) : null); this.sender.forget(e, !handed); };
     this.entities.onOwner = (e, previous) => { if (previous === selfId) this.sender.forget(e, false); };
     this.ownership.again = (id, e) => this.sender.again(id, e); this.sender.unannounced = (id, e) => this.ownership.deleted(e, id); this.ownership.announce = e => this.sender.forget(e, false); this.ownership.knows = (id, e) => this.sender.knows(id, e);
+  }
+
+  /** Party games take our player elsewhere, so not in the middle of a job or a chase, whoever asks: menu, chat, phone or another system. */
+  private askFirst() {
+    const api = this.gamesApi, { open, join } = api, may = () => { const why = this.party.busy(); if (why) this.g.ui.notify(why); return !why; };
+    api.open = (kind, o) => { if (may()) open(kind, o); }; api.join = id => { const n = this.games.all.get(id); if (!n || !isParty(n.kind) || may()) join(id); };
   }
 
   // ───────────── peers ─────────────

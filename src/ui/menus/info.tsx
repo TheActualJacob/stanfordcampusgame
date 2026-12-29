@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import { creditLine, loadCredits, type CreditGroup } from '../../core/credits';
+import { loadCredits, type CreditGroup } from '../../core/credits';
 import { BINDS, glyph, MOVE_KEYS } from '../logic/keys';
 import { useEnv } from './host';
-import { Icon, Page, stepTab, Tabs, useNav } from './kit';
+import { byName } from '../logic/format';
+import { Icon, Page, Rows, stepTab, Tabs, useNav } from './kit';
 
 const TABS = [{ id: 'foot', name: 'On foot' }, { id: 'vehicle', name: 'Driving' }, { id: 'both', name: 'Anywhere' }, { id: 'touch', name: 'Touch' }, { id: 'screen', name: 'On screen' }] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -32,9 +33,24 @@ const CREDITS: [string, string, string][] = [
   ['Aerial imagery', 'U.S. Department of Agriculture, National Agriculture Imagery Program (NAIP).', 'https://naip-usdaonline.hub.arcgis.com'],
   ['Software', 'Three.js, Rapier, Preact, Trystero, postprocessing, n8ao, meshoptimizer. Typefaces: Source Serif 4 and Source Sans 3 by Adobe (SIL Open Font License).', ''],
 ];
+/** File names of textures, made readable. */
+const tidyName = (n: string) => { const t = n.replace(/^Texture: /, '').replace(/_/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : n; };
+const tidyLicense = (l: string) => l.replace(/^CC0[- ]1\.0$/, 'CC0').replace(/^ODbL-1\.0$/, 'ODbL');
+/** What a whole group has in common is said once, so every piece fits on one line. */
+function Group({ g }: { g: CreditGroup }) {
+  const one = <K extends 'author' | 'license' | 'changes'>(k: K) => { const v = tidyLicense(g.items[0][k] ?? ''); return g.items.length > 2 && g.items.every(c => tidyLicense(c[k] ?? '') === v) ? v : null; }, author = one('author'), license = one('license'), changes = one('changes'), terms = license !== null && changes !== null;
+  const rows = g.items.map(c => ({ ...c, name: tidyName(c.name) })).sort((a, b) => byName(a.name, b.name)), all = [author ? `by ${author}` : '', terms ? license! : ''].filter(Boolean).join(', ');
+  return <div><h3>{g.title} <small class="num">{g.items.length}</small></h3>{(all || (terms && changes)) && <p class="shared">{all && `All ${all}.`}{terms && changes && ` For this game: ${changes}.`}</p>}
+    <Rows per={8} cls={author && terms ? 'names' : terms ? 'pairs' : ''}>{rows.map((c, i) => <li key={i}><span class="what">{c.url ? <a href={c.url} target="_blank" rel="noreferrer noopener">{c.name}</a> : c.name}</span>{!(author && terms) && <span class="who">{c.author}</span>}{!terms && <span class="how">{tidyLicense(c.license)}{c.changes ? `, ${c.changes}` : ''}</span>}</li>)}</Rows></div>;
+}
+/** The makers of every model and texture: one line each, grouped by what it is, in alphabetical order. */
+function Makers() {
+  const [made, setMade] = useState<CreditGroup[] | null>(null); useEffect(() => { let on = true; void loadCredits(import.meta.env.BASE_URL).then(l => { const m = new Map<string, CreditGroup>(); for (const g of l) { const o = m.get(g.title); if (o) o.items = [...o.items, ...g.items]; else m.set(g.title, { ...g }); } if (on) setMade([...m.values()]); }); return () => { on = false; }; }, []);
+  if (!made) return <p class="muted">Looking up the makers.</p>; if (!made.length) return null;
+  return <section class="makers"><h2>Models and textures</h2><p class="muted">{made.reduce((n, g) => n + g.items.length, 0)} pieces by other people. Thank you.</p>
+    {made.map(g => <Group key={g.title} g={g} />)}</section>;
+}
 export function Credits() {
-  const [made, setMade] = useState<CreditGroup[]>([]); useEffect(() => { void loadCredits(import.meta.env.BASE_URL).then(setMade); }, []);
   return <Page title="Credits" kicker="Farm Run"><div class="credits"><p>An unofficial fan project. Not affiliated with or endorsed by Stanford University. Everyone in this game is invented; the buildings are real.</p>
-    <dl>{CREDITS.map(([a, b, url]) => <div key={a}><dt>{a}</dt><dd>{b}{url && <a href={url} target="_blank" rel="noreferrer noopener">{url.replace(/^https:\/\/(www\.)?/, '')}</a>}</dd></div>)}
-      {made.map(g => <div key={g.title}><dt>{g.title}</dt><dd>{g.items.map((c, i) => <span key={i}>{i ? '. ' : ''}{c.url ? <a href={c.url} target="_blank" rel="noreferrer noopener">{c.name}</a> : c.name} {creditLine(c)}</span>)}.</dd></div>)}</dl></div></Page>;
+    <dl>{CREDITS.map(([a, b, url]) => <div key={a}><dt>{a}</dt><dd>{b}{url && <a href={url} target="_blank" rel="noreferrer noopener">{url.replace(/^https:\/\/(www\.)?/, '')}</a>}</dd></div>)}</dl><Makers /></div></Page>;
 }

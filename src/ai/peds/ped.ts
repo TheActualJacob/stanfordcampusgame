@@ -39,6 +39,8 @@ export class Ped {
   get calm() { return this.state === 'walk' || this.state === 'idle'; }
   get free() { return !this.c.down && !this.c.dead && !this.c.vehicle; }
 
+  /** Walk where `lead` says from now on. */
+  led(lead: (dt: number) => void) { this.lead = lead; this.set('walk', 1e9); }
   /** Join the path network where we stand. */
   rejoin(): boolean {
     const { c } = this, hit = pathNear(this.ctx, c.pos.x, c.pos.y, c.pos.z);
@@ -144,8 +146,9 @@ export class Ped {
 
   private walk(dt: number) {
     const { ctx, walker: w } = this;
+    if (this.social?.dog(this)) return;
     if (this.lead) { this.lead(dt); return; }
-    w.update(dt, this.pace);
+    w.update(dt, this.c.data.dog ? Math.min(this.pace, 1.5) : this.pace); // no running with a dog on the lead
     if (w.arrived) { this.rejoin(); return; }
     if (ctx.now > this.nextIdle && !w.waiting && this.pace < 2) {
       this.nextIdle = ctx.now + ctx.jitter(35, 120);
