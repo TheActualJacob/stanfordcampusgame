@@ -42,6 +42,6 @@ export class Collections {
   }
   update(dt: number) { if ((this.t += dt) > 2.5) { this.t = 0; this.refresh(); } }
   /** The shelf at home. */
-  shelf() { const { g } = this.kit; this.refresh(); g.ui.menu({ title: 'Your shelf', subtitle: 'Everything you have to show for it', items: () => this.sets.map(s => ({ label: s.name, right: `${s.items.filter(i => i.got).length} of ${s.items.length}`, icon: s.icon, desc: s.items.filter(i => i.got).slice(-3).map(i => i.name).join(', ') || 'Nothing yet', onSelect: () => { this.open(s); } })) }); }
+  shelf(onClose?: () => void) { const { g } = this.kit; this.refresh(); g.ui.menu({ title: 'Your shelf', onClose, subtitle: 'Everything you have to show for it', items: () => this.sets.map(s => ({ label: s.name, right: `${s.items.filter(i => i.got).length} of ${s.items.length}`, icon: s.icon, desc: s.items.filter(i => i.got).slice(-3).map(i => i.name).join(', ') || 'Nothing yet', onSelect: () => { this.open(s); } })) }); }
   private open(s: Group) { this.kit.g.ui.menu({ title: s.name, subtitle: `${s.items.filter(i => i.got).length} of ${s.items.length}`, items: () => s.items.map(i => ({ label: i.got ? i.name : '...', desc: i.got ? undefined : i.hint, right: i.got ? 'yours' : '', disabled: !i.got })) }); }
 }

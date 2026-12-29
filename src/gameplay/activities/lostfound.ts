@@ -3,13 +3,14 @@ import { GOODWILL } from '../economy/goodwill';
 import type { Mission } from '../engine/pursuit';
 import type { Kit, Line, Prop } from '../engine/scene';
 import type { ThingKind } from '../engine/things';
+import type { LostDog } from '../../wildlife/contract';
 import { stage, type ScriptDef } from '../engine/types';
 import { angDiff, dist, headingTo, type PlaceId, type XZ } from '../places';
 
 interface Clue { at: PlaceId; /** what the player reads while searching */ riddle: string; /** after a while */ hint: string; look: string; found: string }
 interface Case { name: string; kind: ThingKind; tint?: number; owner: string; home: PlaceId; brief: Line[]; clues: Clue[]; end: PlaceId; endText: string; take: string; thanks: string[]; reward: number; /** follows on its own feet */ walks?: boolean }
 export const CASES: Case[] = [
-  { name: 'Waffles', kind: 'dog', walks: true, owner: 'Person with a lead', home: 'tresidder', reward: 320, brief: [['Person with a lead', 'He slipped the lead. His name is Waffles. He is friendly to everyone except pigeons, and the pigeons know.'], ['Person with a lead', 'He was last seen near food. He is always last seen near food.']],
+  { name: 'Waffles', kind: 'dog', walks: true, owner: 'Person with a lead', home: 'lawn', reward: 320, brief: [['Person with a lead', 'He slipped the lead. His name is Waffles. He is friendly to everyone except pigeons, and the pigeons know.'], ['Person with a lead', 'He was last seen near food. He is always last seen near food. I will be on the Oval, calling.']],
     clues: [{ at: 'claw', riddle: 'He was seen where the fountain claws at the sky', hint: 'White Plaza', look: 'Look at the ground', found: 'A burrito wrapper, licked very clean. Paw prints, heading for the bells.' }, { at: 'hoover', riddle: 'The paw prints go towards the tallest thing around', hint: 'The tower', look: 'Look behind the bench', found: 'A pigeon with a grudge. It is staring down the hill, at the museum.' }], end: 'cantor', endText: 'Something is wagging near the museum', take: 'Say "Waffles"', thanks: ['Waffles! Where have you been? He says museum. He has never said museum before.'] },
   { name: 'the laptop', kind: 'laptop', owner: 'Fourth-year, nearly', home: 'gates', reward: 280, brief: [['Fourth-year, nearly', 'My laptop. My thesis is on it. My backup is also on it. I know. Everybody has told me.'], ['Fourth-year, nearly', 'I had it at lunch. I had several lunches.']],
     clues: [{ at: 'bookstore', riddle: 'Lunch one was next to where they sell the books', hint: 'The bookstore', look: 'Ask at the table', found: 'A receipt for two coffees. On the back, in a tired hand: "law library, it is quiet".' }, { at: 'lawSchool', riddle: 'Go where people read contracts for fun', hint: 'The law school', look: 'Look at the desk', found: 'The outline of a laptop in the dust, and a leaflet for a concert.' }], end: 'bing', endText: 'It has gone to a concert without its owner', take: 'Pick up the laptop', thanks: ['You are holding four years. Please hold them a little lower. A little lower. Thank you.'] },
@@ -30,13 +31,26 @@ function heel(m: Mission, dog: Prop) {
     const d = dist(o.position, me), a = headingTo(o.position, me); if (d > 40) { o.position.set(me.x - 2, me.y, me.z - 2); return; } h += angDiff(h, a) * Math.min(1, dt * 8); o.rotation.y = -h; if (d < 1.7) return; const s = Math.min(8, (d - 1.5) * 2.6) * dt, x = o.position.x + Math.cos(a) * s, z = o.position.z + Math.sin(a) * s; o.position.set(x, m.ground(x, z) + Math.abs(Math.sin(m.time * 11)) * 0.06, z); });
 }
 
+const waits = (m: Mission, c: Case, home: XZ) => { const who = m.person('owner2', { name: c.owner, seed: c.owner }, { x: home.x + 1.5, z: home.z + 0.5 }); who.play('wave', { hold: true }); return who; };
+/** Say his name. Petting him first, which the dog offers by itself, works as well. */
+async function call(m: Mission, dog: LostDog, c: Case) { m.objective(c.endText); dog.bark(); const off = m.prompt(dog.pos, 2.6, c.take, () => dog.follow()), blip = m.blip(() => dog.pos, { icon: 'search', edge: false }); m.hint = { kind: 'use', get target() { return dog.pos; }, r: 2.6, when: 'foot' }; await m.until(() => dog.state !== 'waiting'); off(); blip(); }
+/** A dog comes along at walking pace. If he loses sight of you he sits down and waits, and so does the job. */
+async function walk(m: Mission, dog: LostDog, name: string, home: XZ) {
+  const text = `Walk ${name} to the Oval`, off = m.blip(home, { route: true }); m.objective(text); m.hint = { kind: 'goto', target: home, r: 7, by: 'foot' }; let lost: (() => void) | null = null;
+  await m.until(() => { if (dog.state === 'waiting' && dist(m.me, dog.pos) < 6) dog.follow(); const gone = dog.state === 'waiting'; if (gone && !lost) { m.nudge(`${name} has stopped to wait. Go back for him`); lost = m.blip(() => dog.pos, { icon: 'search', label: name }); } else if (!gone && lost) { lost(); lost = null; m.nudge(null); } return !gone && dist(m.me, home) < 7 && dist(dog.pos, home) < 14; }); (lost as (() => void) | null)?.(); off();
+}
+
 export function lostAndFound(kit: Kit): ScriptDef {
   const { g, places: P } = kit, which = () => CASES[g.economy.stat('returned') % CASES.length], run = async (m: Mission) => {
     const c = which(), home = P.foot(c.home), owner = m.person('owner', { name: c.owner, seed: c.owner }, { x: m.me.x + 1.6, z: m.me.z + 0.6 }); if (m.ride) await m.leave('Get out and listen'); await m.meet(owner, c.brief); m.dismiss('owner');
     for (const [i, q] of c.clues.entries()) { const s = P.foot(q.at); await m.search(s, q.riddle, { r: 15, after: 60, hint: q.hint }); await m.use(s, q.look, 'Look around', { r: 5, when: 'foot', icon: 'search' }); m.sound('page.turn'); await m.say('you', q.found); if (i === 0) m.sound('checkpoint'); }
-    const e = P.foot(c.end), at: XZ = m.around(e, 1, 5, 11, 'lost')[0]; await m.goTo(e, c.endText, { r: 16, icon: 'search' }); const it = m.prop(c.kind, at, { tint: c.tint }); if (c.walks) m.sound('dog.bark', it.pos); await m.pick([{ at, label: c.take, item: 0 }], c.endText, { r: 3, icon: 'search' });
-    if (c.walks) heel(m, it); else it.hold(g.player.char); const who = m.person('owner2', { name: c.owner, seed: c.owner }, { x: home.x + 1.5, z: home.z + 0.5 }); who.play('wave', { hold: true }); await m.goTo(home, `Bring ${c.name} back`, { r: 6, by: 'any' }); if (m.ride) await m.leave('Get out and hand it over'); if (!c.walks) { it.hold(null); it.remove(); } who.stopAction(); who.play('cheer');
-    await m.meet(who, c.thanks.map(t => [c.owner, t] as const)); g.economy.stat('returned', 1); g.economy.addGoodwill?.(GOODWILL.returned, `You found ${c.name}`); m.data.result = { title: 'Returned', sub: `${c.name.replace(/^the /, 'The ')} is home`, reward: c.reward, medal: m.time < 300 ? 3 : m.time < 480 ? 2 : 1 };
+    const e = P.foot(c.end), at: XZ = m.around(e, 1, 5, 11, 'lost')[0]; await m.goTo(e, c.endText, { r: 16, icon: 'search' }); const dog = c.walks ? g.wildlife?.lostDog({ x: at.x, z: at.z, name: c.name, breed: 'retriever' }) ?? null : null, it = dog ? null : m.prop(c.kind, at, { tint: c.tint });
+    if (dog) { let kept = false; m.own(() => { if (!kept) dog.remove(); }); await call(m, dog, c); const who = waits(m, c, home); await walk(m, dog, c.name, home); dog.home({ x: who.pos.x, z: who.pos.z }); who.stopAction(); who.play('cheer'); kept = true; m.kit.litter.thing(dog.pos, () => dog.remove()); if (m.ride) await m.leave('Get out and hand him over'); await m.meet(who, c.thanks.map(t => [c.owner, t] as const)); return finish(m, c); }
+    if (c.walks) m.sound('dog.bark', it!.pos); await m.pick([{ at, label: c.take, item: 0 }], c.endText, { r: 3, icon: 'search' }); if (c.walks) heel(m, it!); else it!.hold(g.player.char);
+    const who = waits(m, c, home); await m.goTo(home, `Bring ${c.name} back`, { r: 6, by: 'any' }); if (m.ride) await m.leave('Get out and hand it over'); if (!c.walks) { it!.hold(null); it!.remove(); } who.stopAction(); who.play('cheer');
+    await m.meet(who, c.thanks.map(t => [c.owner, t] as const)); finish(m, c);
+  }, finish = (m: Mission, c: Case) => {
+    g.economy.stat('returned', 1); g.economy.addGoodwill?.(GOODWILL.returned, `You found ${c.name}`); m.data.result = { title: 'Returned', sub: `${c.name.replace(/^the /, 'The ')} is home`, reward: c.reward, medal: m.time < 300 ? 3 : m.time < 480 ? 2 : 1 };
   };
   return { id: 'lostfound', name: 'Lost and found', giver: 'The lost property desk', kind: 'activity', needs: ['s02'], icon: 'search', blurb: 'Somebody always lost something. Follow the clues and bring it home', at: () => { const p = P.foot('tresidder'); return P.nearFoot(p.x - 18, p.z + 12); }, stages: [stage('Search', run)] };
 }
