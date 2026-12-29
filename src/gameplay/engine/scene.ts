@@ -160,6 +160,11 @@ export class Scene extends Script {
   }
   /** Nobody talks while rolling away: whatever they came in stands still, and people get off anything with two wheels. */
   private async standStill(c: Character) { const v = c.vehicle; if (!v) return; if (v.driver === c) v.teleport(v.pos.clone(), v.heading); if (BIKES.has(v.spec.cls) || v.spec.cls === 'motorcycle') await this.ext(this.g.characters.alight(c, { instant: true })); }
+  /** Anybody else who speaks stands with them: behind the two, seen from the camera, and turned to them. */
+  private gather(other: Character, lines: readonly Line[]) {
+    const me = this.g.player.char, t = this.takes; if (!t) return; const names = new Set(lines.map(l => l[0])), more = [...this.people.values()].filter(c => c !== other && !c.vehicle && names.has(c.name) && dist(c.pos, me.pos) < 14), h = headingTo(me.pos, other.pos) - t.side * (Math.PI / 2), m = { x: (me.pos.x + other.pos.x) / 2, z: (me.pos.z + other.pos.z) / 2 };
+    for (const [i, c] of more.entries()) { const a = h + (i ? (i % 2 ? 0.7 : -0.7) : 0), p = this.v3({ x: m.x + Math.cos(a) * 1.25, z: m.z + Math.sin(a) * 1.25 }); if (Math.abs(p.y - me.pos.y) > 0.7) continue; c.teleport(p, headingTo(p, m)); c.face(headingTo(p, m)); }
+  }
   /** While the mission's title is up, or an earlier line is still being read, show the place instead of two half covered faces. */
   private async establish(other: Character) {
     const { player } = this.g, busy = () => this.kit.titleT > 0 || this.unread; if (!busy()) return; const w = this.kit.sight.wide({ a: player.char.pos, b: other.pos, in: [player.vehicle, other.vehicle] }, this.takes!.side); if (!w) return; const h = headingTo(player.char.pos, other.pos); if (!other.vehicle) other.face(h + Math.PI); if (!player.vehicle) player.char.face(h);
@@ -172,7 +177,7 @@ export class Scene extends Script {
   }
   /** Conversation cutscene with one person. `mark` says where to stand, for scenes that should look their best. */
   async meet(other: Character, lines: readonly Line[], mark?: PlaceId) {
-    await this.cutscene(async () => { this.takes = null; await this.standStill(this.g.player.char); await this.standStill(other); this.compose(other, mark); await this.establish(other); let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.takes = null; this.g.player.char?.face(null); other.face(null);
+    await this.cutscene(async () => { this.takes = null; await this.standStill(this.g.player.char); await this.standStill(other); this.compose(other, mark); this.gather(other, lines); await this.establish(other); let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.takes = null; this.g.player.char?.face(null); other.face(null);
   }
   async choose(prompt: string, options: string[], key?: string): Promise<number> { this.hint = { kind: 'choose', prompt, options }; let i = await this.ext(this.g.ui.choice(prompt, options)); if (!(i >= 0 && i < options.length)) i = 0; if (key) { this.kit.state.d.choices[key] = i; this.kit.state.touch(); } return i; }
 }

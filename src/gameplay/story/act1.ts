@@ -23,7 +23,7 @@ export const act1 = (P: Places): ScriptDef[] => [
       stage('First drops', async m => {
         const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.vital(bike, 'The bike is now a sculpture'); m.clock(330, 'The burritos have become a cold case'); await m.enter(bike, 'Get back on the bike');
         const drops = [{ at: P.foot('lawSchool'), label: 'Law school' }, { at: P.foot('claw'), label: 'White Plaza' }, { at: P.foot('tresidder'), label: 'Tresidder' }], thanks: [string, string][] = [['Law student', 'I will not be tipping, and I can cite why.'], ['Person in a fountain', 'Throw it. I am committed to the fountain now.'], ['Tour guide', 'And on your left, a person with a job.']];
-        await m.visitAll(drops, n => `Deliver the burritos (${n} left)`, { r: 7, onEach: i => { m.sound('deliver'); m.g.economy.add(12, 'Tip'); m.banter([thanks[i]]); } });
+        await m.visitAll(drops, n => `Deliver the burritos (${n} left)`, { r: 7, who: [{ name: 'Law student' }, { name: 'Person in a fountain', stand: P.fountain('claw') }, { name: 'Tour guide' }], onEach: i => { m.sound('deliver'); m.g.economy.add(12, 'Tip'); m.banter([thanks[i]]); } });
       }),
       stage('Headquarters', async m => {
         const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.vital(bike, 'The bike is now a sculpture'); await m.goTo(P.road('hq'), 'Ride to the co-op', { r: 10 });
@@ -45,7 +45,7 @@ export const act1 = (P: Places): ScriptDef[] => [
       stage('Lunch rush', async m => {
         const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart); await m.enter(cart, 'Get back in the cart'); m.clock(m.allow([P.road('greenLib'), P.road('memhall'), P.road('quad')], 7.5, 60), 'Lunch is over. So is the contract'); const soup = m.cargo(() => m.ride, 'Soup', 'The soup is now upholstery');
         m.banter([['Juno', 'The library, Memorial Hall and the Quad. Any order. I have a favourite, and I am not telling you.'], ['Dot', 'If you hear sloshing, that is the brand.']]); m.chatter([[['Juno', 'The soup does not know about the speed bump. You do.']], [['Dot', 'Somebody asked if we are a cult. I said we are pre-seed.'], ['you', 'What did they say?'], ['Dot', 'They applied.']], [['Juno', 'I can hear the soup from here. That is not a compliment.']]]); const said: [string, string][] = [['Librarian', 'No food in the library. Put it in my hands, quickly.'], ['Stage manager', 'Quiet please, we are rehearsing a silence.'], ['Postdoc', 'Hot food. I had read about this.']];
-        await m.visitAll([{ at: P.road('greenLib'), label: 'The library' }, { at: P.road('memhall'), label: 'Memorial Hall' }, { at: P.road('quad'), label: 'Main Quad' }], n => `Deliver the soup (${n} left)`, { by: cart, r: 9, onEach: i => { m.sound('deliver'); m.g.economy.add(Math.round(10 + 20 * soup.value), 'Tip'); m.banter([said[i]]); } }); m.data.soup = soup.value;
+        await m.visitAll([{ at: P.road('greenLib'), label: 'The library' }, { at: P.road('memhall'), label: 'Memorial Hall' }, { at: P.road('quad'), label: 'Main Quad' }], n => `Deliver the soup (${n} left)`, { by: cart, r: 9, who: [{ name: 'Librarian' }, { name: 'Stage manager' }, { name: 'Postdoc' }], onEach: i => { m.sound('deliver'); m.g.economy.add(Math.round(10 + 20 * soup.value), 'Tip'); m.banter([said[i]]); } }); m.data.soup = soup.value;
       }),
       stage('Hastily', async m => {
         const s = m.kerb, tripp = m.person('tripp', CAST.tripp, P.nearFoot(s.x + 4, s.z + 4)); await m.use(tripp, 'See what he wants', 'A man in a vest is waving at you', { r: 4 });

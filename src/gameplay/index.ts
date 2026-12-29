@@ -41,18 +41,18 @@ import { act3 } from './story/act3';
 import { Givers } from './story/givers';
 import { Garage } from './town/garage';
 import { Homes } from './town/homes';
-import { Inside } from './town/inside';
+import { Inside, type RoomService } from './town/inside';
 import { Lift } from './town/lift';
 import { Shops } from './town/shops';
 import { Tracker } from './tracker';
 
-export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow; album: Album; life: CampusLife; collections: Collections; inside: Inside; lift: Lift }
+export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow; album: Album; life: CampusLife; collections: Collections; inside: Inside; lift: Lift; /** for src/interiors */ service: RoomService }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), sight: new Sight(g), footing: new Footing(g), titleT: 0, look: who => pickLook(g, who) }; let daily: Daily | null = null;
   g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
   const engine = new MissionEngine(kit); g.missions = engine;
-  const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit), album = new Album(kit), life = new CampusLife(kit), collections = new Collections(kit, finds); homes.collections = collections; const inside = new Inside(kit, engine, collections); daily = new Daily(kit); shops.goodwill = goodwill;
+  const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit), album = new Album(kit), life = new CampusLife(kit), collections = new Collections(kit, finds); homes.collections = collections; const inside = new Inside(kit, engine, collections, sites, homes, shops); daily = new Daily(kit); shops.goodwill = goodwill;
   const prankDefs = prankScripts(kit, finds);
   engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), foodTruck(kit), tourGuide(kit), bikeRecovery(kit), fountainHop(kit, finds), ...prankDefs, lostAndFound(kit), birdCensus(kit), ...life.jobs(), discGolf(kit), ...gliderJobs(kit), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
   // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
@@ -62,7 +62,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   // A new game opens with the first mission. A saved one starts at the last home. Dev URLs start wherever they say.
   g.events.on('state', e => { if (e.to === 'playing' && !state.d.seenIntro && !dev) { opening = 1.2; } });
   return {
-    id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow, album, life, collections, inside, lift },
+    id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow, album, life, collections, inside, lift, service: inside.service },
     start() {
       if (typeof document !== 'undefined') void kit.sight.load(places.feet).catch(e => console.warn('[gameplay] no plants for the cameras', e));
       shops.restore(); finds.start(); flow.start(); album.start(); collections.start([...engine.defs.values()].filter(d => d.kind !== 'delivery' && !d.unlisted).map(d => ({ id: d.id, name: d.name }))); prankFeed(kit, prankDefs, d => engine.unlocked(d), prankHints(kit, finds)); coop.start(); installPhone(kit, engine, garage, homes, day, finds, lift);

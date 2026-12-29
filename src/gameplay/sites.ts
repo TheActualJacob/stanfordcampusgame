@@ -21,6 +21,7 @@ export class Sites {
   /** Is another site's standing point within r of this one? */ crowded(p: XZ, r: number): boolean { for (const l of this.all.values()) if (dist(l.s.at, p) < 250 && dist(this.locate(l), p) < r) return true; return false; }
   /** Standing points of everything with a prompt. */ points(): THREE.Vector3[] { return [...this.all.values()].filter(l => l.s.r !== 0).map(l => this.locate(l)); }
   refresh() { this.t = 1; }
+  /** Put a site somewhere else, such as at a door that is only known once the rooms are loaded. */ move(id: string, p: XZ) { const l = this.all.get(id); if (!l) return; this.off(l, true); l.s.at = p; l.s.spot = () => p; l.pos = null; this.t = 1; }
   private locate(l: Live) { if (!l.pos) { const p = l.s.spot?.() ?? l.s.at, h = this.g.map.top(p.x, p.z); l.pos = new THREE.Vector3(p.x, h, p.z); } return l.pos; }
   private off(l: Live, blip: boolean) { l.prompt?.(); l.prompt = null; l.hide?.(); l.hide = null; if (blip) { l.blip?.remove(); l.blip = null; } }
   update(dt: number) {
