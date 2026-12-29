@@ -37,17 +37,17 @@ export const HINTS: Hint[] = [
 const KEY = 'ui.hints';
 
 export class Hints {
-  /** What to show now. Null most of the time. */ current: { hint: Hint; age: number; world: HintWorld } | null = null; seen: Set<string>; private held = new Map<string, number>(); private rest = 0;
+  /** What to show now. Null most of the time. */ current: { hint: Hint; age: number; world: HintWorld } | null = null; seen: Set<string>; private held = new Map<string, number>(); private cut = new Map<string, number>(); private rest = 0;
   constructor(private store: Pick<Save, 'get' | 'set'>, private list: Hint[] = HINTS) { const v = store.get<unknown>(KEY, []); this.seen = new Set(Array.isArray(v) ? v.filter(q => typeof q === 'string') : []); }
   private mark(h: Hint) { if (this.seen.has(h.id)) return; this.seen.add(h.id); this.store.set(KEY, [...this.seen]); }
-  forget() { this.seen.clear(); this.held.clear(); this.current = null; this.store.set(KEY, []); }
+  forget() { this.seen.clear(); this.held.clear(); this.cut.clear(); this.current = null; this.store.set(KEY, []); }
   /** `room` is false while something more important has the screen: a scene, a menu, a mission's own tip. `quiet` is false while somebody talks: a new hint waits for that, one already there stays. */
   update(dt: number, w: HintWorld, room: boolean, quiet = true) {
     const c = this.current; this.rest = Math.max(0, this.rest - dt);
     if (c) {
       if (room) c.age += dt; const over = c.age * 1000 >= (c.hint.ms ?? 8000), knows = c.age > 1.2 && !!c.hint.done?.(w);
-      // Pushed aside before anybody could read it: it may come back later.
-      if (!room || over || knows) { if (over || knows || c.age > 2.5) this.mark(c.hint); this.current = null; this.rest = knows ? 2.5 : 6; }
+      // Pushed aside before anybody could read it: it may come back later, but only once.
+      if (!room || over || knows) { const n = (this.cut.get(c.hint.id) ?? 0) + 1; this.cut.set(c.hint.id, n); if (over || knows || c.age > 2.5 || n > 1) this.mark(c.hint); this.current = null; this.rest = knows ? 2.5 : 6; }
       return;
     }
     for (const h of this.list) {
