@@ -22,7 +22,8 @@ A new game opens with mission 1. A saved game starts at the last home.
 ## How it was tested
 
 - `tests/gameplay.*`: every mission and side job is run to a pass, and to a fail for each reason its script can fail. Each is also cancelled, busted and knocked out half way, and must leave nothing behind (vehicles, people, blips, locks).
-- Most of those runs use a bot that jumps from step to step. `tests/gameplay.driver.ts` is a second bot that never teleports: it only uses pedals, steering and buttons. `gameplay.driven.test.ts` runs a few missions with it.
+- Most of those runs use a bot that jumps from step to step. `tests/gameplay.driver.ts` is a second bot that never teleports: it only uses pedals, steering and buttons. `gameplay.driven.test.ts` runs a few missions with it. It turns back after a wrong turn and honks at couriers. It does not look out for traffic.
+- `GP_NOISE=80 npx vitest run tests/gameplay.driven.test.ts -t noisy` drives s07 80 times with up to 5% random steering. None fail; before the bot learned to turn back it was 32 of 80. In the same test without traffic, s03, s08, s10, s12, s13 and the lake trial never failed either, and s11 failed 7 of 48 ("They boxed you in").
 - `GP_AI=1 npx vitest run tests/gameplay.act1` puts the real `src/ai` traffic into the test world.
 - All nine open branches were merged locally (thrown away, never pushed). No conflicts, typecheck clean, all gameplay tests pass on the real vehicles.
 - On that merge the driving bot finished **all 14 missions**, with at least 28% of the clock left on every timed one (clocks were measured one merge earlier). It also won all six races on that earlier merge; they were not driven again after the vehicles branch last changed. The three `fast` races need about 27 m/s on the straights; at 17 m/s the bot lost them.
@@ -58,6 +59,9 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - A stolen vehicle sells for scrap value, at most $220. Otherwise theft would beat every job.
 - Being knocked out by another player costs nothing and keeps the mission (asked for in the net notes).
 - Races drop parts of a route that go up a street and straight back down, so nobody meets the field head-on.
+- In the ice cream escort (s07) Dot slows down once the player is 100 m behind, and more past 150 m. The mission fails after 25 s beyond 300 m. Before this the truck never waited and the limit was 14 s beyond 240 m, so one corner missed by 9 s failed 5 of 21 runs, and the countdown could not be beaten from further back. Now none of 21 fail, and the mistake costs ice cream instead. Driving off for good still fails.
+- When couriers hunt the player (s11, s12), one of them close by counts half towards being boxed in, so it takes 8 s instead of 4, and a hint says to back out.
+- Bumping a mission opponent (courier, thief, hunter, rival racer) is part of the job, so campus safety ignores the player for 1.5 s after touching one. Hitting anybody else still counts. Gadget hits on opponents still count: the crime is reported before gameplay hears of the hit. `src/ai/police/crimes.ts` could skip characters with `data.mission`.
 - Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.
 - `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
 - Conversations are always filmed from one side, so nobody swaps places on screen. Back skips a scene.
@@ -79,7 +83,7 @@ Things this relies on from others:
 
 - **How any of it looks.** No GPU here. This branch and the full merge were both booted in a software renderer: they start, mission 1 begins, and there are no errors. The opening conversation was looked at in still frames, on the merge, and is framed properly. The other scenes, markers and movement need a look on a real screen.
 - **How hard it feels to a person.** The bots do not get lost, distracted or impatient. The clocks and gold times are a starting point.
-- **Real wanted level and campus safety.** Missions that raise heat were tested with a fake.
+- **Real wanted level and campus safety.** Missions that raise heat were tested with a fake. Only s07 was driven with the real one.
 - **Real gadgets.** Gadget hits were sent as events, not thrown. The gadget system is still the stub.
 - **Real network play.** Shared races were tested with two worlds joined by a fake connection.
 - **Playing for hours.** The longest single run was about 18 minutes of game time.
