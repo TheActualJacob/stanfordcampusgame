@@ -5,5 +5,6 @@ export interface GliderApi {
   /** Hand the pack over for a job, or take it back. Does nothing to a pack the player owns. */ lend?(on: boolean): void;
 }
 declare module '../core/types' {
+  interface MissionInfo { /** What the giver writes to call the player, for the phone. */ text?: string }
   interface PlayerApi { /** Paraglider, see also `g.gadgets.glider`. */ glider?: GliderApi }
 }

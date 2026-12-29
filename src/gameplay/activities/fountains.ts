@@ -22,5 +22,5 @@ export function fountainHop(kit: Kit, finds: Finds): ScriptDef {
     await m.until(() => { if (i < list.length) m.nudge(m.ride && dist(m.me, list[i].at) < 30 ? 'Get off and hop in' : `Hop into ${list[i].name.replace(/^The /, 'the ')} (${i + 1} of ${list.length})`); return i >= list.length; });
     const t = m.time, medal = t < all * HOP.gold ? 3 : t < all * HOP.silver ? 2 : 1; m.data.result = { title: 'Properly soaked', sub: `${list.length} fountains in ${clockText(t)}`, reward: HOP.reward[medal - 1], medal, best: Math.round(t), better: 'low' };
   };
-  return { id: 'fountains', name: 'Fountain hopping', giver: 'Tradition', kind: 'activity', needs: ['s01'], icon: 'fountain', blurb: `${list.length} fountains in one afternoon, in the right order, dripping. Nobody remembers why, which is what makes it a tradition`, at: () => { const p = P.foot('claw'); return P.nearFoot(p.x + 14, p.z + 10); }, stages: [stage('Hop', run)] };
+  return { id: 'fountains', name: 'Fountain hopping', giver: 'Tradition', kind: 'activity', needs: ['s04'], icon: 'fountain', blurb: `${list.length} fountains in one afternoon, in the right order, dripping. Nobody remembers why, which is what makes it a tradition`, at: () => { const p = P.foot('claw'); return P.nearFoot(p.x + 14, p.z + 10); }, stages: [stage('Hop', run)] };
 }

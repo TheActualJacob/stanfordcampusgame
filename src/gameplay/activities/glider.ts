@@ -50,6 +50,6 @@ export function gliderJobs(kit: Kit): ScriptDef[] {
   };
   return [
     { id: 'glide-target', name: 'Down to earth', giver: 'Pilar at the balloon', kind: 'activity', needs: ['s01'], when, blurb: 'Glide off the balloon, or off a hill, and land on a circle. The circle does not move, whatever you say afterwards', at: oval, stages: [stage('Flight', target)] },
-    { id: 'glide-post', name: 'Air mail', giver: 'Farm Run', kind: 'side', needs: ['s04'], when, icon: 'delivery', blurb: 'Three parcels, three doormats, no road', at: hill, stages: POST.map((q, k) => stage(q.what, post(k))) },
+    { id: 'glide-post', name: 'Air mail', giver: 'Farm Run', kind: 'side', needs: ['s05'], when, icon: 'delivery', blurb: 'Three parcels, three doormats, no road', at: hill, stages: POST.map((q, k) => stage(q.what, post(k))) },
   ];
 }

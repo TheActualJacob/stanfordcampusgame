@@ -1,4 +1,5 @@
 /** Runs one script at a time: start, checkpoints, pass and fail cards, retry, abort. Installs g.missions. */
+import { CALLS } from '../story/calls';
 import type { Game, MissionInfo, MissionsApi } from '../../core/types';
 import { money, timeMedal, TUNE } from '../economy/model';
 import { Mission } from './pursuit';
@@ -30,7 +31,7 @@ export class MissionEngine implements MissionsApi {
   done(id: string) { return !!this.kit.state.d.done[id]; }
   unlocked(d: ScriptDef) { return (d.needs ?? []).every(n => this.done(n)) && (d.when?.() ?? true); }
   /** The object is stable per script, so lists do not churn. */
-  info(d: ScriptDef): MissionInfo { const p = d.at(), r = this.kit.state.d.done[d.id]; let i = this.infoCache.get(d.id); if (!i) this.infoCache.set(d.id, (i = { id: d.id, name: d.name, giver: d.giver, kind: d.kind, done: false, available: false, pos: { x: 0, z: 0 } })); i.done = !!r; i.available = this.unlocked(d); i.best = r?.best; i.pos.x = p.x; i.pos.z = p.z; return i; }
+  info(d: ScriptDef): MissionInfo { const p = d.at(), r = this.kit.state.d.done[d.id]; let i = this.infoCache.get(d.id); if (!i) this.infoCache.set(d.id, (i = { id: d.id, name: d.name, giver: d.giver, kind: d.kind, done: false, available: false, pos: { x: 0, z: 0 }, text: CALLS[d.id] })); i.done = !!r; i.available = this.unlocked(d); i.best = r?.best; i.pos.x = p.x; i.pos.z = p.z; return i; }
 
   // ── running ──
   /** Restart the last failed script from its checkpoint (or from the top). */

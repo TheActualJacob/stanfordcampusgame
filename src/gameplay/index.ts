@@ -42,10 +42,11 @@ import { Givers } from './story/givers';
 import { Garage } from './town/garage';
 import { Homes } from './town/homes';
 import { Inside } from './town/inside';
+import { Lift } from './town/lift';
 import { Shops } from './town/shops';
 import { Tracker } from './tracker';
 
-export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow; album: Album; life: CampusLife; collections: Collections; inside: Inside }
+export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow; album: Album; life: CampusLife; collections: Collections; inside: Inside; lift: Lift }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), sight: new Sight(g), footing: new Footing(g), titleT: 0, look: who => pickLook(g, who) }; let daily: Daily | null = null;
@@ -56,15 +57,15 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), foodTruck(kit), tourGuide(kit), bikeRecovery(kit), fountainHop(kit, finds), ...prankDefs, lostAndFound(kit), birdCensus(kit), ...life.jobs(), discGolf(kit), ...gliderJobs(kit), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
   // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
   const taken: XZ[] = [...places.feet, ...sites.points()]; for (const d of engine.defs.values()) if (d.kind !== 'story') { const spot = places.apart(d.at(), taken, 13, d.kind !== 'activity' && !d.id.startsWith('t-')); taken.push(spot); d.at = () => spot; }
-  const respawn = new Respawn(kit, engine), caught = new Caught(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1;
+  const respawn = new Respawn(kit, engine), caught = new Caught(kit, engine), lift = new Lift(kit, engine), givers = new Givers(kit, engine, lift), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1;
 
   // A new game opens with the first mission. A saved one starts at the last home. Dev URLs start wherever they say.
   g.events.on('state', e => { if (e.to === 'playing' && !state.d.seenIntro && !dev) { opening = 1.2; } });
   return {
-    id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow, album, life, collections, inside },
+    id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow, album, life, collections, inside, lift },
     start() {
       if (typeof document !== 'undefined') void kit.sight.load(places.feet).catch(e => console.warn('[gameplay] no plants for the cameras', e));
-      shops.restore(); finds.start(); flow.start(); album.start(); collections.start([...engine.defs.values()].filter(d => d.kind !== 'delivery' && !d.unlisted).map(d => ({ id: d.id, name: d.name }))); prankFeed(kit, prankDefs, d => engine.unlocked(d), prankHints(kit, finds)); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
+      shops.restore(); finds.start(); flow.start(); album.start(); collections.start([...engine.defs.values()].filter(d => d.kind !== 'delivery' && !d.unlisted).map(d => ({ id: d.id, name: d.name }))); prankFeed(kit, prankDefs, d => engine.unlocked(d), prankHints(kit, finds)); coop.start(); installPhone(kit, engine, garage, homes, day, finds, lift);
       if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.front(home); void g.player.teleport(p.x, p.z, p.heading); }
     },
     fixed() { for (const l of kit.loads) l.fixed(); },

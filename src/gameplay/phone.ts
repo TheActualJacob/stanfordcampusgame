@@ -8,16 +8,18 @@ import type { Finds } from './activities/finds';
 import { VALET_FEE, type Garage } from './town/garage';
 import type { Homes } from './town/homes';
 import { dist } from './places';
+import { LIFT, type Lift } from './town/lift';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string, ...kids: Node[]) => { const e = document.createElement(tag); e.className = cls; if (text !== undefined) e.textContent = text; e.append(...kids); return e; };
 const row = (title: string, sub: string, right: string, use?: () => void) => { const e = el(use ? 'button' : 'div', 'gp-row', undefined, el('span', 'gp-row-title', title), el('span', 'gp-row-right', right), el('small', 'gp-row-sub', sub)); Object.assign(e.style, { display: 'grid', gridTemplateColumns: '1fr auto', gap: '2px 10px', width: '100%', textAlign: 'left', padding: '10px 4px', font: 'inherit', color: 'inherit', background: 'none', border: '0', borderBottom: '1px solid var(--line, rgb(255 255 255 / .16))', cursor: use ? 'pointer' : 'default' }); (e.children[2] as HTMLElement).style.cssText = 'grid-column:1/-1;opacity:.75'; if (use) e.addEventListener('click', use); return e; };
 const KIND: Record<ScriptDef['kind'], string> = { story: 'Story', delivery: 'Deliveries', side: 'Jobs', race: 'Races and trials', activity: 'Things to do' };
 
-export function installPhone(kit: Kit, engine: MissionEngine, garage: Garage, homes: Homes, daily: Daily, finds: Finds) {
+export function installPhone(kit: Kit, engine: MissionEngine, garage: Garage, homes: Homes, daily: Daily, finds: Finds, lift: Lift) {
   const { g, state } = kit, far = (d: ScriptDef) => { const m = dist(g.player.pos, d.at()); return m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`; };
   const app = (id: string, name: string, icon: string, draw: (root: HTMLElement, again: () => void) => void) => g.ui.phoneApp({ id, name, icon, render(root) { const again = () => { root.replaceChildren(); draw(root, again); }; again(); return () => root.replaceChildren(); } });
   app('gp-jobs', 'Farm Run', 'delivery', (root, again) => {
     const run = engine.run; if (run) root.append(row(`Stop ${run.def.name}`, 'You can start it again later', '', () => { engine.abort('You called it off'); again(); })); else if (engine.canRetry) root.append(row('Retry the last mission', 'From the checkpoint', '', () => { engine.retry(); again(); }));
+    if (!run) for (const d of lift.places) root.append(row(`Lift to ${d.kind === 'story' ? d.giver : d.name}`, lift.no ?? 'Lorraine goes past there anyway', money(LIFT.fare), () => { void lift.ride(d).then(ok => { if (ok) again(); }); }));
     for (const kind of ['story', 'delivery', 'side', 'activity', 'race'] as const) {
       const all = [...engine.defs.values()].filter(d => d.kind === kind && !d.unlisted && !d.group && engine.unlocked(d)), open = all.filter(d => kind !== 'story' || !engine.done(d.id)), old = kind === 'story' ? all.filter(d => engine.done(d.id)) : []; if (!all.length) continue; root.append(el('h3', 'gp-head', KIND[kind]));
       for (const d of open) { const rec = state.d.done[d.id]; root.append(row(d.name, d.blurb, rec?.medal ? MEDALS[rec.medal] : far(d), () => { const p = d.at(); g.ui.setWaypoint({ x: p.x, z: p.z }); g.ui.notify(`Waypoint set: ${d.name}`, { icon: 'map' }); })); }
