@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry'; import { ShaderGate } from './shaders';
+import { MapData } from './mapdata'; import { Physics, FIXED_DT } from './physics'; import { Input } from './input'; import { Save, DEFAULT_SETTINGS } from './save'; import { Assets } from './assets'; import { EventBus } from './events'; import { installStubs } from './stubs'; import { SYSTEMS } from './registry'; import { ShaderGate } from './shaders'; import { packWith } from './squeeze';
 import type { Game, GameState, System, Settings } from './types';
 
 /**
@@ -14,7 +14,7 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   { const gl = g.renderer.getContext(), e: any = gl.getExtension('WEBGL_provoking_vertex'); e?.provokingVertexWEBGL(e.FIRST_VERTEX_CONVENTION_WEBGL); }
   g.renderer.setSize(innerWidth, innerHeight, false); g.renderer.shadowMap.enabled = g.settings.shadows; g.renderer.shadowMap.type = THREE.PCFSoftShadowMap; g.renderer.info.autoReset = false; g.renderer.debug.checkShaderErrors = import.meta.env.DEV && !params.has('fastgl');
   g.scene = new THREE.Scene(); const gate = new ShaderGate(g.renderer, g.scene); (g as any).shaders = gate; g.camera = new THREE.PerspectiveCamera(g.settings.fov, innerWidth / innerHeight, .2, 7000); g.scene.add(g.camera);
-  g.events = new EventBus(); g.input = new Input(canvas); g.assets = new Assets(); g.assets.maxAniso = Math.min(8, g.renderer.capabilities.getMaxAnisotropy()); g.focus = new THREE.Vector3(); g.time = { dt: 0, now: 0, frame: 0, alpha: 0, scale: 1 }; g.state = 'boot'; g.systems = new Map();
+  g.events = new EventBus(); g.input = new Input(canvas); g.assets = new Assets(); g.assets.renderer = g.renderer; packWith(g.renderer); g.assets.maxAniso = Math.min(8, g.renderer.capabilities.getMaxAnisotropy()); g.focus = new THREE.Vector3(); g.time = { dt: 0, now: 0, frame: 0, alpha: 0, scale: 1 }; g.state = 'boot'; g.systems = new Map();
   g.setState = (s: GameState) => { if (s === g.state) return; const from = g.state; g.state = s; g.events.emit('state', { from, to: s }); };
   g.render = () => g.renderer.render(g.scene, g.camera);
   const frac = new Map<string, number>(); g.loading = { frac: 0, label: '', report(id, f, label) { frac.set(id, f); let s = 0; for (const v of frac.values()) s += v; this.frac = s / frac.size; if (label) this.label = label; onProgress(this.frac, this.label); } };

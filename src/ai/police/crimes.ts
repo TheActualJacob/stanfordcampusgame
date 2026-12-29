@@ -12,7 +12,7 @@ export class Crimes {
     const { g } = ctx, ev = g.events;
     ev.on('knocked', e => { const how = this.blame(e.char, e.by); if (how) this.hit(e.char, how); });
     ev.on('hurt', e => { if (e.amount > 2) { const how = this.blame(e.char, e.by, true); if (how) this.hit(e.char, how); } });
-    ev.on('gadgetHit', e => { const c = (e.target?.kind === 'character' ? e.target.ref : e.target) as Character | undefined; if (e.by === g.player.char && c && c !== e.by && 'stamina' in c) wanted.report(isOfficer(c) ? 'hitCop' : 'gadgetPed', c.pos, isOfficer(c) ? 0.6 : 1); });
+    ev.on('gadgetHit', e => { const c = (e.target?.kind === 'character' ? e.target.ref : e.target) as Character | undefined; if (e.by === g.player.char && c && c !== e.by && 'stamina' in c && c.kind !== 'remote' /* friends agreed to play together */) wanted.report(isOfficer(c) ? 'hitCop' : 'gadgetPed', c.pos, isOfficer(c) ? 0.6 : 1); });
     ev.on('vehicleEnter', e => {
       if (e.char !== g.player.char || e.seat !== 0 || e.vehicle.role === 'mission') return;
       const from = e.vehicle.data.ai as string | undefined;
@@ -26,7 +26,7 @@ export class Crimes {
       if (o?.kind !== 'vehicle' || !o.ref || Math.abs(v.speed) < 2.5) return;
       if (this.isUnit(o.ref)) { if (e.strength > 4 && Math.abs(v.speed) > Math.abs(o.ref.speed)) wanted.report('ramCop', v.pos, Math.min(1.5, e.strength / 12)); } else if (e.strength > 5 && o.ref.role === 'traffic') wanted.report('recklessDriving', v.pos, Math.min(2.5, e.strength / 7));
     });
-    ev.on('vehicleWrecked', e => { if (e.by && (e.by === g.player.vehicle || e.by === g.player.char)) wanted.report('wreckVehicle', e.vehicle.pos, this.isUnit(e.vehicle) ? 1.6 : 1); });
+    ev.on('vehicleWrecked', e => { if (e.by && e.vehicle.occupants[0]?.kind !== 'remote' && (e.by === g.player.vehicle || e.by === g.player.char)) wanted.report('wreckVehicle', e.vehicle.pos, this.isUnit(e.vehicle) ? 1.6 : 1); });
     ev.on('propHit', e => { if (e.by && (e.by === g.player.vehicle || e.by === g.player.char)) wanted.report('propDamage', e.pos); });
   }
 

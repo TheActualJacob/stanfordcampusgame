@@ -48,6 +48,25 @@ describe('crimes and witnesses', () => {
     expect(g.wanted.stars).toBe(0);
     expect(t.errors).toEqual([]);
   });
+  it('friends may splash, bump and wreck each other; bystanders count as before', async () => {
+    const t = await stage(), { g } = t, p = g.player.char!, at = p.pos.clone(), y = g.map.height(at.x + 4, at.z), v = await seatPlayer(t);
+    const friend = g.characters.spawn({ kind: 'remote', pos: { x: at.x + 4, y, z: at.z } }), other = g.characters.spawn({ kind: 'ped', pos: { x: at.x + 5, y, z: at.z + 2 } });
+    const splash = (c: typeof friend) => g.events.emit('gadgetHit', { id: 'water', by: p, target: { kind: 'character', ref: c }, pos: c.pos.clone() } as never), crimes = () => (t.log.crime ?? []).length;
+    splash(friend);
+    g.events.emit('knocked', { char: friend, by: p } as never);
+    g.events.emit('knocked', { char: friend, by: v } as never);
+    g.events.emit('hurt', { char: friend, by: v, amount: 20 } as never);
+    g.events.emit('knocked', { char: p, by: friend } as never);
+    const theirs = g.vehicles.spawn('sedan', { x: at.x + 12, z: at.z }, 0, { role: 'player' });
+    theirs.occupants[0] = friend;
+    g.events.emit('vehicleWrecked', { vehicle: theirs, by: v } as never);
+    expect(crimes()).toBe(0);
+    splash(other);
+    expect(crimes()).toBe(1);
+    g.events.emit('knocked', { char: other, by: p } as never);
+    expect(crimes()).toBe(2);
+    expect(t.errors).toEqual([]);
+  });
   it('an officer needs no phone', async () => {
     const t = await stage(), { g } = t;
     g.wanted.report('hitCop', g.player.pos);

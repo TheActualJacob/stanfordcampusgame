@@ -23,8 +23,14 @@ export class Walker {
   stuck = 0;
   waiting = false;
   arrived = false;
+  /** Metres walked before the last change of plan. */
+  private before = 0;
+  /** Parts of the plan that were checked for walls, and whether it makes sense to go on checking. */
+  private checked = 0; private checking = true;
+  /** Stretches that lead round something: no cutting corners there. */
+  private tight: { s0: number; s1: number }[] = [];
   /** Metres of the route behind us. */
-  get done() { return this.at; }
+  get done() { return this.before + this.at; }
   /** The path a few metres further on. */
   ahead(m: number) { this.sample(this.at + m); return this.look; }
   private buf: number[] = [];
@@ -32,11 +38,11 @@ export class Walker {
   constructor(readonly ctx: Ctx, readonly c: Character) { this.bias = 0.12 + ctx.rnd() * 0.3; }
 
   /** Wander from arc length s on directed edge d. */
-  wander(d: number, s: number) { this.reset(); this.side = this.sideOf(d); this.lay(d, s, 1e9); }
+  wander(d: number, s: number) { this.reset(); ({ d, s } = this.ctx.passages.turn(d, s)); this.side = this.sideOf(d); this.lay(d, s, 1e9); }
   /** Follow a route, then walk straight to `dest`. */
   follow(r: Route, dest: { x: number; z: number }) {
     this.reset();
-    this.plan = r.d.slice(1); this.endS = r.s1; this.dest = dest;
+    this.plan = r.d.slice(1); this.checked = 0; this.checking = true; this.endS = r.s1; this.dest = dest;
     this.side = this.sideOf(r.d[0]);
     this.lay(r.d[0], r.s0, r.d.length === 1 ? r.s1 : 1e9);
     if (r.d.length === 1) this.finish();
@@ -44,6 +50,7 @@ export class Walker {
   /** Straight line, no network. */
   direct(dest: { x: number; z: number }) { this.reset(); this.dest = dest; this.finish(); }
   private reset() {
+    this.before = 0; this.tight = [];
     this.x = [this.c.pos.x]; this.z = [this.c.pos.z]; this.s = [0]; this.crossings = []; this.plan = null; this.dest = null; this.ended = this.arrived = this.waiting = false; this.at = 0; this.hint = 1; this.stuck = 0; this.slow = 0; this.px = this.c.pos.x; this.pz = this.c.pos.z;
   }
   private finish() { if (this.dest) this.add(this.dest.x, this.dest.z); this.ended = true; }
@@ -56,7 +63,7 @@ export class Walker {
   }
   private offset(d: number): number {
     const e = this.ctx.graph.edge(d);
-    return isDrive(e.cls) ? this.side * (e.w / 2 + (e.cls === Cls.Residential ? 0.95 : 0.7)) : Math.min(1.3, e.w * this.bias);
+    return isDrive(e.cls) ? this.side * (e.w / 2 + (e.cls === Cls.Residential ? 0.95 : 0.7)) : this.ctx.passages.offset(d, Math.min(1.3, e.w * this.bias));
   }
   private lay(d: number, s0: number, s1: number) {
     const { graph } = this.ctx, e = graph.edge(d), off = this.offset(d), p = { x: 0, z: 0 }, rev = d & 1, end = Math.min(e.len, s1), k = e.cum.length;
@@ -64,16 +71,41 @@ export class Walker {
     let last = Math.max(s0, ease);
     graph.point(d, last, off, p);
     this.add(p.x, p.z);
-    for (let i = 0; i < k; i++) { const s = rev ? e.len - e.cum[k - 1 - i] : e.cum[i]; if (s > last + 0.5 && s < end - 0.5 - ease) { graph.point(d, s, off, p); this.add(p.x, p.z); last = s; } }
+    const rounds = this.ctx.passages.rounds(e.i);
+    let q = rev ? rounds.length - 1 : 0;
+    const bend = (s: number) => { // leave the path for a moment where something stands in it
+      for (let r = rounds[q]; r; r = rounds[(q += rev ? -1 : 1)]) {
+        const a = rev ? e.len - r.hi : r.lo, b = rev ? e.len - r.lo : r.hi;
+        if (a > s || b > end) return;
+        if (b < last + 0.3) continue;
+        const from = Math.max(a, last), s0 = this.s[this.s.length - 1];
+        for (let i = 0; i < r.pts.length; i++) { const t = r.pts[rev ? r.pts.length - 1 - i : i]; if (a >= last || i) this.add(t.x, t.z); }
+        last = Math.max(from, b);
+        this.tight.push({ s0, s1: this.s[this.s.length - 1] });
+      }
+    };
+    for (let i = 0; i < k; i++) { const s = rev ? e.len - e.cum[k - 1 - i] : e.cum[i]; bend(s); if (s > last + 0.5 && s < end - 0.5 - ease) { graph.point(d, s, off, p); this.add(p.x, p.z); last = s; } }
+    bend(end);
     graph.point(d, Math.max(last, end - ease), off, p);
     this.add(p.x, p.z);
     this.d = d;
+  }
+  /** Look at the rest of the plan, one path at a time, and find another way as soon as there is a wall in it. */
+  private inspect() {
+    const { plan, dest, ctx } = this;
+    if (!plan || !dest || !this.checking) return;
+    if (this.checked >= plan.length) { this.checking = false; return; }
+    const i = this.checked, d = plan[i];
+    if (ctx.passages.walls(d >> 1) === undefined) return; // nothing loaded there yet
+    if (!ctx.passages.ahead(d, 0, i === plan.length - 1 ? this.endS : Infinity)) { this.checked++; return; }
+    const r = ctx.passages.route(this.c.pos, dest, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 20000 }), done = this.done;
+    if (r) { this.stop(); this.follow(r, dest); this.before = done; } else this.checking = false; // no other way: go as far as it goes
   }
   /** Append the next edge, noting any street we have to cross on the way. */
   private extend(): boolean {
     const { ctx } = this, { graph } = ctx, last = this.d;
     let d = -1;
-    if (this.plan) { if (!this.plan.length) { this.finish(); return false; } d = this.plan.shift()!; } else d = this.choose(last);
+    if (this.plan) { if (!this.plan.length) { this.finish(); return false; } d = this.plan.shift()!; this.checked = Math.max(0, this.checked - 1); } else d = this.choose(last);
     if (d < 0) { this.ended = true; return false; }
     const node = graph.to(last), here = this.s[this.s.length - 1], a = graph.edge(last), b = graph.edge(d);
     if (isDrive(b.cls) && !isDrive(a.cls)) { const h = graph.headStart[d], n = ctx.g.map.nodes[node], q = this.x.length - 1; this.side = -(this.x[Math.max(0, q - 1)] - n.x) * Math.sin(h) + (this.z[Math.max(0, q - 1)] - n.z) * Math.cos(h) >= 0 ? 1 : -1; }
@@ -96,7 +128,7 @@ export class Walker {
     this.crossings.push({ s0: s - half - 0.7, s1: s + half + 0.3, node, j: this.ctx.junctions.signalNear(x, z), heading, x, z, half, go: false, wait: 0 });
   }
   private choose(last: number): number {
-    const { graph, rnd } = this.ctx, list = graph.successors(last, FOOT_MASK, this.buf), from = graph.edge(last);
+    const { graph, rnd } = this.ctx, list = graph.successors(last, FOOT_MASK, this.buf).filter(q => !this.ctx.passages.walls(q >> 1)), from = graph.edge(last);
     const d = this.ctx.pick(list, d => {
       const e = graph.edge(d), a = Math.abs(wrap(graph.headStart[d] - graph.headEnd[last]));
       if (graph.blocked(e.i) || (e.tunnel && !e.low) || (e.private && e.cls !== Cls.Sidewalk)) return 0;
@@ -116,6 +148,7 @@ export class Walker {
   private look = { x: 0, z: 0 };
   /** One decision: returns the desired velocity through c.move(). */
   update(dt: number, speed: number) {
+    this.inspect();
     const { ctx, c } = this, { x: X, z: Z, s: S } = this;
     let guard = 0;
     while (!this.ended && S[S.length - 1] < this.at + 26 && guard++ < 6) if (!this.extend()) break;
@@ -138,7 +171,8 @@ export class Walker {
     }
     if (this.waiting) { c.move(0, 0); c.face(Math.atan2(this.crossings[0].z - c.pos.z, this.crossings[0].x - c.pos.x)); this.slow = 0; this.px = c.pos.x; this.pz = c.pos.z; return; }
     c.face(null);
-    this.sample(this.at + clamp(speed * 0.7, 1, 2.6));
+    while (this.tight.length && this.tight[0].s1 < this.at) this.tight.shift();
+    this.sample(this.at + (this.tight.length && this.tight[0].s0 < this.at + 2.5 ? 0.9 : clamp(speed * 0.7, 1, 2.6)));
     let dx = this.look.x - c.pos.x, dz = this.look.z - c.pos.z;
     const l = Math.hypot(dx, dz) || 1;
     dx /= l; dz /= l;

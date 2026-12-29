@@ -1,4 +1,5 @@
 /** Buildings: streams generated chunks round the focus. See docs/notes/buildings.md. */
+import { sendAway } from '../../core/free';
 import * as THREE from 'three';
 import { CHUNKS } from '../../core/mapdata';
 import { ChunkStreamer, chunkAt, type Chunk } from '../../core/streaming';
@@ -12,6 +13,7 @@ import { createMaterials, type BuildingMaterials } from './materials';
 import { design } from './generate';
 import { Context } from './site';
 import { FarField } from './farfield';
+import { outskirtsGroup, SEEN } from './outskirts';
 import { porchDoors, porchGeometry, porchMaterial } from './porchlights';
 import { S, type ChunkMesh, type Door, type Lod, type SlotMesh } from './types';
 
@@ -23,17 +25,17 @@ interface Solid { collider: RAPIER.Collider | null; doors: Door[]; windows?: Flo
 
 export function toGeometry(s: SlotMesh): THREE.BufferGeometry {
   const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(s.position, 3)); q.setAttribute('normal', new THREE.BufferAttribute(s.normal, 4, true)); q.setAttribute('uv', new THREE.BufferAttribute(s.uv, 2)); q.setAttribute('color', new THREE.BufferAttribute(s.color, 4, true)); q.setAttribute('aId', new THREE.BufferAttribute(s.aId, 4));
-  if (s.aGrid) q.setAttribute('aGrid', new THREE.BufferAttribute(s.aGrid, 4)); if (s.aWin) q.setAttribute('aWin', new THREE.BufferAttribute(s.aWin, 4, true)); if (s.aOrg) q.setAttribute('aOrg', new THREE.BufferAttribute(s.aOrg, 3)); if (s.aTrim) q.setAttribute('aTrim', new THREE.BufferAttribute(s.aTrim, 4, true)); q.setIndex(new THREE.BufferAttribute(s.position.length / 3 < 65536 ? new Uint16Array(s.index) : s.index, 1)); q.computeBoundingSphere(); return q;
+  if (s.aGrid) q.setAttribute('aGrid', new THREE.BufferAttribute(s.aGrid, 4)); if (s.aWin) q.setAttribute('aWin', new THREE.BufferAttribute(s.aWin, 4, true)); if (s.aOrg) q.setAttribute('aOrg', new THREE.BufferAttribute(s.aOrg, 3)); if (s.aTrim) q.setAttribute('aTrim', new THREE.BufferAttribute(s.aTrim, 4, true)); q.setIndex(new THREE.BufferAttribute(s.position.length / 3 < 65536 ? new Uint16Array(s.index) : s.index, 1)); return sendAway(q);
 }
 /** A mesh that only the shadow pass draws: the main pass finds an empty draw range. */
-const caster = (position: Float32Array, index: Uint32Array): THREE.Mesh => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(position, 3)); q.setIndex(new THREE.BufferAttribute(position.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); q.computeBoundingSphere(); q.setDrawRange(0, 0); const m = new THREE.Mesh(q, UNSEEN); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); return m; };
+const caster = (position: Float32Array, index: Uint32Array): THREE.Mesh => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(position, 3)); q.setIndex(new THREE.BufferAttribute(position.length / 3 < 65536 ? new Uint16Array(index) : index, 1)); sendAway(q); q.setDrawRange(0, 0); const m = new THREE.Mesh(q, UNSEEN); m.castShadow = true; m.onBeforeShadow = () => q.setDrawRange(0, Infinity); m.onAfterShadow = () => q.setDrawRange(0, 0); return m; };
 const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const distance = (c: Chunk, x: number, z: number) => Math.hypot(Math.max(c.x0 - x, 0, x - c.x1), Math.max(c.z0 - z, 0, z - c.z1));
 
 const factory: SystemFactory = g => {
   // Without a DOM (tests, servers) only colliders and doors are needed; ?buildings=full forces everything.
   const visuals = typeof document !== 'undefined' || g.params.get('buildings') === 'full', root = new THREE.Group(); root.name = 'buildings';
-  let catalog: Catalog, pool: Pool, mats: BuildingMaterials, far: FarField | null = null, skipped = -1, epoch = 0; let porchMat: THREE.Material | null = null; const doorCache = new Map<string, Door[]>(), cost = new Map<number, number>();
+  let catalog: Catalog, pool: Pool, mats: BuildingMaterials, far: FarField | null = null, skipped = -1, epoch = 0; let porchMat: THREE.Material | null = null, edge: THREE.Group | null = null; const doorCache = new Map<string, Door[]>(), cost = new Map<number, number>();
   const all = Array.from({ length: CHUNKS * CHUNKS }, (_, k) => chunkAt(k % CHUNKS, (k / CHUNKS) | 0));
 
   /** One level per tile. Checked every frame: async loads land in any order. */
@@ -84,13 +86,13 @@ const factory: SystemFactory = g => {
   let tick = 0;
   return {
     id: 'buildings',
-    init() { pool = new Pool(visuals ? Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) : 0); if (visuals) { mats = createMaterials(g); porchMat = porchMaterial(g); g.scene.add(root); } },
+    init() { pool = new Pool(visuals ? Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) : 0); if (visuals) { mats = createMaterials(g); porchMat = porchMaterial(g); g.scene.add(root); root.add((edge = outskirtsGroup(g.map, mats.far))); } },
     start() { reset(); },
     update() {
-      const { x, z } = g.focus; if (g.landmarks.replaces.size !== skipped) reset(); solid.update(x, z); if (!visuals) return; for (const { c, v } of solid.loaded.values()) if (v.porch) v.porch.visible = g.env.night > .2 && distance(c, x, z) < 230;
+      const { x, z } = g.focus; if (g.landmarks.replaces.size !== skipped) reset(); solid.update(x, z); if (!visuals) return; if (edge) { const p = g.camera.position; for (const m of edge.children) m.visible = Math.hypot(m.position.x - p.x, m.position.z - p.z) < SEEN; } for (const { c, v } of solid.loaded.values()) if (v.porch) v.porch.visible = g.env.night > .2 && distance(c, x, z) < 230;
       if (tick++ % 15 === 0) { mid.radius = TUNING.midRadius * scale()[1]; nearRadius = fitRadius(x, z); } streamNear(x, z); mid.update(x, z); farSync.splice(0, 2).forEach(f => f()); pickLevels();
     },
-    dispose() { epoch++; pool.dispose(); for (const e of mid.loaded.values()) drop(e.v); for (const v of near.values()) drop(v); for (const e of solid.loaded.values()) if (e.v.collider) g.physics.removeCollider(e.v.collider); far?.dispose(); mats?.dispose(); porchMat?.dispose(); g.scene.remove(root); delete g.buildings; },
+    dispose() { epoch++; pool.dispose(); for (const e of mid.loaded.values()) drop(e.v); for (const v of near.values()) drop(v); for (const e of solid.loaded.values()) if (e.v.collider) g.physics.removeCollider(e.v.collider); far?.dispose(); mats?.dispose(); porchMat?.dispose(); edge?.children.forEach(m => (m as THREE.Mesh).geometry.dispose()); g.scene.remove(root); delete g.buildings; },
   };
 };
 export default factory;

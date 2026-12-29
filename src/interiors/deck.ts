@@ -16,7 +16,7 @@ export const toWorld = (u: number, v: number): [number, number] => { const c = M
 /** Where the lift lets people out, facing the hills and the evening. */
 export const ARRIVE = (() => { const [x, z] = toWorld(-2.55, 0); return { x, y: FLOOR, z, heading: Math.PI + TURN }; })();
 /** Telescopes: arch (0 east, 2 south, 4 west, 6 north; the turrets stand before the others) and place along it. */
-const SCOPES: [number, number][] = [[4, -1.12], [4, 1.12], [6, -.75], [2, .75], [0, -.75]], SPRING = 3.75 + .03, BAR = .024;
+export const SCOPES: [number, number][] = [[4, -1.12], [4, 1.12], [6, -.75], [2, .75], [0, -.75]]; const SPRING = 3.75 + .03, BAR = .024;
 
 export class Deck {
   private root = new THREE.Group(); private built = false; private off: (() => void)[] = []; private view: { k: number; q: number; yaw: number; pitch: number; zoom: number; left: number; home: number } | null = null; private glass: HTMLElement | null = null; private label: HTMLElement | null = null; private clock: HTMLElement | null = null; private wait = 0; private near = 0;
@@ -24,7 +24,7 @@ export class Deck {
   get up() { const p = this.g.player.char?.pos; return !!p && p.y > 85 && Math.hypot(p.x - ARRIVE.x, p.z - ARRIVE.z) < 14; }
 
   start() {
-    this.walls(); const { g } = this, at = (u: number, v: number, y = 1) => { const [x, z] = toWorld(u, v); return new THREE.Vector3(x, FLOOR + y, z); }, free = () => !this.view && !g.player.locked;
+    this.walls(); const { g } = this, at = (u: number, v: number) => { const [x, z] = toWorld(u, v); return new THREE.Vector3(x, FLOOR, z); } /* on the floor: reach is measured from the feet */, free = () => !this.view && !g.player.locked;
     this.off.push(g.interact.add({ pos: at(-1.5, 0), r: 1.5, priority: 4, label: () => (free() ? 'Take the lift down' : null), use: () => void this.down() }), g.interact.add({ pos: at(1.75, 0), r: 1.2, priority: 3, label: () => (free() ? 'Pull the bell rope' : null), use: () => this.ring() }));
     for (const [i, [k, q]] of SCOPES.entries()) { const a = k * OCT; this.off.push(g.interact.add({ pos: at(Math.cos(a) * 4.95 - Math.sin(a) * q, Math.sin(a) * 4.95 + Math.cos(a) * q), r: 1.05, priority: 4, label: () => (free() ? 'Look through the telescope ($1)' : null), use: () => this.look(i) })); }
   }

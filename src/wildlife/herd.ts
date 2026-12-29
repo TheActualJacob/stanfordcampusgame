@@ -17,7 +17,7 @@ export class Herd {
   }
   row() { return this.free.pop() ?? -1; } release(r: number) { if (r >= 0) this.free.push(r); } get left() { return this.free.length; }
   private batch(range: [number, number], max: number, shade: boolean): Batch {
-    const g = new THREE.InstancedBufferGeometry(), src = this.models.geometry; for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); g.setDrawRange(range[0], range[1]); const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', a); g.instanceCount = 0;
+    const g = new THREE.InstancedBufferGeometry(), src = this.models.geometry; for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); g.setDrawRange(range[0], range[1]); const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', a); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); /* three asks for one when it sorts, and the vertices are gone by then */
     const mesh = new THREE.Mesh(g, shade ? this.none : this.material), b: Batch = { mesh, geo: g, a, n: 0, tris: range[1] / 3, max }; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.castShadow = shade; mesh.receiveShadow = !shade; mesh.name = 'wildlife'; if (shade) { mesh.customDepthMaterial = this.depth; mesh.onBeforeRender = () => { g.instanceCount = 0; }; } this.group.add(mesh); return b;
   }
   private put(b: Batch, row: number, shell: number, seed: number, grain: number) { if (b.n >= b.max) return; const a = b.a.array as Float32Array, i = b.n++ * 4; a[i] = row; a[i + 1] = shell; a[i + 2] = seed; a[i + 3] = grain; }

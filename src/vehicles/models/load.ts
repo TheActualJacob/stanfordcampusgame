@@ -1,6 +1,6 @@
 /** Reads public/assets/vehicles: one packed mesh pool per vehicle plus shared texture layers, joined into a single vertex and index buffer for the whole fleet. */
 import * as THREE from 'three';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'; import { packer, stack } from '../../core/squeeze'; import { sendAway } from '../../core/free';
 
 export type Vec3 = [number, number, number];
 /** A run of the shared index buffer. */ export type Range = [start: number, count: number];
@@ -11,7 +11,7 @@ export interface Asset {
   id: string; near: Lod; mid: Lod; far: Lod; wheelAt: string[]; doors: (Hinge | null)[]; flaps: Partial<Record<'hood' | 'trunk' | 'bumperF' | 'bumperR', Hinge>>;
   steer: { pivot: Vec3; axis: Vec3; /** turns with the road wheel instead of a column ratio */ direct?: boolean } | null; lamps: Record<string, [x: number, y: number, z: number, facing: number, size: number]>; extra: any;
 }
-export interface FleetAssets { geometry: THREE.BufferGeometry; small: THREE.DataArrayTexture; large: THREE.DataArrayTexture; rm: THREE.DataArrayTexture; vehicles: Map<string, Asset> }
+export interface FleetAssets { geometry: THREE.BufferGeometry; small: THREE.Texture; large: THREE.Texture; rm: THREE.Texture; vehicles: Map<string, Asset> }
 
 const BASE = `${(import.meta as any).env?.BASE_URL ?? '/'}assets/vehicles/`, STRIDE = 28;
 async function get(name: string): Promise<Response> { const r = await fetch(BASE + name); if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${name} is missing (${r.status})`); return r; }
@@ -21,12 +21,8 @@ async function readVehicle(id: string): Promise<Raw> {
   const v = new Uint8Array(h.count * STRIDE); MeshoptDecoder.decodeGltfBuffer(v, h.count, STRIDE, b.subarray(o, o + h.vbytes), 'ATTRIBUTES'); o += h.vbytes;
   const idx = (h.idx as [number, number][]).map(([c, size]) => { const u = new Uint8Array(c * 4); MeshoptDecoder.decodeGltfBuffer(u, c, 4, b.subarray(o, o + size), 'TRIANGLES'); o += size; return new Uint32Array(u.buffer); }); return { h, v, idx };
 }
-async function readLayers(names: (string | null)[], suffix: string, size: number, srgb: boolean): Promise<THREE.DataArrayTexture> {
-  const n = Math.max(1, names.length), data = new Uint8Array(size * size * 4 * n), cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d', { willReadFrequently: true })!;
-  const bits = await Promise.all(names.map(async k => (k ? createImageBitmap(await (await get(`layers/${k}${suffix}.webp`)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }) : null)));
-  bits.forEach((b, i) => { if (!b) return; c.clearRect(0, 0, size, size); c.drawImage(b, 0, 0, size, size); data.set(c.getImageData(0, 0, size, size).data, i * size * size * 4); b.close(); });
-  const t = new THREE.DataArrayTexture(data, size, size, n); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = srgb ? 8 : 2; t.needsUpdate = true; return t;
-}
+/** Paint and trim pictures as an array, packed on the graphics chip (src/core/squeeze.ts). */
+const readLayers = async (names: (string | null)[], suffix: string, size: number, srgb: boolean) => stack(await packer, size, names.length ? names.map(k => k && `${BASE}layers/${k}${suffix}.webp`) : [null], { srgb, aniso: srgb ? 8 : 2, name: 'vehicles' + suffix }, [0, 0, 0, 0]);
 export async function loadFleet(ids: string[]): Promise<FleetAssets> {
   await MeshoptDecoder.ready; const names = await (await get('layers.json')).json() as { small: (string | null)[]; large: (string | null)[] };
   const [raws, small, large, rm] = await Promise.all([Promise.all(ids.map(id => readVehicle(id).catch(() => null))), readLayers(names.small, '', 512, true), readLayers(names.large, '', 1024, true), readLayers([...names.small, ...names.large], '_rm', 256, false)]);
@@ -38,6 +34,6 @@ export async function loadFleet(ids: string[]): Promise<FleetAssets> {
     const at = idx.map(l => { const r: Range = [i0, l.length]; for (let i = 0; i < l.length; i++) index[i0 + i] = l[i] + v0; i0 += l.length; return r; }), lod = (o: Record<string, number>): Lod => { const l: Lod = Object.fromEntries(Object.entries(o ?? {}).map(([g, i]) => [g, at[i]])), b = l.body, r = l.rims, p = l['body:glass']; if (b) { l.hull = r && r[0] === b[0] + b[1] ? [b[0], b[1] + r[1]] : b; l.all = p && p[0] === l.hull[0] + l.hull[1] ? [b[0], l.hull[1] + p[1]] : l.hull; } return l; };
     vehicles.set(h.id, { id: h.id, near: lod(h.lod.near), mid: lod(h.lod.mid), far: lod(h.lod.far), wheelAt: h.wheelAt, doors: h.doors, flaps: h.flaps && !Array.isArray(h.flaps) ? h.flaps : {}, steer: h.steer, lamps: h.lamps ?? {}, extra: h.extra ?? {} }); v0 += h.count;
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true)); g.setAttribute('aTex', new THREE.BufferAttribute(tex, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aIds', new THREE.BufferAttribute(ids4, 4)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6)); (g as any).userData.small = small0;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true)); g.setAttribute('aTex', new THREE.BufferAttribute(tex, 2)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aIds', new THREE.BufferAttribute(ids4, 4)); g.setIndex(new THREE.BufferAttribute(index, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e6, -1e6, -1e6), new THREE.Vector3(1e6, 1e6, 1e6)); (g as any).userData.small = small0; sendAway(g);
   return { geometry: g, small, large, rm, vehicles };
 }

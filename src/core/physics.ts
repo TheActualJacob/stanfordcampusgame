@@ -27,7 +27,7 @@ export class Physics {
     // invisible world border
     const c = [WORLD.x0 + WORLD.size / 2, WORLD.z0 + WORLD.size / 2], s = WORLD.size / 2 - 12; for (const [x, z, a, b] of [[s, 0, 2, s], [-s, 0, 2, s], [0, s, s, 2], [0, -s, s, 2]]) this.tag(this.world.createCollider(RAPIER.ColliderDesc.cuboid(a, 400, b).setTranslation(c[0] + x, 200, c[1] + z).setCollisionGroups(groups(G.STATIC))), { kind: 'static', name: 'border' });
   }
-  tag(c: RAPIER.Collider, t: Tag) { this.tags.set(c.handle, t); return c; }
+  tag(c: RAPIER.Collider, t: Tag) { this.tags.set(c.handle, t); if (t.kind === 'ground' || t.kind === 'static') c.clearShapeCache(); /* a second copy of all vertices; read again if somebody asks for it */ return c; }
   tagOf(c: RAPIER.Collider | number): Tag | undefined { return this.tags.get(typeof c === 'number' ? c : c.handle); }
   removeCollider(c: RAPIER.Collider) { this.tags.delete(c.handle); this.world.removeCollider(c, false); }
   removeBody(b: RAPIER.RigidBody) { for (let i = 0; i < b.numColliders(); i++) this.tags.delete(b.collider(i).handle); this.world.removeRigidBody(b); }

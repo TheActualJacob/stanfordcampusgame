@@ -6,6 +6,7 @@ import type { Goodwill } from '../economy/goodwill';
 import type { Kit } from '../engine/scene';
 import { dist, type PlaceId, type XZ } from '../places';
 import type { Sites } from '../sites';
+import { doorLabel, through } from './doors';
 import type { Garage } from './garage';
 
 const TWO = new Set(['bicycle', 'ebike', 'scooter', 'skateboard']);
@@ -18,10 +19,12 @@ export class Shops {
   /** Set once goodwill exists. */ goodwill: Goodwill | null = null;
   readonly snackSpots: { id: string; name: string; at: XZ }[] = [];
   constructor(private kit: Kit, private garage: Garage, private sites: Sites) {
-    const { places } = kit, shop = (id: string, place: PlaceId, name: string, icon: string, use: () => void, when: 'foot' | 'vehicle' = 'foot') => sites.add({ id: 'shop:' + id, at: places.raw(place), spot: () => (when === 'vehicle' ? places.road(place) : places.foot(place)), r: when === 'vehicle' ? 9 : 3.4, when, label: name, use, blip: { icon, label: name } });
+    const { places } = kit, shop = (id: string, place: PlaceId, name: string, icon: string, use: () => void, when: 'foot' | 'vehicle' = 'foot') => sites.add({ id: 'shop:' + id, at: places.raw(place), spot: () => (when === 'vehicle' ? places.road(place) : places.foot(place)), r: when === 'vehicle' ? 9 : 3.4, when, label: () => { const inside = doorLabel(kit.g, 'shop:' + id); return inside !== undefined ? inside : name; }, use: () => through(kit.g, 'shop:' + id, use), blip: { icon, label: name } });
     shop('bikes', 'bikeShop', 'Campus bike shop', 'bike', () => this.vehicles('Campus bike shop', 'Two wheels, some brakes', true)); shop('bikes2', 'bikeShop2', 'El Camino bike shop', 'bike', () => this.vehicles('El Camino bike shop', 'The bikes here have seen traffic', true));
     shop('dealer', 'dealer', 'Vehicle dealer', 'vehicle', () => this.vehicles('The car lot', 'No test drives since the last test drive', false)); shop('mech', 'mechanic', 'Mechanic', 'mechanic', () => this.mechanic(), 'vehicle'); shop('mech2', 'mechanic2', 'Cal Ave mechanic', 'mechanic', () => this.mechanic(), 'vehicle');
     shop('clothes', 'bookstore', 'Bookstore: clothes', 'clothes', () => this.clothes()); shop('clothes2', 'townCountry', 'Town and Country: clothes', 'clothes', () => this.clothes()); shop('gadgets', 'prl', 'Machine shop: gadgets', 'gadget', () => this.gadgets());
+    // The corner café has a room, a door and a counter of its own; this is only its menu and its mark on the map. It comes first, so whoever asks for "some food site" gets the right one.
+    sites.add({ id: 'food:corner', at: places.foot('claw'), r: 0, label: () => null, use: () => this.food('Corner cafe'), blip: { icon: 'food', label: 'Corner cafe' }, blipWithin: 700 });
     for (const f of this.pickFood()) { this.snackSpots.push(f); sites.add({ id: f.id, at: f.at, spot: () => places.nearFoot(f.at.x, f.at.z), r: 3, label: `${f.name}: food`, use: () => this.food(f.name), blip: { icon: 'food', label: f.name }, blipWithin: 700 }); }
   }
   /** About two dozen real cafes, spread out so there is always one nearby. */
