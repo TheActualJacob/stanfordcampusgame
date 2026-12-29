@@ -10,7 +10,7 @@ export type Deed = 'sit' | 'sleep' | 'wear' | 'shop' | 'window' | 'telescope' | 
 /** Something to do. `at` is where the prompt lives, `stand` where the player ends up, `seat` the height of a seat. */
 export interface Spot { id: string; deed: Deed; label: string; at: V3; r?: number; stand?: V3; heading?: number; seat?: number; text?: string[]; shot?: { pos: V3; look: V3; fov?: number }; data?: string }
 /** People who belong here: staff and guests. */
-export interface Extra { at: V3; heading: number; do: 'sit' | 'study' | 'talk' | 'phone' | 'stand' | 'drink' | 'idleLook'; look?: string; name?: string; says?: string[]; /** hours they are there */ from?: number; to?: number }
+export interface Extra { at: V3; heading: number; do: 'sit' | 'study' | 'talk' | 'phone' | 'stand' | 'drink' | 'idleLook'; look?: string; /** somebody from the story: dressed by gameplay, so they look the same everywhere */ cast?: { name: string; tags: string[]; seed: string }; name?: string; says?: string[]; /** hours they are there */ from?: number; to?: number }
 export interface Plan {
   mesh: Mesh; /** inner box, for reflections: min and max */ box: [V3, V3];
   portals: Portal[]; lamps: Lamp[]; spots: Spot[]; people: Extra[];

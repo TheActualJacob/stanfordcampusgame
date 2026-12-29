@@ -14,6 +14,7 @@ import type { Game } from '../../core/types';
 import { applySurface, type Surface } from '../../materials/patch';
 import { FINISHES, MASONRY, METALS, ROOFS, TIMBER } from '../../materials/glsl';
 import { ROOMS } from '../../materials/rooms';
+import { SIGN } from './signs';
 import { SLOTS } from './types';
 
 export interface BuildingMaterials { near: THREE.Material[]; /** Mid walls with shader windows. */ facade: THREE.Material; /** Mid roofs. */ roof: THREE.Material; far: THREE.Material; dispose(): void }
@@ -37,7 +38,8 @@ vec2 fr_fold(vec2 p, float c, float off){ p.x -= p.x < c ? -off : off; return p;
 /** Share of a pixel (size e) inside a window opening, p in metres from the lower left of the cell. */
 float fr_open(vec2 p, vec3 w, float bay, bool arch, vec2 e){ float x = p.x - bay * .5, top = w.z; if (arch) { float r = w.x * .5, rise = min(r, (w.z - w.y) * .62), k = x / r; top = w.z - rise * (1. - sqrt(max(0., 1. - k * k))); } vec2 a = clamp(vec2(w.x * .5 - abs(x), min(p.y - w.y, top - p.y)) / e + .5, 0., 1.); return a.x * a.y; }
 `;
-const WALL_CODE = /* glsl */ `int slot = int(vId.w + .5); mtS = fr_wall(slot, mtUv, mtDx, mtDy, mtFw, mtSeed); if (slot == 5) mtMetal = .35; if (slot != 6 || mtH < 1.) { mtBelow = slot == 6 ? 99. : fr_below(mtUv); fr_weather(mtS, mtUv, mtDx, mtDy, mtWn, mtH, mtBelow, FR_DIRT * (slot == 5 ? .5 : slot == 3 ? .7 : 1.), mtSeed); } mtPorous = slot == 5 ? .2 : 1.;`;
+const WALL_CODE = /* glsl */ `int slot = int(vId.w + .5); mtS = fr_wall(slot, mtUv, mtDx, mtDy, mtFw, mtSeed); if (slot == 5) mtMetal = .35; if (slot != 6 || mtH < 1.) { mtBelow = slot == 6 ? 99. : fr_below(mtUv); fr_weather(mtS, mtUv, mtDx, mtDy, mtWn, mtH, mtBelow, FR_DIRT * (slot == 5 ? .5 : slot == 3 ? .7 : 1.), mtSeed); } mtPorous = slot == 5 ? .2 : 1.;
+if (vRoom > ${SIGN.board - .5} && uNight > .01) { float on = step(fract(vId.z * .618), .86) * uNight; mtEmit = vRoom > ${SIGN.letters - .5} ? mix(diffuseColor.rgb, vec3(1., .82, .55), .4) * 3.2 * on : diffuseColor.rgb * vec3(1., .86, .66) * .62 * on; } // shop signs: glowing letters on a board lit from above`;
 
 /** Glass of the near level: real reveals and frames around it, so only the pane and the room. */
 const GLASS_CODE = /* glsl */ `

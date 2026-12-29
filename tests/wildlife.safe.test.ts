@@ -11,15 +11,32 @@ beforeAll(async () => { h = await headless([ground, vegetation, wildlife, charac
 const overlap = (v: Fake, p: { x: number; y: number; z: number }) => { const dx = p.x - v.pos.x, dz = p.z - v.pos.z, c = Math.cos(v.heading), s = Math.sin(v.heading), a = Math.abs(dx * c + dz * s) - v.spec.size[0] / 2, b = Math.abs(-dx * s + dz * c) - v.spec.size[2] / 2, up = p.y - v.pos.y - v.spec.size[1]; return -Math.max(a, b, up); };
 /** A trunk in the way stops the car, as it does in the game. */
 const blocked = (v: Fake) => { const w = h.g.physics.world, R = h.g.physics.R; let hit = false; w.intersectionsWithShape({ x: v.pos.x, y: v.pos.y + .7, z: v.pos.z }, { x: 0, y: Math.sin(-v.heading / 2), z: 0, w: Math.cos(-v.heading / 2) }, new R.Cuboid(v.spec.size[0] / 2, .4, v.spec.size[2] / 2), c => { if (h.g.physics.tagOf(c)?.name === 'tree') hit = true; return !hit; }); return hit; };
+/** Aims `runs` cars at animals that `pick` returns. Fills `worst` with the largest overlap seen for each kind and state. */
+function hunt(runs: number, pick: () => any[], worst: Record<string, number>, tried: Record<string, number>) {
+  const { g } = h, pop = (globalThis as any).__wild.pop as { all: any[] }; let done = 0;
+  for (let k = 0; k < runs; k++) {
+    const live = pick(); if (!live.length) { h.run(3); continue; } const c = live[Math.floor(rnd() * live.length)], sp = [4, 8, 14, 20, 28, 38][k % 6], a = rnd() * 6.283, size = ([[4.6, 1.5, 1.8], [1.8, 1.7, .6], [12, 3.2, 2.5]] as [number, number, number][])[k % 3], d0 = Math.max(16, sp * (1.2 + rnd())), chase = k % 2 === 0; tried[c.sp.id] = (tried[c.sp.id] ?? 0) + 1;
+    const v: Fake = { pos: new THREE.Vector3(c.S.x + Math.cos(a) * d0, 0, c.S.z + Math.sin(a) * d0), vel: new THREE.Vector3(), heading: a + Math.PI, spec: { size, cls: size[2] < 1 ? 'bicycle' : 'sedan' }, controls: { horn: false }, siren: false }; v.pos.y = g.map.height(v.pos.x, v.pos.z); g.vehicles.all.add(v as any); done++;
+    h.run((d0 * 2.2) / sp, t => {
+      if (chase && Math.hypot(c.S.x - v.pos.x, c.S.z - v.pos.z) > size[0] * .7) { const e = Math.atan2(c.S.z - v.pos.z, c.S.x - v.pos.x) - v.heading, q = Math.atan2(Math.sin(e), Math.cos(e)); v.heading += Math.max(-1.2 / 60, Math.min(1.2 / 60, q)); } v.vel.set(Math.cos(v.heading) * sp, 0, Math.sin(v.heading) * sp); v.pos.addScaledVector(v.vel, 1 / 60); v.pos.y = g.map.height(v.pos.x, v.pos.z); if (blocked(v)) return true; if (t < .02) return; /* it was just put there */
+      for (const o of pop.all) { if (Math.abs(o.S.x - v.pos.x) > 14 || Math.abs(o.S.z - v.pos.z) > 14) continue; const q = overlap(v, o.S), key = `${o.sp.id} ${o.state}`; if (q > (worst[key] ?? -9)) worst[key] = q; }
+    });
+    g.vehicles.all.delete(v as any); h.run(.6);
+  } return done;
+}
+const show = (o: Record<string, number>) => Object.entries(o).map(([k, x]) => `${k} ${x.toFixed(2)}`).join(', ');
 describe('cars and animals', () => {
-  it('never touch, whatever the driver tries', () => {
-    const { g } = h, pop = (globalThis as any).__wild.pop as { all: any[] }, worst: Record<string, number> = {}, tried: Record<string, number> = {}; let runs = 0;
-    for (let k = 0; k < 110; k++) {
-      const live = pop.all.filter(c => Math.hypot(c.S.x - AT[0], c.S.z - AT[1]) < 90 && c.S.y - g.map.height(c.S.x, c.S.z) < 1.2); if (!live.length) { h.run(3); continue; } const c = live[Math.floor(rnd() * live.length)], sp = [4, 8, 14, 20, 28, 38][k % 6], a = rnd() * 6.283, size = ([[4.6, 1.5, 1.8], [1.8, 1.7, .6], [12, 3.2, 2.5]] as [number, number, number][])[k % 3], d0 = Math.max(16, sp * (1.2 + rnd())), chase = k % 2 === 0; tried[c.sp.id] = (tried[c.sp.id] ?? 0) + 1;
-      const v: Fake = { pos: new THREE.Vector3(c.S.x + Math.cos(a) * d0, 0, c.S.z + Math.sin(a) * d0), vel: new THREE.Vector3(), heading: a + Math.PI, spec: { size, cls: size[2] < 1 ? 'bicycle' : 'sedan' }, controls: { horn: false }, siren: false }; v.pos.y = g.map.height(v.pos.x, v.pos.z); g.vehicles.all.add(v as any); runs++;
-      h.run((d0 * 2.2) / sp, t => { if (chase && Math.hypot(c.S.x - v.pos.x, c.S.z - v.pos.z) > size[0] * .7) { const e = Math.atan2(c.S.z - v.pos.z, c.S.x - v.pos.x) - v.heading, q = Math.atan2(Math.sin(e), Math.cos(e)); v.heading += Math.max(-1.2 / 60, Math.min(1.2 / 60, q)); } v.vel.set(Math.cos(v.heading) * sp, 0, Math.sin(v.heading) * sp); v.pos.addScaledVector(v.vel, 1 / 60); v.pos.y = g.map.height(v.pos.x, v.pos.z); if (blocked(v)) return true; if (t < .02) return; /* it was just put there */ for (const o of pop.all) { if (Math.abs(o.S.x - v.pos.x) > 14 || Math.abs(o.S.z - v.pos.z) > 14) continue; const q = overlap(v, o.S); if (q > (worst[`${o.sp.id} ${o.state}`] ?? -9)) worst[`${o.sp.id} ${o.state}`] = q; } });
-      g.vehicles.all.delete(v as any); h.run(.6);
+  it('never touch on the lawns, whatever the driver tries', () => {
+    const pop = (globalThis as any).__wild.pop as { all: any[] }, worst: Record<string, number> = {}, tried: Record<string, number> = {}, n = hunt(110, () => pop.all.filter(c => Math.hypot(c.S.x - AT[0], c.S.z - AT[1]) < 90 && c.S.y - h.g.map.height(c.S.x, c.S.z) < 1.2), worst, tried);
+    console.log(n, 'runs', tried, '\nlargest overlap, m (below zero = clear):', show(worst)); expect(h.errors).toEqual([]); expect(n).toBeGreaterThan(60); for (const [k, x] of Object.entries(worst)) expect(x, k).toBeLessThan(0);
+  }, 240000);
+  it('never touch in the hills, at the lake or on a porch either', () => {
+    const { g } = h, pop = (globalThis as any).__wild.pop as { all: any[]; far: any[]; residents(): Iterable<any> }, worst: Record<string, number> = {}, tried: Record<string, number> = {}; g.env.setTod(8.2);
+    const go = (x: number, z: number) => { g.focus.set(x, g.map.height(x, z), z); g.camera.position.set(x, g.map.height(x, z) + 2, z); h.run(4); }, missing: string[] = [];
+    for (const k of ['deer', 'turkey', 'cow', 'coyote', 'bobcat', 'mallard', 'hare', 'egret', 'cat', 'burrowowl', 'lizard', 'pigeon', 'gull']) {
+      let q = pop.far.find(r => r.sp.id === k); if (k === 'lizard') g.env.setTod(13); for (const [x, z] of k === 'cat' ? [[-900, 1250], [1168, -1462], [1300, -900]] : k === 'egret' ? [[-576, 560], [-700, 420]] : k === 'pigeon' || k === 'gull' || k === 'lizard' ? [[20, 300], [470, -1735], [600, 300]] : [[-900, 1600], [-1500, 1500], [100, 1700], [-1900, 1000]]) { if (q) break; go(x, z); h.run(6); q = [...pop.residents()].find(r => r.sp.id === k); }
+      if (!q) { missing.push(k); continue; } go(q.x + 12, q.z); hunt(9, () => pop.all.filter(c => (c.sp.id === k || (k === 'mallard' && c.sp.id === 'hen')) && c.S.y - g.map.height(c.S.x, c.S.z) < 1.5), worst, tried);
     }
-    console.log(runs, 'runs at', tried, 'closest (m, below zero = clear)', Object.fromEntries(Object.entries(worst).map(([k, x]) => [k, +x.toFixed(2)]))); expect(h.errors).toEqual([]); expect(runs).toBeGreaterThan(60); for (const [k, x] of Object.entries(worst)) expect(x, k).toBeLessThan(0);
+    console.log(tried, 'nowhere found:', missing, '\nlargest overlap, m (below zero = clear):', show(worst)); expect(h.errors).toEqual([]); expect(Object.keys(tried).length).toBeGreaterThan(7); for (const [k, x] of Object.entries(worst)) expect(x, k).toBeLessThan(0);
   }, 240000);
 });

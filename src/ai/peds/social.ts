@@ -9,9 +9,12 @@ import { pathNear, type Ped, type Spot } from './ped';
 import { FOOT_MASK, steer } from './walker';
 
 /** Somebody's place: a seat or a spot to stand, what they do there, and until when. */
-interface Place { x: number; z: number; h: number; do: CharacterAction | null; until: number; seat: string | null }
+interface Place { x: number; z: number; h: number; do: CharacterAction | null; until: number; seat: string | null; /** moved out of the circle a little, for the dog */ roomy?: boolean }
 interface Group { members: Ped[]; x: number; z: number; until: number; /** who talks, and until when */ talk: Ped | null; next: number }
 type Fits = (x: number, z: number) => boolean;
+/** What the wildlife system writes on people who have a dog: where it is, on which side (1 right), and what it is up to. */
+interface Dog { x: number; z: number; side: 1 | -1; sniff: boolean; greet: boolean; lead: number }
+const dogOf = (c: Character) => c.data.dog as Dog | undefined;
 /** A seat the characters system holds somebody on: hips over (x, z), facing h. `to` 1 sits down, 0 gets up; `t` is how far that is. */
 interface Sits { x: number; z: number; h: number; t: number; to: 0 | 1 }
 
@@ -32,12 +35,12 @@ export class Social {
 
   // ── benches ──
   /** A free seat on a bench near a point. Benches are where the props system has put them, not where the map says. */
-  private seat(x: number, z: number, r: number): { id: string; x: number; z: number; h: number } | null {
+  private seat(x: number, z: number, r: number, dog?: Dog): { id: string; x: number; z: number; h: number } | null {
     let best = null, near = r * r;
     for (const b of this.ctx.g.props.phys?.around?.(x, z, r, id => /^bench/.test(id)) ?? []) {
       const { p } = b as { p: { id: number; h: number; body: unknown } }, d = (b.x - x) ** 2 + (b.z - z) ** 2;
       if (p.body || d > near) continue; // knocked over
-      for (const s of p.id & 1 ? [0.44, -0.44] : [-0.44, 0.44]) {
+      for (const s of dog ? [0.44 * dog.side] : p.id & 1 ? [0.44, -0.44] : [-0.44, 0.44]) { // the dog lies at the open end
         const id = `${p.id}:${s}`;
         if (this.seats.has(id)) continue;
         best = { id, x: b.x - Math.sin(p.h) * s - Math.cos(p.h) * 0.03, z: b.z + Math.cos(p.h) * s - Math.sin(p.h) * 0.03, h: p.h }; near = d;
@@ -70,7 +73,7 @@ export class Social {
   /** Time for a break: walk over to a bench if there is one. */
   rest(p: Ped): boolean {
     if (p.lead || this.ctx.rnd() > 0.7) return false;
-    const { x, z } = p.c.pos, q = this.seat(x, z, SOCIAL.bench);
+    const { x, z } = p.c.pos, q = this.seat(x, z, SOCIAL.bench, dogOf(p.c));
     if (!q) return false;
     this.seats.set(q.id, p);
     this.go(p, q.x + Math.cos(q.h) * 0.5, q.z + Math.sin(q.h) * 0.5, ok => { if (ok) this.sitDown(p, q, this.ctx.jitter(30, 120), 0); else if (this.seats.get(q.id) === p) this.seats.delete(q.id); });
@@ -93,7 +96,7 @@ export class Social {
     const { ctx } = this, f = ctx.focus;
     for (let i = 0; i < 6; i++) {
       const a = ctx.rnd() * 6.283, r = ctx.jitter(14, 58), x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
-      if (!this.grass(x, z) || !fits(x, z) || !pathNear(ctx, x, ctx.g.map.height(x, z), z, 32)) continue; // a way off the grass, or it is a closed courtyard
+      if (!this.grass(x, z) || !fits(x, z) || !pathNear(ctx, x, ctx.g.map.top(x, z), z, 32)) continue; // a way off the grass, or it is a closed courtyard
       const kind = ctx.rnd();
       if (kind < 0.5) { if (this.gather(x, z, (u, v) => fits(u, v) && this.grass(u, v), most)) return true; continue; }
       const p = this.make(x, z, a + Math.PI);
@@ -114,15 +117,22 @@ export class Social {
   }
   /** Open grass or paving with room to stand: no road, building or trunk. */
   private grass(x: number, z: number): boolean {
-    const { g } = this.ctx, y = g.map.height(x, z) + 1;
+    const { g } = this.ctx, y = g.map.top(x, z) + 1;
     if (!/grass|turf|dirt|brick|concrete/.test(g.ground.surfaceAt(x, z)) || g.map.buildingAt(x, z) || g.map.onEdge(x, z, 0b11_1111, 0.5) || g.map.areasAt(x, z).some(a => /flower|water|pool|fountain|cemetery|pitch|golf|playground|stadium/.test(a.kind)) || isQuiet(x, z, 10)) return false;
     return !g.physics.raycast({ x: x - 0.6, y, z }, { x: 1, y: 0, z: 0 }, 1.2, 2 | 16) && !g.physics.raycast({ x, y, z: z - 0.6 }, { x: 0, y: 0, z: 1 }, 1.2, 2 | 16);
   }
   /** A group needs a way out on nearly every side, or it is trapped when a car comes. */
-  private roomy(x: number, z: number) { const { g } = this.ctx, y = g.map.height(x, z) + 0.9; let shut = 0; for (let i = 0; i < 8; i++) { const a = i * 0.785; if (g.physics.raycast({ x, y, z }, { x: Math.cos(a), y: 0, z: Math.sin(a) }, 3.2, 2 | 16)) shut++; } return shut < 3; }
+  private roomy(x: number, z: number) { const { g } = this.ctx, y = g.map.top(x, z) + 0.9; let shut = 0; for (let i = 0; i < 8; i++) { const a = i * 0.785; if (g.physics.raycast({ x, y, z }, { x: Math.cos(a), y: 0, z: Math.sin(a) }, 3.2, 2 | 16)) shut++; } return shut < 3; }
   private converse(g: Group) {
     const { ctx } = this, now = ctx.now, here = g.members.filter(p => p.state === 'idle' && p.free && !p.lead);
     if (here.length < 2) { g.talk = null; return; }
+    for (const p of here) { // whoever has a dog steps back to give it a place
+      const q = this.places.get(p);
+      if (!q || q.roomy || !dogOf(p.c)) continue;
+      q.roomy = true; q.x -= Math.cos(q.h) * 0.45; q.z -= Math.sin(q.h) * 0.45;
+      this.go(p, q.x, q.z, () => p.settle(q.do, Math.max(1, q.until - this.ctx.now), q.h)); p.led(p.lead!);
+      return;
+    }
     if (now >= g.next || !g.talk || !here.includes(g.talk)) {
       const last = g.talk, others = here.filter(p => p !== last), who = others[ctx.rnd.int(others.length)], left = g.until - now;
       g.talk = who; g.next = now + ctx.jitter(2.5, 6.5);
@@ -143,7 +153,8 @@ export class Social {
       const a = p.c, c = m.c, dx0 = a.pos.x - c.pos.x, dz0 = a.pos.z - c.pos.z, apart = Math.hypot(dx0, dz0);
       if (!this.peds.has(a) || a.down || a.vehicle || apart > 12 || p.state === 'flee' || p.lead) { m.lead = null; m.rejoin(); return; }
       const sp = Math.hypot(a.vel.x, a.vel.z), dir = sp > 0.3 ? Math.atan2(a.vel.z, a.vel.x) : a.heading;
-      let tx = a.pos.x - Math.sin(dir) * side * 0.8 + a.vel.x * 0.3, tz = a.pos.z + Math.cos(dir) * side * 0.8 + a.vel.z * 0.3;
+      const gap = 0.8 + (dogOf(a)?.side === side ? 0.6 : 0) + (dogOf(c)?.side === -side ? 0.6 : 0); // a dog between them needs room
+      let tx = a.pos.x - Math.sin(dir) * side * gap + a.vel.x * 0.3, tz = a.pos.z + Math.cos(dir) * side * gap + a.vel.z * 0.3;
       if (ctx.g.map.buildingAt(tx, tz)) { tx = a.pos.x - Math.cos(dir) * 0.9; tz = a.pos.z - Math.sin(dir) * 0.9; } // no room beside: behind
       const dx = tx - c.pos.x, dz = tz - c.pos.z, d = Math.hypot(dx, dz);
       if (sp < 0.3 && d < 0.4) { c.move(0, 0); c.face(p.state === 'idle' ? Math.atan2(dz0, dx0) : a.heading); }
@@ -183,6 +194,15 @@ export class Social {
   }
 
   // ── heads and manners ──
+  /** The dog has stopped, to sniff or because the player says hello: so do they. True while they stand. */
+  dog(p: Ped): boolean {
+    const d = dogOf(p.c);
+    if (!d || !(d.sniff || d.greet)) return false;
+    p.c.move(0, 0);
+    if (d.greet) this.look(p, this.ctx.g.player.char, 0.5);
+    else { this.look(p, p.c, 0.5); this.looks.get(p)!.at.set(d.x, p.c.pos.y + 0.2, d.z); }
+    return true;
+  }
   private look(p: Ped, at: Character | Vehicle, seconds: number) {
     let q = this.looks.get(p);
     if (!q) this.looks.set(p, (q = { at: new Vector3(), until: 0 }));
@@ -219,6 +239,7 @@ export class Social {
       return;
     }
     if (p.state !== 'idle' || p.lead) return;
+    if (dogOf(c)?.greet) { this.look(p, me, 0.5); return; }
     const facing = Math.abs(wrap(at + Math.PI - me.heading)) < 0.7, q = this.stared.get(p);
     if (d < 2.6 && speed < 1.5 && facing) {
       if (!q) { this.stared.set(p, { since: ctx.now, home: null, done: false }); return; }

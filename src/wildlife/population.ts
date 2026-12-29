@@ -2,12 +2,12 @@
 import { WORLD } from '../core/mapdata'; import { hash, rng, type Rng } from '../core/rng';
 import { Bird, type Nest } from './birds'; import type { Critter, Ctx, Group } from './critter'; import type { Perch } from './land'; import { SPECIES, type Species } from './species'; import { Squirrel } from './squirrels';
 const CELL = 64, N = WORLD.size / CELL, T = { x: 0, y: 0, z: 0, r: 0, top: 0 };
-export interface Resident { sp: Species; x: number; z: number; r: number; n: number; seed: number; nest: Nest; group: Group | null; /** not before this time: its animals were just taken away */ after: number; make?: (c: Ctx, sp: Species, g: Group, seed: number) => Critter & { begin(): void } }
+export interface Resident { sp: Species; x: number; z: number; r: number; n: number; seed: number; nest: Nest; group: Group | null; /** not before this time: its animals were just taken away */ after: number; /** finds the exact place when its animals are about to appear */ site?: () => void; make?: (c: Ctx, sp: Species, g: Group, seed: number) => Critter & { begin(): void } }
 interface Cell { x: number; z: number; list: Resident[] }
 /** What a cell is made of, in shares of its ground. */
 export interface Habitat { grass: number; paved: number; wet: number; wild: boolean; trees: number[]; climb: number[]; lawn: [number, number][]; hard: [number, number][]; houses: number; tall: string[]; flowers: [number, number][] }
 export class Population {
-  private cells = new Map<number, Cell>(); readonly groups: Group[] = []; readonly all: Critter[] = []; /** animals at most */ limit = 96; density = 1; private scan = 0; enabled = true; reach = 1;
+  private cells = new Map<number, Cell>(); readonly groups: Group[] = []; readonly all: Critter[] = []; /** animals at most */ limit = 96; /** residents of the whole map: herds, soaring birds, whoever roams */ readonly far: Resident[] = []; density = 1; private scan = 0; enabled = true; reach = 1;
   constructor(private c: Ctx) {}
   habitat(cx: number, cz: number): Habitat {
     const { land, g } = this.c, m = g.map, x0 = WORLD.x0 + cx * CELL, z0 = WORLD.z0 + cz * CELL, h: Habitat = { grass: 0, paved: 0, wet: 0, wild: false, trees: [], climb: [], lawn: [], hard: [], houses: 0, tall: [], flowers: land.flowersNear(x0 + 32, z0 + 32, 40) }; const Q = 7;
@@ -35,16 +35,17 @@ export class Population {
     void dt; const { c } = this, f = c.g.focus, R = 170 * this.reach, cx = Math.floor((f.x - WORLD.x0) / CELL), cz = Math.floor((f.z - WORLD.z0) / CELL), k = Math.ceil(R / CELL); let best = -1, bd = R; for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const a = cx + i, b = cz + j; if (a < 0 || b < 0 || a >= N || b >= N) continue; const key = b * N + a; if (this.cells.has(key)) continue; const d = Math.hypot(WORLD.x0 + (a + .5) * CELL - f.x, WORLD.z0 + (b + .5) * CELL - f.z); if (d < bd) { bd = d; best = key; } } if (best >= 0) this.cells.set(best, this.settle(best % N, Math.floor(best / N)));
     if (this.cells.size > 60) for (const [key, e] of this.cells) if (Math.hypot(e.x - f.x, e.z - f.z) > R + 130 && e.list.every(q => !q.group)) this.cells.delete(key);
     if ((this.scan -= dt) > 0) return; this.scan = .12; let born = 0; const tod = c.g.env.tod, wet = c.g.env.wet;
-    for (const e of this.cells.values()) for (const q of e.list) {
+    for (const q of this.known()) {
       const d = Math.hypot(q.x - f.x, q.z - f.z), range = q.sp.range * this.reach; if (q.group) { if (!q.group.members.length) { this.drop(q); q.after = c.now + 90; } else if (d > range * 1.35 + 12 && q.group.members.every(m => !m.seen || m.dist > range)) this.drop(q); else if (d > 40 && q.sp.hours(tod) < .02 && q.group.members.every(m => !m.seen)) this.drop(q); continue; }
-      if (!this.enabled || d > range || c.now < q.after || born > 1 || this.all.length >= this.limit) continue; const share = q.sp.hours(tod) * (1 + (q.sp.wet - 1) * wet) * this.density, n = Math.min(q.n + 2, Math.floor(q.n * share + (q.seed % 97) / 97)); if (n < 1) { q.after = c.now + 25; continue; } if (!c.g.ground.ready(q.x, q.z, 6)) continue; born++; this.birth(q, n);
+      if (!this.enabled || d > range || c.now < q.after || born > 1 || this.all.length >= this.limit) continue; const share = q.sp.hours(tod) * (1 + (q.sp.wet - 1) * wet) * this.density, n = Math.min(q.n + 2, Math.floor(q.n * share + (q.seed % 97) / 97)); if (n < 1) { q.after = c.now + 25; continue; } if (!c.g.ground.ready(q.x, q.z, 6)) continue; born++; q.site?.(); this.birth(q, n);
     }
   }
-  birth(q: Resident, n: number) { const c = this.c; if (q.sp.perch) this.furnish(q.nest); const g: Group = { id: `${q.sp.id}${q.seed}`, sp: q.sp, x: q.x, z: q.z, r: q.r, members: [], seed: q.seed, next: c.now + 15 + (q.seed % 40), mode: 0, data: q.nest }; q.group = g; this.groups.push(g); for (let i = 0; i < n && this.all.length < this.limit; i++) { const seed = (q.seed + i * 7919) >>> 0, a = q.make ? q.make(c, q.sp, g, seed) : q.sp.id === 'squirrel' ? new Squirrel(c, q.sp, g, seed) : new Bird(c, q.sp, g, seed); a.begin(); if (a.gone) continue; g.members.push(a); this.all.push(a); } return g; }
+  birth(q: Resident, n: number) { const c = this.c; if (q.sp.perch) this.furnish(q.nest); if (q.group) return q.group; const g: Group = { id: `${q.sp.id}${q.seed}`, sp: q.sp, x: q.x, z: q.z, r: q.r, members: [], seed: q.seed, next: c.now + 15 + (q.seed % 40), mode: 0, data: q.nest }; q.group = g; this.groups.push(g); for (let i = 0; i < n && this.all.length < this.limit; i++) { const seed = (q.seed + i * 7919) >>> 0, a = q.make ? q.make(c, q.sp, g, seed) : q.sp.id === 'squirrel' ? new Squirrel(c, q.sp, g, seed) : new Bird(c, q.sp, g, seed); a.begin(); if (a.gone) continue; g.members.push(a); this.all.push(a); } return g; }
   private drop(q: Resident) { const g = q.group!; for (const m of g.members) this.remove(m, false); g.members.length = 0; this.groups.splice(this.groups.indexOf(g), 1); q.group = null; }
   onRemove: (m: Critter) => void = () => {};
   remove(m: Critter, fromGroup = true) { m.gone = true; m.leave(); this.onRemove(m); const i = this.all.indexOf(m); if (i >= 0) this.all.splice(i, 1); if (fromGroup) { const k = m.group.members.indexOf(m); if (k >= 0) m.group.members.splice(k, 1); } }
   /** Residents known so far, for where(). */
-  *residents() { for (const e of this.cells.values()) yield* e.list; }
-  clear() { for (const e of this.cells.values()) for (const q of e.list) if (q.group) this.drop(q); this.cells.clear(); }
+  *residents() { yield* this.known(); }
+  private *known() { yield* this.far; for (const e of this.cells.values()) yield* e.list; }
+  clear() { for (const q of this.known()) if (q.group) this.drop(q); this.cells.clear(); }
 }

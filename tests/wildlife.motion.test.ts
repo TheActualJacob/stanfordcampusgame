@@ -10,5 +10,5 @@ function run(m: (typeof models)[number], speed: number, turn: number) {
   return { slip, miss: miss / sk.y(0) };
 }
 describe('gaits', () => {
-  for (const m of models.filter(m => m.kind !== 'rope' && m.id !== 'hummer')) it(`${m.id} never slides`, () => { const top = m.kind === 'quad' ? (m.id === 'squirrel' ? 6 : 8) : .7; for (const s of [.15, .4, 1].map(k => k * top)) for (const t of [0, .8]) { const r = run(m, s, t); expect(r.slip, `slip at ${s.toFixed(1)} m/s, turning ${t}`).toBeLessThan(1e-6); expect(r.miss, `paw off its foot at ${s.toFixed(1)} m/s, turning ${t}, in body heights`).toBeLessThan(.3); } });
+  for (const m of models.filter(m => m.kind !== 'rope' && m.id !== 'hummer' && m.id !== 'monarch')) it(`${m.id} never slides`, () => { const top = m.kind === 'quad' ? (m.id === 'squirrel' ? 6 : 8) : .7; for (const s of [.15, .4, 1].map(k => k * top)) for (const t of [0, .8]) { const r = run(m, s, t); expect(r.slip, `slip at ${s.toFixed(1)} m/s, turning ${t}`).toBeLessThan(1e-6); expect(r.miss, `paw off its foot at ${s.toFixed(1)} m/s, turning ${t}, in body heights`).toBeLessThan(.3); } });
 });

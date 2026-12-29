@@ -46,11 +46,11 @@ export class Parking {
       const s = this.near.find(q => (q.bike ? bikes < maxBikes : cars < maxCars) && !this.live.has(q.id) && !this.taken.has(q.id));
       if (!s) { this.fill = 0; return; }
       this.near.splice(this.near.indexOf(s), 1);
-      if (this.fill <= 0 && ctx.visible(s.x, g.map.height(s.x, s.z), s.z, TRAFFIC.parkedSpawn)) continue;
+      if (this.fill <= 0 && ctx.visible(s.x, g.map.top(s.x, s.z), s.z, TRAFFIC.parkedSpawn)) continue;
       if (Math.hypot(s.x - f.x, s.z - f.z) < 9 || !ctx.obstacles.clear(s.x, s.z, s.bike ? 0.5 : 2.2)) continue;
       const net = 'park:' + s.id, there = g.vehicles.byNetId(net);
       if (there) { this.live.set(s.id, there); there.data.slot = s.id; continue; }
-      const v = g.vehicles.spawn(this.model(s), { x: s.x, z: s.z, y: g.map.height(s.x, s.z) + 0.05 }, s.h, { role: 'parked', netId: net });
+      const v = g.vehicles.spawn(this.model(s), { x: s.x, z: s.z, y: g.map.top(s.x, s.z) + 0.05 }, s.h, { role: 'parked', netId: net });
       v.data.ai = 'parked'; v.data.slot = s.id;
       this.live.set(s.id, v);
       s.bike ? bikes++ : cars++;

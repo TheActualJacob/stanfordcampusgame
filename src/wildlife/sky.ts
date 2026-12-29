@@ -1,6 +1,6 @@
 /** On the wing: hawks and vultures circling up in the thermals paragliders use, barn owls quartering a field, hummingbirds at flowers. */
 import { Critter, birdOf, clamp, TAU, type Ctx, type Group } from './critter';
-import type { BirdAnim } from './bird'; import { BIRD } from './postures'; import type { Species } from './species';
+import type { BirdAnim } from './bird'; import { BIRD } from './postures'; import { B } from './rig'; import type { Species } from './species';
 const h1 = (a: number, b: number) => { let h = Math.imul(a ^ 0x9e3779b9, 374761393) ^ Math.imul(b, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 interface Turn { x: number; z: number; r: number; d: number; a: number; lo: number; hi: number }
 /** Circles and glides that depend on nothing but the number of the bird and the shared clock, so all players see it in the same place. */
@@ -40,4 +40,19 @@ export class Hummer extends Critter {
     const near = Math.hypot(at[0] - S.x, at[1] - S.y, at[2] - S.z), sip = near < .3 ? Math.max(0, Math.sin(this.t * 3.1)) * .05 : 0, W = 7.5, go = (i: number, g: number, x: number) => { v[i] = clamp(v[i] + (W * W * (g - x) - 2 * W * v[i]) * dt, -7.5, 7.5); return x + v[i] * dt; }; S.x = go(0, this.at[0] + Math.cos(this.look) * sip, S.x); S.y = go(1, this.at[1] + Math.sin(this.t * 2.3) * .012, S.y); S.z = go(2, this.at[2] + Math.sin(this.look) * sip, S.z);
     const hv = Math.hypot(v[0], v[2]), want = hv > 1.2 ? Math.atan2(v[2], v[0]) : this.look; let d = want - this.h; d -= Math.round(d / TAU) * TAU; this.h += clamp(d, -14 * dt, 14 * dt); this.face(this.h); S.speed = hv; this.anim.power = 1; this.anim.pose_({ ...BIRD.fly, pitch: .85 - Math.min(.7, hv * .13), n1: -.3, n2: -.35, n3: -.2, head: -.05, fan: .25 + .15 * Math.sin(this.t * 4), tail: .3 * Math.sin(this.t * 2.7) });
   }
+}
+/** Drifts from flower to flower on uneven wing beats, and opens and closes its wings while it drinks. */
+export class Butterfly extends Critter {
+  declare readonly anim: BirdAnim; private to3 = [0, 0, 0]; private left = 0; private v = [0, 0, 0]; private sat = false; private wing = 0; private dir = this.rnd() * TAU; private beat = this.rnd() * TAU;
+  constructor(c: Ctx, sp: Species, g: Group, seed: number) { super(c, sp, g, seed, birdOf(c, sp)); }
+  begin() { this.next(); this.S.x = this.to3[0]; this.S.y = this.to3[1]; this.S.z = this.to3[2]; this.state = 'fly'; }
+  private next() { const F = (this.group.data.flowers ?? []) as [number, number][], g = this.group, near = F.length ? F[Math.floor(this.rnd() * F.length)] : null, x = near ? near[0] : g.x + (this.rnd() - .5) * g.r * 2, z = near ? near[1] : g.z + (this.rnd() - .5) * g.r * 2, y = this.c.g.map.height(x, z); this.sat = !!near && this.rnd() < .6; this.to3 = [x + (this.rnd() - .5) * .3, y + (this.sat ? .42 : .5 + this.rnd() * 1.3), z + (this.rnd() - .5) * .3]; this.left = 14; }
+  live(dt: number) {
+    const { S, to3, v } = this; this.t += dt; const lv = this.listen(dt), dx = to3[0] - S.x, dy = to3[1] - S.y, dz = to3[2] - S.z, d = Math.hypot(dx, dy, dz); this.left -= dt;
+    if (this.state === 'sit') { S.speed = 0; this.wing = 1.15 + .38 * Math.sin(this.t * 1.7); if (this.left < 0 || lv > 1) { this.state = 'fly'; this.next(); } return; }
+    if (d < .05 && this.sat) { this.state = 'sit'; this.left = 3 + this.rnd() * 7; this.face(this.dir); return; } if (d < .25 && !this.sat || this.left < 0) this.next();
+    const k = Math.min(1.25, d * 1.6 + .15) / (d || 1), n = d > .4 ? 1 : d / .4, ax = dx * k + Math.sin(this.t * 2.9 + this.id) * .7 * n, az = dz * k + Math.cos(this.t * 2.3 + this.id * 2) * .7 * n, ay = dy * k * 1.2 + Math.sin(this.t * 7.1) * .45 * n, q = 1 - Math.exp(-dt * 4.5); v[0] += (ax - v[0]) * q; v[1] += (ay - v[1]) * q; v[2] += (az - v[2]) * q; S.x += v[0] * dt; S.y = Math.max(this.c.g.map.height(S.x, S.z) + .12, S.y + v[1] * dt); S.z += v[2] * dt; const want = Math.atan2(v[2], v[0]); let e = want - this.dir; e -= Math.round(e / TAU) * TAU; this.dir += e * (1 - Math.exp(-dt * 6)); this.face(this.dir); S.speed = Math.hypot(v[0], v[2]); this.beat += dt * TAU * (v[1] > -.1 ? 9.5 : 5); this.wing = .35 + .95 * Math.sin(this.beat);
+  }
+  /** Two hinges are all the anatomy it needs. */
+  solve(_dt: number, ox: number, oy: number, oz: number) { const P = this.pose, S = this.S, h = this.dir * .5, tilt = this.state === 'sit' ? .05 : .25; P.q[0] = Math.sin(h) * -Math.sin(tilt * .5); P.q[1] = -Math.sin(h) * Math.cos(tilt * .5); P.q[2] = Math.cos(h) * Math.sin(tilt * .5); P.q[3] = Math.cos(h) * Math.cos(tilt * .5); P.p[0] = S.x - ox; P.p[1] = S.y - oy; P.p[2] = S.z - oz; P.s[0] = this.size; for (let b = 1; b < P.sk.n; b++) P.turn(b, 0); P.turn(B.WLa, 0, 0, this.wing); P.turn(B.WRa, 0, 0, -this.wing); }
 }

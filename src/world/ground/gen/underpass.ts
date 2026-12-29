@@ -29,7 +29,7 @@ const has = (s: Shape, x: number, z: number, g = 0) => { if (x < s.x0 - g || x >
 /** Share of the sky in view at the floor: falls off quickly behind a portal, and a little between the walls in front of it. */
 export function skyAt(all: Plan[], x: number, z: number): number {
   const cut = (p: Plan) => { const d = Math.min(...p.mouths.map(m => Math.hypot(m.x - x, m.z - z))); return d; }, p = all.length > 1 ? all.reduce((a, b) => (cut(b) < cut(a) ? b : a)) : all[0]; let under = false, road = false; for (const q of p.quads) if (has(q.shape, x, z, 0.02)) { under ||= q.covered; road ||= q.road; } let near = 1e9, k = 4.2; for (const m of p.mouths) { if (m.path === road) continue; const d = Math.hypot(m.x - x, m.z - z); if (d < near) { near = d; k = m.h; } }
-  if (under) return Math.max(0.07, 0.5 * Math.exp(-Math.max(0, near - 1) / (k * 1.15))); return near > 30 ? 1 : 1 - 0.45 * Math.exp(-near / (k * 1.3));
+  if (under) return Math.max(road ? 0.07 : 0.16, 0.5 * Math.exp(-Math.max(0, near - 1) / (k * 1.15))); return near > 30 ? 1 : 1 - 0.45 * Math.exp(-near / (k * 1.3));
 }
 
 export function underpassParts(map: MapData, plan: Plan, b: Builder): void {

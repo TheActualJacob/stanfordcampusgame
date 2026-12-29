@@ -3,6 +3,8 @@
  * ceiling come from one of 16 path-traced pictures (tools/assets/buildings/rooms.html) and one flat layer of furniture or people stands in the room.
  * In front of that hang curtains or blinds. By day the room is lit through its own window (sun patches on the floor), at night by its lamps.
  */
+/** What a pane mirrors: sky, a line of trees, the ground. h is the height above ground. */
+export const SKYLINE = /* glsl */ `vec3 fr_skyline(vec3 wp, vec3 r, float h){ float l = max(length(r.xz), .05); vec2 d = r.xz / l; vec2 q = wp.xz + d * 45.; float y = h + r.y / l * 45.; vec4 a = textureLod(uFrG, q / 83., 4.), b = textureLod(uFrG, q.yx / 23. + y * .003, 3.5); float top = 3. + a.y * 9. + (b.z - .5) * 2.2 + (a.w - .5) * 2., m = smoothstep(-2.6, 2.2, y - top); vec3 t = mix(vec3(.10, .12, .07), vec3(.27, .25, .21), smoothstep(.4, .65, a.z)) * (.8 + .4 * b.y); return mix(mix(t * mix(1., .75, smoothstep(2., -1., y)), vec3(.78, .76, .7), smoothstep(.5, -1.6, y + (b.z - .5) * 1.2)), vec3(1.), m); } // below the trees: ground in daylight, as bright as the sky probe has it`;
 export const ROOMS = /* glsl */ `
 uniform sampler2D uFrRm; uniform sampler2D uFrSp;
 /** Pictures and furniture per room class (types.ts Room): home, dorm, office, academic, shop, medical, hall, parking. */
@@ -41,7 +43,7 @@ FrR fr_room(vec2 p, vec2 cell, vec3 w, ivec2 at, float rnd, float kind, int cls,
   return o;
 }
 /** What a pane mirrors besides the sky: a band of trees and houses about 45 m away. r = reflected ray, world space. Multiplies the reflection. */
-vec3 fr_skyline(vec3 wp, vec3 r, float h){ float l = max(length(r.xz), .05); vec2 d = r.xz / l; vec2 q = wp.xz + d * 45.; float y = h + r.y / l * 45.; vec4 a = textureLod(uFrG, q / 83., 4.), b = textureLod(uFrG, q.yx / 23. + y * .003, 3.5); float top = 3. + a.y * 9. + (b.z - .5) * 2.2 + (a.w - .5) * 2., m = smoothstep(-2.6, 2.2, y - top); vec3 t = mix(vec3(.10, .12, .07), vec3(.27, .25, .21), smoothstep(.4, .65, a.z)) * (.8 + .4 * b.y); return mix(t * mix(1., .75, smoothstep(2., -1., y)), vec3(1.), m); }
+${SKYLINE}
 /** Panes are never quite flat or parallel: tilt per pane plus slow waves. */
 vec2 fr_pane(vec2 uv, ivec2 id, float h8, float amount){ vec3 h = fr_h3(id, h8 + 40.); vec4 g = textureLod(uFrG, uv / 2.3 + h.xy, 3.); return ((h.xy - .5) * .022 + (g.yz - .5) * .035) * amount; }
 `;

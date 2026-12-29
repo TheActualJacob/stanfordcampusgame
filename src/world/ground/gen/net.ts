@@ -234,11 +234,13 @@ function buildRamps(net: Net, arms: Map<number, Arm[]>[]) {
   const add = (x: number, z: number, dx: number, dz: number, hw: number) => { const id = net.ramps.length, R = hw + RAMP_RUN + RAMP_DEPTH; net.ramps.push({ x, z, dx, dz, hw }); net.rampGrid.add(id, x - R, z - R, x + R, z + R); };
   const curbed = (c: Chain) => c.curb[0] || c.curb[1];
   for (const [n, drive] of arms[0]) {
-    const streets = drive.filter(a => curbed(a.chain)); if (!streets.length) continue;
+    const streets = drive.filter(a => curbed(a.chain)), paths = arms[1].get(n) ?? [];
+    // a side road without curbs cuts through a sidewalk that is raised with the main street: the walk comes down to it on both sides
+    if (!streets.length) { if (drive.some(a => a.chain.cls < Cls.Driveway)) for (const a of paths) if (a.chain.attach?.some(v => v >= 0)) { const p = exitPoint(a.line, drive); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); } continue; }
     // side roads without curbs of their own
     for (const a of drive) { if (curbed(a.chain)) continue; let best: Arm | null = null, dot = 2; for (const s of streets) { const d = Math.abs(Math.cos(s.ang - a.ang)); if (d < dot) { dot = d; best = s; } } if (!best) continue; const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, Math.cos(best.ang), Math.sin(best.ang), Math.min(12, a.chain.half + (a.chain.cls === Cls.Driveway ? 0.5 : cornerRadius(a.chain, best.chain) * 0.7))); }
     // paths and crossings that step off the curb here
-    for (const a of arms[1].get(n) ?? []) { const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); }
+    for (const a of paths) { const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); }
   }
 }
 /** First point along a line leaving a junction that is outside every street, with the direction of the curb it crosses. */

@@ -42,7 +42,7 @@ export function pointInRings(rs: ArrayLike<number>[], x: number, z: number): boo
 export function stripAt(c: Cut, x: number, z: number, open = false, grow = 0): { road: boolean; y: number; covered: boolean } | null {
   let best: { road: boolean; y: number; covered: boolean } | null = null;
   for (const s of c.strips) for (let i = 1; i < s.st.length; i++) {
-    const a = s.st[i - 1], b = s.st[i], covered = a[5] === 1; if (open && covered) continue; const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L); if (t < -1e-3 || t > 1 + 1e-3) continue;
+    const a = s.st[i - 1], b = s.st[i], covered = a[5] === 1; if (open && covered) continue; const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L), e = 0.12 / L /* pieces meet at a slight angle */; if (t < -e || t > 1 + e) continue;
     const d = (dx * (z - a[1]) - dz * (x - a[0])) / L; if (d < -(a[3] + (b[3] - a[3]) * t) - grow || d > a[4] + (b[4] - a[4]) * t + grow) continue; const y = a[2] + (b[2] - a[2]) * t; if (s.kind === 'road') return { road: true, y, covered }; if (!best || y > best.y) best = { road: false, y, covered };
   }
   return best;

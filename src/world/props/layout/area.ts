@@ -1,7 +1,7 @@
 import { CARS, Cls, FOOT, hash, hash2, nearRing, ringArea, ROAD, rng, seedAt, walls, wrap, type Area, type Building, type Plan, type Put, type Rng, type Span } from './plan'; import { faceEdge, rackRow } from './street'; import { nameRect } from '../looks'; import { onStrip, pointInRings, stripAt, type MapData, type Poi, type PropPoint } from '../../../core/mapdata'; import type { Chunk } from '../../../core/streaming';
 const PI = Math.PI, R90 = PI / 2;
 /** Real sculptures modelled by the landmark systems (x, z, radius): no generic artwork here. Other furniture is fine. */
-export const SCULPTED: [number, number, number][] = [[-101, -533, 50], [-104.6, -644.8, 13], [28, 282, 14], [-24, -56, 15]];
+export const SCULPTED: [number, number, number][] = [[-101, -533, 50], [-104.6, -644.8, 13], [28, 282, 14], [-24, -56, 15], /* museum steps, mausoleum, angel */ [-60, -605, 12], [-14, -1002, 26], [79.7, -1095, 14]];
 /** Lookup by chunk, made once. */
 export interface Index { props: PropPoint[][]; pois: Poi[][]; places: { n: string; x: number; z: number }[]; hubs: { x: number; z: number; k: 'way' | 'map' | 'poster' }[]; plazas: Area[]; fairs: { x: number; z: number; h: number; w: number; n: number }[] }
 /** Where people set up tables and trucks park: White Plaza, engineering, the stadium walk, the student housing (x, z, tents a side). */

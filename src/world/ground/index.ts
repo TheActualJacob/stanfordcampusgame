@@ -55,7 +55,7 @@ const factory: SystemFactory = g => {
   }
   const loader = (lod: Lod) => async (c: Chunk): Promise<Loaded> => finish(await pool!.generate(c, lod), c);
   function finish(geo: ChunkGeometry, c: Chunk): Loaded {
-    const colliders: Loaded['colliders'] = []; if (geo.collider) colliders.push(g.physics.addTrimesh(geo.collider.verts, geo.collider.indices, { kind: 'ground', surface: 'concrete', name: 'kerb' }, G.GROUND));
+    const colliders: Loaded['colliders'] = []; if (geo.collider) colliders.push(g.physics.addTrimesh(geo.collider.verts, geo.collider.indices, { kind: 'ground', surface: 'concrete', name: 'kerb' }, G.GROUND)); if (geo.walls) colliders.push(g.physics.addTrimesh(geo.walls.verts, geo.walls.indices, { kind: 'static', surface: 'concrete', name: 'wall' }));
     if (geo.lod === 0) index().warm(c.x0, c.z0, c.x1, c.z1);
     const group = build(geo); dirty = true; return { group, colliders };
   }
