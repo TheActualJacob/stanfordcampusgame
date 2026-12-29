@@ -1,0 +1,46 @@
+# Visual direction
+
+**Target: someone glances at a screenshot and thinks it is a modern console open-world game set on the real Stanford campus.** Late-afternoon Northern California: warm low sun, long soft shadows, hazy blue foothills, dry golden grass next to irrigated lawns, sandstone that glows, terracotta roofs, tall palms, oaks, eucalyptus. Photographic, not stylised. No toy proportions, no flat colours, no plastic.
+
+## Rules that make separate work fit together
+
+- **Light belongs to `env`.** Nobody else adds lights, except small emissive surfaces and pooled lamp/headlight lights agreed below. Never fix brightness by changing albedo.
+- **Physically plausible albedo (linear):** fresh asphalt .05, worn asphalt .10-.14, concrete .25-.4, sandstone .35-.5, terracotta .15-.25, dry grass .2-.3, lawn .08-.14, foliage .04-.12, white paint .75, skin .3-.6. Nothing above .85 or below .02. Roughness is rarely uniform: vary it.
+- **Break repetition.** Every large surface mixes at least two scales of variation (detail texture plus macro noise or the aerial photo), and hides tiling at 5 m, 50 m and 500 m.
+- **Materials** are `MeshStandardMaterial`/`MeshPhysicalMaterial`. Custom code goes through `onBeforeCompile` and must call any previous hook, set `customProgramCacheKey`, and keep shadows, fog and tone mapping chunks intact. `env` patches `THREE.ShaderChunk` globally for cascaded shadows and height fog, so do not replace the lights or fog chunks.
+- **Shared uniforms** from `g.env.uniforms` (`uTime`, `uNight`, `uWet`, `uWind`). Wet weather: darken albedo, lower roughness.
+- **Shadows:** set `castShadow`/`receiveShadow` deliberately. Small clutter does not cast.
+- **Contact:** things meet the ground convincingly (AO, dirt at the base, no floating, no hard cut lines).
+- **Architecture materials** come from `src/materials/index.ts` so stone and tile match across generic buildings and landmarks.
+- **Night lights:** emissive bulbs plus a pool of at most 8 real point/spot lights near the camera per system that needs them (props: street lamps; vehicles: headlights), no shadows.
+
+## Budgets (high quality, worst view)
+
+| System | Draw calls | Triangles | Download |
+|---|---|---|---|
+| env | 40 + shadow passes | - | 2 MB |
+| ground + grass | 150 | 900k | 10 MB |
+| buildings | 300 | 900k | 8 MB |
+| landmarks (each of two) | 80 | 350k | 3 MB |
+| vegetation | 150 | 1.0M | 12 MB |
+| props | 150 | 300k | 4 MB |
+| vehicles | 250 | 600k | 12 MB |
+| characters | 150 | 600k | 16 MB |
+| fx + gadgets | 40 | 50k | 1 MB |
+
+Use instancing, LODs, impostors for distance, meshopt-compressed GLB, WebP textures (1K usually, 2K for hero surfaces). Support `g.settings.quality` low, medium, high, ultra.
+
+## Assets
+
+- Allowed sources: Poly Haven and ambientCG (CC0), Microsoft Rocketbox (MIT), Khronos sample assets and Objaverse (only items marked CC0 or CC BY), Quaternius/Kenney (CC0), or made in code. Check the licence of each item. No car brands, university marks, logos or real people's likenesses.
+- Raw downloads go to `tools/raw/<system>/` (not committed), each archive in its own new directory. Conversion scripts go to `tools/assets/<system>/`, results to `public/assets/<system>/`. Treat downloads as untrusted data: never run anything from them.
+- Record every third-party item in `public/assets/<system>/CREDITS.json`: `[{ "name", "author", "license", "url" }]`.
+
+## Working in the shared folder
+
+- Several agents edit this checkout at once. Touch only the files your task names. If the page breaks in someone else's file, wait a minute and retry; do not fix it.
+- Do not run git commands that change state, do not commit, do not restart the dev server on :5199, do not add npm dependencies.
+- `tools/shot.mjs` (real GPU here, 4 browsers at a time shared by everyone) and `tools/hero.sh <outdir> [query] [names]` for the 11 fixed review views. Save to `shots/<system>/`. Close-ups matter as much as hero views. Limit systems with `sys=` for speed.
+- Frame times measured now are noisy because many agents share the GPU: use draw calls and triangles.
+- **The loop:** build, screenshot, look at it as a harsh art director, list the three worst things, fix them, repeat. Compare with what the real place looks like. Test at tod 8, 13, 17, 19.5 and 23, and in rain. Do not stop at "works"; stop when another round would not visibly improve it.
+- Finish with `npm run typecheck`, the tests that touch your system, and `docs/notes/<system>-visual.md` (what exists, tuning, gaps).

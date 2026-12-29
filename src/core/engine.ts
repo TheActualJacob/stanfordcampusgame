@@ -4,7 +4,7 @@ import type { Game, GameState, System, Settings } from './types';
 
 /**
  * Boots the game. URL params (dev): sys=a,b (only these systems) · no=a,b (skip) · auto=1 (skip menu) · at=x,z[,heading] (start position)
- * · tod=0..24 · weather=clear|cloudy|fog|rain · q=low|medium|high|ultra · cam=x,y,z,yawDeg,pitchDeg (fixed free camera, y relative to terrain) · fly=1 (WASD free-fly)
+ * · tod=0..24 · weather=clear|cloudy|fog|rain · q=low|medium|high|ultra · cam=x,y,z,yawDeg,pitchDeg (fixed free camera, y relative to terrain) · fly=1 (WASD free-fly) · nohud=1
  */
 export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, label: string) => void): Promise<Game> {
   const params = new URLSearchParams(location.search), g = {} as Game, save = new Save(); g.params = params; g.save = save;
@@ -38,5 +38,5 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
     const mix = (k: string, v: number) => (cost[k] = (cost[k] ?? v) * .95 + v * .05); mix('fixed', t1 - t0); mix('update', t2 - t1); mix('render', t3 - t2); mix('frame', real * 1000); cost.calls = g.renderer.info.render.calls; cost.tris = g.renderer.info.render.triangles;
   };
   addEventListener('resize', () => { g.renderer.setSize(innerWidth, innerHeight, false); g.camera.aspect = innerWidth / innerHeight; g.camera.updateProjectionMatrix(); });
-  Object.assign(window as any, { __game: g, __setCam: setCam, __THREE: THREE }); g.setState(params.has('auto') || cam || fly ? 'playing' : 'menu'); requestAnimationFrame(frame); (window as any).__ready = true; return g;
+  Object.assign(window as any, { __game: g, __setCam: setCam, __THREE: THREE }); g.setState(params.has('auto') || cam || fly ? 'playing' : 'menu'); if (params.has('nohud')) { g.ui.hud(false); const el = document.getElementById('ui'); if (el) el.style.display = 'none'; } requestAnimationFrame(frame); (window as any).__ready = true; return g;
 }
