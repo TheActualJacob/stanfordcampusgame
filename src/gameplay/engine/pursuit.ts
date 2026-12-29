@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G } from '../../core/physics';
 import type { Character, Vehicle } from '../../core/types';
 import { angDiff, dist, headingTo, type XZ } from '../places';
-import type { Course } from '../routes';
+import { buildCourse, Polyline, type Course } from '../routes';
 import { posOf, type Line, type Person, type Target } from './scene';
 import type { Driver } from './driver';
 import { clockText, Steps } from './steps';
@@ -14,9 +14,11 @@ export interface Sentry { key: string; who: Person; beat: XZ[]; range?: number }
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export class Mission extends Steps {
-  /** Put a driver in a vehicle and send it through points, over and over if `loop`. */
-  private circuit(v: Vehicle, route: XZ[], speed: number, o: { loop?: boolean; aggressive?: boolean; r?: number; onEnd?(): void } = {}): { d: Driver; pace(s: number): void; leg(): number } {
-    let i = 0, sp = speed; const d: Driver = this.drive(v, route[0], { speed, aggressive: o.aggressive, r: o.r ?? 22, roll: true });
+  /** Closely spaced points along the roads through these stops, without dead-end detours, so whoever follows can read the route. */
+  private trace(v: Vehicle, stops: XZ[]): XZ[] { return buildCourse(this.places.map, [{ x: v.pos.x, z: v.pos.z }, ...stops], { gap: 75 })?.gates ?? stops; }
+  /** Put a driver in a vehicle and send it through these stops. With `loop` it goes round and round and picks its own short cuts. */
+  private circuit(v: Vehicle, stops: XZ[], speed: number, o: { loop?: boolean; aggressive?: boolean; r?: number; onEnd?(): void } = {}): { d: Driver; pace(s: number): void; leg(): number } {
+    const route = o.loop ? stops : this.trace(v, stops); let i = 0, sp = speed; const d: Driver = this.drive(v, route[0], { speed, aggressive: o.aggressive, r: o.r ?? 22, roll: true });
     const off = this.every(() => { if (dist(v.pos, route[i % route.length]) < (o.r ?? 22)) { i++; if (!o.loop && i >= route.length) { d.stop(); off(); o.onEnd?.(); return; } const last = !o.loop && i === route.length - 1; d.go(route[i % route.length], { speed: sp, roll: !last, r: last ? 10 : o.r ?? 22 }); } });
     return { d, leg: () => i, pace: s => { if (Math.abs(s - sp) > 1.2) { sp = s; if (i < route.length || o.loop) d.go(route[i % route.length], { speed: s }); } } };
   }
@@ -31,14 +33,14 @@ export class Mission extends Steps {
     lost(); off(); bar.done(); for (const f of evs) f(); run.d.stop();
   }
 
-  /** A kerb about `d` metres from `s`, on whichever side the player is not. */
-  away(s: XZ, d: number) { let best = this.places.nearRoad(s.x, s.z), bd = -1; for (let i = 0; i < 8; i++) { const q = this.places.nearRoad(s.x + Math.cos(i * Math.PI / 4) * d, s.z + Math.sin(i * Math.PI / 4) * d), e = dist(q, this.me); if (e > bd && e < d * 2.2) { bd = e; best = q; } } return best; }
+  /** A spot `d` metres down the road from the player towards `to`, facing that way: where something about to be followed should wait. */
+  ahead(to: XZ, d: number) { const p = this.places.map.findPath(this.me, to, undefined, { oneway: false }); if (!p || p.len < d * 1.5) return this.places.nearRoad(to.x, to.z); const line = new Polyline(p.pts), q = line.at(d), s = this.places.nearRoad(q.x, q.z); return dist(s, q) < 12 ? { ...s, heading: q.heading } : { ...q, name: '' }; }
 
   /** Follow at a distance without being noticed, until the target finishes its route. */
   async tail(v: Vehicle, o: { route: XZ[]; speed: number; text: string; near?: number; far?: number; lines?: readonly Line[]; spotted?: string; lost?: string }): Promise<void> {
-    this.objective(o.text); const near = o.near ?? 16, far = o.far ?? 130, bar = this.meter('tail', 'Suspicion'), off = this.blip(v, { icon: 'target', color: '#b83a4b' }); let sus = 0, away = 0, end = false, off0 = false; const from = { x: v.pos.x, z: v.pos.z }, run = this.circuit(v, o.route, o.speed, { onEnd: () => { end = true; } });
+    this.objective(o.text); const near = o.near ?? 16, far = o.far ?? 130, bar = this.meter('tail', 'Suspicion'), off = this.blip(v, { icon: 'target', color: '#b83a4b' }); let sus = 0, away = 0, end = false, off0 = false, hooked = false, age = 0; const from = { x: v.pos.x, z: v.pos.z }, run = this.circuit(v, o.route, o.speed, { onEnd: () => { end = true; } });
     const g1 = this.guard('spotted', o.spotted ?? 'They noticed you', dt => { const d = dist(this.me, v.pos), horn = this.ride?.controls.horn && d < 60; off0 ||= dist(v.pos, from) > 25 || d > near * 2; sus = clamp01(sus + (d < near && off0 ? dt * 0.3 : -dt * 0.09) + (horn ? dt * 0.5 : 0)); bar.set(`${Math.round(sus * 100)}%`, sus, sus > 0.6); return sus >= 1; }, v);
-    const g2 = this.guard('lost', o.lost ?? 'You lost them', dt => { const d = dist(this.me, v.pos); away = d > far ? away + dt : 0; if (away > 1) this.nudge('Too far back. Close the gap'); else this.nudge(null); run.pace(d > far * 0.75 ? o.speed * 0.6 : o.speed); return away > 14; }, v);
+    const g2 = this.guard('lost', o.lost ?? 'You lost them', dt => { const d = dist(this.me, v.pos); age += dt; hooked ||= d < 65 || age > 30; if (!hooked) return void run.pace(4), false; away = d > far ? away + dt : 0; if (away > 1) this.nudge('Too far back. Close the gap'); else this.nudge(null); run.pace(d > far * 0.85 ? o.speed * 0.3 : d > far * 0.6 ? o.speed * 0.6 : o.speed); return away > 14; }, v);
     if (o.lines) this.banter(o.lines); this.hint = { kind: 'tail', target: v, near, far }; await this.until(() => end); g1(); g2(); off(); bar.done(); this.nudge(null);
   }
 
@@ -86,16 +88,21 @@ export class Mission extends Steps {
   /** Race through a course's gates, alone or against rivals. The player may use anything `ok` accepts. */
   async race(c: Course, o: { rivals?: Rival[]; text?: string; mount?: Vehicle | null; r?: number; limit?: number; countdown?: boolean; speed?: number; onGate?(i: number, t: number): void } = {}): Promise<RaceResult> {
     const r = o.r ?? 13, N = c.gates.length, pos = this.meter('place', 'Position'), gate = this.meter('gate', 'Gate'), time = this.meter('time', 'Time'), rivals = (o.rivals ?? []).map((q, i) => {
-      const back = c.line.at(6 + 0), side = i % 2 ? 1 : -1, row = 4 + Math.floor(i / 2) * 7, p = c.line.at(row + 6), v = this.car('rival' + i, q.spec, { x: p.x - Math.sin(back.heading) * side * 2.2, z: p.z + Math.cos(back.heading) * side * 2.2, heading: p.heading }), d = this.person('rival' + i, q.person ?? { name: q.name }, p); void this.seat(d, v, 0).catch(() => {}); return { ...q, v, gate: 0, d: null as Driver | null, done: 0, off: this.blip(v, { icon: 'racer', color: '#b83a4b', label: q.name, edge: false }) }; });
+      const back = c.line.at(6 + 0), side = i % 2 ? 1 : -1, row = 4 + Math.floor(i / 2) * 7, p = c.line.at(row + 6), v = this.car('rival' + i, q.spec, { x: p.x - Math.sin(back.heading) * side * 2.2, z: p.z + Math.cos(back.heading) * side * 2.2, heading: p.heading }), d = this.person('rival' + i, q.person ?? { name: q.name }, p); void this.seat(d, v, 0).catch(() => {}); return { ...q, v, s: 6, i: 1, d: null as Driver | null, done: 0, off: this.blip(v, { icon: 'racer', color: '#b83a4b', label: q.name, edge: false }) }; });
+    // Line the player up behind the front row, so nobody starts sideways in the pack.
+    if (rivals.length && this.ride && dist(this.me, c.start) < 40) { const p = c.line.at(1), h = p.heading; this.ride.teleport(new THREE.Vector3(p.x - Math.sin(h) * 2.4, this.ground(p.x - Math.sin(h) * 2.4, p.z + Math.cos(h) * 2.4) + 0.25, p.z + Math.cos(h) * 2.4), h); this.ride.vel.set(0, 0, 0); }
     let me = 0, t = 0, blips: (() => void)[] = [], place = 1; const mark = () => { for (const f of blips) f(); blips = []; if (me < N) blips.push(this.blip(c.gates[me], { route: true, icon: me === N - 1 ? 'finish' : 'gate' })); if (me + 1 < N) blips.push(this.blip(c.gates[me + 1], { icon: 'gate', scale: 0.6, edge: false })); };
     if (o.countdown !== false) { this.objective('Get ready'); this.g.player.lock('gameplay:grid'); const free = this.own(() => this.g.player.unlock('gameplay:grid')); for (const n of ['3', '2', '1']) { this.g.ui.big(n, undefined, 'info'); this.sound('countdown'); await this.wait(0.8); } free(); this.g.ui.big('Go', undefined, 'info'); this.sound('go'); }
-    this.objective(o.text ?? (rivals.length ? 'Win the race' : 'Beat the clock')); mark(); const base = o.speed ?? 19, send = (q: (typeof rivals)[0]) => { const gap = me - q.gate, sp = base * q.skill * (1 + Math.max(-0.16, Math.min(0.14, gap * 0.05))), dest = c.gates[q.gate]; if (q.d) q.d.go(dest, { speed: sp }); else q.d = this.drive(q.v, dest, { speed: sp, aggressive: true, r: 14, roll: true }); }; rivals.forEach(send);
+    this.objective(o.text ?? (rivals.length ? 'Win the race' : 'Beat the clock')); mark(); const base = o.speed ?? 19, STEP = 60, legs = Math.max(2, Math.round(c.len / STEP)), send = (q: (typeof rivals)[0]) => {
+      // Rivals ease off when far ahead and push when behind, within limits, so a race stays a race.
+      const gap = mine() - q.s, sp = base * q.skill * (1 + Math.max(-0.18, Math.min(0.1, gap / 600))), dest = c.line.at((q.i / legs) * c.len); if (q.d) q.d.go(dest, { speed: sp }); else q.d = this.drive(q.v, dest, { speed: sp, aggressive: true, r: 14, roll: true });
+    }, mine = () => { const from = me ? c.gates[me - 1].s : 0, to = me < N ? c.gates[me].s : c.len; return me >= N ? c.len : Math.max(from, Math.min(to, c.line.project(this.me.x, this.me.z, from - 10, to + 10).s)); }; rivals.forEach(send);
     const out = this.guard('left', 'You left the race', (() => { let off = 0; return (dt: number) => { off = o.mount && this.ride !== o.mount ? off + dt : 0; if (off > 1) this.nudge(`Get back on, ${Math.ceil(15 - off)} s`); else this.nudge(null); return off > 15; }; })(), o.mount), late = o.limit ? this.guard('timer', 'Too slow', () => t > o.limit!, { get left() { return o.limit! - t; }, set left(v: number) { t = o.limit! - v; } }) : null;
     this.hint = { kind: 'race', course: c, r, get next() { return me; }, by: o.mount ?? 'any' };
     await this.until(dt => {
-      t += dt; for (const q of rivals) if (!q.done && dist(q.v.pos, c.gates[q.gate]) < (q.gate === N - 1 ? 13 : 30)) { if (++q.gate >= N) { q.done = t; q.d?.stop(); } else send(q); }
+      t += dt; for (const q of rivals) if (!q.done) { const a = (q.i - 1) * c.len / legs, b = q.i * c.len / legs; q.s = Math.max(q.s, c.line.project(q.v.pos.x, q.v.pos.z, a - 5, b + 5).s); if (dist(q.v.pos, c.line.at(b)) < (q.i === legs ? 13 : 24)) { q.s = Math.max(q.s, b - 24); if (++q.i > legs) { q.done = t; q.s = c.len; q.d?.stop(); } else send(q); } }
       if (dist(this.me, c.gates[me]) < r) { o.onGate?.(me, t); me++; this.sound('checkpoint'); if (me < N) mark(); }
-      const mine = me * 1e4 - (me < N ? dist(this.me, c.gates[me]) : 0); place = 1 + rivals.filter(q => (q.done ? true : q.gate * 1e4 - dist(q.v.pos, c.gates[q.gate]) > mine)).length;
+      const at = mine(); place = 1 + rivals.filter(q => q.done || q.s > at).length;
       if (rivals.length) pos.set(`${place} of ${rivals.length + 1}`, undefined, place > 1); gate.set(`${me} of ${N}`, me / N); time.set(clockText(t)); return me >= N;
     });
     place = 1 + rivals.filter(q => q.done && q.done < t).length; out(); late?.(); for (const f of blips) f(); for (const m of [pos, gate, time]) m.done(); for (const [i, q] of rivals.entries()) { q.off(); if (!q.done) q.d?.stop(); this.dismiss('rival' + i); }

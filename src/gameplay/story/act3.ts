@@ -83,7 +83,7 @@ export const act3 = (P: Places): ScriptDef[] => [
         await m.meet(tripp, [['Tripp', 'Fine. Take it. I read it, you know. It is just a page that says people can walk places.'], ['Tripp', 'I raised forty million dollars against a page.'], ['you', 'You could walk with us.'], ['Tripp', '...Is it far?']]);
       }),
       stage('One item, one address', async m => {
-        const ride = m.car('gt', 'sports', m.kerb, { color: 0x8c1515 }); m.clock(240, 'Noon came and went'); m.vital(ride, 'The car Juno found is lost again'); m.dismiss('tripp'); m.banter([['Juno', 'Noon is close. I am not going to tell you the odds. That is me being emotional.']]); await m.enter(ride, 'Get back in the car'); await m.goTo(P.road('hoover'), 'Deliver the covenant to the tower', { r: 14 }); await m.use(P.foot('hoover'), 'Deliver the covenant', 'Run it to the door of the tower', { r: 5, when: 'any' }); m.sound('bells');
+        m.car('gt', 'sports', m.kerb, { color: 0x8c1515 }); m.clock(240, 'Noon came and went'); m.dismiss('tripp'); m.banter([['Juno', 'Noon is close. I am not going to tell you the odds. That is me being emotional.']]); await m.enterAny('Get in a car, either car'); await m.goTo(P.road('hoover'), 'Deliver the covenant to the tower', { r: 14 }); await m.use(P.foot('hoover'), 'Deliver the covenant', 'Run it to the door of the tower', { r: 5, when: 'any' }); m.sound('bells');
       }),
       stage('Noon', async m => {
         const t = P.foot('hoover'), fen = m.person('fen', CAST.fen, { x: t.x + 1.6, z: t.z }), dot = m.person('dot', CAST.dot, { x: t.x + 1.6, z: t.z + 1.6 }); if (m.ride) await m.leave('Get out and listen'); m.g.fx.burst('confetti', m.v3(t, 3), { count: 80 });

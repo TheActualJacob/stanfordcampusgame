@@ -36,7 +36,7 @@ export function bot(t: Rig, o: { until?: () => boolean } = {}) {
     const by = h.by; if (by && typeof by === 'object' && p.vehicle !== by) return board(by); if ((by === 'foot' || (h.kind === 'use' && h.when === 'foot')) && p.vehicle) return off();
     switch (h.kind) {
       case 'goto': case 'use': case 'photo': { const q = h.target && posOf(h.target); if (!q) return; if (dist(me, q) > Math.min(1.5, h.r * 0.5)) t.tp({ x: q.x + 0.6, z: q.z }); if (h.kind === 'photo') p.camera.yaw = headingTo(me, q); if (h.kind !== 'goto') { input.tap('interact'); cool = 0.1; } return; }
-      case 'enter': return board(h.vehicle); case 'leave': return p.vehicle ? off() : undefined;
+      case 'enterAny': { const v = g.vehicles.nearest(me, 80, q => !q.wrecked && h.ok(q)); return v ? board(v) : undefined; } case 'enter': return board(h.vehicle); case 'leave': return p.vehicle ? off() : undefined;
       case 'heat': g.wanted.clear(); return; case 'chase': case 'follow': case 'protect': { const v = h.target as Vehicle, d = h.kind === 'chase' ? 7 : 12; if (dist(me, v.pos) > d + 3 || h.kind === 'chase') t.tp(nearby(v, d)); if (h.kind === 'protect') { for (const f of [...h.foes]) if (dist(f.v.pos, v.pos) < 30) h.spoil(f); } return; }
       case 'tail': { const v = h.target as Vehicle; if (Math.abs(dist(me, v.pos) - 45) > 14) t.tp(nearby(v, 45)); return; }
       case 'shake': { t.tp({ x: me.x > 0 ? me.x - 700 : me.x + 700, z: me.z }); cool = 5; return; } case 'race': { t.tp(h.course.gates[Math.min(h.next, h.course.gates.length - 1)]); cool = 0.1; return; }

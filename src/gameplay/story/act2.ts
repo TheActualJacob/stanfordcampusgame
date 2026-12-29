@@ -14,8 +14,8 @@ export const act2 = (P: Places): ScriptDef[] => [
       }),
       stage('The start line', async m => { const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart); m.dismiss('dot'); await m.goTo(P.road('stern'), 'Drive to the start line at Stern', { by: cart, r: 9, stop: true }); }),
       stage('The race', async m => {
-        const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart); await m.enter(cart, 'Get in the cart'); const c = buildCourse(P.map, [P.road('stern'), P.road('wilbur'), P.road('rowTop'), P.road('hq'), P.road('lawSchool')], { loop: true, gap: 170 })!;
-        m.banter([['Kip', 'Kip, head of growth. I am going to grow past you.']]); const r = await m.race(c, { mount: cart, speed: 10.6, limit: 600, text: 'Finish first', rivals: [{ name: 'Kip', spec: 'golfcart', skill: 1, person: CAST.kip }, { name: 'Hastily 2', spec: 'golfcart', skill: 0.94, person: CAST.courier }, { name: 'Hastily 3', spec: 'golfcart', skill: 0.88, person: CAST.courier }] });
+        const cart = m.car('cart', 'golfcart', m.kerb); m.vital(cart); await m.enter(cart, 'Get in the cart'); const c = buildCourse(P.map, [P.road('stern'), P.road('mirrielees'), P.road('hq'), P.road('lawSchool')], { loop: true, gap: 170 })!;
+        m.banter([['Kip', 'Kip, head of growth. I am going to grow past you.']]); const r = await m.race(c, { mount: cart, speed: 8.8, limit: 600, text: 'Finish first', rivals: [{ name: 'Kip', spec: 'golfcart', skill: 0.95, person: CAST.kip }, { name: 'Hastily 2', spec: 'golfcart', skill: 0.9, person: CAST.courier }, { name: 'Hastily 3', spec: 'golfcart', skill: 0.86, person: CAST.courier }] });
         if (r.place > 1) m.fail(`You came ${r.place === 2 ? 'second. There is no flag for second' : 'behind several vests'}`); await m.talk([['Kip', 'Losing is just winning with a longer runway.'], ['Dot', 'We have a contract! It is on a napkin, but it is a cloth napkin!']]);
       }),
     ],
