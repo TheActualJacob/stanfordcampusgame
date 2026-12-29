@@ -1,8 +1,8 @@
 /** The animals in a real map with real physics: they live, stay above ground, and get away. */
 import { beforeAll, describe, expect, it } from 'vitest'; import { headless, type Headless } from './harness';
 import ground from '../src/world/ground/index'; import vegetation from '../src/world/vegetation/index'; import wildlife from '../src/wildlife/index'; import vehicles from '../src/vehicles/index';
-let h: Headless; const at: [number, number] = [-62, -330];
-beforeAll(async () => { h = await headless([ground, vegetation, wildlife, vehicles], { at: [at[0], at[1], 1.57] }); h.g.env.setTod(9); h.g.camera.position.set(at[0], h.g.map.height(...at) + 2, at[1]); h.run(6); await h.flush(); h.run(6); }, 120000);
+let h: Headless, wild: any; const at: [number, number] = [-62, -330];
+beforeAll(async () => { h = await headless([ground, vegetation, wildlife, vehicles], { at: [at[0], at[1], 1.57] }); h.g.env.setTod(9); h.g.camera.position.set(at[0], h.g.map.height(...at) + 2, at[1]); h.run(6); await h.flush(); h.run(6); wild = (globalThis as any).__wild; }, 120000);
 describe('wildlife', () => {
   it('fills the lawns', () => { const w = h.g.wildlife!, all = w.near({ x: at[0], z: at[1] }, 200), by: Record<string, number> = {}; for (const s of all) by[s.kind] = (by[s.kind] ?? 0) + 1; console.log(by, w.stats); expect(all.length).toBeGreaterThan(8); expect(h.errors).toEqual([]); });
   it('keeps everybody on the ground, a trunk, a perch or in the air', () => { h.run(20, () => { for (const s of h.g.wildlife!.near({ x: at[0], z: at[1] }, 150)) { const y = h.g.map.height(s.pos.x, s.pos.z); expect(s.pos.y, `${s.kind} ${s.state}`).toBeGreaterThan(y - .35); expect(s.pos.y).toBeLessThan(y + 90); } }); expect(h.errors).toEqual([]); });
@@ -15,5 +15,5 @@ describe('the hills and the lake', () => {
     for (const k of ['deer', 'turkey', 'cow', 'coyote', 'hawk']) { const q = pop.far.find(q => q.sp.id === k)!; w.g.focus.set(q.x + 20, w.g.map.height(q.x, q.z), q.z); w.g.camera.position.set(q.x + 20, w.g.map.height(q.x, q.z) + 2, q.z); w.run(5); const l = pop.all.filter(c => c.sp.id === k || (k === 'deer' && c.sp.id === 'buck')); expect(l.length, k).toBeGreaterThan(0); for (const c of l) { const up = c.S.y - w.g.map.height(c.S.x, c.S.z); expect(up, k).toBeGreaterThan(-.4); if (k !== 'hawk') expect(up, k).toBeLessThan(.6); } } expect(w.errors).toEqual([]); }, 90000);
 });
 describe('trees', () => {
-  it('are walked round, not through: nobody on the ground stands in a trunk or its roots', () => { const { land, pop } = (globalThis as any).__wild, T = { x: 0, y: 0, z: 0, r: 0, top: 0 }; let seen = 0; h.run(40, () => { for (const c of pop.all) { if (c.state !== 'ground' && c.state !== 'graze') continue; land.treesNear(c.S.x, c.S.z, 3, (i: number) => { if (!land.trunk(i, .07, T)) return; seen++; expect(Math.hypot(c.S.x - T.x, c.S.z - T.z), c.sp.id).toBeGreaterThan(T.r - .02); }); } }); expect(seen).toBeGreaterThan(50); }, 60000);
+  it('are walked round, not through: nobody on the ground stands in a trunk or its roots', () => { const { land, pop } = wild, T = { x: 0, y: 0, z: 0, r: 0, top: 0 }; let seen = 0; h.run(40, () => { for (const c of pop.all) { if (c.state !== 'ground' && c.state !== 'graze') continue; land.treesNear(c.S.x, c.S.z, 3, (i: number) => { if (!land.trunk(i, .07, T)) return; seen++; expect(Math.hypot(c.S.x - T.x, c.S.z - T.z), c.sp.id).toBeGreaterThan(T.r - .02); }); } }); expect(seen).toBeGreaterThan(50); }, 60000);
 });
