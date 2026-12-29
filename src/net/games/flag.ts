@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { NetGame, NetGameField } from '../api';
 import { asCharacter } from '../entities';
 import { outside, toWorld } from './fields';
-import type { Kit, Play } from './kit';
+import { THROW, type Kit, type Play } from './kit';
 import { levelTeams, makeTeams, set, smallerTeam, type Referee, type Rules } from './rules';
 import { TEAM } from './stage';
 
@@ -19,7 +19,7 @@ function drop(r: Referee, g: NetGame, id: string) { for (const f of g.items) if 
 export const flagRules: Rules = {
   title: 'Splash flag', about: 'Two teams, two flags, water balloons. Soaked players walk back to base to dry off.', lobby: 20, teams: true,
   setup(r, g, by) { g.field = r.field('run', by); return !!g.field; },
-  start(r, g) { makeTeams(r, g); g.items = [0, 1].map(team => ({ team, x: 0, z: 0, by: '', home: true, since: 0 })); sendHome(r, g, 0); sendHome(r, g, 1); r.phase(g, 'ready', SPLASH.ready + 2); },
+  start(r, g) { makeTeams(r, g); g.items = [0, 1].map(team => ({ team, x: 0, z: 0, by: '', home: true, since: 0 })); sendHome(r, g, 0); sendHome(r, g, 1); r.phase(g, 'ready', SPLASH.ready + 3); },
   timeout(r, g) { if (g.phase === 'ready') r.phase(g, 'play', SPLASH.time); else if (g.phase === 'play' && g.teams[0] === g.teams[1]) r.phase(g, 'golden', SPLASH.golden); else r.finish(g); },
   tick(r, g) {
     if (!on(g)) return; g.items.forEach((f, i) => {
@@ -64,6 +64,7 @@ export class FlagPlay implements Play {
     const { k } = this, me = k.me; if (!me) return; const g = k.game;
     if (g.phase === 'ready') { this.arm(); void this.toBase(); k.g.ui.big(`You play for ${TEAM[me.team]?.name ?? 'Orange'}`, `Bring the ${TEAM[1 - me.team]?.name.toLowerCase() ?? 'other'} flag to your base`, 'info'); } else if (g.phase === 'play') k.g.audio.play('countdown.go'); else if (g.phase === 'golden') k.g.ui.big('Next flag wins', undefined, 'info');
   }
+  rule() { return `Carry the ${TEAM[1 - this.k.me!.team]?.name.toLowerCase() ?? 'other'} flag to your base. ${THROW}`; }
   private async toBase() { const { k } = this, g = k.game, me = k.me!, f = k.field, i = Object.keys(g.players).filter(id => g.players[id].team === me.team).sort().indexOf(k.selfId), p = toWorld(f, (me.team ? 1 : -1) * (f.l - 5 + (i % 2) * 2), (i - 2) * 2.4 + 1.2); await k.travel(p.x, p.z, Math.atan2(f.z - p.z, f.x - p.x)); }
   // ───────────── balloons: lent for the game, everything as before afterwards ─────────────
   private arm() { const g = this.k.g.gadgets; if (!this.had) this.had = { n: g.owned.balloon, current: g.current }; this.fill(); g.select('balloon'); }

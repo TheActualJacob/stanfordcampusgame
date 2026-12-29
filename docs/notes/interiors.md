@@ -4,7 +4,7 @@ Rooms that exist only while somebody is in them. A prompt at a real door, a shor
 
 ## Rooms
 
-| id | Place | Door | Gameplay prompt it takes over |
+| id | Place | Door | Gameplay has the prompt at the door |
 |---|---|---|---|
 | `dorm` | First home, double room with a loft | dorm at the Wilbur dining hall | `prop:wilbur` |
 | `office` | Farm Run's garage office | the co-op | |
@@ -31,7 +31,7 @@ The observation deck is not a room. It is the belfry of the real tower in the re
 | `light.ts` | Sun, baked light, lamps, reflections while inside |
 | `view.ts` | The view outside: pictures of the real campus from where the window is |
 | `mirror.ts` | Real mirrors |
-| `links.ts` | The seam to gameplay |
+| `service.ts` | What rooms need from gameplay: `gp.service`, how people of the story are dressed, what the player owns |
 | `deeds.ts` | Prompts inside: sit, sleep, change, look, light switch, counters, staff |
 | `deck.ts`, `fleet.ts` | Observation deck, vehicles in the garage |
 
@@ -41,6 +41,9 @@ The observation deck is not a room. It is the belfry of the real tower in the re
 - **The view outside** is one picture per side of the house, taken during the fade. It is taken again when the hour has moved by 0.7 or the weather changed, one side per 0.6 s, and every third frame while somebody looks out of a window. The point it is taken from is `view` in the room file, in world coordinates: move it when the door moves.
 - env's `setInterior` is used. In addition `light.ts` hooks `scene.onBeforeRender`, hides the world while the room is drawn, and borrows the `sun` object's `intensity`, `shadow.tune[0].r` and `shadow.plan`. If env ever offers sunlight indoors by itself, that part can go.
 - Staff and guests are spawned with `remote: true`, so the network ignores them and every player brings his own.
+- **Points of interaction lie on the floor.** The player module measures reach from the feet in all three directions, so `deeds.ts` ignores the height in `at`, and `r` is a distance on the floor plan. It has to cover the furniture in front of the thing: `tests/interiors.reach.test.ts` checks that every button shows on nearly all places next to it (`TABLE=1` prints them).
+- Whoever sits down stands at floor level in the seat: `Place.seat` switches the collision of the chair and the table edge off meanwhile, or people are pushed up and sit on the table.
+- For a still picture of a thing (`shot`) the player is hidden, except at mirrors, where the spot has a `stand`.
 - Doors, collected things and stickers are parts of the mesh that are left out until `state(own)` says so.
 
 ## Changing a room
@@ -56,7 +59,7 @@ Pictures, labels and screens: `tools/assets/interiors/atlas.mjs` and `atlas-more
 
 Knobs: `TUNE` in `light.ts` (sun, sky, noon, bounce, lamps, view, people), `gain`, `lampGain`, `day` and `warm` per room.
 
-Tests: `tests/interiors.test.ts` (enter, walls, camera, exit, budgets), `interiors.deck.test.ts` (closed deck), `interiors.net.test.ts` (friends in one room), `interiors.town.test.ts` (with the real gameplay system: prompts, bed, seat, counters, a home for sale).
+Tests: `tests/interiors.test.ts` (enter, walls, camera, exit, budgets), `interiors.deck.test.ts` (closed deck), `interiors.net.test.ts` (friends in one room), `interiors.reach.test.ts` (every button can be found on foot), `interiors.use.test.ts` (every button pressed once, and the player is free again), `interiors.town.test.ts` (with the real gameplay system: prompts, bed, seat, counters, a home for sale).
 
 ## Measured (29 December, tod 13, everything collected)
 

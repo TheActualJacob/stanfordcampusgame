@@ -17,3 +17,8 @@ describe('props layout', () => {
   it('gives the same result in any order', () => { const Q = new Plan(map); for (const _ of streets(Q)); const J = index(Q); for (const [i, j] of [[10, 9], [9, 10], [12, 3]]) { const a = fill(Q, J, i, j).out.map(p => `${p.k},${p.x.toFixed(3)},${p.z.toFixed(3)},${p.h.toFixed(3)}`), b = fill(P, I, i, j).out.map(p => `${p.k},${p.x.toFixed(3)},${p.z.toFixed(3)},${p.h.toFixed(3)}`); expect(a).toEqual(b); } }, 60000);
   it('has the mix a campus town needs', () => { const atLeast: Record<string, number> = { bike_rack: 1500, bike_city: 400, lamp_cobra: 700, lamp_path: 300, sign_stop: 700, signal_head: 250, signal_ped: 150, name_blade: 900, utility_pole: 500, fence_wood: 5000, bench: 200, cafe_chair: 400, catenary_mast: 60, bin_cart: 3000, manhole: 400 }; for (const [k, n] of Object.entries(atLeast)) expect(count[k] ?? 0, k).toBeGreaterThan(n); void Cls; });
 });
+
+it('leaves no mapped lamp, pole or hydrant standing in the middle of a walk', () => {
+  const FOOT = (1 << Cls.Footway) | (1 << Cls.Cycleway) | (1 << Cls.Pedestrian) | (1 << Cls.Sidewalk) | (1 << Cls.Path), posts = all.filter(p => /^(lamp_(?!wall)|utility_pole|hydrant)/.test(p.k)), bad = posts.filter(p => { const f = map.nearestEdge(p.x, p.z, FOOT, 3); return f && f.dist < f.edge.w * .28; });
+  console.info(`posts ${posts.length}, in a walk ${bad.length}: ${bad.slice(0, 6).map(p => `${p.k} ${p.x.toFixed(0)},${p.z.toFixed(0)}`).join('; ')}`); expect(posts.length).toBeGreaterThan(1000); expect(bad.length / posts.length).toBeLessThan(.004);
+});

@@ -106,13 +106,13 @@ function build(): Plan {
   return {
     mesh: m, box: [[0, 0, 0], [X, H, Z]], portals: sh.portals, lamps, people: [{ at: [1.02, 0, .98], heading: -W, do: 'sit', name: 'Juno', cast: { name: 'Juno', tags: ['student'], seed: 'juno-achterberg' }, from: 19, to: 2, says: ['Rent is due with ninety-four percent probability.', 'I moved your plant. It is expected to be happier.', 'The kettle and I have an understanding.'] }], spawn: [4.75, 0, 1.76], heading: Math.PI, exit: [X - .35, 0, 1.76], gain: 1.5, lampGain: 1, day: 0, warm: [1, .84, .64], view: { x: 600, y: 5.2, z: 345 }, views: { s: { x: 596, y: 5.2, z: 349, h: 2.35 } }, mirrors: [{ c: [X - .0395, 1.46, 3.12], u: [0, 0, .28], v: [0, .38, 0], n: [-1, 0, 0] }],
     spots: [
-      { id: 'bed', deed: 'sleep', label: 'Sleep', at: [2.6, .8, 3.75], r: 1.15, stand: [2.6, 0, 3.3], heading: W },
-      { id: 'desk', deed: 'sit', label: 'Sit at the desk', at: [1.12, .6, 2.1], r: .95, stand: [1.12, 0, 2.1], heading: Math.PI, seat: .47 },
+      { id: 'bed', deed: 'sleep', label: 'Sleep', at: [2.6, .8, 3.75], r: 1.35, stand: [2.6, 0, 3.3], heading: W },
+      { id: 'desk', deed: 'sit', label: 'Sit at the desk', at: [1.12, .6, 2.1], r: 1.05, stand: [1.12, 0, 2.1], heading: Math.PI, seat: .47 },
       { id: 'window', deed: 'window', label: 'Look out of the window', at: [.4, 1.4, 3.1], r: .85, shot: { pos: [.62, 1.62, 2.35], look: [-6, 1.0, 1.5], fov: 55 } },
       { id: 'clothes', deed: 'wear', label: 'Change clothes', at: [4.72, 1, Z - .6], r: 1.05 },
       { id: 'shelf', deed: 'look', label: 'Look at the shelf', at: [SX, 1.2, .35], r: .95, shot: { pos: [SX, 1.42, 1.55], look: [SX, 1.12, 0], fov: 52 } },
-      { id: 'photos', deed: 'photos', label: 'Look at the photos', at: [1.3, 1.6, Z - .5], r: .8, shot: { pos: [1.12, 2.02, 3.55], look: [1.2, 2.18, Z], fov: 58 } },
-      { id: 'light', deed: 'lamp', label: 'Lights', at: [X - .1, 1.15, 1.05], r: .55 },
+      { id: 'photos', deed: 'photos', label: 'Look at the photos', at: [1.3, 1.6, Z - .5], r: 1, shot: { pos: [1.6, 2.0, 3.55], look: [1.58, 2.24, Z], fov: 48 } },
+      { id: 'light', deed: 'lamp', label: 'Lights', at: [X - .1, 1.15, 1.05], r: .8 },
     ],
     state: (o: Own) => ({ ...Object.fromEntries([...SILL.keys()].map(i => ['plant' + i, o.goodwill >= [0, 30, 45, 60, 75][i]])), ...Object.fromEntries(RAIL.map((_, i) => ['look' + i, i < 3 + o.looks.length])), ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['acorn' + i, o.acorns > i * 5])), ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['trophy' + i, o.medals > i])), ...Object.fromEntries(KEEP.map((_, i) => ['keep' + i, o.missions.length > i * 2])), ...Object.fromEntries(ST.map((_, i) => ['sticker' + i, o.fountains + o.medals > i])), ...Object.fromEntries(SHOTS.map((_, i) => ['photo' + i, i < 2 || o.photos > i - 2])) }),
   };

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { FxApi, FxKind, Quality, SystemFactory } from '../core/types';
 import './contract';
 import { Ambient } from './ambient';
-import { SceneDepth } from './depth';
+import { sceneDepth } from './depth';
 import { Glows, type HeldGlow } from './glow';
 import { Marks } from './marks';
 import { cardMaterial, glowMaterial, smokeMaterial, sparkMaterial, waterMaterial } from './materials';
@@ -17,14 +17,14 @@ const RATE: Partial<Record<FxKind, number>> = { fire: 18, smoke: 8, steam: 9, wa
 interface Emitter { kind: FxKind; pos: THREE.Vector3; dir: THREE.Vector3; rate: number; scale: number; color: number | undefined; acc: number; last: THREE.Vector3; aimed: boolean; glow: HeldGlow | null; dead: boolean; /** game time when it ends by itself */ until: number; born: number; /** fire only: somebody is close */ shy: boolean; look: number; stop(): void }
 
 const factory: SystemFactory = g => {
-  const uNow = { value: 0 }, uBlow = { value: new THREE.Vector3() }, u = { uNow, uBlow }, depth = new SceneDepth(), group = new THREE.Group(); group.name = 'fx';
+  const uNow = { value: 0 }, uBlow = { value: new THREE.Vector3() }, u = { uNow, uBlow }, depth = sceneDepth(), group = new THREE.Group(); group.name = 'fx';
   const smoke = new Pool(1400, true), water = new Pool(1100, false), spark = new Pool(900, false), card = new Pool(800, false), pools = [smoke, water, spark, card];
   const quad = (p: Pool, m: THREE.Material, order: number) => { const q = new THREE.InstancedBufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); q.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); q.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('slot', p.order); q.instanceCount = 0; const o = new THREE.Mesh(q, m); o.frustumCulled = false; o.renderOrder = order; o.visible = false; return o; };
   const lit = (m: THREE.MeshStandardMaterial, p: Pool) => { (m as unknown as { uniforms?: object }).uniforms = undefined; return withData(m, p); };
   const withData = <M extends THREE.Material>(m: M, p: Pool): M => { const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev.call(m, s, r); s.uniforms.uData = { value: p.tex }; }; return m; };
   const meshes = [quad(card, lit(cardMaterial(g, u), card), 6), quad(water, lit(waterMaterial(g, u, depth), water), 7), quad(smoke, lit(smokeMaterial(g, u, depth), smoke), 8), quad(spark, withData(sparkMaterial(u, depth), spark), 9)], order = [card, water, smoke, spark]; meshes[2].receiveShadow = meshes[0].receiveShadow = true;
   const glows = new Glows(g, glowMaterial(depth)), debris = new Debris(g), marks = new Marks(g, uNow), sticky = new Sticky(uNow); glows.mesh.renderOrder = 5; group.add(marks.skids, marks.decals, debris.mesh, sticky.mesh, glows.mesh, ...meshes);
-  for (const m of [glows.mesh, ...meshes]) m.onBeforeRender = (r, _s, cam) => depth.capture(r as THREE.WebGLRenderer, cam, g.time.frame);
+  for (const m of [glows.mesh, ...meshes]) m.onBeforeRender = (r, _s, cam) => depth.capture(r as THREE.WebGLRenderer, cam);
   const recipes = new Recipes(g, { smoke, water, spark, card, debris, glow: glows }, uNow), ambient = new Ambient(g, recipes), emitters: Emitter[] = [], eye = new THREE.Vector3(), look = new THREE.Vector3(), at = new THREE.Vector3(), ok = (p: THREE.Vector3) => Number.isFinite(p.x + p.y + p.z); let trauma = 0;
   /** Flames never burn next to anybody: with a person within 4 m they turn to steam (docs/PLAY.md, rule 5). */
   const people = (p: THREE.Vector3) => { for (const c of g.characters.all) if (Math.abs(c.pos.x - p.x) < 4 && Math.abs(c.pos.z - p.z) < 4 && !c.dead) return true; return false; };

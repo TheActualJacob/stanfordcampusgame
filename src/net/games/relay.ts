@@ -4,7 +4,7 @@ import { MASK, type MapData } from '../../core/mapdata';
 import { isQuiet } from '../../core/quiet';
 import type { Vehicle } from '../../core/types';
 import type { NetGame } from '../api';
-import type { Kit, Play } from './kit';
+import { driving, type Kit, type Play } from './kit';
 import { lineUp, makeTeams, set, smallerTeam, type Referee, type Rules } from './rules';
 import { TEAM } from './stage';
 
@@ -87,6 +87,7 @@ export class RelayPlay implements Play {
     const { k } = this, g = k.game, me = k.me; if (!me) return; const leg = nextLeg(g, k.selfId);
     if (g.phase === 'ready') { void this.goTo(leg); k.g.ui.big(leg === 0 ? 'You start' : leg > 0 ? `You ride leg ${leg + 1}` : 'Relay delivery', leg === 0 ? `${cap(RIDES[0].by)} to the next rider` : leg > 0 ? `${cap(RIDES[leg % RIDES.length].by)}. Wait here for the parcel` : 'All legs have a rider. Cheer them on', 'info'); } else if (g.phase === 'play' && leg === 0) { k.g.audio.play('countdown.go'); k.g.ui.big('Go'); }
   }
+  rule() { const { k } = this, leg = nextLeg(k.game, k.selfId); return leg < 0 ? null : `${leg ? 'Wait for the parcel, then take it' : 'Take the parcel'} to the ${leg === legsOf(k.game) - 1 ? 'red ring' : 'next rider'}. ${driving(k.g)}`; }
   /** To the start of a leg, with the vehicle for it. */
   private async goTo(leg: number) {
     const { k } = this, me = k.me; if (leg < 0 || !me || this.going || this.ride?.leg === leg) return; this.going = true;

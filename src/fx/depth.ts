@@ -1,6 +1,7 @@
 /**
  * Copy of the scene depth for soft particles. Taken once per frame from whatever is bound when the first fx mesh draws (after the opaque
  * scene), so it works with any post-processing chain, multisampled or not. If the driver refuses, particles simply lose their soft edge.
+ * Everybody shares one copy, `sceneDepth()`: it has the size of the whole picture, and taking it interrupts the pass.
  */
 import * as THREE from 'three';
 
@@ -8,8 +9,9 @@ export class SceneDepth {
   readonly uniforms = { uDepth: { value: null as THREE.Texture | null }, uDepthOn: { value: 0 }, uProj: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2(1, 1) } };
   private tex: THREE.Texture | null = null; private raw: WebGLTexture | null = null; private fbo: WebGLFramebuffer | null = null; private w = 0; private h = 0; private fmt = 0; private frame = -1; private bad = 0; private blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   constructor() { this.blank.needsUpdate = true; this.uniforms.uDepth.value = this.blank; }
-  /** Call from onBeforeRender. */
-  capture(r: THREE.WebGLRenderer, cam: THREE.Camera, frame: number) {
+  /** Call from onBeforeRender. Does its work once for every picture that is drawn. */
+  capture(r: THREE.WebGLRenderer, cam: THREE.Camera) {
+    const frame = r.info.render.frame;
     const P = cam.projectionMatrix.elements; this.uniforms.uProj.value.set(P[10], P[14]); if (frame === this.frame || this.bad > 3) return; this.frame = frame;
     const gl = r.getContext() as WebGL2RenderingContext, cur = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, rt = r.getRenderTarget(), size = r.getDrawingBufferSize(this.uniforms.uRes.value); let w = size.x, h = size.y; if (rt) { w = rt.width; h = rt.height; size.set(w, h); }
     if (!w || !h) return; const fmt = this.format(gl, cur); if (!fmt) { this.off(); return; }
@@ -32,3 +34,5 @@ export class SceneDepth {
     this.tex = new THREE.ExternalTexture(this.raw); gl.getError(); this.check = 3;
   }
 }
+let one: SceneDepth | null = null;
+export const sceneDepth = () => (one ??= new SceneDepth());

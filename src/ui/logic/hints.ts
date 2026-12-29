@@ -5,7 +5,7 @@ import type { Device } from './keys';
  * appears counts as knowing it. Keys are written as tokens ([F], [Move]), so they show the player's own key, gamepad button or thumb control.
  */
 export interface HintWorld {
-  /** walking about, so not in a car, under a glider or in the balloon */ onFoot: boolean; gliding: boolean; /** a hole of disc golf is waiting for a throw */ tee: boolean; vehicle: { bike: boolean } | null; speed: number; /** metres walked so far */ walked: number; sprinting: boolean; /** a vehicle within reach */ near: { name: string; bike: boolean } | null;
+  /** walking about, so not in a car, under a glider or in the balloon */ onFoot: boolean; gliding: boolean; /** a hole of disc golf is waiting for a throw */ tee: boolean; vehicle: { bike: boolean } | null; speed: number; /** metres walked so far */ walked: number; sprinting: boolean; /** a prompt on screen already says which key gets into the vehicle */ asked: boolean; /** a vehicle within reach */ near: { name: string; bike: boolean } | null;
   /** somebody within waving distance */ person: boolean; /** hands, camera, balloon ... */ gadget: string; gadgets: number; /** the big button was just used */ used: boolean;
   /** metres to the marker of the current job, or null */ target: number | null; delivering: boolean; cargo: boolean; /** clipboards */ trouble: number; /** somebody just had to jump clear */ jumped: boolean; goodwill: boolean;
   /** no job, no trouble */ free: boolean; /** jobs finished so far */ done: number; unread: number; phone: boolean; map: boolean; cool: number; friends: number;
@@ -15,8 +15,9 @@ export interface Hint { id: string; when(w: HintWorld): boolean; /** they know: 
 
 export const HINTS: Hint[] = [
   { id: 'trouble', when: w => w.trouble > 0, done: w => w.trouble === 0, ms: 10000, text: 'Campus safety wants a word. Get out of sight until the clipboards fade, or stop and talk to them.' },
-  { id: 'walk', when: w => w.onFoot && w.walked < 3, done: w => w.walked > 5, wait: 3.5, ms: 14000, text: 'Walk with [Move]. Look around with [Look].', touch: 'Drag on the left to walk, and on the right to look around.' },
-  { id: 'ride', when: w => w.onFoot && !!w.near, done: w => !!w.vehicle, wait: .6, ms: 10000, text: w => `Press [F] to get ${w.near?.bike ? 'on' : 'into'} the ${w.near?.name ?? 'car'}.` },
+  // Most people start walking by themselves, and then this would only be in the way. It is for those who stand still.
+  { id: 'walk', when: w => w.onFoot && w.walked < 3, done: w => w.walked > 5 || !!w.vehicle, wait: 5, ms: 14000, text: 'Walk with [Move]. Look around with [Look].', touch: 'Drag on the left to walk, and on the right to look around.' },
+  { id: 'ride', when: w => w.onFoot && !!w.near && !w.asked, done: w => !!w.vehicle, wait: .6, ms: 10000, text: w => `Press [F] to get ${w.near?.bike ? 'on' : 'into'} the ${w.near?.name ?? 'car'}.` },
   { id: 'pedal', when: w => !!w.vehicle?.bike, wait: .8, ms: 8000, text: '[W] pedals and [S] brakes. [F] gets you off again.', pad: 'The right trigger pedals and the left one brakes. [F] gets you off again.', touch: 'The big arrows pedal and brake. Steer on the left.' },
   { id: 'drive', when: w => !!w.vehicle && !w.vehicle.bike, wait: .8, ms: 9000, text: '[W] goes, [S] stops and reverses. [Space] is the handbrake.', pad: 'The right trigger goes, the left one stops and reverses. [Space] is the handbrake.', touch: 'The big arrows go, stop and reverse. Steer on the left.' },
   { id: 'route', when: w => w.target !== null && w.target > 60, done: w => w.map, wait: 5, text: 'Follow the line on the radar. [M] opens the whole map.' },
@@ -24,8 +25,8 @@ export const HINTS: Hint[] = [
   { id: 'cargo', when: w => w.cargo && !!w.vehicle, wait: 1.5, text: 'Mind the load. What arrives in one piece decides the pay.' },
   { id: 'jumped', when: w => w.jumped && w.goodwill, text: 'People jump clear, but they remember. The little sun shows how much campus likes you.' },
   { id: 'cool', when: w => w.cool < 35, done: w => w.cool > 60, text: 'You are losing your cool. Take it easy for a bit, or have something to eat.' },
-  { id: 'phone', when: w => w.free && w.onFoot && (w.unread > 1 || w.done > 0), done: w => w.phone, wait: 2, ms: 11000, text: w => (w.unread > 1 ? 'Somebody texted you. [P] opens your phone.' : 'Looking for something to do? [P] opens your phone.') },
-  { id: 'hands', when: w => w.free && w.onFoot && w.person && w.gadget === 'fists' && w.walked > 12, done: w => w.used, wait: .8, text: '[Left click] waves. Right next to somebody it becomes a high five.' },
+  { id: 'phone', when: w => w.free && w.onFoot && w.walked > 5 && (w.unread > 1 || w.done > 0), done: w => w.phone, wait: 2, ms: 11000, text: w => (w.unread > 1 ? 'Somebody texted you. [P] opens your phone.' : 'Looking for something to do? [P] opens your phone.') },
+  { id: 'hands', when: w => w.free && w.onFoot && w.person && w.gadget === 'fists' && w.walked > 12, done: w => w.used, wait: 3.5, text: '[Left click] waves. Right next to somebody it becomes a high five.' },
   { id: 'run', when: w => w.onFoot && w.walked > 40 && w.speed > 1, done: w => w.sprinting, wait: 1.5, text: 'In a hurry? Hold [Shift] to run.', touch: 'In a hurry? Push the stick all the way up to run.' },
   { id: 'camera', when: w => w.onFoot && w.gadget === 'camera', done: w => w.gadget === 'camera' && w.used, wait: .4, ms: 10000, text: 'Hold [Right click] to look through the camera. [Left click] takes the photo.', touch: 'The arc button lifts the camera. The big button takes the photo.' },
   { id: 'golf', when: w => w.tee && w.onFoot, wait: 1, ms: 12000, text: 'Hold [Left click] to load the throw and let go. Hold [Right click] first to take aim.', touch: 'Hold the big button to load the throw, and let go. The arc button takes aim first.' },
@@ -51,7 +52,7 @@ export class Hints {
     }
     for (const h of this.list) {
       if (this.seen.has(h.id)) continue; const now = h.when(w); if (!now && h.done?.(w) && this.knew(h)) { this.mark(h); continue; }
-      const t = now ? (this.held.get(h.id) ?? 0) + dt : 0; this.held.set(h.id, t); if (now && t >= (h.wait ?? 0) && room && this.rest <= 0) { this.current = { hint: h, age: 0, world: w }; this.held.clear(); return; }
+      const t = now ? (this.held.get(h.id) ?? 0) + (room ? dt : 0) : 0; /* time spent in a scene does not count */ this.held.set(h.id, t); if (now && t >= (h.wait ?? 0) && room && this.rest <= 0) { this.current = { hint: h, age: 0, world: w }; this.held.clear(); return; }
     }
   }
   /** For some, "done" is also true before anything happened (no trouble, full cool), so it proves nothing. */

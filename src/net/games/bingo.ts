@@ -1,10 +1,10 @@
 /** Photo bingo: everybody gets the same card of nine things to photograph. The first full row, column or diagonal wins. */
 import type { Game } from '../../core/types';
 import type { NetGame, NetGameCell } from '../api';
-import type { Kit, Play } from './kit';
+import { PHOTO, type Kit, type Play } from './kit';
 import type { Referee, Rules } from './rules';
 
-export const BINGO = { time: 600, /** finds of one player at once, and seconds for each further one: a photo shows a few things, but not the whole card */ burst: 4, per: 3, near: 900, /** how good a photo of the subject has to be */ least: 20 };
+export const BINGO = { /** time to read the card */ ready: 8, time: 600, /** finds of one player at once, and seconds for each further one: a photo shows a few things, but not the whole card */ burst: 4, per: 3, near: 900, /** how good a photo of the subject has to be */ least: 20 };
 export const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 type Subject = { id: string; name: string; kind: string };
 export const lineIn = (bits: number) => LINES.find(l => l.every(i => bits & (1 << i)));
@@ -23,11 +23,11 @@ export function makeCard(g: Pick<Game, 'vehicles' | 'landmarks'>, all: Subject[]
 export const bingoRules: Rules = {
   title: 'Photo bingo', about: 'The same card for everybody. First to photograph a full row wins.', lobby: 20,
   setup(r, g, by) { const { g: game } = r.c, cells = makeCard(game, game.gadgets.photo?.list() ?? [], r.at(by) ?? game.player.pos); if (cells) g.cells = cells; return !!cells; },
-  start(r, g) { r.phase(g, 'play', BINGO.time); },
-  timeout(r, g) { r.finish(g, 'Time is up'); },
+  start(r, g) { r.phase(g, 'ready', BINGO.ready); },
+  timeout(r, g) { if (g.phase === 'ready') r.phase(g, 'play', BINGO.time); else r.finish(g, 'Time is up'); },
   act(r, g, from, a) {
     // Only the photographer's own game knows what is in the picture. The pace limits what a dishonest one can claim.
-    const p = g.players[from]; if (a.what !== 'found' || a.n >= g.cells.length || p.step & (1 << a.n)) return; const k = `found/${from}`, level = Math.min(BINGO.burst, (r.memo.get(k) ?? BINGO.burst) + (r.now - (r.memo.get(k + '/at') ?? r.now)) / BINGO.per); if (level < 1) return; r.memo.set(k, level - 1); r.memo.set(k + '/at', r.now);
+    const p = g.players[from]; if (g.phase !== 'play' || a.what !== 'found' || a.n >= g.cells.length || p.step & (1 << a.n)) return; const k = `found/${from}`, level = Math.min(BINGO.burst, (r.memo.get(k) ?? BINGO.burst) + (r.now - (r.memo.get(k + '/at') ?? r.now)) / BINGO.per); if (level < 1) return; r.memo.set(k, level - 1); r.memo.set(k + '/at', r.now);
     p.step |= 1 << a.n; p.score = count(p.step); p.since = r.now; if (!lineIn(p.step)) return r.publish(g); p.finished = r.now; p.score += 3; r.finish(g, `${count(p.step)} photos and a full row`);
   },
 };
@@ -37,7 +37,8 @@ export class BingoPlay implements Play {
   constructor(private k: Kit) {}
   begin() { if (this.k.me) this.arm(); this.off = this.k.g.events.on('photo', e => this.photo(e)); }
   mine(joined: boolean) { if (joined) this.arm(); else { this.disarm(); this.draw(); } }
-  phase() { const { k } = this; if (k.me && k.game.phase === 'play') { k.g.audio.play('countdown.go'); k.g.ui.big('Photo bingo', 'Fill a row of the card with photos. Hold aim to look through the camera', 'info'); } }
+  phase() { const { k } = this; if (!k.me) return; if (k.game.phase === 'play') { k.g.audio.play('countdown.go'); k.g.ui.big('Go'); } else if (k.game.phase === 'ready') k.g.ui.big('Photo bingo', 'Have a look at the card', 'info'); }
+  rule() { return `Fill a row of the card with photos. ${PHOTO}`; }
   /** The camera is lent for the game to those who have none. */
   private arm() { const g = this.k.g.gadgets; if (!this.had) this.had = { owned: g.owned.camera !== undefined, current: g.current }; if (!this.had.owned) g.give('camera'); g.select('camera'); }
   private disarm() { const h = this.had, g = this.k.g.gadgets; if (!h) return; this.had = null; g.select(h.current === 'camera' && !h.owned ? 'fists' : h.current); if (!h.owned) delete g.owned.camera; }

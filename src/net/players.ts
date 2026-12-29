@@ -14,7 +14,7 @@ export class Players {
   private chat = new Map<string, Bucket>(); private sent = ''; private sentAt = -1e9; private ownChat: Bucket;
   constructor(private c: Context, private name: () => string, /** g.net.players; the same Map across sessions, so holding on to it is safe */ readonly map: Map<string, NetPlayer>) { this.ownChat = new Bucket(1.5, 6, c.now()); c.refresh = () => this.refresh(); }
 
-  color(id: string) { return COLORS[(this.c.session.members.get(id)?.slot ?? 0) % COLORS.length]; }
+  color(id: string) { return this.c.teamColor(id) ?? COLORS[(this.c.session.members.get(id)?.slot ?? 0) % COLORS.length]; }
   /** We are in the game. */
   start() { const { selfId, me } = this.c; this.map.set(selfId, { id: selfId, name: this.name(), color: this.color(selfId), char: me, ping: 0, stars: 0, inVehicle: null }); }
   add(id: string) {
