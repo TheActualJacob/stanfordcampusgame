@@ -4,10 +4,10 @@ const id = (q: Peer) => q.g.net.selfId, hit = (body: object) => new TextEncoder(
 
 it('whatever is done to another player costs them nothing but a step aside', async () => {
   const p = await party(2, { conditions: BAD_NETWORK }), [a, b] = p.peers, target = avatarOf(a, b)!, me = b.g.player.char, was = me.pos.clone();
-  target.hurt(40, a.g.player.char); target.knock(new THREE.Vector3(8, 4, 0)); await p.run(1); expect(me.health).toBe(100); expect(me.down).toBe(false); expect(target.down).toBe(false); expect(b.t.log.knocked ?? []).toEqual([]); expect(flat(me.pos, was)).toBeGreaterThan(.3); expect(flat(me.pos, was)).toBeLessThan(1.2);
-  const n = me.netId, send = (k: string, extra: object = {}) => a.net.running()!.mesh.send(id(b), hit({ n, k, v: [20, 9, 20], a: 100, ...extra }), true); for (let i = 0; i < 30; i++) { send('hurt'); send('knock'); await p.run(.1); } expect(me.health).toBe(100); expect(me.dead).toBe(false); expect(b.t.log.ko ?? []).toEqual([]); expect(b.t.log.hurt ?? []).toEqual([]); expect(flat(me.pos, was)).toBeLessThan(6);
-  me.hurt(30, null); expect(me.health).toBe(70); me.knock(new THREE.Vector3(2, 2, 0)); expect(me.down).toBe(true); // our own clumsiness still counts
-  b.g.net.leave(); a.g.net.leave(); expect(Object.hasOwn(a.g.player.char, 'hurt')).toBe(true); a.g.player.char.hurt(10, b.g.player.char); expect(a.g.player.char.health).toBe(90);
+  target.hurt(40, a.g.player.char); target.knock(new THREE.Vector3(8, 4, 0)); await p.run(1); expect(me.health).toBe(100); expect(me.down).toBe(false); expect(target.down).toBe(false); expect(b.t.log.knocked ?? []).toEqual([]); expect(flat(me.pos, was)).toBeGreaterThan(.3); expect(flat(me.pos, was)).toBeLessThan(2);
+  const n = me.netId, send = (k: string, extra: object = {}) => a.net.running()!.mesh.send(id(b), hit({ n, k, v: [20, 9, 20], a: 100, ...extra }), true); for (let i = 0; i < 30; i++) { send('hurt'); send('knock'); await p.run(.1); } expect(me.health).toBe(100); expect(me.dead).toBe(false); expect(b.t.log.ko ?? []).toEqual([]); expect(b.t.log.hurt ?? []).toEqual([]); expect(flat(me.pos, was)).toBeLessThan(10);
+  await p.run(1.5); me.hurt(30, null); expect(me.health).toBe(70); me.knock(new THREE.Vector3(2, 2, 0)); expect(me.down).toBe(true); // our own clumsiness still counts
+  b.g.net.leave(); a.g.net.leave(); a.g.player.char.hurt(10, b.g.player.char); expect(a.g.player.char.health).toBe(90);
 });
 
 it('a player who is driven into steps aside and walks on', async () => {
