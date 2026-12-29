@@ -28,7 +28,7 @@ export class Painter {
     const W = WORLD.n, src = map.heights, st = cs / WORLD.cell, i0 = Math.round((x0 - WORLD.x0) / WORLD.cell), j0 = Math.round((z0 - WORLD.z0) / WORLD.cell), h = (i: number, j: number) => src[Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = i0 + i * st, b = j0 + j * st, k = j * m + i; this.H[k] = h(a, b); this.gx[k] = (h(a + st, b) - h(a - st, b)) / (2 * cs); this.gz[k] = (h(a, b + st) - h(a, b - st)) / (2 * cs); }
     this.road = this.bin(shapes.road); this.raised = this.bin(shapes.raised); this.flat = this.bin(shapes.flat);
-    const near = map.areaGrid.query(x0, z0, x0 + size, z0 + size); this.areas = binAreas(near, x0, z0, cs, n); this.cover = this.coverMap(near);
+    const near = map.areaGrid.query(x0, z0, x0 + size, z0 + size); this.areas = binAreas(map, near, x0, z0, cs, n); this.cover = this.coverMap(near);
   }
 
   /** Tint of open terrain by what grows there: 0 yards, 1 dry grass, 2 woodland floor. */
@@ -100,11 +100,25 @@ export class Painter {
   private emit(p: Poly, layer: number, tint: Tint | null, raised: 0 | 1, e0 = 0, ex = 0, ez = 0) {
     const mesh = this.out.get(layer), n = p.length / 2, ids: number[] = []; let key = tint ? tintKey(tint, raised) : 0;
     for (let q = 0; q < n; q++) {
-      const x = p[q * 2], z = p[q * 2 + 1], lx = x - this.x0, lz = z - this.z0; let y = this.planeY(lx, lz); if (raised) y += e0 + ex * x + ez * z; let t = tint; if (!t) t = COVER_TINT[Math.round(this.lerp(this.cover, lx, lz) * 4)] ?? WHITE;
+      const x = p[q * 2], z = p[q * 2 + 1], lx = x - this.x0, lz = z - this.z0; let y = this.planeY(lx, lz); if (raised) y += e0 + ex * x + ez * z; else y += e0; let t = tint; if (!t) t = COVER_TINT[Math.round(this.lerp(this.cover, lx, lz) * 4)] ?? WHITE;
       ids.push(mesh.vert(lx, y, lz, -this.lerp(this.gx, lx, lz), 1, -this.lerp(this.gz, lx, lz), x, z, t, key));
       if (raised) SOLID[q] = this.out.solid.vert(x, y, z);
     }
     for (let q = 1; q < n - 1; q++) { if (Math.abs((p[q * 2] - p[0]) * (p[q * 2 + 3] - p[1]) - (p[q * 2 + 1] - p[1]) * (p[q * 2 + 2] - p[0])) < 1e-7) continue; mesh.tri(ids[0], ids[q + 1], ids[q]); if (raised) this.out.solid.tri(SOLID[0], SOLID[q + 1], SOLID[q]); }
+  }
+
+  /** Lays a flat convex polygon on the surface, `lift` metres above it, cut along the terrain triangles. */
+  drape(p: Poly, lift: number, layer: number, tint: Tint) {
+    const { cs, n, x0, z0 } = this; let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (let i = 0; i < p.length; i += 2) { ax = Math.min(ax, p[i]); bx = Math.max(bx, p[i]); az = Math.min(az, p[i + 1]); bz = Math.max(bz, p[i + 1]); }
+    const i0 = Math.max(0, Math.floor((ax - x0) / cs)), i1 = Math.min(n - 1, Math.floor((bx - x0) / cs)), j0 = Math.max(0, Math.floor((az - z0) / cs)), j1 = Math.min(n - 1, Math.floor((bz - z0) / cs));
+    for (let i = i0; i <= i1; i++) {
+      const cx = x0 + i * cs; let col: Poly | null = p; if (ax < cx) { split(col, 1, 0, -cx); col = inside; } if (col && bx > cx + cs) { split(col, -1, 0, cx + cs); col = inside; } if (!col) continue;
+      for (let j = j0; j <= j1; j++) {
+        const cz = z0 + j * cs; let c: Poly | null = col; if (az < cz) { split(c, 0, 1, -cz); c = inside; } if (c && bz > cz + cs) { split(c, 0, -1, cz + cs); c = inside; } if (!c) continue;
+        split(c, -Math.SQRT1_2, -Math.SQRT1_2, (cx + cz + cs) * Math.SQRT1_2); const lo = inside, hi = outside;
+        if (lo) { this.setTriangle(i, j, false); this.emit(lo, layer, tint, 0, lift); } if (hi) { this.setTriangle(i, j, true); this.emit(hi, layer, tint, 0, lift); }
+      }
+    }
   }
 
   // ───────────── curb-height field ─────────────
@@ -162,7 +176,9 @@ export class Painter {
     const ax = x0 + dx * ta, az = z0 + dz * ta, bx = x0 + dx * tb, bz = z0 + dz * tb, ea = this.curbAt(ax, az, cx, cz), eb = this.curbAt(bx, bz, cx, cz); if (ea < 0.004 && eb < 0.004) return;
     const ya = this.heightAt(ax, az), yb = this.heightAt(bx, bz), nx = m[0] + (m[2] - m[0]) * ((ta + tb) / 2), nz = m[1] + (m[3] - m[1]) * ((ta + tb) / 2);
     if (face) { this.wall(ax, az, bx, bz, ya - 0.04, ya + ea, yb - 0.04, yb + eb, -nx, -nz, L.concrete); return; }
-    const oax = ax + (m[0] + (m[2] - m[0]) * ta) * APRON, oaz = az + (m[1] + (m[3] - m[1]) * ta) * APRON, obx = bx + (m[0] + (m[2] - m[0]) * tb) * APRON, obz = bz + (m[1] + (m[3] - m[1]) * tb) * APRON, layer = this.layerAt((oax + obx) / 2 , (oaz + obz) / 2);
+    let oax = ax + (m[0] + (m[2] - m[0]) * ta) * APRON, oaz = az + (m[1] + (m[3] - m[1]) * ta) * APRON, obx = bx + (m[0] + (m[2] - m[0]) * tb) * APRON, obz = bz + (m[1] + (m[3] - m[1]) * tb) * APRON;
+    if ((obx - oax) * dx + (obz - oaz) * dz <= 0) { oax = obx = (oax + obx) / 2; oaz = obz = (oaz + obz) / 2; } // tight inside bend: the apron closes to a point
+    const layer = this.layerAt((oax + obx) / 2, (oaz + obz) / 2);
     this.slope(ax, ya + ea, az, bx, yb + eb, bz, obx, this.heightAt(obx, obz) - 0.02, obz, oax, this.heightAt(oax, oaz) - 0.02, oaz, layer.layer, layer.tint);
   }
   /** Terrain height on this painter's own grid. */

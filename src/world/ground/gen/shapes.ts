@@ -14,14 +14,12 @@ const LEFT = 1, RIGHT = 2, CAP0 = 4, CAP1 = 8;
 /** Part of a centreline segment between lateral offsets d0 < d1 (right positive). */
 export function stripShape(c: Chain, i: number, d0: number, d1: number, layer: number, prio: number, tint: Tint, free: number): Shape | null {
   const p = c.pts, m = c.mit, a = i * 2 - 2, b = i * 2;
-  const build = (ax: number, az: number, bx: number, bz: number) => {
-    const out: Out = [], dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1;
-    if (free & LEFT) out.push([0, -ax, -az, -bx, -bz]); if (free & RIGHT) out.push([2, bx, bz, ax, az]); if (free & CAP1) out.push([1, dx / l, dz / l, dx / l, dz / l]); if (free & CAP0) out.push([3, -dx / l, -dz / l, -dx / l, -dz / l]);
-    return makeShape([p[a] + ax * d0, p[a + 1] + az * d0, p[b] + bx * d0, p[b + 1] + bz * d0, p[b] + bx * d1, p[b + 1] + bz * d1, p[a] + ax * d1, p[a + 1] + az * d1], layer, prio, tint, out.length ? out : null);
-  };
-  const s = build(m[a], m[a + 1], m[b], m[b + 1]); if (s) return s;
-  const dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz); if (l < 1e-3) return null; // bend tighter than the width: fall back to a plain rectangle
-  return build(-dz / l, dx / l, -dz / l, dx / l);
+  const ax = m[a], az = m[a + 1], bx = m[b], bz = m[b + 1], dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz); if (l < 1e-3) return null;
+  // in a bend tighter than the strip is wide the two ends cross at this offset; the neighbours cover what lies beyond it
+  const g = ((bx - ax) * dx + (bz - az) * dz) / l; if (Math.abs(g) > 1e-9) { const x = (-l / g) * 0.97; if (x > 0) d1 = Math.min(d1, x); else d0 = Math.max(d0, x); if (d1 - d0 < 1e-3) return null; }
+  const out: Out = [];
+  if (free & LEFT) out.push([0, -ax, -az, -bx, -bz]); if (free & RIGHT) out.push([2, bx, bz, ax, az]); if (free & CAP1) out.push([1, dx / l, dz / l, dx / l, dz / l]); if (free & CAP0) out.push([3, -dx / l, -dz / l, -dx / l, -dz / l]);
+  return makeShape([p[a] + ax * d0, p[a + 1] + az * d0, p[b] + bx * d0, p[b + 1] + bz * d0, p[b] + bx * d1, p[b + 1] + bz * d1, p[a] + ax * d1, p[a + 1] + az * d1], layer, prio, tint, out.length ? out : null);
 }
 
 function fan(px: number, pz: number, rim: Pts, i0: number, i1: number, layer: number, prio: number, tint: Tint, to: Shape[]) {
@@ -60,7 +58,7 @@ function cornerShapes(q: Corner, net: Net, detail: boolean, to: ShapeSet) {
     const inner = cornerShape(a, b, ca ? -GUTTER_W : 0, cb ? -GUTTER_W : 0, q.r + (ca && cb ? GUTTER_W : GUTTER_W / 2), n); if (inner) fan(inner.px, inner.pz, inner.rim, -1, -1, minor.layer, prio, WHITE, to.road);
     fan(q.px, q.pz, q.rim, q.i0, q.i1, ca && cb ? L.concrete : minor.layer, 1.5, WHITE, to.road);
     const curb = rimAt(ca ? CURB_W : 0.01, cb ? CURB_W : 0.01); if (!curb) return;
-    const wa = armWalk(a, 'R'), wb = armWalk(b, 'L'), landing = ca && cb && A.cls <= Cls.Residential && B.cls <= Cls.Residential, w = Math.max(wa, wb, landing ? WALK_W : 0);
+    const wa = armWalk(a, 'R'), wb = armWalk(b, 'L'), straight = Math.cos(a.ang - b.ang) < -0.85, landing = !straight && ca && cb && A.cls <= Cls.Residential && B.cls <= Cls.Residential, w = Math.max(wa, wb, landing ? WALK_W : 0);
     const back = w > 0 ? rimAt(CURB_W + (ca ? w : 0), CURB_W + (cb ? w : 0)) : null;
     ring(base, curb, L.concrete, 0.5, WHITE, !back, to.raised); if (back) ring(curb, back, L.concrete, 1.5, WHITE, true, to.raised);
     return;

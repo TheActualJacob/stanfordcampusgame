@@ -1,6 +1,9 @@
 import type { MapData } from '../../../core/mapdata';
 import type { ColliderData, MeshData } from './mesh';
 import { buildNet, type Net } from './net';
+import { L } from './layers';
+import { roadMarks } from './markings';
+import { pitchMarks } from './pitches';
 import { Painter } from './paint';
 import { chunkShapes } from './shapes';
 
@@ -12,11 +15,17 @@ export interface ChunkBounds { x0: number; z0: number; x1: number; z1: number }
 /** 0 = full detail on the 4 m physics grid with curbs, markings and colliders; 1 = the same surfaces on a coarse grid. */
 export type Lod = 0 | 1;
 export const LOD_CELL = [4, 16] as const;
+/** Paint sits this far above the surface; the material adds a depth offset for distance. */
+const PAINT_LIFT = 0.012;
 export interface ChunkGeometry { x0: number; z0: number; lod: Lod; meshes: MeshData[]; collider: ColliderData | null; triangles: number }
 
 export function generateChunk(src: GroundSource, c: ChunkBounds, lod: Lod = 0): ChunkGeometry {
   const { map, net } = src, detail = lod === 0, size = c.x1 - c.x0, shapes = chunkShapes(net, c.x0, c.z0, c.x1, c.z1, detail), p = new Painter(map, net, shapes, c.x0, c.z0, LOD_CELL[lod], size, detail);
   p.run();
+  if (detail) {
+    const m = roadMarks(net, map, c); for (const q of m.road) p.drape(q.p, PAINT_LIFT, L.paint, q.tint); for (const q of m.lots) p.drape(q.p, PAINT_LIFT, L.paint, q.tint);
+    for (const q of pitchMarks(map, c)) p.drape(q.p, PAINT_LIFT, L.paint, q.tint);
+  }
   const meshes = p.out.finish(); let triangles = 0; for (const m of meshes) triangles += m.index.length / 3;
   return { x0: c.x0, z0: c.z0, lod, meshes, collider: detail ? p.out.solid.finish() : null, triangles };
 }

@@ -25,7 +25,7 @@ export class SurfaceIndex {
     }
     for (const a of near) if (a.kind === 'wood' || a.kind === 'scrub') rasterArea(a.rings, x0, z0, CELL, N, (k, _e, ref) => { if (ref) rough[k] = 1; });
     for (const w of this.water) { const b = w.area.bbox; if (b[2] < x0 || b[0] > x1 || b[3] < z0 || b[1] > z1) continue; water ??= new Array(N * N); const list = water; rasterArea(w.area.rings, x0, z0, CELL, N, (k, edges, ref) => (list[k] ??= []).push({ w, edges, ref })); }
-    return { shapes, areas: binAreas(near, x0, z0, CELL, N), rough, water };
+    return { shapes, areas: binAreas(this.map, near, x0, z0, CELL, N), rough, water };
   }
   private tile(x: number, z: number): Tile | null {
     const tx = Math.floor((x - WORLD.x0) / TILE), tz = Math.floor((z - WORLD.z0) / TILE); if (tx < 0 || tz < 0 || tx >= TILES || tz >= TILES) return null; const k = tz * TILES + tx, t = this.tiles[k]; if (t) return t;
