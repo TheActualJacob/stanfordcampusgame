@@ -1,7 +1,7 @@
 import type { Character, Vehicle } from '../../core/types';
 import { TRAFFIC } from '../config';
 import type { Ctx } from '../context';
-import { clamp } from '../geom';
+import { clamp, settled } from '../geom';
 import type { Mode } from '../road/graph';
 import { CALM, HURRIED, RoadDriver, type Style } from './driver';
 import { Wander } from './wander';
@@ -40,6 +40,7 @@ export class TrafficCar {
     d.think(dt);
     if (this.mood === 'shaken') { d.halt = true; if (now > this.until) this.settle(); }
     if (this.mood === 'flee' && now > this.until) { this.mood = 'drive'; d.style = this.calm; d.path.latAccel = this.calm.latAccel; }
+    if (this.mode === 'car' && this.mood === 'drive' && ctx.sirens.length) this.giveWay();
     if (d.lost) this.rejoin(false);
     // boxed in for good: give up on this street and go back the way we came
     else if (d.idle > 32 && d.holdup !== 'light' && d.holdup !== 'told' && now > this.nextTurn) { this.nextTurn = now + ctx.jitter(16, 24); this.rejoin(true); }
@@ -48,6 +49,14 @@ export class TrafficCar {
     if (this.horn > 0) { this.horn -= dt; v.controls.horn = this.horn > 0; }
   }
 
+  /** Pull over for emergency vehicles closing in from behind or ahead. */
+  private giveWay() {
+    const p = this.v.pos;
+    for (const u of this.ctx.sirens) {
+      const dx = p.x - u.pos.x, dz = p.z - u.pos.z, d = Math.hypot(dx, dz);
+      if (u !== this.v && d < 55 && (dx * u.vel.x + dz * u.vel.z) / (d || 1) > 5) { this.driver.pullOver = 1.6; return; }
+    }
+  }
   honk(seconds: number) { if (this.mode === 'car' && this.ctx.now > this.nextHonk) { this.horn = seconds; this.nextHonk = this.ctx.now + 2.5; } }
 
   /** Pick up the road again after being shoved off it. */
@@ -89,7 +98,7 @@ export class TrafficCar {
     this.mood = 'out';
     this.culprit = at;
     this.until = this.ctx.now + seconds;
-    void this.ctx.g.characters.alight(c).then(() => { this.busy = false; });
+    settled(this.ctx.g.characters.alight(c), () => { this.busy = false; });
   }
   private onFoot() {
     const { ctx, v } = this, c = this.person;
@@ -111,7 +120,7 @@ export class TrafficCar {
     if (d > 1.4 && ctx.now < this.until) { c.move((dx / d) * 1.7, (dz / d) * 1.7); return; }
     c.move(0, 0);
     this.busy = true;
-    void ctx.g.characters.board(c, v, 0, { instant: ctx.now >= this.until }).then(ok => { this.busy = false; if (ok) { this.mood = 'drive'; this.driver.blocked = 0; } else this.mood = 'gone'; });
+    settled(ctx.g.characters.board(c, v, 0, { instant: ctx.now >= this.until }), ok => { this.busy = false; if (ok) { this.mood = 'drive'; this.driver.blocked = 0; } else this.mood = 'gone'; });
   }
 
   dispose() { this.driver.dispose(); }

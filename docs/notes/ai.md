@@ -1,3 +1,43 @@
 # ai notes
 
-Work in progress. Traffic (lane-level cars and cyclists, junction right of way, signals) works; pedestrians and campus safety follow.
+`src/ai/` installs `g.ai` and `g.wanted`. Everything below runs headless in `tests/ai.*.test.ts` against the baseline vehicles, characters and player. Nothing here has been seen on a screen.
+
+## What exists
+
+| Part | Files | What it does |
+| --- | --- | --- |
+| Road network | `road/` | Lane-level graph over the baked map: lane offsets, legal turns, streets that lead nowhere or run through buildings removed, junction clusters with signal plans, A* router (about 0.2 ms a route) |
+| Driver | `traffic/driver.ts`, `traffic/pilot.ts` | One `RoadDriver` for traffic, cyclists, police and missions: car following (IDM), corner speeds, lights, stop signs, right of way, crossings, going round obstacles, backing out, pulling over for sirens |
+| Traffic | `traffic/traffic.ts`, `traffic/car.ts` | Population by road class and hour, spawning out of view, driver moods: honk, stop after a crash, get out and complain, come back, flee |
+| Parked vehicles | `traffic/parking.ts` | Deterministic slots along wide residential streets, parking aisles, mapped stalls and bike racks |
+| People | `peds/` | Paths, crossings and lights, benches, cafes and plazas, chatting, phones, dive, flee, watch, film, complain, phone campus safety |
+| Wanted | `police/wanted.ts`, `police/crimes.ts` | Heat, stars, witnesses, pursuit, search, cleared, bust |
+| Pursuit | `police/dispatch.ts`, `police/unit.ts` | Units per star, routing plus direct pursuit, boxing in, roadblocks, officers on foot, standing down |
+| Scripted journeys | `tasks.ts` | `g.ai.driveTo` and `g.ai.walkTo` |
+
+Details other systems may rely on:
+
+- `ai.signal(node, edge)` depends only on the node, the edge and `g.net.now()`, so clients agree. It returns `'green'` for nodes without a signal.
+- The AI steers only through `vehicle.controls` and `character.move/face/play/knock` plus `characters.board/alight`. The steering learns how much curvature full lock gives per vehicle type and speed, so new vehicle physics should not need retuning.
+- Vehicles we create have `data.ai` = `traffic`, `parked` or `police`; people have `data.ai` = `ped`, `driver` or `cop`. A vehicle with role `mission` is never recycled and never counts as stolen.
+- `driveTo` works on any vehicle, with or without an occupant. It parks and calls `onArrive` once. With a function as target it keeps following and calls `onArrive` each time it catches up.
+- `clearArea` removes traffic, parked vehicles and pedestrians, and officers only when the player is not wanted. Set `g.ai.enabled = false` first if the area must stay empty.
+
+## Wanted system
+
+- Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; knocking or scaring the caller stops the call. Hitting or ramming an officer always counts.
+- Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once.
+- Stars: 1 bike officers, 2 golf carts, 3 cruisers, 4 more cruisers and a roadblock, 5 the lot.
+- Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
+- Going indoors (`g.interiors.current`) counts as hiding.
+- After `busted` crimes are ignored for 8 seconds. `respawn` and `wasted` clear everything.
+
+## Multiplayer
+
+- Numbers are topped up against everybody's entities near the player, and nothing with `remote === true` is ever steered. When an entity stops being remote it is adopted; when one of ours becomes remote it is let go.
+- Parked vehicles use the net id `park:<slot>`, identical on every client. If a vehicle with that id already exists the slot counts as filled.
+- Heat, stars and officers belong to each client's own player.
+
+## Tuning
+
+All numbers are in `src/ai/config.ts`: `TRAFFIC` (counts, distances, density per road class, patience), `SIGNALS`, `PEDS`, `CRIME_HEAT`, `WANTED` (star thresholds, sight, evade and bust times), `DISPATCH` (units per star), `POLICE` (speeds, distances). Hour and zone curves are in `src/ai/zones.ts`. Driver temper is `CALM` and `HURRIED` in `traffic/driver.ts`. `g.ai.density` and the quality setting scale the counts.

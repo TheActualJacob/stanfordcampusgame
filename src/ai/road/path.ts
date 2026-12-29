@@ -7,7 +7,7 @@ const CAP = 320;
 /** One junction ahead on the path: where to stop, which rule applies and the exact curve the vehicle will sweep. */
 export interface Gate { /** the front bumper must not pass this until cleared */ stop: number; start: number; end: number; j: Junction; approach: number; /** -1 left, 0 straight, 1 right */ turn: number; pts: Float32Array; cleared: boolean; stopped: boolean; wait: number }
 /** Marked pedestrian crossing over the carriageway. */
-export interface Zebra { s: number; node: number }
+export interface Zebra { s: number; node: number; /** seconds spent waiting here */ wait: number }
 /** Where a cyclist leaves a path and rides onto or across a street. */
 export interface Merge { s: number; node: number; clear: boolean; wait: number }
 export interface Leg { d: number; lane: number }
@@ -209,7 +209,7 @@ export class LanePath {
   private crossings(a: number, b: number, s: number) {
     const g = this.graph, node = g.to(a), n = g.map.nodes[node];
     if (this.mode === 'bike' && g.edge(a).cls >= Cls.Cycleway) { if (n.edges.some(q => isDrive(g.map.edges[q].cls))) this.merges.push({ s, node, clear: false, wait: 0 }); return; }
-    if (node === g.from(b) && n.edges.length > 2 && n.edges.some(q => g.map.edges[q].cls === Cls.Crossing || g.map.edges[q].cls === Cls.Cycleway)) this.zebras.push({ s, node });
+    if (node === g.from(b) && n.edges.length > 2 && n.edges.some(q => g.map.edges[q].cls === Cls.Crossing || g.map.edges[q].cls === Cls.Cycleway)) this.zebras.push({ s, node, wait: 0 });
   }
 
   /** Nearest point on the path, searching forward from the previous answer. */

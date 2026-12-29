@@ -1,11 +1,11 @@
 import { TRAFFIC } from '../config';
 import type { Ctx } from '../context';
 import type { Body2 } from '../obstacles';
-import type { Vehicle } from '../../core/types';
+import type { Character, Vehicle } from '../../core/types';
 import { clamp, wrap } from '../geom';
 import { maskOf, type Mode } from '../road/graph';
 import type { Claim, Junction } from '../road/junctions';
-import { LanePath, type Gate, type RouteSource } from '../road/path';
+import { LanePath, type Gate, type RouteSource, type Zebra } from '../road/path';
 import type { Route } from '../road/router';
 import { Pilot } from './pilot';
 
@@ -38,6 +38,8 @@ export class RoadDriver {
   /** Set by the owner: come to a stop here and stay. */
   halt = false;
   lost = false;
+  /** Seconds left of making room at the kerb for somebody in a hurry. */
+  pullOver = 0;
   /** Seconds during which facing the wrong way is fine, because we are turning round. */
   turning = 0;
   /** Sideways shift applied to dodge something, metres to the right. */
@@ -115,7 +117,7 @@ export class RoadDriver {
       const d = z.s - 2.3 - front;
       if (d < -1.5) continue;
       if (d > 45) break;
-      if (this.ctx.zebras.busy(z.node, this.ctx.now, this) && (sp * sp) / (2 * Math.max(0.3, d)) < 5) { stopAt(d, 'zebra'); break; }
+      if ((sp * sp) / (2 * Math.max(0.3, d)) < 5 && this.yieldAt(z)) { if (sp < 0.5) z.wait += dt; stopAt(d, 'zebra'); break; }
     }
     if (st.lawful) this.merge(front, dt, stopAt);
     this.gates(sp, front, dt, stopAt);
@@ -123,7 +125,7 @@ export class RoadDriver {
     this.accel = clamp(a, -9, st.accel);
 
     this.blocked = this.holdup === 'blocked' ? this.blocked + dt : Math.max(0, this.blocked - dt * 2);
-    this.dodge(sp);
+    if (this.pullOver > 0) this.makeRoom(dt); else this.dodge(sp);
     if (this.pilot.stuck > 2.2) {
       this.backs++;
       this.pilot.back(1.3 + (this.backs % 3) * 0.5, this.lateral - this.nudge > 0 ? 0.6 : -0.6);
@@ -131,6 +133,18 @@ export class RoadDriver {
     } else if (sp > 4) this.backs = 0;
   }
 
+  /** Does anybody at this crossing still need us to wait? Not those already past our lane, nor those who just stand there. */
+  private yieldAt(z: Zebra): boolean {
+    const hw = this.v.spec.size[2] / 2;
+    this.path.sample(z.s, this.hint, 0, spot);
+    const px = spot.x, pz = spot.z;
+    return this.ctx.zebras.busy(z.node, this.ctx.now, who => {
+      if (who === this) return false;
+      const b = who instanceof RoadDriver ? who.v : (who as Character), rx = b.pos.x - px, rz = b.pos.z - pz, d = Math.hypot(rx, rz), v = Math.hypot(b.vel.x, b.vel.z);
+      if (d < hw + 1) return true;
+      return v > 0.3 ? (rx * b.vel.x + rz * b.vel.z) / (d * v) < 0.35 : z.wait < 4;
+    });
+  }
   /** Cyclists: look before riding from a path onto a street. */
   private merge(front: number, dt: number, stopAt: (d: number, why: Holdup) => void) {
     for (const m of this.path.merges) {
@@ -164,6 +178,7 @@ export class RoadDriver {
       if (u < best) best = u;
     }
     if (this.turning > 0 && Math.abs(wrap(spot.h - this.v.heading)) > 0.7) best = Math.min(best, 3.2);
+    if (this.pullOver > 0) best = Math.min(best, 2.6);
     if (Math.abs(this.nudgeTo) > 0.6 && st.lawful) best = Math.min(best, 7.5);
     return best;
   }
@@ -246,6 +261,8 @@ export class RoadDriver {
     }
     const o = this.leader;
     if (!o || this.gap > 26) return;
+    // nose to nose with a person who cannot get round us: give them some air
+    if (o.char && this.gap < 0.7 && this.blocked > 4 && sp < 0.3 && this.pilot.reversing <= 0 && this.rearClear()) { this.blocked = 0; this.pilot.back(0.9, 0); return; }
     const slow = o.vehicle && /bicycle|ebike|scooter|skateboard|cart/.test(o.vehicle.spec.cls) && o.speed < this.style.cap && o.speed < p.v[this.hint] * 0.62 && this.leadSpeed > 0.5;
     if (!slow && this.blocked < (this.style.lawful ? TRAFFIC.blockedSwerve : 0.25)) return;
     const d = p.edgeAt(this.s);
@@ -263,6 +280,14 @@ export class RoadDriver {
       if (this.gap < Math.abs(off) * 1.1 + 0.6 && sp < 0.5 && this.rearClear()) this.pilot.back(1.4, 0);
       return;
     }
+  }
+  /** Drift to the kerb, unless something stands there or we are in a junction. */
+  private makeRoom(dt: number) {
+    this.pullOver -= dt;
+    const p = this.path, d = p.edgeAt(this.s), hw = this.v.spec.size[2] / 2;
+    if (d < 0 || p.gates.some(g => g.start < this.s + 9 && g.end > this.s - 4)) { this.nudgeTo = 0; return; }
+    const g = this.ctx.graph, off = clamp(g.edge(d).w / 2 - g.offset(d, Math.min(p.legs[0]?.lane ?? 0, g.lanes(d) - 1), this.mode) - hw - 0.15, 0, 1.6);
+    this.nudgeTo = this.pullOver > 0 && this.free(off, hw, 12, true) ? off : 0;
   }
   private rearClear(): boolean {
     const v = this.v, c = Math.cos(v.heading), s = Math.sin(v.heading), hl = v.spec.size[0] / 2;
@@ -293,7 +318,8 @@ export class RoadDriver {
     for (const g of this.path.gates) {
       if (g.end < this.s) continue;
       const d = g.stop - front;
-      if (g.cleared) { if (!st.lawful || d < 0.3 || !this.turnedRed(g, sp, d)) continue; this.revoke(g); }
+      // still standing at the line (held up at the crossing, say) counts as not having gone yet
+      if (g.cleared) { if (!st.lawful || d < (sp < 1 ? -1 : 0.3) || !this.turnedRed(g, sp, Math.max(0.2, d))) continue; this.revoke(g); }
       if (!st.lawful) { g.cleared = true; continue; }
       if (d < -5) { this.claim(g); continue; } // already over the line: get out of the way
       const braking = (sp * sp) / (2 * st.brake);

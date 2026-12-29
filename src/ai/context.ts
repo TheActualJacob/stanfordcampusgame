@@ -19,10 +19,14 @@ export class Ctx {
   readonly zebras: Zebras;
   /** Ambient randomness: not shared between clients, so it only needs to be cheap. */
   readonly rnd: Rng;
+  /** Vehicles with their siren on, refreshed every frame. */
+  readonly sirens: Vehicle[] = [];
   /** Seconds of simulated time. */
   now = 0;
   private dir = new THREE.Vector3();
   private cone = -1;
+  /** Where the player last was outdoors: interiors are built far away from the street they belong to. */
+  private outside = new THREE.Vector3();
 
   constructor(readonly g: Game) {
     this.graph = new RoadGraph(g.map);
@@ -35,7 +39,7 @@ export class Ctx {
   }
 
   /** The local player's position (their vehicle when driving), or the streaming focus before they exist. */
-  get focus(): THREE.Vector3 { return this.g.player.char ? this.g.player.pos : this.g.focus; }
+  get focus(): THREE.Vector3 { return this.g.interiors.current ? this.outside : this.g.player.char ? this.g.player.pos : this.g.focus; }
 
   /** Distance to the closest human player, local or remote. */
   playerDistance(x: number, z: number): number {
@@ -47,6 +51,7 @@ export class Ctx {
 
   /** Refresh the cached view cone. Once per frame. */
   updateView() {
+    if (!this.g.interiors.current) this.outside.copy(this.focus);
     const c = this.g.camera;
     c.getWorldDirection(this.dir);
     const half = Math.atan(Math.tan((c.fov * Math.PI) / 360) * c.aspect);

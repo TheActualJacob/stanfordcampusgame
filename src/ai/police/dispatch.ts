@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import type { Character, Vehicle } from '../../core/types';
 import { DISPATCH, POLICE, WANTED } from '../config';
 import type { Ctx } from '../context';
-import { wrap } from '../geom';
+import { settled, wrap } from '../geom';
 import { steer } from '../peds/walker';
 import { MASK } from '../../core/mapdata';
 import { BIKE_MASK, directed, type Mode } from '../road/graph';
@@ -56,6 +56,8 @@ export class Dispatch implements Force {
   update(dt: number) {
     const { ctx, wanted } = this, { g } = ctx;
     if (!g.player.char) return;
+    ctx.sirens.length = 0;
+    for (const v of g.vehicles.all) if (v.siren && !v.wrecked) ctx.sirens.push(v);
     if (wanted.state !== 'none') { this.look(); this.track(); this.arrive(); this.reinforce(); } else this.responding = true;
     if (ctx.now > this.nextSlots) { this.nextSlots = ctx.now + 0.6; this.assign(); this.retire(); }
     for (const u of this.units) if ((u.think -= dt) <= 0) { u.think = Math.max(0, u.think + THINK); u.update(THINK, this.q.live ? this.q : this.beat(u), Math.max(1, wanted.stars)); }
@@ -111,7 +113,7 @@ export class Dispatch implements Force {
       if (wanted.state !== 'pursuit' || !u) return false;
       const d = Math.hypot(q.x - c.pos.x, q.z - c.pos.z), slow = Math.abs(c.vehicle.speed) < 2.5;
       const near = d < POLICE.dismount + (q.vehicle ? 1 : 3) && q.speed < (q.vehicle ? 1.6 : 7);
-      if (slow && ((q.live && near) || (u.wedged && q.live && d < 100) || c.vehicle.wrecked)) { o.state = 'moving'; void g.characters.alight(c).then(() => { o.state = 'foot'; o.nextRoute = 0; }); }
+      if (slow && ((q.live && near) || (u.wedged && q.live && d < 100) || c.vehicle.wrecked)) { o.state = 'moving'; settled(g.characters.alight(c), () => { o.state = c.vehicle ? 'riding' : 'foot'; o.nextRoute = 0; }); }
       return false;
     }
     if (wanted.state === 'none') { this.goHome(o, dt); return false; }
@@ -135,7 +137,7 @@ export class Dispatch implements Force {
     if (seat < 0) return false;
     const p = u.v.doorPoint(seat), d = Math.hypot(p.x - c.pos.x, p.z - c.pos.z);
     if (d > 55) return false;
-    if (d < 2.4) { o.state = 'moving'; c.move(0, 0); void ctx.g.characters.board(c, u.v, seat).then(ok => { o.state = ok ? 'riding' : 'foot'; }); return true; }
+    if (d < 2.4) { o.state = 'moving'; c.move(0, 0); settled(ctx.g.characters.board(c, u.v, seat), ok => { o.state = ok ? 'riding' : 'foot'; }); return true; }
     const v = steer(ctx, c, (p.x - c.pos.x) / d, (p.z - c.pos.z) / d, speed);
     c.face(null); c.move(v.x, v.z);
     return true;
@@ -192,7 +194,7 @@ export class Dispatch implements Force {
     for (let i = 0; i < Math.min(crew, v.occupants.length); i++) {
       const o = this.recruit(x, y, z, h, u);
       o.state = 'moving';
-      void g.characters.board(o.c, v, i, { instant: true }).then(ok => { o.state = ok ? 'riding' : 'foot'; });
+      settled(g.characters.board(o.c, v, i, { instant: true }), ok => { o.state = ok ? 'riding' : 'foot'; });
     }
     return u;
   }
