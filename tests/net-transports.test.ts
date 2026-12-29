@@ -36,7 +36,7 @@ it('the relay client reconnects by itself after an outage', async () => {
 }, 12_000);
 it('tabs find each other over BroadcastChannel', async () => {
   const [a, b, c] = Array.from({ length: 3 }, () => tap(new TabsTransport())); await a.t.open('BCDFG'); await b.t.open('BCDFG'); await until('two', () => a.peers.length === 1 && b.peers.length === 1);
-  await c.t.open('BCDFG'); await until('three', () => [a, b, c].every(x => x.peers.length === 2)); a.t.send(a.peers[1], new Uint8Array([9, 8]), false); await until('data', () => c.data.length === 1); expect(c.data[0].bytes).toEqual([9, 8]); expect(b.data).toEqual([]);
+  await c.t.open('BCDFG'); await until('three', () => [a, b, c].every(x => x.peers.length === 2)); a.t.send(a.peers[1], new Uint8Array([9, 8])); await until('data', () => c.data.length === 1); expect(c.data[0].bytes).toEqual([9, 8]); expect(b.data).toEqual([]);
   a.t.close(); await until('gone', () => b.peers.length === 1 && c.peers.length === 1);
 });
 it('picks the transport from the address, WebRTC by default', () => {

@@ -3,6 +3,7 @@ import type { Game } from '../../core/types';
 import type { UiCore } from '../core';
 import { Cls, Txt, el, iconEl } from '../dom';
 import { steer, stick } from '../logic/stick';
+import { gadgetIcon } from '../logic/words';
 import type { Screen } from '../core';
 
 interface Def { id: string; icon: string; label: string; act?: Action; pedal?: 'throttle' | 'brake'; when: 'foot' | 'vehicle' | 'both'; cls: string; /** press toggles hold */ latch?: boolean; show?(g: Game): boolean }
@@ -44,7 +45,7 @@ export class Touch {
   private up = (e: PointerEvent) => { if (e.pointerId === this.stickId) this.dropStick(); else if (e.pointerId === this.lookId) { this.lookId = -1; this.g.input.press('lookBack', 'touch', false); } };
   private dropStick() { this.stickId = -1; this.base.classList.remove('on', 'run'); const v = this.g.input.virtual; v.moveX = v.moveY = 0; if (this.sprint) { this.sprint = false; this.g.input.press('sprint', 'touch', false); } }
   /** The big button wears the gadget in hand and what is left of it. */
-  private gadget() { const G = this.g.gadgets, d = G.defs.find(q => q.id === G.current), icon = d ? d.icon || d.id : 'wave', n = d && d.maxAmmo > 0 ? G.owned[d.id] : undefined; this.ammo.set(Number.isFinite(n) ? String(n) : ''); if (icon !== this.gadgetIcon && this.useBtn) { this.gadgetIcon = icon; this.useBtn.querySelector('svg')?.replaceWith(iconEl(icon)); } }
+  private gadget() { const G = this.g.gadgets, d = G.defs.find(q => q.id === G.current), icon = d ? gadgetIcon(d) : 'wave', n = d && d.maxAmmo > 0 ? G.owned[d.id] : undefined; this.ammo.set(Number.isFinite(n) ? String(n) : ''); if (icon !== this.gadgetIcon && this.useBtn) { this.gadgetIcon = icon; this.useBtn.querySelector('svg')?.replaceWith(iconEl(icon)); } }
   /** Let go of everything: a menu opened, or the device changed. */
   release() { this.dropStick(); this.lookId = -1; this.g.input.press('lookBack', 'touch', false); for (const h of [...this.held.values()]) h(); this.held.clear(); for (const a of this.latched) this.g.input.press(a, 'touch', false); this.latched.clear(); this.el.querySelectorAll('.lit').forEach(b => b.classList.remove('lit')); const v = this.g.input.virtual; v.throttle = v.brake = 0; }
 
