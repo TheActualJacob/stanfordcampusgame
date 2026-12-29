@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three'; import { KEEP, LITTER } from './species';
 /** Level bands in normalised metres (distance / tree size). Both the shader and the CPU selection read these. */
-export const BAND = { /** nearest trees carry a second, turned set of twigs */ twin0: 13, twin1: 27, thin0: 22, thin1: 44, clump0: 74, clump1: 94, card0: 134, card1: 154, gone: 168 } as const;
+export const BAND = { /** nearest trees carry a second, turned set of twigs */ twin0: 13, twin1: 27, thin0: 22, thin1: 37, clump0: 64, clump1: 82, card0: 124, card1: 142, gone: 156 } as const;
 /** Low plants shrink away between these normalised distances (metres / plant size). */
 export const LOW = { fade: 170, gone: 205 } as const;
 export const MODEL_N = 64;
@@ -105,15 +105,15 @@ const COVER = 'uniform sampler2D tVegCover; uniform vec4 uVegCover; varying vec2
 const SWEEP = /* glsl */`if ( abs( vegLayer - ${LITTER}. ) < .5 && uVegCover.w > .5 ) { vec4 c = textureLod( tVegCover, ( vVegXZ - uVegCover.xy ) * uVegCover.z, 0. ); vegT.a *= smoothstep( .15, .6, c.r + c.g + ( textureLod( tVegBark, vec3( vVegXZ * .6, 4. ), 2. ).g - .42 ) * 2.4 ); }`;
 /** One cascade, few taps, no search for the width of the penumbra. The random turn per pixel and frame is averaged by the temporal filter. */
 const SUN = (shift = '') => /* glsl */`
-varying vec3 vVegCloud;
+varying vec3 vVegCloud; float vegBeyond = 1.; // sun reaching this point where the shadow maps end
 #if defined( USE_SHADOWMAP ) && NUM_SUN_LIGHT_SHADOWS > 0
 float vegSunShadow( sampler2DShadow map, SunLightShadow light, int k ) {
-	vec3 P = vSunShadowWorldPosition.xyz${shift}, q; float z = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + uEnv[ 12 ].x ), edge = .985 - .085 * fract( z * 7.31 + .5 ); int c = 3;
-	for ( int i = 0; i < 3; i ++ ) { q = ( sunShadowMatrix[ i ] * vec4( P, 1. ) ).xyz; vec2 l = abs( ( q.xy * 2. - vec2( float( i & 1 ), float( i >> 1 ) ) ) * 2. - 1. ); if ( max( l.x, l.y ) < edge ) { c = i; break; } }
-	if ( c > 2 || q.z >= 1. ) return vVegCloud.x; vec4 f = sunShadowCascade[ c ]; vec2 o = vec2( float( c & 1 ), float( c >> 1 ) ) * .5; vec4 tile = vec4( o + f.z * 1.5, o + .5 - f.z * 1.5 ); q.z -= .05 / f.y;
+	vec3 P = vSunShadowWorldPosition.xyz${shift}, q; float z = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + uEnv[ 12 ].x ), edge = .985 - .085 * fract( z * 7.31 + .5 ), out3 = 1.; int c = 3;
+	for ( int i = 0; i < 3; i ++ ) { q = ( sunShadowMatrix[ i ] * vec4( P, 1. ) ).xyz; vec2 l = abs( ( q.xy * 2. - vec2( float( i & 1 ), float( i >> 1 ) ) ) * 2. - 1. ); float e = max( l.x, l.y ); if ( e < ( i == 2 ? .985 : edge ) ) { c = i; if ( i == 2 ) out3 = smoothstep( .8, .985, e ); else out3 = 0.; break; } }
+	if ( c > 2 || q.z >= 1. ) return vegBeyond * vVegCloud.x; vec4 f = sunShadowCascade[ c ]; vec2 o = vec2( float( c & 1 ), float( c >> 1 ) ) * .5; vec4 tile = vec4( o + f.z * 1.5, o + .5 - f.z * 1.5 ); q.z -= .05 / f.y;
 	float r = max( f.x * f.z * 2.7, .08 ) * .5 / f.x, s = 0.; int n = c == 0 ? ( VEG_TIER > 1 ? 4 : VEG_TIER > 0 ? 2 : 1 ) : ( VEG_TIER > 1 ? 2 : 1 );
 	for ( int i = 0; i < n; i ++ ) { float t = float( i ) * 2.399963 + 6.2831853 * z; s += textureLod( map, vec3( clamp( q.xy + vec2( cos( t ), sin( t ) ) * r * sqrt( ( float( i ) + .5 ) / float( n ) ), tile.xy, tile.zw ), q.z ), 0. ); }
-	return mix( 1., s / float( n ), light.shadowIntensity ) * vVegCloud.x;
+	return mix( 1., mix( s / float( n ), vegBeyond, out3 ), light.shadowIntensity ) * vVegCloud.x;
 }
 #define getSunShadow vegSunShadow
 #endif
@@ -157,7 +157,7 @@ void RE_IndirectSpecular_Veg( const in vec3 mirror, const in vec3 e, const in ve
 const AO = /* glsl */`
 	{ float a = vegAo, k = uVegLook.z; reflectedLight.indirectDiffuse *= mix( 1., a, k ); reflectedLight.indirectSpecular *= mix( 1., a * a, k ) * mix( 1., uVegLook.y, vegLeaf ); reflectedLight.directSpecular *= mix( 1., uVegLook.y, vegLeaf ); 
 	// A leaf passes about as much light as it reflects, greener. Deeper in there is less of it, but it never runs out: leaves light each other.
-	reflectedLight.indirectDiffuse += VEG_SKIN * vegSkin * iblIrradiance * RECIPROCAL_PI * ( .34 + .8 * a ); }
+	reflectedLight.indirectDiffuse += VEG_SKIN * vegSkin * iblIrradiance * RECIPROCAL_PI * ( .48 + .8 * a ); }
 `;
 const through = 'vegAlb = diffuseColor.rgb; vegSkin = diffuseColor.rgb * vec3( 1.1, 1.34, .45 ) * uVegLook.x; vegThrough = vegSkin * mix( .3, 1., vegAo );';
 const swap = (s: string, a: string, b: string) => { if (!s.includes(a)) console.error('[vegetation] shader hook missing:', a); return s.replace(a, () => b); };
@@ -207,7 +207,7 @@ const OCT = /* glsl */`
 #ifndef VEG_TIER
 	#define VEG_TIER 2
 #endif
-#define VEG_VIEWS ( VEG_TIER > 1 ? .035 : VEG_TIER > 0 ? .08 : .16 )
+#define VEG_VIEWS ( VEG_TIER > 2 ? .035 : VEG_TIER > 1 ? .055 : VEG_TIER > 0 ? .08 : .16 )
 vec3 vegFrameDir( vec2 g ) { vec2 c = g / ${FRAMES - 1}. * 2. - 1.; c = vec2( c.x + c.y, c.x - c.y ) * .5; return normalize( vec3( c.x, 1. - abs( c.x ) - abs( c.y ), c.y ) ); }
 void vegFrameBasis( vec3 d, out vec3 r, out vec3 u ) { vec3 a = abs( d.y ) > .999 ? vec3( 0., 0., 1. ) : vec3( 0., 1., 0. ); r = normalize( cross( a, d ) ); u = cross( d, r ); }
 `;
@@ -267,7 +267,7 @@ export function patchCard(m: THREE.Material, o: { shadow?: boolean }) {
     // The card is flat: rebuild where on the crown this pixel lies, so a far tree has a lit and a shaded side like a near one.
     f = hazePixel(swap(f, '#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SUN(' + vegShift')));
     f = swap(f, '#include <map_fragment>', /* glsl */`
-	vegBlend(); vegAo = .47 + .53 * pow( saturate( length( vegNl ) ), .6 ); vec3 vegW = normalize( vegNl + vec3( 0., 1e-3, 0. ) ); vegW = vec3( vVegYaw.x * vegW.x + vVegYaw.y * vegW.z, vegW.y, - vVegYaw.y * vegW.x + vVegYaw.x * vegW.z ); vegShift = vVegEye.xyz * vegH * vVegX.z + uVegSun * .7; vegLeaf = 1.;
+	vegBlend(); vegAo = .47 + .53 * pow( saturate( length( vegNl ) ), .6 ); vec3 vegW = normalize( vegNl + vec3( 0., 1e-3, 0. ) ); vegW = vec3( vVegYaw.x * vegW.x + vVegYaw.y * vegW.z, vegW.y, - vVegYaw.y * vegW.x + vVegYaw.x * vegW.z ); vegShift = vVegEye.xyz * vegH * vVegX.z + uVegSun * .7; vegLeaf = 1.; vegBeyond = mix( .12, 1., smoothstep( -.3, .45, dot( vegW, uVegSun ) ) * smoothstep( .55, .9, vegAo ) );
 	diffuseColor.rgb = vegC * vVegTint * mix( 1., .86, uVegWet ); ${through}`);
     f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = .62; vegRough = .62;'); f = swap(f, '#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize( mat3( viewMatrix ) * vegW ), nonPerturbedNormal = vec3( 0., 0., 1. ); { vec3 V = normalize( vViewPosition ); float nv = dot( normal, V ); if ( nv < .08 ) normal = normalize( normal + V * ( .08 - nv ) ); }');
     s.fragmentShader = swap(f, '#include <aomap_fragment>', AO + '\treflectedLight.directSpecular *= .45;\n');

@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { creditLine, loadCredits, type CreditGroup } from '../../core/credits';
 import { BINDS, glyph, MOVE_KEYS } from '../logic/keys';
 import { useEnv } from './host';
 import { Icon, Page, stepTab, Tabs, useNav } from './kit';
@@ -32,6 +33,8 @@ const CREDITS: [string, string, string][] = [
   ['Software', 'Three.js, Rapier, Preact, Trystero, postprocessing, n8ao, meshoptimizer. Typefaces: Source Serif 4 and Source Sans 3 by Adobe (SIL Open Font License).', ''],
 ];
 export function Credits() {
+  const [made, setMade] = useState<CreditGroup[]>([]); useEffect(() => { void loadCredits(import.meta.env.BASE_URL).then(setMade); }, []);
   return <Page title="Credits" kicker="Farm Run"><div class="credits"><p>An unofficial fan project. Not affiliated with or endorsed by Stanford University. Everyone in this game is invented; the buildings are real.</p>
-    <dl>{CREDITS.map(([a, b, url]) => <div key={a}><dt>{a}</dt><dd>{b}{url && <a href={url} target="_blank" rel="noreferrer noopener">{url.replace(/^https:\/\/(www\.)?/, '')}</a>}</dd></div>)}</dl></div></Page>;
+    <dl>{CREDITS.map(([a, b, url]) => <div key={a}><dt>{a}</dt><dd>{b}{url && <a href={url} target="_blank" rel="noreferrer noopener">{url.replace(/^https:\/\/(www\.)?/, '')}</a>}</dd></div>)}
+      {made.map(g => <div key={g.title}><dt>{g.title}</dt><dd>{g.items.map((c, i) => <span key={i}>{i ? '. ' : ''}{c.url ? <a href={c.url} target="_blank" rel="noreferrer noopener">{c.name}</a> : c.name} {creditLine(c)}</span>)}.</dd></div>)}</dl></div></Page>;
 }

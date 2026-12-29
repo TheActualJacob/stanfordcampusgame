@@ -9,7 +9,7 @@ export class Spawn {
   constructor(private g: Game) {}
   private free(x: number, y: number, z: number): boolean { const P = this.g.physics; this.body ??= new P.R.Capsule(.5, .3); return !P.world.intersectionWithShape({ x, y: y + .95, z }, NOROT, this.body, P.R.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G.STATIC | G.VEHICLE | G.PROP)); }
   /** Standing height at a point: the terrain, or a step or deck just above it, never a roof. */
-  floor(x: number, z: number): number { const h = this.g.map.height(x, z), q = this.g.physics.raycast({ x, y: h + 1.6, z }, DOWN, 3, G.GROUND | G.STATIC); return q && q.point.y > h - .1 ? q.point.y : h; }
+  floor(x: number, z: number): number { const h = this.g.map.top(x, z), q = this.g.physics.raycast({ x, y: h + 1.6, z }, DOWN, 3, G.GROUND | G.STATIC); return q && q.point.y > h - .1 ? q.point.y : h; }
   /** Nearest free standing spot around a point. */
   spot(x: number, z: number): THREE.Vector3 { let y = this.floor(x, z); if (this.free(x, y + .06, z)) return new THREE.Vector3(x, y, z); for (let r = 1.2; r < 16; r += 1.3) for (let k = 0; k < 8 + r; k++) { const a = k / (8 + Math.floor(r)) * 6.283 + r, X = x + Math.cos(a) * r, Z = z + Math.sin(a) * r; y = this.floor(X, Z); const w = this.g.ground.waterAt(X, Z); if ((!w || w.depth < .6) && this.g.map.buildingAt(X, Z) == null && this.free(X, y + .06, Z)) return new THREE.Vector3(X, y, Z); } return new THREE.Vector3(x, this.floor(x, z), z); }
   /** Moves the player and keeps him in place until the ground there is ready. */
@@ -20,7 +20,7 @@ export class Spawn {
   /** Remembers safe ground and pulls the player out of holes. */
   update(c: Character, dt: number) {
     const g = this.g; if (this.waiting || g.interiors.current) return; const v = c.vehicle, P = v ? v.pos : c.pos, bad = !Number.isFinite(P.x + P.y + P.z), h = bad ? 0 : g.map.height(P.x, P.z);
-    if (bad || P.y < h - 5.5) { const s = this.safe.pop() ?? { x: -62, y: 0, z: -330, h: 1.57 }; console.warn('[player] rescued from', bad ? 'nowhere' : P.toArray().map(n => n.toFixed(1)).join(',')); if (v && !bad) v.teleport(p.set(s.x, this.floor(s.x, s.z) + .4, s.z), s.h); else void this.teleport(c, s.x, s.z, s.h); return; }
+    if (bad || P.y < h - 5.5) { const s = this.safe.pop() ?? { x: 28, y: 0, z: -238, h: 1.84 }; console.warn('[player] rescued from', bad ? 'nowhere' : P.toArray().map(n => n.toFixed(1)).join(',')); if (v && !bad) v.teleport(p.set(s.x, this.floor(s.x, s.z) + .4, s.z), s.h); else void this.teleport(c, s.x, s.z, s.h); return; }
     if ((this.tick -= dt) > 0 || c.down || c.swimming || !(v ? v.grounded : c.grounded)) return; this.tick = 1; const l = this.safe[this.safe.length - 1]; if (!l || Math.hypot(l.x - P.x, l.z - P.z) > 3) { this.safe.push({ x: P.x, y: P.y, z: P.z, h: v ? v.heading : c.heading }); if (this.safe.length > 8) this.safe.shift(); }
   }
 }

@@ -1,5 +1,5 @@
 // Bakes raw geodata (tools/raw) into compact runtime files (public/world).
-//   node tools/bake/bake.mjs
+//   node tools/bake/bake.mjs            (BAKE_OUT=dir writes there instead, to look before everybody gets it)
 // Output: map.bin (gzipped JSON, schema = src/core/mapdata.ts), height.bin (gzipped delta u16), ground.webp
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,9 +7,10 @@ import zlib from 'node:zlib';
 import { fromFile } from 'geotiff';
 import sharp from 'sharp';
 import { toX, toZ, toLon, toLat, WORLD, BBOX } from './geo.mjs';
+import { dig } from './cuts.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const RAW = path.join(ROOT, 'tools/raw'), OUT = path.join(ROOT, 'public/world');
+const RAW = path.join(ROOT, 'tools/raw'), OUT = process.env.BAKE_OUT || path.join(ROOT, 'public/world');
 fs.mkdirSync(OUT, { recursive: true });
 const { x0, z0, size, cell, n } = WORLD, x1 = x0 + size, z1 = z0 + size;
 const cm = v => Math.round(v * 100);
@@ -106,8 +107,10 @@ function resample(p, step) { const out = [p[0]]; let acc = 0; for (let i = 1; i 
 { const f = path.join(import.meta.dirname, 'carves.json'); if (fs.existsSync(f)) for (const { ring, y, fall = 6 } of JSON.parse(fs.readFileSync(f))) { const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), i0 = Math.max(0, Math.floor((Math.min(...xs) - fall - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + fall - x0) / cell)), j0 = Math.max(0, Math.floor((Math.min(...zs) - fall - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((Math.max(...zs) + fall - z0) / cell));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = x0 + i * cell, z = z0 + j * cell; let d = 1e9, ins = false; for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) { const [ax, az] = ring[b], [bx, bz] = ring[a], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); if ((az > z) !== (bz > z) && x < dx * (z - az) / dz + ax) ins = !ins; }
     const w = ins ? 1 : Math.max(0, 1 - d / fall); if (w > 0) H[j * n + i] += (y - H[j * n + i]) * w * w * (3 - 2 * w); } } }
+// roads that dip under others, see cuts.mjs: lowers H, adds nodes and edges. UP is the level above the cuts, the ground itself everywhere else.
+const { cuts, UP } = dig({ E, N, H, demAt, world: WORLD, log: console.log, rails: ways.filter(w => w.tags?.railway === 'rail' && !w.tags.tunnel).map(w => line(w.geometry)) });
 // bridge deck heights: ends pinned to terrain, interior nodes relaxed along the bridge
-{ const isB = e => e.br && !e.tu; const y = N.map(q => hAt(q.x, q.z)); const free = N.map(q => q.e.length > 0 && q.e.every(i => isB(E[i])));
+{ const isB = e => e.br && !e.tu && !e.over && !e.low; const y = N.map(q => hAt(q.x, q.z)); const free = N.map(q => q.e.length > 0 && q.e.every(i => isB(E[i])));
   const len = E.map(e => { let l = 0; for (let i = 1; i < e.pts.length; i++) l += Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]); return Math.max(.1, l); });
   for (let it = 0; it < 400; it++) N.forEach((q, i) => { if (!free[i]) return; let a = 0, w = 0; for (const k of q.e) { const o = E[k].a === i ? E[k].b : E[k].a; a += y[o] / len[k]; w += 1 / len[k]; } if (w) y[i] = a / w; });
   E.forEach((e, k) => { if (!isB(e)) return; let l = 0; e.y = e.pts.map((p, i) => { if (i) l += Math.hypot(p[0] - e.pts[i - 1][0], p[1] - e.pts[i - 1][1]); return y[e.a] + (y[e.b] - y[e.a]) * l / len[k]; }); }); }
@@ -140,9 +143,11 @@ const zoneAt = (x, z) => zones.find(q => q.k !== 'university' && pip(q.r, x, z))
 
 // ---------- buildings ----------
 const B = [];
+/** Mapped as buildings, but only roofs or walls round the ramps down to an underpass, which now exist themselves. */
+const overRamp = (x, z) => cuts.some(c => c.strips.some(s => s.ramp && s.st.some((b, i) => { if (!i) return false; const a = s.st[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L); return t >= 0 && t <= 1 && Math.abs(dx * (z - a[1]) - dz * (x - a[0])) / L < 1.5; })));
 function building(id, t, rings, part) {
   let r = rings[0]; if (r.length < 4) return; const c = r.reduce((a, p) => [a[0] + p[0] / r.length, a[1] + p[1] / r.length], [0, 0]); if (!inside(...c, 6)) return;
-  const A = Math.abs(area2(r)); if (A < 6) return; const hh = heights[id] || {}; const b = t.building || t['building:part'];
+  const A = Math.abs(area2(r)); if (A < 6) return; if (overRamp(...c)) { console.log('  roof over a ramp left out:', id, t.building || t['building:part'], c.map(v => v.toFixed(0)).join(',')); return; } const hh = heights[id] || {}; const b = t.building || t['building:part'];
   const levels = num(t['building:levels']) ?? hh.f; let h = num(t.height) ?? hh.h ?? (levels ? levels * 3.6 + 1.5 : undefined);
   const onCampus = campus && pip(campus.r, ...c), zone = zoneAt(...c);
   let use = 'house';
@@ -152,7 +157,7 @@ function building(id, t, rings, part) {
   else if (onCampus && A > 260) use = 'campus'; else if (zone === 'retail' && A > 150) use = 'retail'; else if ((zone === 'commercial' || zone === 'industrial') && A > 180) use = A > 700 ? 'office' : 'retail'; else if (zone === 'school' && A > 150) use = 'school'; else if (A > 900) use = 'office'; else if (A > 420) use = 'apartments'; else if (A < 38) use = 'shed';
   if (/university|school|college/.test(b) && use === 'house') use = onCampus ? 'campus' : 'school';
   if (h === undefined) h = { house: 5.8, shed: 3, canopy: 3.6, retail: 6, office: 9, apartments: 9, dorm: 11, campus: 10, garage: 10, church: 11, school: 6, stadium: 12, medical: 13 }[use];
-  let lo = 1e9, hi = -1e9; for (const p of r) { const y = hAt(...p); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+  let lo = 1e9, hi = -1e9; for (const p of r) { const y = hAt(...p, UP); lo = Math.min(lo, y); hi = Math.max(hi, y); }
   B.push({ id, r: rings, h: +Math.max(2.4, h).toFixed(1), mh: num(t.min_height) || (num(t['building:min_level']) || 0) * 3.6, l: levels || Math.max(1, Math.round((h - 1) / (use === 'house' ? 3.1 : 3.9))), u: use, n: t.name, lo, hi, a: A, rs: t['roof:shape'] || hh.r, rm: t['roof:material'], rc: t['roof:colour'], bc: t['building:colour'], bm: t['building:material'], cp: onCampus ? 1 : 0, p: part ? 1 : 0, st: t.start_date });
 }
 for (const w of ways) { const t = w.tags; if (!t) continue; if (t.building && t.building !== 'no') building('w' + w.id, t, [line(w.geometry)], false); else if (t['building:part'] && t['building:part'] !== 'no') building('w' + w.id, t, [line(w.geometry)], true); }
@@ -178,7 +183,8 @@ const map = { v: 1, world: WORLD, classes: CLS,
   nodes: N.map(q => [cm(q.x), cm(q.z), q.c]),
   edges: E.map(e => strip({ ...e, pts: flat(e.pts), y: e.y?.map(cm) })),
   areas: areas.filter(a => a.rings[0].some(p => inside(...p, 0))).map(a => strip({ k: a.kind, r: a.rings.map(flat), n: a.name, sp: a.sport, s: a.surf })),
-  buildings: B.map(b => strip({ ...b, r: b.r.map(flat), lo: +b.lo.toFixed(2), hi: +b.hi.toFixed(2), a: Math.round(b.a) })), trees: T.flat(), props: P.map(strip), pois: POI.map(strip), lines: lines.map(strip) };
+  buildings: B.map(b => strip({ ...b, r: b.r.map(flat), lo: +b.lo.toFixed(2), hi: +b.hi.toFixed(2), a: Math.round(b.a) })), trees: T.flat(), props: P.map(strip), pois: POI.map(strip), lines: lines.map(strip),
+  cuts: cuts.map(c => ({ ...c, up: c.up.map(v => Math.round(v * 1000)), /* mm */ strips: c.strips.map(s => strip({ ...s, st: s.st.map(q => q.map((v, i) => i < 5 ? cm(v) : v)) })) })) };
 const js = JSON.stringify(map); fs.writeFileSync(path.join(OUT, 'map.bin'), zlib.gzipSync(js, { level: 9 }));
 let mn = Infinity, mx = -Infinity; for (const v of H) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
 const q = new Uint16Array(n * n); for (let k = 0; k < q.length; k++) q[k] = Math.round((H[k] - mn) / (mx - mn) * 65535);

@@ -47,7 +47,7 @@ export class Actions {
   // ───────────── what others tell us ─────────────
   onShot(from: string, msg: Uint8Array) {
     const m = readJson(msg, SHOT, 512), by = this.c.avatars.get(from), g = this.c.g; if (!m) return this.c.mesh.punish(from, 3);
-    if (!by?.ref || !this.budget(from).shots.take(1, this.c.now()) || (g.gadgets.defs.length && !g.gadgets.defs.some(d => d.id === m.id))) return;
+    if (!by?.ref || this.c.unseen(from) || !this.budget(from).shots.take(1, this.c.now()) || (g.gadgets.defs.length && !g.gadgets.defs.some(d => d.id === m.id))) return;
     const c = asCharacter(by), p = new THREE.Vector3().fromArray(m.p), d = new THREE.Vector3().fromArray(m.d); if (d.lengthSq() < 1e-6) return;
     const body = c.vehicle ? c.vehicle.pos : c.pos; if (p.distanceTo(body) > 12) p.copy(body).setY(body.y + 1.4); // shots start at the shooter, whatever they claim
     g.gadgets.fireRemote(m.id, p, d.normalize(), c);

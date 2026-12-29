@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Game, Vehicle } from '../core/types';
+import type { Character, Game, Vehicle } from '../core/types';
+import './contract';
 import type { RoadEdge } from '../core/mapdata';
 import { rng, type Rng } from '../core/rng';
 import { RoadGraph, type Mode } from './road/graph';
@@ -95,6 +96,11 @@ export class Ctx {
     const e = hit.edge.i * 2, along = Math.cos(hit.heading - v.heading) >= 0 !== turn, fwd = !!good[e] && (along || !good[e + 1]);
     return { d: fwd ? e : e + 1, s: fwd ? hit.s : hit.edge.len - hit.s };
   }
+  /** Set by the crowd: is somebody jumping out of the way right now? Whoever directs them has to wait. */
+  evading: (c: Character) => boolean = () => false;
+  /** 0 to 100; 50 while nobody keeps count. */
+  get liked(): number { return this.g.economy?.goodwill ?? 50; }
+  goodwill(amount: number, reason: string) { this.g.economy?.addGoodwill?.(amount, reason); }
   /** Scale for entity budgets. */
   get budget(): number { const q = this.g.settings.quality; return q === 'low' ? 0.6 : q === 'medium' ? 0.8 : 1; }
   pick<T>(items: readonly T[], weight: (t: T) => number): T | null {

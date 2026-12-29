@@ -51,7 +51,7 @@ export async function sabotage(t: Rig, reason: string, limit = 700): Promise<boo
     switch (q.kind) {
       case 'timer': if (r.orders) for (const o of r.orders) { o.carried = true; o.left = Math.min(o.left, .1); } else r.left = Math.min(r.left, .2); break; case 'wreck': r.damage(1); break; case 'cargo': r.hit(1); break; case 'ward': r.damage(1); break;
       case 'lost': if (dist(me, posOf(r)) < 800) t.tp({ x: posOf(r).x > 0 ? -900 : 900, z: posOf(r).z > 0 ? -900 : 900 }); break; case 'left': if (g.player.vehicle) void g.characters.alight(g.player.char, { instant: true }); else if (r && dist(me, posOf(r)) < 500) t.tp({ x: posOf(r).x > 0 ? -900 : 900, z: posOf(r).z }); break;
-      case 'spotted': if (Array.isArray(r)) { const c = r[0].c; t.tp({ x: c.pos.x + Math.cos(c.heading) * 3, z: c.pos.z + Math.sin(c.heading) * 3 }); } else t.tp(nearby(r, 7)); break; case 'caught': break;
+      case 'spotted': if (Array.isArray(r)) { const c = r[0].c; t.tp({ x: c.pos.x + Math.cos(c.heading) * 3, z: c.pos.z + Math.sin(c.heading) * 3 }); } else t.tp(nearby(r, 7)); break; case 'caught': break; case 'custom': if (r && 'lost' in r) r.lost = 99; break;
     } return over();
   }); return over();
 }

@@ -19,6 +19,8 @@ export class Games implements Referee {
   private lastTick: number; private flushAt = 0; private doubtful = new Set<string>(); private doubtUntil = 0; private syncAt = 0;
   constructor(readonly c: Context, private shared: () => number, private rules: Record<PartyKind, Rules>) { this.lastTick = shared(); this.classic = new Classic(c, this); }
 
+  /** We asked for a game that is not possible where we are. */ onRefused: (kind: PartyKind) => void = () => {};
+
   api(): NetGamesApi {
     const ask = (a: Partial<Ask> & { op: Ask['op'] }) => this.request(a);
     return { all: this.all, on: cb => { this.listeners.add(cb); return () => this.listeners.delete(cb); },
@@ -29,6 +31,7 @@ export class Games implements Referee {
   private get host() { return this.c.session.isHost; }
   get now() { return this.shared(); }
   /** The party game that is open or running. */ get party(): NetGame | undefined { for (const g of this.all.values()) if (isParty(g.kind) && g.state !== 'done') return g; return undefined; }
+  titleOf(k: PartyKind) { return this.rules[k].title; }
   ruleOf(g: NetGame): Rules | undefined { return isParty(g.kind) ? this.rules[g.kind] : undefined; }
 
   // ───────────── messages ─────────────
@@ -39,7 +42,7 @@ export class Games implements Referee {
       const a = readJson(msg, ASK, 8192); if (a) this.apply(from, a); else this.c.mesh.punish(from, 2); return;
     }
     if (from !== this.c.session.hostId) return; const u = readJson(msg, UPDATE, 24_000); if (!u) return this.c.mesh.punish(from, 2);
-    if (u.del) { const g = this.all.get(u.del); if (g) { this.all.delete(u.del); this.tell(g, 'gone'); } }
+    if (u.no) return this.onRefused(u.no); if (u.del) { const g = this.all.get(u.del); if (g) { this.all.delete(u.del); this.tell(g, 'gone'); } }
     if (u.set) { this.doubtful.delete(u.set.id); if (this.all.has(u.set.id) || this.all.size < MAX_GAMES) this.accept(u.set); }
     if (u.id) {
       const old = this.all.get(u.id), next = old && old.rev + 1 === u.rev && !this.doubtful.has(u.id) ? patched(old, u.rev, u.g, u.p) : undefined; if (next) return this.accept(next); if (old && u.rev <= old.rev && !this.doubtful.has(u.id)) return;
@@ -91,7 +94,7 @@ export class Games implements Referee {
   }
   private open(from: string, a: Ask) {
     const rules = this.rules[a.kind]; if (!rules || this.party) return; for (const o of [...this.all.values()]) if (o.state === 'done') this.remove(o); if (this.all.size >= MAX_GAMES) return;
-    const g = newGame(a.kind, from, rules.title); g.players[from] = newPlayer(); if (rules.setup && !rules.setup(this, g, from)) return; this.memo.clear(); g.startAt = this.shared() + (a.countdown || rules.lobby); this.all.set(g.id, g); this.publish(g);
+    const g = newGame(a.kind, from, rules.title); g.players[from] = newPlayer(); if (rules.setup && !rules.setup(this, g, from)) { if (from === this.c.selfId) this.onRefused(a.kind); else this.c.json(Msg.Game, { no: a.kind }, from); return; } this.memo.clear(); g.startAt = this.shared() + (a.countdown || rules.lobby); this.all.set(g.id, g); this.publish(g);
   }
   private dropPlayer(g: NetGame, id: string) {
     delete g.players[id]; const n = Object.keys(g.players).length, rules = this.ruleOf(g); if (!n) return this.remove(g);

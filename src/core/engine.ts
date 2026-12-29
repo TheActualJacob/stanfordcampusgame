@@ -19,7 +19,7 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   g.render = () => g.renderer.render(g.scene, g.camera);
   const frac = new Map<string, number>(); g.loading = { frac: 0, label: '', report(id, f, label) { frac.set(id, f); let s = 0; for (const v of frac.values()) s += v; this.frac = s / frac.size; if (label) this.label = label; onProgress(this.frac, this.label); } };
   g.loading.report('map', 0, 'Surveying campus'); g.map = await MapData.load(g.assets.base + 'world/', f => g.loading.report('map', f)); g.physics = new Physics(); await g.physics.init(g.map); installStubs(g);
-  const at = params.get('at')?.split(',').map(Number) ?? [-62, -330, 1.57]; g.focus.set(at[0], g.map.height(at[0], at[1]), at[1]);
+  const at = params.get('at')?.split(',').map(Number) ?? [28, -238, 1.84]; g.focus.set(at[0], g.map.height(at[0], at[1]), at[1]);
   const only = params.get('sys')?.split(','), no = params.get('no')?.split(',') ?? [], want = SYSTEMS.filter(s => (!only || only.includes(s.id)) && !no.includes(s.id)); for (const s of want) frac.set(s.id, 0);
   const mods = await Promise.all(want.map(s => s.load().then(m => ({ s, m }), e => { console.error(`[system ${s.id}] failed to load`, e); return null; })));
   const list: System[] = []; for (const x of mods) if (x) try { const sys = x.m.default(g); list.push(sys); g.systems.set(x.s.id, sys); } catch (e) { console.error(`[system ${x.s.id}] factory failed`, e); }
@@ -43,7 +43,7 @@ export async function boot(canvas: HTMLCanvasElement, onProgress: (f: number, la
   addEventListener('resize', () => { g.renderer.setSize(innerWidth, innerHeight, false); g.camera.aspect = innerWidth / innerHeight; g.camera.updateProjectionMatrix(); });
   Object.assign(window as any, { __game: g, __setCam: setCam, __THREE: THREE }); g.setState(params.has('auto') || cam || fly ? 'playing' : 'menu'); if (params.has('nohud')) { g.ui.hud(false); const el = document.getElementById('ui'); if (el) el.style.display = 'none'; } frac.set('shaders', 0); requestAnimationFrame(frame);
   // Keep the loading screen up until everything in the first view, and everything handed to shaders.warm(), can be drawn (at most 30 s).
-  await new Promise<void>(done => { const t0 = performance.now(); let clean = 0, most = 1; const check = () => { if (g.time.frame > 1) gate.start(g.camera, (g.env as any).sceneTarget ?? null); const left = gate.settle() + gate.skipped; most = Math.max(most, left); g.loading.report('shaders', 1 - left / most, 'Mixing paint'); clean = g.time.frame > 2 && left === 0 ? clean + 1 : 0; if (clean >= 3 || performance.now() - t0 > 30000 || document.hidden) done(); else setTimeout(check, 30); }; check(); });
+  await new Promise<void>(done => { const t0 = performance.now(); let clean = 0, most = 1; let handed = false; const check = () => { if (!handed && g.time.frame > 2) { handed = true; gate.warmScene(); } if (g.time.frame > 1) gate.start(g.camera, (g.env as any).sceneTarget ?? null); const left = gate.settle() + gate.skipped; most = Math.max(most, left); g.loading.report('shaders', 1 - left / most, 'Mixing paint'); clean = handed && left === 0 ? clean + 1 : 0; if (clean >= 3 || performance.now() - t0 > 30000 || document.hidden) done(); else setTimeout(check, 30); }; check(); });
   g.loading.report('shaders', 1); gate.loading = false; gate.budget = 6;
   (window as any).__ready = true; return g;
 }

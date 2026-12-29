@@ -13,7 +13,7 @@ const LINE = 0.12, STALL_W = 2.65, STALL_D = 5, STALL_LINE = 0.1;
 /** Is a point on a carriageway at ground level, at least `margin` inside its edge? */
 export function onRoad(net: Net, x: number, z: number, margin = 0, not?: Chain): boolean {
   for (const id of net.segGrid.at(x, z)) {
-    const c = net.chains[net.segChain[id]]; if (c === not || c.lift || c.kind !== 'drive' || !isRoad(c.cls)) continue; const i = net.segIndex[id], p = c.pts, ax = p[i * 2 - 2], az = p[i * 2 - 1], dx = p[i * 2] - ax, dz = p[i * 2 + 1] - az, L2 = dx * dx + dz * dz || 1e-9, t = ((x - ax) * dx + (z - az) * dz) / L2, slack = 0.05 / Math.sqrt(L2); if (t < -slack || t > 1 + slack) continue;
+    const c = net.chains[net.segChain[id]]; if (c === not || c.lift || c.low || c.kind !== 'drive' || !isRoad(c.cls)) continue; const i = net.segIndex[id], p = c.pts, ax = p[i * 2 - 2], az = p[i * 2 - 1], dx = p[i * 2] - ax, dz = p[i * 2 + 1] - az, L2 = dx * dx + dz * dz || 1e-9, t = ((x - ax) * dx + (z - az) * dz) / L2, slack = 0.05 / Math.sqrt(L2); if (t < -slack || t > 1 + slack) continue;
     if (Math.abs(dx * (z - az) - dz * (x - ax)) / Math.sqrt(L2) <= c.half - margin) return true;
   }
   return false;
@@ -21,7 +21,7 @@ export function onRoad(net: Net, x: number, z: number, margin = 0, not?: Chain):
 
 /** Is a point on any carriageway or path at ground level, with every edge pushed out by `grow`? */
 export function onAnyWay(net: Net, x: number, z: number, grow = 0, not?: Chain, kind?: Chain['kind']): boolean {
-  for (const id of net.segGrid.at(x, z)) { const c = net.chains[net.segChain[id]]; if (c !== not && !c.lift && (!kind || c.kind === kind) && project(c.pts, c.cum, x, z).dist < c.half + (c.curb[0] || c.curb[1] ? 0.15 : 0) + Math.max(c.walk[0], c.walk[1]) + grow) return true; }
+  for (const id of net.segGrid.at(x, z)) { const c = net.chains[net.segChain[id]]; if (c !== not && !c.lift && !c.low && (!kind || c.kind === kind) && project(c.pts, c.cum, x, z).dist < c.half + (c.curb[0] || c.curb[1] ? 0.15 : 0) + Math.max(c.walk[0], c.walk[1]) + grow) return true; }
   return false;
 }
 
@@ -54,7 +54,7 @@ export function laneLayout(c: Chain): LaneLayout {
 const coveredOf = new WeakMap<Chain, Chain['mouths']>();
 /** Stretches of a street that pass under another one painted at the same height, in the form of mouths on both sides (side 0). */
 function covered(net: Net, c: Chain): Chain['mouths'] {
-  let o = coveredOf.get(c); if (o) return o; o = []; coveredOf.set(c, o); if (c.grade > 0) return o;
+  let o = coveredOf.get(c); if (o) return o; o = []; coveredOf.set(c, o); if (c.grade > 0 || c.low) return o;
   const seen = new Set<Chain>([c]);
   for (let i = 1; i < c.cum.length; i++) for (const id of net.segGrid.query(Math.min(c.pts[i * 2 - 2], c.pts[i * 2]), Math.min(c.pts[i * 2 - 1], c.pts[i * 2 + 1]), Math.max(c.pts[i * 2 - 2], c.pts[i * 2]), Math.max(c.pts[i * 2 - 1], c.pts[i * 2 + 1]))) {
     const b = net.chains[net.segChain[id]]; if (seen.has(b)) continue; seen.add(b); if (b.grade <= c.grade || b.lift || b.kind !== 'drive' || !isRoad(b.cls) || b.nodeS.some(q => c.nodeS.some(r => r.n === q.n))) continue;
@@ -151,12 +151,12 @@ function parkingBays(net: Net, map: MapData, c: Chain, lots: Area[], stalls: Are
 /** Outline of mapped parking bays. */
 function stallLines(a: Area, pen: Pen) { const r = a.rings[0]; for (let i = 2; i < r.length; i += 2) { const dx = r[i] - r[i - 2], dz = r[i + 1] - r[i - 1], l = Math.hypot(dx, dz); if (l < 0.5) continue; const nx = (-dz / l) * STALL_LINE * 0.5, nz = (dx / l) * STALL_LINE * 0.5; pen.poly([r[i - 2] - nx, r[i - 1] - nz, r[i] - nx, r[i + 1] - nz, r[i] + nx, r[i + 1] + nz, r[i - 2] + nx, r[i - 1] + nz]); } }
 
-export function roadMarks(net: Net, map: MapData, b: Bounds): { road: Mark[]; lots: Mark[] } {
+export function roadMarks(net: Net, map: MapData, b: Bounds, pick?: (c: Chain) => boolean): { road: Mark[]; lots: Mark[] } {
   const pen = new Pen(b), lot = new Pen(b), span = new Map<number, [number, number]>();
   for (const id of net.segGrid.query(b.x0 - 6, b.z0 - 6, b.x1 + 6, b.z1 + 6)) { const c = net.chains[net.segChain[id]], i = net.segIndex[id], s = span.get(c.id); if (s) { s[0] = Math.min(s[0], c.cum[i - 1]); s[1] = Math.max(s[1], c.cum[i]); } else span.set(c.id, [c.cum[i - 1], c.cum[i]]); }
   let lots: Area[] | null = null, stalls: Area[] = [];
   for (const [id, [s0, s1]] of [...span].sort((p, q) => p[0] - q[0])) {
-    const c = net.chains[id]; if (c.lift) continue;
+    const c = net.chains[id]; if (c.lift || (pick && !pick(c))) continue;
     if (c.kind === 'drive' && c.cls <= Cls.Residential) streetLines(net, map, c, pen, s0, s1); else if (c.cls === Cls.Crossing) crosswalk(net, map, c, pen);
     else if (c.cls === Cls.ParkingAisle && c.len > 6) { if (!lots) { const near = [...map.areaGrid.query(b.x0 - 8, b.z0 - 8, b.x1 + 8, b.z1 + 8)]; lots = near.filter(a => a.kind === 'parking'); stalls = near.filter(a => a.kind === 'stall'); } if (lots.length) parkingBays(net, map, c, lots, stalls, lot, s0, s1); }
   }

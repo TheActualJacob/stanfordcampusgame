@@ -11,7 +11,7 @@ export interface RoadNode { i: number; x: number; z: number; /** 0 none, 1 signa
 export interface RoadEdge {
   i: number; cls: Cls; a: number; b: number; /** x,z pairs in metres, from node a to node b */ pts: Float32Array; /** cumulative length per point */ cum: Float32Array; len: number;
   /** full carriageway width */ w: number; /** 1 = a→b only, -1 = b→a only, 0 = both */ oneway: number; /** total lanes */ lanes: number; /** m/s */ speed: number;
-  name?: string; bridge: boolean; tunnel: boolean; layer: number; /** deck height per point, bridges only */ y?: Float32Array; surface?: string; sidewalk?: string; cycle?: string; crossing?: string; link: boolean; roundabout: boolean; private: boolean;
+  name?: string; bridge: boolean; tunnel: boolean; /** crosses an underpass on the ground above it (see `Cut`); always a bridge too */ over?: boolean; /** runs in an underpass: roads on the terrain, paths as bridges of their own */ low?: boolean; layer: number; /** deck height per point, bridges only */ y?: Float32Array; surface?: string; sidewalk?: string; cycle?: string; crossing?: string; link: boolean; roundabout: boolean; private: boolean;
 }
 export type BuildingUse = 'house' | 'shed' | 'canopy' | 'garage' | 'stadium' | 'church' | 'medical' | 'dorm' | 'retail' | 'office' | 'apartments' | 'campus' | 'school';
 export interface Building {
@@ -27,10 +27,29 @@ export interface PropPoint { kind: string; x: number; z: number; /** OSM compass
 export interface Poi { name: string; kind: string; x: number; z: number; building?: string }
 export interface LineFeature { kind: 'hedge' | 'fence' | 'wall' | 'retaining_wall' | 'guard_rail' | 'rail' | 'stream'; pts: Float32Array; h?: number; tunnel?: boolean }
 
+/**
+ * An underpass. The terrain (`heights`, physics) is the low road; `up` holds the ground above it for a rectangle of grid points, equal to the terrain where nothing was dug.
+ * Strips are what runs below: stations of x, z, floor height, half width to the left and right, and 1 if the piece up to the next station is roofed over.
+ */
+export interface Cut { name?: string; i0: number; j0: number; w: number; h: number; up: Float32Array; strips: { kind: 'road' | 'path'; ramp: boolean; st: number[][] }[] }
+
 const m = (a: number[]) => { const f = new Float32Array(a.length); for (let i = 0; i < a.length; i++) f[i] = a[i] / 100; return f; };
 const bboxOf = (r: Float32Array): [number, number, number, number] => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < r.length; i += 2) { a = Math.min(a, r[i]); c = Math.max(c, r[i]); b = Math.min(b, r[i + 1]); d = Math.max(d, r[i + 1]); } return [a, b, c, d]; };
 export function pointInRing(r: ArrayLike<number>, x: number, z: number): boolean { let h = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) h = !h; return h; }
 export function pointInRings(rs: ArrayLike<number>[], x: number, z: number): boolean { if (!pointInRing(rs[0], x, z)) return false; for (let k = 1; k < rs.length; k++) if (pointInRing(rs[k], x, z)) return false; return true; }
+
+/** The floor of an underpass at a point: a road (then the terrain is the floor) or a path slab at height y. `open` leaves out what is roofed over. */
+export function stripAt(c: Cut, x: number, z: number, open = false, grow = 0): { road: boolean; y: number; covered: boolean } | null {
+  let best: { road: boolean; y: number; covered: boolean } | null = null;
+  for (const s of c.strips) for (let i = 1; i < s.st.length; i++) {
+    const a = s.st[i - 1], b = s.st[i], covered = a[5] === 1; if (open && covered) continue; const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L); if (t < -1e-3 || t > 1 + 1e-3) continue;
+    const d = (dx * (z - a[1]) - dz * (x - a[0])) / L; if (d < -(a[3] + (b[3] - a[3]) * t) - grow || d > a[4] + (b[4] - a[4]) * t + grow) continue; const y = a[2] + (b[2] - a[2]) * t; if (s.kind === 'road') return { road: true, y, covered }; if (!best || y > best.y) best = { road: false, y, covered };
+  }
+  return best;
+}
+
+/** Does a point lie on this line of stations? */
+export function onStrip(st: number[][], x: number, z: number): boolean { for (let i = 1; i < st.length; i++) { const a = st[i - 1], b = st[i], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L); if (t < -0.01 || t > 1.01) continue; const d = (dx * (z - a[1]) - dz * (x - a[0])) / L; if (d >= -(a[3] + (b[3] - a[3]) * t) && d <= a[4] + (b[4] - a[4]) * t) return true; } return false; }
 
 /** Uniform grid over bounding boxes. */
 export class Grid<T> {
@@ -44,7 +63,7 @@ export interface EdgeHit { edge: RoadEdge; /** distance along edge from a */ s: 
 async function gunzip(url: string): Promise<ArrayBuffer> { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }
 
 export class MapData {
-  nodes: RoadNode[] = []; edges: RoadEdge[] = []; buildings: Building[] = []; areas: Area[] = []; trees!: TreeList; props: PropPoint[] = []; pois: Poi[] = []; lines: LineFeature[] = [];
+  nodes: RoadNode[] = []; edges: RoadEdge[] = []; buildings: Building[] = []; areas: Area[] = []; trees!: TreeList; props: PropPoint[] = []; pois: Poi[] = []; lines: LineFeature[] = []; /** underpasses, see `top` */ cuts: Cut[] = [];
   heights!: Float32Array; minH = 0; maxH = 0;
   edgeGrid = new Grid<RoadEdge>(64); buildingGrid = new Grid<Building>(64); areaGrid = new Grid<Area>(128); buildingById = new Map<string, Building>();
 
@@ -61,7 +80,7 @@ export class MapData {
   decode(j: any) {
     this.nodes = j.nodes.map((q: number[], i: number) => ({ i, x: q[0] / 100, z: q[1] / 100, control: q[2], edges: [] }));
     this.edges = j.edges.map((e: any, i: number): RoadEdge => { const pts = m(e.pts), k = pts.length / 2, cum = new Float32Array(k); for (let p = 1; p < k; p++) cum[p] = cum[p - 1] + Math.hypot(pts[p * 2] - pts[p * 2 - 2], pts[p * 2 + 1] - pts[p * 2 - 1]);
-      return { i, cls: e.cls, a: e.a, b: e.b, pts, cum, len: cum[k - 1], w: e.w, oneway: e.one || 0, lanes: e.l || 1, speed: e.v || 0, name: e.name, bridge: !!e.br, tunnel: !!e.tu, layer: e.ly || 0, y: e.y && m(e.y), surface: e.surf, sidewalk: e.sw, cycle: e.cy, crossing: e.xing, link: !!e.link, roundabout: !!e.rb, private: !!e.priv }; });
+      return { i, cls: e.cls, a: e.a, b: e.b, pts, cum, len: cum[k - 1], w: e.w, oneway: e.one || 0, lanes: e.l || 1, speed: e.v || 0, name: e.name, bridge: !!e.br, tunnel: !!e.tu, over: !!e.over, low: !!e.low, layer: e.ly || 0, y: e.y && m(e.y), surface: e.surf, sidewalk: e.sw, cycle: e.cy, crossing: e.xing, link: !!e.link, roundabout: !!e.rb, private: !!e.priv }; });
     for (const e of this.edges) { this.nodes[e.a].edges.push(e.i); if (e.b !== e.a) this.nodes[e.b].edges.push(e.i); const b = bboxOf(e.pts), r = e.w / 2; this.edgeGrid.add(e, b[0] - r, b[1] - r, b[2] + r, b[3] + r); }
     this.buildings = j.buildings.map((b: any): Building => { const rings = b.r.map(m), bbox = bboxOf(rings[0]); let cx = 0, cz = 0; const k = rings[0].length / 2 - 1; for (let i = 0; i < k; i++) { cx += rings[0][i * 2] / k; cz += rings[0][i * 2 + 1] / k; }
       return { id: b.id, rings, h: b.h, minH: b.mh || 0, levels: b.l || 1, use: b.u, name: b.n, lo: b.lo, hi: b.hi, area: b.a, roofShape: b.rs, roofMat: b.rm, roofCol: b.rc, col: b.bc, mat: b.bm, campus: !!b.cp, part: !!b.p, hasParts: !!b.hp, year: b.st, bbox, cx, cz }; });
@@ -69,6 +88,7 @@ export class MapData {
     this.areas = j.areas.map((a: any): Area => { const rings = a.r.map(m); return { kind: a.k, rings, name: a.n, sport: a.sp, surface: a.s, bbox: bboxOf(rings[0]) }; }); for (const a of this.areas) this.areaGrid.add(a, ...a.bbox);
     const t = j.trees as number[], c = t.length / 3; this.trees = { count: c, x: new Float32Array(c), z: new Float32Array(c), type: new Uint8Array(c) }; for (let i = 0; i < c; i++) { this.trees.x[i] = t[i * 3] / 100; this.trees.z[i] = t[i * 3 + 1] / 100; this.trees.type[i] = t[i * 3 + 2]; }
     this.props = j.props.map((p: any) => ({ kind: p.k, x: p.x / 100, z: p.z / 100, dir: p.d, name: p.n })); this.pois = j.pois.map((p: any) => ({ name: p.n, kind: p.k, x: p.x / 100, z: p.z / 100, building: p.b }));
+    this.cuts = (j.cuts ?? []).map((c: any): Cut => ({ name: c.name, i0: c.i0, j0: c.j0, w: c.w, h: c.h, up: this.levelOver(c), strips: c.strips.map((s: any) => ({ kind: s.kind, ramp: !!s.ramp, st: s.st.map((q: number[]) => q.map((v, i) => (i < 5 ? v / 100 : v))) })) }));
     this.lines = j.lines.map((l: any) => ({ kind: l.k, pts: m(l.p), h: l.h, tunnel: !!l.tu }));
   }
   /** Terrain height; cell diagonal runs from (i, j+1) to (i+1, j), identical to physics and terrain mesh. */
@@ -76,6 +96,24 @@ export class MapData {
     const n = WORLD.n, H = this.heights, u = Math.max(0, Math.min(n - 1.0001, (x - WORLD.x0) / WORLD.cell)), v = Math.max(0, Math.min(n - 1.0001, (z - WORLD.z0) / WORLD.cell)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i;
     return a + b <= 1 ? H[k] + (H[k + 1] - H[k]) * a + (H[k + n] - H[k]) * b : H[k + n + 1] + (H[k + n] - H[k + n + 1]) * (1 - a) + (H[k + 1] - H[k + n + 1]) * (1 - b);
   }
+  /** Heights above a cut; exactly those of the terrain where nothing was dug, so that comparing the two tells the levels apart. */
+  private levelOver(c: { i0: number; j0: number; w: number; h: number; up: number[] }): Float32Array { const u = new Float32Array(c.up.length); for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) { const q = j * c.w + i, h = this.heights[(c.j0 + j) * WORLD.n + c.i0 + i], y = c.up[q] / 1000; u[q] = y - h < .025 ? h : y; } return u; }
+  /** Height of a grid point on the level above underpasses; the terrain itself everywhere else. */
+  nodeOver(k: number): number { if (this.cuts.length) { const n = WORLD.n, i = k % n, j = (k / n) | 0; for (const c of this.cuts) if (i >= c.i0 && j >= c.j0 && i < c.i0 + c.w && j < c.j0 + c.h) return c.up[(j - c.j0) * c.w + i - c.i0]; } return this.heights[k]; }
+  /** `heights` as they would be without the underpasses. The same array when there are none, otherwise a copy: do not keep it. */
+  overGrid(): Float32Array { if (!this.cuts.length) return this.heights; const o = this.heights.slice(); for (const c of this.cuts) for (let j = 0; j < c.h; j++) o.set(c.up.subarray(j * c.w, (j + 1) * c.w), (c.j0 + j) * WORLD.n + c.i0); return o; }
+  /** The underpass whose dug ground lies under this point, if any. */
+  cutAt(x: number, z: number): Cut | null {
+    if (!this.cuts.length) return null; const n = WORLD.n, u = (x - WORLD.x0) / WORLD.cell, v = (z - WORLD.z0) / WORLD.cell, i = Math.floor(u), j = Math.floor(v);
+    for (const c of this.cuts) { if (i < c.i0 || j < c.j0 || i >= c.i0 + c.w - 1 || j >= c.j0 + c.h - 1) continue; const k = j * n + i, q = (j - c.j0) * c.w + i - c.i0, H = this.heights, U = c.up; if (U[q + 1] !== H[k + 1] || U[q + c.w] !== H[k + n] || (u - i + v - j <= 1 ? U[q] !== H[k] : U[q + c.w + 1] !== H[k + n + 1])) return c; } return null;
+  }
+  /** The ground above underpasses, also over their open ramps. */
+  over(x: number, z: number): number {
+    if (!this.cuts.length || !this.cutAt(x, z)) return this.height(x, z); const n = WORLD.n, u = (x - WORLD.x0) / WORLD.cell, v = (z - WORLD.z0) / WORLD.cell, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i, B = this.nodeOver(k + 1), C = this.nodeOver(k + n);
+    if (a + b <= 1) { const A = this.nodeOver(k); return A + (B - A) * a + (C - A) * b; } const D = this.nodeOver(k + n + 1); return D + (C - D) * (1 - a) + (B - D) * (1 - b);
+  }
+  /** What one sees from above: the ground, the slab over an underpass, or the floor of its open ramps. Use it to put things on the ground; `height` is the physics terrain, which lies deeper there. */
+  top(x: number, z: number): number { const c = this.cutAt(x, z); if (!c) return this.height(x, z); const s = stripAt(c, x, z, true); return !s ? this.over(x, z) : s.road ? this.height(x, z) : s.y; }
   inWorld(x: number, z: number, margin = 0) { return x > WORLD.x0 + margin && z > WORLD.z0 + margin && x < WORLD.x0 + WORLD.size - margin && z < WORLD.z0 + WORLD.size - margin; }
   buildingAt(x: number, z: number): Building | null { for (const b of this.buildingGrid.query(x, z, x, z)) if (!b.part && x >= b.bbox[0] && x <= b.bbox[2] && z >= b.bbox[1] && z <= b.bbox[3] && pointInRings(b.rings, x, z)) return b; return null; }
   areasAt(x: number, z: number): Area[] { const o: Area[] = []; for (const a of this.areaGrid.query(x, z, x, z)) if (x >= a.bbox[0] && x <= a.bbox[2] && z >= a.bbox[1] && z <= a.bbox[3] && pointInRings(a.rings, x, z)) o.push(a); return o; }

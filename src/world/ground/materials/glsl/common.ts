@@ -57,8 +57,11 @@ GMat gTex(int s, vec2 p, vec2 dx, vec2 dy) {
 /** Height-weighted sum: the higher grain wins at a border. */
 void gAdd(inout GMat a, inout float sum, GMat b, float w) { w *= exp((b.h - .5) * 5.); a.c += b.c * w; a.n += b.n * w; a.h += b.h * w; a.r += b.r * w; sum += w; }
 
+/** 0 on a road that runs below another surface. The maps that follow the camera are drawn from above and know only the upper one, and no rain gets there. */
+float gLid = 1.; // 0 under a lid, from the vertex colour (index.ts)
+float gOpen() { return smoothstep(-3., -2., vGUp) * gLid; }
 /** R lawn, G open terrain, B raise, A wall closeness. Outside the window: zero. */
-vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); float in_ = smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w; return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
+vec4 gCoverAt(vec2 p, float lod) { vec2 u = (p - gCoverRect.xy) * gCoverRect.z; vec2 e = min(u, 1. - u); float in_ = smoothstep(.0, .06, min(e.x, e.y)) * gCoverRect.w * gOpen(); return in_ <= 0. ? vec4(0.) : textureLod(gCover, u, max(lod, log2(max(gFoot * 5., 1e-3)))) * in_; }
 
 /** Standing water: a noise threshold, so the share of ground covered follows the wetness. low 0..1 where it gathers, below 0 where it seeps away. */
 float gPuddle(vec2 p, float low) { if (uWet < .05 || vGN.y < .985 || vGUp > .6) return 0.; float n = gNz(p + 11., 29.).r * .7 + gNz(p, 7.7).b * .3, level = uWet * .3 + low * .22 * uWet; return smoothstep(level, level - .05, n) * smoothstep(.15, .6, uWet); }
@@ -69,7 +72,7 @@ vec2 gRipple(vec2 p) {
 }
 /** Dark, glossy when wet; mirrors where it stands. */
 void gWetten(inout GMat m, inout float spec, vec2 p, float porous, float low) {
-  if (uWet < .01) return; float pud = gPuddle(p, low), w = uWet * smoothstep(-.2, .3, vGN.y); m.c *= mix(1., mix(.72, .5, porous), w); m.r = mix(m.r, mix(.42, .3, m.h), w * .85); m.n *= 1. - .35 * w;
+  if (uWet < .01) return; float open = gOpen(), pud = gPuddle(p, low) * open, w = uWet * smoothstep(-.2, .3, vGN.y) * open; m.c *= mix(1., mix(.72, .5, porous), w); m.r = mix(m.r, mix(mix(.42, .3, m.h), .74, clamp(-low * 1.2, 0., 1.)), w * .85); // soil and grass drink the water and stay dull m.n *= 1. - .35 * w;
   m.c *= 1. - .35 * pud; m.r = mix(m.r, mix(.05, .34, smoothstep(12., 80., gDist)), pud); m.n = mix(m.n, gRipple(p), pud);
 }
 void gBegin() { gDx = dFdx(vG.xz); gDy = dFdy(vG.xz); gFoot = max(length(gDx), length(gDy)); gDist = distance(vG, cameraPosition);
@@ -82,9 +85,9 @@ uniform highp sampler2D gWays; uniform vec4 gWaysRect; uniform sampler2D gMarks;
 struct GWay { float s; float d; float half_; float str; int type; float lanes; vec2 dir; float id; };
 GWay gWayAt(vec2 p) {
   GWay w; w.s = 0.; w.d = 0.; w.half_ = 1.; w.str = 0.; w.type = 0; w.lanes = 1.; w.dir = vec2(1., 0.); w.id = 0.;
-  vec2 u = (p - gWaysRect.xy) * gWaysRect.z; if (gWaysRect.w < .5 || vGUp > .7 || any(lessThan(u, vec2(.002))) || any(greaterThan(u, vec2(.998)))) return w;
+  vec2 u = (p - gWaysRect.xy) * gWaysRect.z; if (gWaysRect.w < .5 || vGUp > .7 || vGUp < -3. || any(lessThan(u, vec2(.002))) || any(greaterThan(u, vec2(.998)))) return w;
   ivec2 t = ivec2(u * ${WAYS_RES}.); vec4 v = texelFetch(gWays, t, 0); if (v.w < 1.) return w; vec2 q = p - ((vec2(t) + .5) * ${WAYS_CELL} + gWaysRect.xy);
-  w.dir = vec2(cos(v.z), sin(v.z)); w.s = v.x + dot(q, w.dir); w.d = v.y + dot(q, vec2(-w.dir.y, w.dir.x)); float k = floor(v.w); w.type = int(k / 4096.); k -= float(w.type) * 4096.; w.lanes = max(1., floor(k / 512.)); w.half_ = max(.4, mod(k, 512.) * .05); w.str = min(1., fract(v.w) / .9); w.id = floor(v.x / 2048.); return w;
+  w.dir = vec2(cos(v.z), sin(v.z)); w.s = v.x + dot(q, w.dir); w.d = v.y + dot(q, vec2(-w.dir.y, w.dir.x)); float k = floor(v.w); w.type = int(k / 4096.); k -= float(w.type) * 4096.; w.lanes = max(1., floor(k / 512.)); w.half_ = max(.4, mod(k, 512.) * .05); w.str = min(1., fract(v.w) / .9) * gOpen(); w.id = floor(v.x / 2048.); return w;
 }
 /** Rotates a world vector into (along, across). */
 vec2 gAlong(GWay w, vec2 v) { return vec2(dot(v, w.dir), dot(v, vec2(-w.dir.y, w.dir.x))); }

@@ -2,6 +2,7 @@
  * Bicycles, scooters, boards and motorcycles. Translation is dynamic (springs, tyres, drag, collisions); orientation is steered directly:
  * the rider always balances, lean follows cornering, pitch follows the ground plus wheelies. After a crash the body becomes an ordinary tumbling box.
  */
+import { STAND } from './recovery';
 import { Contacts } from './wheels';
 import { Anchor, Rigid, GRAVITY, landing } from './rigid';
 import { SURFACES, gripCurve, surfaceGrip } from './tyres';
@@ -38,7 +39,9 @@ export class CycleSim {
     const skidding = d.hand && !board && !c.boost && abs > 1.2, push = this.pedalling(dt, abs, d.throttle, on > 0);
     // lowest gear, standing on the pedals or pushing with a foot: holds the slope at a crawl and fades out by 3.5 m/s
     const uphill = on && ay > 0 && !d.reverse ? Math.min(ay, T.climb) * rig.mass * GRAVITY * d.throttle * hurt.power * clamp((3.5 - speed) / 2, 0, 1) : 0;
-    const force = uphill + v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push, d.over * mods.over);
+    // quick off the line, but a steep bank stays hard work for legs and small motors
+    const steep = on && T.engine !== 'petrol' && ay > .12 ? 1 - .62 * Math.min(1, (ay - .12) / .2) : 1;
+    const force = uphill + v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push * steep, d.over * mods.over);
     const nSub = lod > 1 ? 2 : 3, h = dt / nSub, m = rig.mass, k = (rig.kF + rig.kR) * .5, damp = (rig.cF + rig.cR) * .5, vyaw = -S.wy, A = this.anchor, pr = S.wx * -sh + S.wz * ch; let slip = 0; A.update(d.hold, S.px, S.pz, Math.hypot(S.vx, S.vz));
     for (let q = 0; q < nSub; q++) {
       S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz), drag = rig.drive.drag * hurt.drag * vv; S.Fx -= drag * S.vx; S.Fy -= drag * S.vy; S.Fz -= drag * S.vz;
@@ -56,7 +59,7 @@ export class CycleSim {
     // ── orientation: turn rate from steering, limited by grip; lean lags a little behind and turning follows the lean at speed
     const grip = on ? mu * GRAVITY * T.bite * .92 : 0, most = Math.min(abs / T.tight, grip / Math.max(1, abs)), wheelie = Math.max(0, this.lift), cmd = this.steer * most * Math.sign(speed || 1) * (1 - Math.min(.6, wheelie)) * (skidding ? 1.7 : 1);
     v.steerLimit = Math.min(rig.lock, Math.atan(rig.wheelbase * most / Math.max(.6, abs))); v.steerAngle = Math.sign(this.steer) * Math.min(rig.lock, Math.atan(rig.wheelbase * Math.abs(cmd) / Math.max(.6, abs)));
-    const maxLean = T.lean * Math.PI / 180, rest = ridden || board ? 0 : .13, leanWant = on ? clamp(Math.atan(speed * cmd / GRAVITY), -maxLean, maxLean) + (abs < .5 ? rest : 0) : this.lean * .98;
+    const maxLean = T.lean * Math.PI / 180, rest = v.spec.size[1] < .3 ? 0 : ridden ? (board ? .05 : -.09) : -STAND, /* standing still: towards the foot on the ground, or on the side stand */ leanWant = on ? clamp(Math.atan(speed * cmd / GRAVITY), -maxLean, maxLean) + (abs < .5 ? rest : 0) : this.lean * .98;
     this.leanRate += ((leanWant - this.lean) * T.flick * T.flick - this.leanRate * 2 * T.flick) * dt; const byLean = GRAVITY * Math.tan(clamp(this.lean, -1.2, 1.2)) / Math.max(3, abs), mix = board || skidding ? 0 : clamp((abs - 3) / 4, 0, 1) * .8;
     let yaw = on ? cmd + (byLean - cmd) * mix : vyaw * .995 + (c.steer || 0) * 3 * dt; yaw = clamp(yaw, -6, 6);
     let slope = pitch; if (F.has && R.has) { const yF = F.py, yR = R.py; slope = Math.atan2(yF - yR, F.x - R.x); } else if (on) slope = Math.atan2(-(nx * ch + nz * sh), ny);

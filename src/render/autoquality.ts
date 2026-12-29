@@ -42,7 +42,8 @@ export function start(saved: { quality?: Quality; graphics?: Graphics } | undefi
   const q = saved?.quality, r = saved?.graphics; if (param) return { tier: param as Quality, cap: 'ultra', auto: false };
   // Saves from before this existed hold "high" for everybody, so only another value proves a choice. With a record, any value we did not write does.
   if (q && (r?.chosen || (r ? q !== r.tier && q !== r.prev : q !== 'high'))) return { tier: q, cap: 'ultra', auto: false };
-  const g = guess(m); return r && r.gpu === m.gpu ? { tier: least(r.tier, g.cap), cap: g.cap, auto: true } : { ...g, auto: true };
+  // A known machine needs no test drawing.
+  if (r && r.gpu === m.gpu) { const cap = readGpu(m.gpu, m.touch)?.cap ?? 'high'; return { tier: least(r.tier, cap), cap, auto: true }; } return { ...guess(m), auto: true };
 }
 
 export function gpuName(r: THREE.WebGLRenderer): string { try { const gl = r.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''); } catch { return ''; } }

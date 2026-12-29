@@ -15,6 +15,8 @@ const PROFILE: [number, number | null, number, number][] = [[-0.008, 0.001, 0, 1
 /** Way down the profile to each point, for the texture. */
 const DOWN = [0, 0.022, 0.048, 0.19];
 const FOOT = 0.04, JOIN = 0.02, LOW = 0.004;
+/** Where a street changes its width or bends, its edge jogs by a few centimetres and overlaps. Such steps stay in the mesh, but the running length goes on across them (up to GAP) and the materials never see pieces shorter than STEP, which point anywhere. */
+const GAP = 0.14, STEP = 0.08;
 /** Runs are merged while no point strays farther than this from the straight line, in plan and in height. */
 const STRAY = 0.002, LONGEST = 9;
 
@@ -60,13 +62,26 @@ function chains(list: CurbStretch[]): CurbStretch[][] {
   for (let i = 0; i < list.length; i++) if (prev[i] < 0) walk(i); for (let i = 0; i < list.length; i++) walk(i); return out;
 }
 
+/** Running length at which each line starts: lines that go on behind a small step count on from the one before. */
+function startsOf(all: CurbStretch[][]): number[] {
+  const long = (l: CurbStretch[]) => l.filter(c => length(c) >= STEP), info = all.map(l => { const q = long(l); if (!q.length) return null; const a = q[0], b = q[q.length - 1], u = length(a), v = length(b); return { a, b, dax: (a.bx - a.ax) / u, daz: (a.bz - a.az) / u, dbx: (b.bx - b.ax) / v, dbz: (b.bz - b.az) / v, run: l.reduce((s, c) => s + length(c), 0) }; });
+  const grid = new Map<string, number[]>(), cell = (v: number) => Math.floor(v / GAP), prev = new Int32Array(all.length).fill(-1), next = new Int32Array(all.length).fill(-1), gap = new Float64Array(all.length), at = new Array<number>(all.length).fill(0);
+  info.forEach((q, i) => { if (!q) return; const k = `${cell(q.a.ax)},${cell(q.a.az)}`, l = grid.get(k); if (l) l.push(i); else grid.set(k, [i]); });
+  info.forEach((q, i) => {
+    if (!q) return; let best = -1, d = GAP; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of grid.get(`${cell(q.b.bx) + a},${cell(q.b.bz) + b}`) ?? []) { const w = info[j]!, e = Math.hypot(w.a.ax - q.b.bx, w.a.az - q.b.bz); if (j !== i && prev[j] < 0 && e < d && w.dax * q.dbx + w.daz * q.dbz > 0.7) { best = j; d = e; } }
+    if (best >= 0) { const w = info[best]!; next[i] = best; prev[best] = i; gap[best] = (w.a.ax - q.b.bx) * q.dbx + (w.a.az - q.b.bz) * q.dbz; }
+  });
+  const done = new Uint8Array(all.length), walk = (i: number) => { let s = 0; for (; i >= 0 && !done[i]; i = next[i]) { done[i] = 1; at[i] = s += gap[i]; s += info[i]?.run ?? 0; } };
+  for (let i = 0; i < all.length; i++) if (prev[i] < 0) walk(i); return at;
+}
+
 export function buildCurbs(raw: CurbStretch[], x0: number, z0: number): { lines: Float32Array; mesh: MeshData | null } {
   for (const c of raw) { orient(c); square(c); } const all = chains(raw), list = all.flat(), n = list.length; if (!n) return { lines: new Float32Array(0), mesh: null };
-  const lines = new Float32Array(n * CURB_STRIDE), R = PROFILE.length, tall = list.filter(c => c.ea > LOW || c.eb > LOW).length, position = new Float32Array(tall * R * 6), normal = new Int16Array(tall * R * 8), uv = new Float32Array(tall * R * 4), color = new Uint8Array(tall * R * 8).fill(255), index: number[] = []; let v = 0, i = 0;
-  for (const line of all) {
-    let s = 0;
+  const starts = startsOf(all), lines = new Float32Array(n * CURB_STRIDE), R = PROFILE.length, tall = list.filter(c => c.ea > LOW || c.eb > LOW).length, position = new Float32Array(tall * R * 6), normal = new Int16Array(tall * R * 8), uv = new Float32Array(tall * R * 4), color = new Uint8Array(tall * R * 8).fill(255) /* blue: sky in view */, index: number[] = []; let v = 0, i = 0;
+  for (const [k, line] of all.entries()) {
+    let s = starts[k];
     for (const c of line) {
-      const s1 = s + length(c), base = v; lines.set([c.ax, c.az, c.bx, c.bz, c.max, c.maz, c.mbx, c.mbz, s, s1, c.ea, c.eb, c.zone], i++ * CURB_STRIDE);
+      const s1 = s + length(c), base = v; if (length(c) >= STEP) lines.set([c.ax, c.az, c.bx, c.bz, c.max, c.maz, c.mbx, c.mbz, s, s1, c.ea, c.eb, c.zone], i++ * CURB_STRIDE);
       if (c.ea > LOW || c.eb > LOW) {
         for (const [x, z, mx, mz, y, e, at] of [[c.ax, c.az, c.max, c.maz, c.ya, c.ea, s], [c.bx, c.bz, c.mbx, c.mbz, c.yb, c.eb, s1]]) for (let r = 0; r < R; r++) {
           const [d, drop, na, nu] = PROFILE[r];
@@ -78,5 +93,5 @@ export function buildCurbs(raw: CurbStretch[], x0: number, z0: number): { lines:
       s = s1;
     }
   }
-  return { lines, mesh: tall ? { layer: 'curb', position, normal, uv, color, index: v > 65535 ? new Uint32Array(index) : new Uint16Array(index) } : null };
+  return { lines: lines.slice(0, i * CURB_STRIDE), mesh: tall ? { layer: 'curb', position, normal, uv, color, index: v > 65535 ? new Uint32Array(index) : new Uint16Array(index) } : null };
 }

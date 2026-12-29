@@ -6,7 +6,7 @@
  * They give the materials and the grass exact edges, lanes and joints without extra vertex data in the ground meshes.
  */
 import * as THREE from 'three';
-import { CHUNKS, Cls, WORLD } from '../../../core/mapdata';
+import { stripAt, CHUNKS, Cls, WORLD } from '../../../core/mapdata';
 import type { Game } from '../../../core/types';
 import { CURB_STRIDE } from '../gen/curbs';
 import { CURB_H, GUTTER_W, type Chain, type Net } from '../gen/net';
@@ -119,9 +119,11 @@ export class Fields {
     const x0 = WORLD.x0 + (k % CHUNKS) * WORLD.chunk, z0 = WORLD.z0 + Math.floor(k / CHUNKS) * WORLD.chunk, x1 = x0 + WORLD.chunk, z1 = z0 + WORLD.chunk, out: WayBuffers = { pos: [], way: [], fade: [], idx: [] }, net = this.net;
     for (const a of this.g.map.areaGrid.query(x0, z0, x1, z1)) if (a.kind === 'pitch') pitchQuad(a.rings[0], out);
     // decks standing clear of the ground are left out: the map describes the road below them
-    for (const id of net.segGrid.query(x0, z0, x1, z1)) { const c = net.chains[net.segChain[id]]; if (!c.lift) ribbon(c, net.segIndex[id], out); }
+    for (const id of net.segGrid.query(x0, z0, x1, z1)) { const c = net.chains[net.segChain[id]]; if (!c.lift && !this.under(c, net.segIndex[id])) ribbon(c, net.segIndex[id], out); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out.pos, 3)); g.setAttribute('way', new THREE.Float32BufferAttribute(out.way, 4)); g.setAttribute('fade', new THREE.Float32BufferAttribute(out.fade, 1)); g.setIndex(out.idx); const m = new THREE.Mesh(g, this.wayMat); m.frustumCulled = false; return m;
   }
+  /** A piece of road below the lid of an underpass: the map shows the street above it there. */
+  private under(c: Net['chains'][number], i: number) { if (!c.low) return false; const x = (c.pts[i * 2 - 2] + c.pts[i * 2]) / 2, z = (c.pts[i * 2 - 1] + c.pts[i * 2 + 1]) / 2, cut = this.g.map.cutAt(x, z); return !!cut && !!stripAt(cut, x, z)?.covered; }
   dispose() { for (const n of this.near.values()) n.kerb?.geometry.dispose(); for (const t of [this.cover, this.ways, this.kerb, this.small]) t.dispose(); for (const o of [...this.buildings.values(), ...this.wayMeshes.values()]) o.traverse(m => (m as THREE.Mesh).geometry?.dispose()); for (const m of [...this.classes.values(), this.wallMat, this.fillMat, this.wayMat, this.kerbMat, this.copy.material]) m.dispose(); this.copy.geometry.dispose(); }
 }
 

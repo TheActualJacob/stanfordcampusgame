@@ -29,12 +29,13 @@ export class Walk {
   }
   /** A long fall: over in a roll, then sit there dizzy for a moment. Never limp. Moving gets the player up early. */
   private tumble: { t: number; hard: boolean; rolled: boolean } | null = null; /** 0..1, for the camera */ get dizzy() { const u = this.tumble; return u?.rolled ? clamp((u.t - .1) * 3, 0, 1) * clamp((MOVE.dizzy - u.t) * 2, 0, 1) : 0; }
+  /** Thrown off the feet by something other than a fall. */ topple(c: Character, h: number, hard: boolean) { this.dir = h; this.speed = 1; this.roll(c, hard); }
   private roll(c: Character, hard: boolean) { const h = this.speed > .6 ? this.dir : c.heading; this.tumble = { t: 0, hard, rolled: false }; c.data.dizzy = false; if (c.dodge) c.dodge(new THREE.Vector3(Math.cos(h), 0, Math.sin(h)), 'dive'); else c.play('tumble', { hold: false }); this.speed = 0; }
   /** True while the roll or the dizziness has the body. */
   private tumbling(c: Character, i: WalkInput, dt: number): boolean {
     const u = this.tumble; if (!u) return false; const end = () => { this.tumble = null; c.data.dizzy = false; this.dir = c.heading; this.wasGround = c.grounded; this.fall = 0; return false; }; if (c.down || c.dead || c.vehicle || c.swimming) return end(); u.t += dt;
-    if (!u.rolled) { if (u.t > .25 && c.action !== 'dive' && c.action !== 'tumble' || u.t > 1.7) { if (!u.hard) return end(); u.rolled = true; u.t = 0; c.data.dizzy = true; c.move(0, 0); this.next = 0; } return true; }
-    c.move(0, 0); if (u.t > this.next) { this.next = u.t + .42; this.g.fx.burst('stars', new THREE.Vector3(c.pos.x, c.pos.y + 1.05, c.pos.z), { count: 3, scale: .4 }); } return u.t > MOVE.dizzy || (u.t > .7 && i.on && (i.jump || Math.hypot(i.x, i.y) > .3)) ? end() : true;
+    if (!u.rolled) { if (u.hard && u.t > .7) c.data.dizzy = true; if (u.t > .25 && c.action !== 'dive' && c.action !== 'tumble' || u.t > 1.7) { if (!u.hard) return end(); u.rolled = true; u.t = 0; c.data.dizzy = true; c.move(0, 0); this.next = 0; } return true; }
+    c.move(0, 0); if (u.t > this.next) { this.next = u.t + .42; this.g.fx.burst('stars', new THREE.Vector3(c.pos.x, c.pos.y + .98, c.pos.z), { count: 4, scale: .75 }); } return u.t > MOVE.dizzy || (u.t > .7 && i.on && (i.jump || Math.hypot(i.x, i.y) > .3)) ? end() : true;
   }
   private next = 0;
   /** Someone else decides where the body faces (gadgets used from the hip, high fives). */ facing = false;

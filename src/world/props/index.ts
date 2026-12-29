@@ -5,7 +5,7 @@ import { Plan, type Put, type Sig } from './layout/plan'; import { streets } fro
  * layout/ decides what stands where (deterministic), batch.ts draws it, physics.ts lets it fly.
  */
 const REACH = { low: 190, medium: 300, high: 430, ultra: 540 }, DETAIL = { low: .45, medium: .7, high: 1, ultra: 1.35 }, LIGHTS = { low: 0, medium: 2, high: 4, ultra: 6 }, _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
-interface Loaded { props: Prop[]; ids: number[]; signals: { id: number; s: Sig }[]; lamps: LampAt[]; wires: THREE.Mesh | null; pools: THREE.Mesh | null }
+interface Loaded { props: Prop[]; ids: number[]; signals: { id: number; s: Sig }[]; lamps: LampAt[]; wires: THREE.Mesh | null; pools: THREE.Mesh | null; /** pools of lamps that burn by day */ always?: THREE.Mesh | null }
 interface Job { L: Local; todo: (() => void)[]; done(v: Loaded): void; c: Chunk }
 
 const factory: SystemFactory = (g: Game) => {
@@ -17,22 +17,22 @@ const factory: SystemFactory = (g: Game) => {
   function spawn(p: Put, made: Map<Put, Prop>, v: Loaded): Prop | null {
     const k = KIND.get(p.k); if (!k) { console.warn('[props] unknown kind', p.k); return null; } const id = batch.alloc(batch.ids.get(p.k)!); if (id < 0) return null; v.ids.push(id); batch.look(id, p.rect ? { ...lookOf(p.k, p.seed, p), rect: p.rect } : lookOf(p.k, p.seed, p)); if (p.sig) v.signals.push({ id, s: p.sig });
     if (p.on) { const o = made.get(p.on); if (!o || !p.at) { batch.hide(id, true); return null; } const m = new THREE.Matrix4().compose(new THREE.Vector3(p.at[0], p.at[1], p.at[2]), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -p.at[3]), new THREE.Vector3(p.sx ?? 1, p.sy ?? 1, p.sz ?? 1)); batch.setMatrix(id, _m.multiplyMatrices(batch.getMatrix(o.id, new THREE.Matrix4()), m)); o.kids.push({ id, m }); return null; }
-    const raw = p.y !== undefined || p.k === 'manhole', y = p.y ?? floor(p, g.map.height(p.x, p.z)) + (p.dy ?? 0), o: Prop = { id, k, x: p.x, y, z: p.z, h: p.h, roll: p.roll ?? 0, sx: p.sx ?? 1, sy: p.sy ?? 1, sz: p.sz ?? 1, kids: [], raw, settled: false, dy: p.dy ?? 0, cols: null, body: null, home: null, rest: 0, age: 0, gone: false, lamp: null, again: 0, dead: false };
+    const raw = p.y !== undefined || p.k === 'manhole', y = p.y ?? floor(p, g.map.top(p.x, p.z)) + (p.dy ?? 0), o: Prop = { id, k, x: p.x, y, z: p.z, h: p.h, roll: p.roll ?? 0, sx: p.sx ?? 1, sy: p.sy ?? 1, sz: p.sz ?? 1, kids: [], raw, settled: false, dy: p.dy ?? 0, cols: null, body: null, home: null, rest: 0, age: 0, gone: false, lamp: null, again: 0, dead: false, tint: lookOf(p.k, p.seed, p).tint };
     if (p.roll) batch.setMatrix(id, _m.compose(_p.set(p.x, y, p.z), quatOf(p.h, p.roll, _q), _s)); else batch.place(id, p.x, y, p.z, p.h, o.sx, o.sy, o.sz, p.rise ?? 0); o.lamp = lampAt(p.k, p.x, y, p.z, p.h, p.seed); if (o.lamp) v.lamps.push(o.lamp); made.set(p, o); v.props.push(o); return o;
   }
   /** Landmark sites bring their own lamps, tables and walls. Their colliders exist from the start, so anything of ours that would stand inside one is left out. */
   const atSite = (p: Put) => g.landmarks.places.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 170), BOX = new RAPIER.Cuboid(.4, .5, .4), PANELS = /^(wall|fence)_/, theirs = (c: RAPIER.Collider) => !(g.physics.tagOf(c)?.ref as Prop | undefined)?.kids;
   const blocked = (p: Put) => {
     const r = KIND.get(p.k)!.r, panel = PANELS.test(p.k); if ((p.y !== undefined && !panel) || r > 6 || !atSite(p)) return false; const e = Math.max(.12, Math.min(1.1, r * .6)), b = BOX.halfExtents; if (panel) { b.x = .5; b.y = .3; b.z = .12; } else { b.x = b.z = e; b.y = .5; } // a wall panel gives way only where its middle stands in a balustrade or wall of the site
-    const q = Math.sin(-p.h / 2), w = Math.cos(-p.h / 2); return !!g.physics.world.intersectionWithShape({ x: p.x, y: panel ? (p.y ?? g.map.height(p.x, p.z)) + .55 : g.map.height(p.x, p.z) + .95, z: p.z }, { x: 0, y: q, z: 0, w }, BOX, undefined, groups(0xffff, G.STATIC), undefined, undefined, theirs);
+    const q = Math.sin(-p.h / 2), w = Math.cos(-p.h / 2); return !!g.physics.world.intersectionWithShape({ x: p.x, y: panel ? (p.y ?? g.map.top(p.x, p.z)) + .55 : g.map.top(p.x, p.z) + .95, z: p.z }, { x: 0, y: q, z: 0, w }, BOX, undefined, groups(0xffff, G.STATIC), undefined, undefined, theirs);
   };
   /** Sites lay their own paving on the terrain, so near one the floor counts and not the map. The player need not be close: this also holds for things seen from afar. */
   const floor = (p: Put, y: number) => { if (!atSite(p)) return y; const f = g.physics.groundY(p.x, p.z, y, .6); return f !== null && f > y + .005 && f < y + .6 ? f : y; };
   function finish(j: Job) {
     const v: Loaded = { props: [], ids: [], signals: [], lamps: [], wires: null, pools: null }, made = new Map<Put, Prop>(); for (const list of [plan.buckets[j.c.key], j.L.out]) for (const p of list) if (p.on || !blocked(p)) spawn(p, made, v);
-    if (browser) { v.wires = wireMesh([...plan.spans[j.c.key], ...j.L.spans], (wire ??= wireMaterial(g))); if (v.wires) g.scene.add(v.wires); v.pools = lights.poolMesh(v.lamps, g.map); if (v.pools) g.scene.add(v.pools); } phys.dirty(); j.done(v);
+    if (browser) { v.wires = wireMesh([...plan.spans[j.c.key], ...j.L.spans], (wire ??= wireMaterial(g))); if (v.wires) g.scene.add(v.wires); v.pools = lights.poolMesh(v.lamps, g.map); if (v.pools) g.scene.add(v.pools); v.always = lights.poolMesh(v.lamps, g.map, true); if (v.always) { v.always.visible = true; g.scene.add(v.always); } } phys.dirty(); j.done(v);
   }
-  const stream = new ChunkStreamer<Loaded>({ radius: REACH[Q], margin: 60, concurrency: 3, load: c => new Promise<Loaded>(done => { const L = new Local(plan, c); jobs.push({ L, todo: steps(L, idx!), done, c }); }), unload: v => { for (const p of v.props) phys.forget(p); for (const i of v.ids) batch.remove(i); for (const m of [v.wires, v.pools]) if (m) { g.scene.remove(m); m.geometry.dispose(); } phys.dirty(); } });
+  const stream = new ChunkStreamer<Loaded>({ radius: REACH[Q], margin: 60, concurrency: 3, load: c => new Promise<Loaded>(done => { const L = new Local(plan, c); jobs.push({ L, todo: steps(L, idx!), done, c }); }), unload: v => { for (const p of v.props) phys.forget(p); for (const i of v.ids) batch.remove(i); for (const m of [v.wires, v.pools, v.always]) if (m) { g.scene.remove(m); m.geometry.dispose(); } phys.dirty(); } });
   const work = (ms: number) => { const t = performance.now(); while (jobs.length && performance.now() - t < ms) { const j = jobs[0], f = j.todo.shift(); try { f?.(); } catch (e) { console.error('[props] layout', e); } if (!j.todo.length) { jobs.shift(); finish(j); } } };
 
   function place(kind: string, x: number, z: number, heading = 0) {

@@ -36,6 +36,8 @@ const lampTown: Fn = m => {
   for (const s of [1, -1]) m.at(0, 0, 0, () => { m.use('iron', { color: BLACKG }); for (const y of [3.5, 2.02]) { m.rod([0, y, 0], [0, y, .72], .012, 6); if (m.hi) m.at(0, y, .73, () => m.sphere(.02, 8)); } }, [0, s < 0 ? Math.PI : 0, 0]);
   for (const s of [1, -1]) for (const f of [1, -1]) m.at(f * .004, 2.76, s * .4, () => m.slot(SLOT + 1, .58, 1.44, { rough: .85, sway: .05 }), [0, f < 0 ? Math.PI : 0, 0]);
 };
+/** Hooded lamp on the wall of an underpass: origin at its back, light forward and down. Burns day and night. */
+const lampWall: Fn = m => { const lit = { layer: 15, color: 0xffe2b0, rough: .4, metal: 0, wear: 0, dirt: .1, paint: 0, glow: 5, sway: 0 }; m.use('powder', 0x6d6a60).at(.03, -.16, 0, () => m.box(.06, .34, .5, { b: .01 })); m.at(.19, .1, 0, () => m.box(.32, .06, .5, { b: .01 })); for (const s of [-1, 1]) m.at(.17, -.06, s * .235, () => m.box(.24, .2, .03, { b: 0 })); m.use(lit).face([[.32, .1, .21], [.32, .1, -.21], [.07, -.14, -.21], [.07, -.14, .21]], { two: true }); };
 const bollardLight: Fn = m => { footing(m, .13, .01); m.use('powder', BRONZE).cyl(.075, .78, 14); m.use('bulb').at(0, .78, 0, () => m.cyl(.066, .12, 14, { b: 0 })); m.use('powder', BRONZE).at(0, .9, 0, () => m.lathe([[.066, 0], [.08, 0], [.08, .05], [.06, .07], [0, .075]], 14)); if (m.hi) for (let i = 0; i < 4; i++) m.at(Math.cos(i * 1.571) * .073, .77, Math.sin(i * 1.571) * .073, () => m.box(.012, .14, .012, { b: 0 })); };
 
 // ───────────── signals ─────────────
@@ -123,7 +125,7 @@ const railGate: Fn = m => {
 };
 
 export const STREET: Record<string, Fn> = {
-  lamp_cobra: lampCobra([1]), lamp_cobra2: lampCobra([1, -1]), lamp_post: lampPost, lamp_path: lampPath, lamp_town: lampTown, bollard_light: bollardLight,
+  lamp_cobra: lampCobra([1]), lamp_cobra2: lampCobra([1, -1]), lamp_post: lampPost, lamp_path: lampPath, lamp_town: lampTown, bollard_light: bollardLight, lamp_wall: lampWall,
   signal_mast6: mast(6.5), signal_mast9: mast(9.5), signal_mast12: mast(12.5), signal_head: signalHead, signal_ped: pedHead, signal_post: signalPost, signal_cabinet: cabinet,
   sign_stop: stop(false), sign_stop4: stop(true), sign_yield: yieldSign, sign_rect: plateSign(.61, .762, 2.5), sign_tall: plateSign(.305, .457, 2.35), sign_wide: plateSign(.914, .312, 2.55), sign_square: plateSign(.762, .762, 2.5), sign_diamond: plateSign(.72, .72, 2.45, true), sign_bus: busSign, sign_work: workSign,
   name_blade: blade, name_post: namePost, name_mast: nameMast, way_post: wayPost, way_finger: wayFinger, map_kiosk: mapKiosk,

@@ -29,18 +29,21 @@ export function pickLook(g: Game, who: Person): string {
   const civ = all.filter(l => !l.tags.includes('cop')); return (civ.length ? civ : all)[hash(who.seed ?? who.name) % (civ.length || all.length)].id;
 }
 
+/** Objects worth a photo: name and half size. */
+const SUBJECT: Partial<Record<ThingKind, [string, number]>> = { flamingo: ['A plastic flamingo', 0.6], gnome: ['A gnome', 0.35], duck: ['A rubber duck', 0.15], balloon: ['A lot of balloons', 0.4], dog: ['A good dog', 0.35], tuba: ['A lost tuba', 0.6], scarf: ['A statue with a scarf', 0.5] };
 export class Scene extends Script {
   readonly g: Game; readonly places: Places;
   /** JSON-safe values that survive a checkpoint retry. */ data: Record<string, any> = {};
   readonly cars = new Map<string, Vehicle>(); readonly people = new Map<string, Character>();
   /** Step the script is on, for tests and for the pause menu. */ hint: { kind: string; [k: string]: any } | null = null;
+  /** Set for scenes that run beside a mission: they leave the objective and the camera alone, and their blips have ids of their own. */ background = '';
   inScene = false; private skipping = false; private talkId = 0; private goal: string | null = null; private shown: string | null = null; private movers = new Set<Driver | Walker>(); private n = 0;
   constructor(readonly kit: Kit) { super(); this.g = kit.g; this.places = kit.places; }
 
   override update(dt: number) { const t = this.time; super.update(dt); if (this.inScene) this.time = t; if (!this.live) return; for (const m of [...this.movers]) m.update(dt); }
   override close() {
     if (this.closed) return; const { ui, player } = this.g; this.talkId++; for (const m of this.movers) m.stop(); this.movers.clear(); super.close();
-    ui.objective(null); if (this.inScene) this.endScene(); player.camera.shot(null);
+    if (!this.background) { ui.objective(null); if (this.inScene) this.endScene(); player.camera.shot(null); }
     for (const c of this.people.values()) this.release(c);
     for (const v of this.cars.values()) { if (v === player.vehicle) v.role = 'player'; this.kit.litter.vehicle(v); }
     this.cars.clear(); this.people.clear();
@@ -64,14 +67,14 @@ export class Scene extends Script {
   dismiss(key: string) { const c = this.people.get(key); if (!c) return; this.people.delete(key); this.release(c); }
   async seat(c: Character, v: Vehicle, seat: number, instant = true): Promise<void> { const ok = await this.ext(this.g.characters.board(c, v, seat, { instant, force: true })); if (!ok && !instant) await this.ext(this.g.characters.board(c, v, seat, { instant: true, force: true })); }
   /** Terrain or steps at a spot, never a roof above it. */
-  ground(x: number, z: number) { const h = this.g.map.height(x, z); return this.g.physics.groundY(x, z, h + 0.6, 1) ?? h; }
+  ground(x: number, z: number) { const h = this.g.map.top(x, z); return this.g.physics.groundY(x, z, h + 0.6, 1) ?? h; }
   v3(p: XZ, up = 0) { return new THREE.Vector3(p.x, this.ground(p.x, p.z) + up, p.z); }
 
   /** Put a small object somewhere. It goes when the script ends. */
   prop(kind: ThingKind, at: XZ, o: { up?: number; heading?: number; lie?: boolean; tint?: number; text?: string } = {}): Prop {
     this.check(); const object = makeThing(kind, o), pos = new THREE.Vector3(), g = this.g; let holder: Character | null = null;
     const put: Prop['put'] = (p, q = {}) => { holder = null; pos.set(p.x, this.ground(p.x, p.z) + (q.up ?? 0), p.z); g.scene.add(object); object.position.copy(pos); object.rotation.set(0, -(q.heading ?? 0), q.lie ? 1.45 : 0); object.scale.setScalar(1); };
-    put(at, o); const remove = this.own(() => dropThing(object));
+    put(at, o); const remove = this.own(() => dropThing(object)), known = SUBJECT[kind], cam = this.g.gadgets.photo; if (known && cam) this.own(cam.add({ id: 'thing:' + kind, kind: 'thing', name: known[0], h: known[1], w: known[1], rare: 0.5, at: out => (object.parent ? out.copy(object.position).setY(object.position.y + known[1]) : null) }));
     return { kind, object, pos, put, remove, hold: c => { if (c) { holder = c; c.bone('handR').add(object); object.position.set(0, -0.12, 0); object.rotation.set(0, 0, 0); c.play('carry', { hold: true }); } else if (holder) { const h = holder; h.stopAction(); put({ x: h.pos.x + Math.cos(h.heading) * 0.6, z: h.pos.z + Math.sin(h.heading) * 0.6 }); } } };
   }
 
@@ -86,7 +89,7 @@ export class Scene extends Script {
   nudge(text: string | null) { this.show(text ?? this.goal); }
   private show(t: string | null) { if (t !== this.shown) { this.shown = t; this.g.ui.objective(t); } }
   blip(target: Target, o: Partial<Blip> = {}): () => void {
-    this.check(); const p = posOf(target), b = this.g.ui.blip({ id: `gp:${this.n++}`, icon: 'objective', color: '#e0a83a', edge: true, ...o, pos: { x: p.x, z: p.z } }); let x = p.x, z = p.z;
+    this.check(); const p = posOf(target), b = this.g.ui.blip({ id: `gp:${this.background}${this.n++}`, icon: 'objective', color: '#e0a83a', edge: true, ...o, pos: { x: p.x, z: p.z } }); let x = p.x, z = p.z;
     const moving = typeof target === 'function' || 'pos' in target, stop = moving ? this.every(() => { const q = posOf(target); if (Math.abs(q.x - x) + Math.abs(q.z - z) > 0.4) { x = q.x; z = q.z; b.update({ pos: { x, z } }); } }) : null;
     return this.own(() => { stop?.(); b.remove(); });
   }

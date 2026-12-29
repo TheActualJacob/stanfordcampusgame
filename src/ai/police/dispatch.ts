@@ -13,19 +13,22 @@ import type { Force, Wanted } from './wanted';
 const VEHICLE: Record<UnitKind, string> = { bike: 'ebike', cart: 'golfcart', cruiser: 'cruiser', roadblock: 'cruiser' };
 const THINK = 0.12;
 
+const LINES = ['Hold on a moment, please.', 'Could you stop there, please?', 'A quick word, if you have a minute.', 'That is far enough. Let us talk.', 'Please stay where you are.', 'Nobody is in a hurry here but you.'];
+
 /** Campus safety: sends units, keeps eyes on the player, and stands everybody down afterwards. */
 export class Dispatch implements Force {
   readonly units = new Set<Unit>();
   /** Every officer on duty, in a vehicle or not. */
   readonly officers = new Map<Character, Officer>();
   private q: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, h: 0, vehicle: null, live: false };
-  private nextSend = 0; private nextBlock = 0; private nextSlots = 0; private responding = true;
+  private nextSend = 0; private nextBlock = 0; private nextSlots = 0; private responding = true; private nextWord = 0;
 
   constructor(readonly ctx: Ctx, readonly wanted: Wanted) {
     wanted.force = this;
     const ev = ctx.g.events;
     ev.on('vehicleRemove', v => { for (const u of this.units) if (u.v === v) this.drop(u, false); });
     ev.on('characterRemove', c => this.officers.delete(c));
+    ev.on('gadgetHit', e => { if (e.by === ctx.g.player.char) this.bothered(e.target); });
     ev.on('vehicleEnter', e => { if (e.char.kind !== 'cop') for (const u of this.units) if (u.v === e.vehicle && e.seat === 0) { u.v.siren = false; this.drop(u, false); } });
   }
   isOfficer = (c: Character) => c.kind === 'cop' || this.officers.has(c);
@@ -112,7 +115,7 @@ export class Dispatch implements Force {
   /** Returns true while this officer has hold of the player. */
   private officer(o: Officer, dt: number): boolean {
     const { ctx, wanted, q } = this, { g } = ctx, c = o.c, u = o.unit;
-    if (o.state === 'moving' || !o.able) return false;
+    if (o.state === 'moving' || !o.able || ctx.evading(o.c)) return false;
     if (o.state === 'riding') {
       if (!c.vehicle) { o.state = 'foot'; return false; }
       if (wanted.state !== 'pursuit' || !u) return false;
@@ -125,17 +128,23 @@ export class Dispatch implements Force {
     const d = Math.hypot(q.x - c.pos.x, q.z - c.pos.z), stars = Math.max(1, wanted.stars);
     // they are driving off: back to the vehicle
     if (u && u.usable && u.kind !== 'roadblock' && ((q.vehicle && q.speed > 5 && d > 9) || d > POLICE.remount + 18)) { if (this.board(o, u, dt, POLICE.runSpeed[stars])) return false; }
-    const held = pursueOnFoot(o, q, POLICE.runSpeed[stars], WANTED.bustReach, dt);
-    if (!held) { if (stars >= POLICE.tackleStars) this.tackle(o, d); return false; }
+    const held = pursueOnFoot(o, q, POLICE.runSpeed[stars] * (ctx.now < o.slowUntil ? POLICE.gadgetPace : 1), WANTED.bustReach, dt);
+    if (!held) { if (q.live && d < 7) this.ask(); return false; }
+    this.ask();
     return q.live && ctx.now - o.seesAt < 1;
   }
-  /** Three stars and up: officers bring down someone who runs for too long. */
-  private tackle(o: Officer, d: number) {
-    const { ctx } = this, p = ctx.g.player, c = p.char;
-    if (p.vehicle || c.down || d > 1.9 || d < 0.3 || Math.hypot(c.vel.x, c.vel.z) < 3.2 || ctx.now < o.tackleAt) return;
-    o.tackleAt = ctx.now + 5;
-    if (ctx.rnd() < 0.5) return;
-    c.knock(o.c.vel.clone().setY(1.5).multiplyScalar(0.7), 1.4);
+  /** Whatever a gadget does to them, it wears off in seconds and does not make them any friendlier. */
+  private bothered(target: unknown) {
+    const { ctx } = this, ref = ((target as { ref?: unknown } | undefined)?.ref ?? target) as Character & Vehicle, until = ctx.now + POLICE.gadgetSeconds, o = this.officers.get(ref as Character);
+    if (o) { o.slowUntil = until; return; }
+    for (const u of this.units) if (u.v === ref) { u.slowUntil = until; this.wanted.report('hitCop', u.v.pos, 0.4); }
+  }
+  /** They ask. Whoever stands still long enough is written up. */
+  private ask() {
+    const { ctx } = this;
+    if (ctx.now < this.nextWord) return;
+    this.nextWord = ctx.now + ctx.jitter(9, 13);
+    void ctx.g.ui.subtitle('Campus safety', ctx.rnd.pick(LINES), 2600);
   }
   private board(o: Officer, u: Unit, dt: number, speed: number): boolean {
     const { ctx } = this, c = o.c, seat = u.v.occupants[0] ? u.v.occupants.findIndex(x => !x) : 0;

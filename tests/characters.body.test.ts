@@ -12,6 +12,16 @@ describe('moving', () => {
   it('never falls through the ground', async () => { const { t, g, spawn } = await world(); const cs = Array.from({ length: 30 }, (_, i) => spawn((i % 6) * 9 - 20, (i / 6 | 0) * 9 - 20)); let worst = 9; for (let s = 0; s < 900; s++) { cs.forEach((c, i) => { if (s % 90 === 0) c.data.h = i + s; c.move(Math.cos(c.data.h) * 5.5, Math.sin(c.data.h) * 5.5); if ((s + i * 7) % 200 === 0) c.jump(); }); t.run(1 / 60); for (const c of cs) worst = Math.min(worst, c.pos.y - g.map.height(c.pos.x, c.pos.z)); } expect(worst).toBeGreaterThan(-.35); }, 60000);
 
   it('climbs stairs at every pace', async () => { for (const speed of [.8, 1.4, 3.2]) { const { t, g, spawn } = await world(), c = spawn(), R = g.physics.R, y = g.map.height(at[0] + 1.5, at[1]); for (let i = 0; i < 6; i++) { const top = .17 * (i + 1), b = g.physics.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(at[0] + 3 + i * .3, y + top / 2 - .2, at[1])); g.physics.tag(g.physics.world.createCollider(R.ColliderDesc.cuboid(1.5, top / 2 + .2, 3).setCollisionGroups(groups(G.STATIC)), b), { kind: 'building' } as any); } for (let i = 0; i < 60 * 8 && c.pos.x < at[0] + 3.6; i++) { c.move(speed, 0); t.run(1 / 60); } expect(c.pos.y - y).toBeGreaterThan(.95); } });
+  it('swims across a pool, whose water the terrain has no hole for, and walks out of it', async () => {
+    const { t, g, spawn } = await world(), c = spawn(), y = g.map.height(at[0] + 5, at[1]) + .15; g.ground.waterAt = (x: number) => (x > at[0] + 2 && x < at[0] + 8 ? { y, depth: 1.5 } : null); let swam = 0, low = 9, fast = 0;
+    for (let i = 0; i < 60 * 9; i++) { c.move(3, 0); t.run(1 / 60); c.place(1); low = Math.min(low, c.pos.y - g.map.height(c.pos.x, c.pos.z)); if (c.swimming) { swam++; if (swam > 40) { expect(Math.abs(c.drive.y - y)).toBeLessThan(.06); fast = Math.max(fast, Math.hypot(c.vel.x, c.vel.z)); } } }
+    expect(swam).toBeGreaterThan(90); expect(fast).toBeLessThan(2.6); expect(low).toBeGreaterThan(-.1); expect(c.pos.x - at[0]).toBeGreaterThan(9); expect(c.swimming).toBe(false); expect(Math.abs(c.drive.y - c.pos.y)).toBeLessThan(.02);
+  });
+  it('leaves a carried person to whoever carries them, and lets go without stored-up falling speed', async () => {
+    const { t, g, spawn } = await world(), c = spawn(0, 0, { kind: 'player' }), lands: number[] = []; g.events.on('land', (e: any) => lands.push(e.speed)); t.run(.3); c.data.carried = true; const y = c.pos.y; let x = c.pos.x;
+    for (let i = 0; i < 120; i++) { t.run(1 / 60); c.vel.set(6, .5, 0); c.pos.x = x += .1; c.pos.y = y + 1 + i / 120; expect(c.grounded).toBe(false); } expect(c.pos.x).toBeCloseTo(x, 5); expect(lands.length).toBe(0); c.pos.y = g.map.height(c.pos.x, c.pos.z) + .5; c.data.carried = false; t.run(1.5); expect(c.grounded).toBe(true); expect(Math.max(0, ...lands)).toBeLessThan(4.5);
+  });
+  it('ends a roll early when dizzy', async () => { const { t, spawn } = await world(), c = spawn(0, 0, { kind: 'player' }); t.run(.3); expect(c.dodge(V(1, 0, 0), 'dive')).toBe(true); t.run(.3); c.data.dizzy = true; t.run(.2); expect(c.action).toBe('dive'); t.run(.25); expect(c.action).toBe(null); expect(c.evade).toBe(null); c.place(1); expect(c.drive.spent).toBe(true); });
 });
 
 describe('players falling over', () => {

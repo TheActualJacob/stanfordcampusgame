@@ -11,7 +11,7 @@ import { ACTS, DUST, MASK, type Act, type Pose as ActPose } from './actions';
 import { SECS, type How } from '../body/evade';
 import { climbPose, type ClimbState } from './climb';
 import { catchBreath, gesture } from './gestures';
-import { grip, seatPose } from './seat';
+import { grip, seatPose, type Ride } from './seat';
 
 /** Rough thickness around some joints, to keep somebody who rolls on top of the ground. */
 const HULL = ([['head', .17], ['chest', .13], ['pelvis', .12], ['handL', .04], ['handR', .04], ['footL', .08], ['footR', .08], ['calfL', .06], ['calfR', .06], ['foreL', .04], ['foreR', .04]] as const).map(([n, r]) => [B[n], r] as const);
@@ -20,7 +20,7 @@ export interface Drive {
   /** out of breath: sits on the ground until somebody helps them up */ spent?: boolean;
   /** drawn feet position and heading */ x: number; y: number; z: number; h: number; /** velocity over the ground: along and to the right of the heading */ vf: number; vr: number; vy: number; yawRate: number;
   grounded: boolean; crouch: boolean; swimming: boolean; /** seconds off the ground */ air: number; aimPitch: number; look: THREE.Vector3 | null; scale: number;
-  vehicle: Vehicle | null; seat: number; /** 0 beside the door → 1 seated; between = climbing in or out */ enter: number; /** size of a seated person, see seatScale */ fit: number; /** where the door point is, in vehicle space */ door: THREE.Vector3;
+  vehicle: Vehicle | null; seat: number; /** 0 beside the door → 1 seated; between = climbing in or out */ enter: number; /** size of a seated person, see seatScale */ fit: number; /** where they stand beside it, in vehicle space, and which way they face there relative to it */ door: THREE.Vector3; turn?: number;
   /** standing on something that moves or has no reliable floor */ loose: boolean; /** a gadget in the right hand */ held?: boolean; /** vaulting or climbing */ climb?: ClimbState | null;
 }
 export interface World { floor(x: number, y: number, z: number): number; step(foot: number, run: boolean): void }
@@ -37,6 +37,7 @@ export class Animator {
   private mode = ''; private modeT = 0; private idle: Clip; private idleT: number; private fidget: Clip | null = null; private fidgetT = 0; private nextFidget: number;
   private act: Act | null = null; private actName: CharacterAction | null = null; private actClip: Clip | null = null; private actT = 0; private actW = 0; private actHold = false; private actRate = 1; private combo = 0; private leaving = false;
   private feet = [foot(), foot()]; private sink = 0; private dip = 0; private dipV = 0; private leanF = 0; private leanR = 0; private pvf = 0; private headYaw = 0; private headPitch = 0; private blinkT: number; private blink = 0; private eyeX = 0; private eyeY = 0; private eyeT = 0; private mouth = 0; time = 0; private planted = 3;
+  /** on two wheels or a board, see seat.ts */ readonly ride: Ride = { down: 1, kick: 0, squat: 0, of: null };
   /** lying: the pose comes from a ragdoll or stays as it is */ lying = false; private rising: 'back' | 'front' | null = null;
   constructor(public rest: Rest, readonly bank: ClipBank, public seed: number) {
     const s = rest.sex, r = (n: number) => { const x = Math.sin(seed * 127.1 + n * 311.7) * 43758.5453; return x - Math.floor(x); }; this.walks = ladder(bank, s, ['stroll', r(1) < .5 ? 'walk' : 'walk2', 'brisk']); this.runs = ladder(bank, s, ['jog', 'run', 'fast']);
@@ -66,7 +67,10 @@ export class Animator {
   static readonly RISE = { back: 1.45, front: 1.5 };
   /** Clip fall for people too far away to deserve a ragdoll. */ fall() { this.lying = false; this.falling = true; this.mode = 'fall'; this.modeT = 0; this.bridge.jump(.15); this.act = null; this.actW = 0; } private falling = false;
   /** Knocked off balance without falling; f/r = direction of the blow relative to the heading. */ flinch(f: number, r: number) { this.jolt = 1; this.joltF = f; this.joltR = r; } private jolt = 0; private joltF = 0; private joltR = 0;
-  /** Starting to climb in: the root now faces along the vehicle; `turn` = where the person was facing relative to that. */ enterFrom(turn: number) { const y = turn, q = this.pose.q, s = Math.sin(-y / 2), c = Math.cos(y / 2), X = q[0], Y = q[1], Z = q[2], W = q[3]; q[0] = c * X + s * Z; q[1] = c * Y + s * W; q[2] = c * Z - s * X; q[3] = c * W - s * Y; }
+  /** Starting to climb in: the root is now the seat and faces along the vehicle. Carry the pose over: `turn` = heading before, relative to the vehicle, x y z = where the feet stand relative to the new root. */
+  enterFrom(turn: number, x: number, y: number, z: number) { const q = this.pose.q, p = this.pose.p, h = this.rest.hip, s = Math.sin(-turn / 2), c = Math.cos(turn / 2), X = q[0], Y = q[1], Z = q[2], W = q[3], C = Math.cos(turn), S = Math.sin(turn), a = p[0], b = p[2]; q[0] = c * X + s * Z; q[1] = c * Y + s * W; q[2] = c * Z - s * X; q[3] = c * W - s * Y; p[0] = a * C - b * S + x / h; p[1] += y / h; p[2] = a * S + b * C + z / h; this.bridge.cancel(); this.mode = 'seat'; this.modeT = 0; this.bridge.jump(.18); }
+  /** Climbed out: the root is back under the feet. They stand as the climb left them, and whatever comes next blends in. */
+  stepOut() { const P = this.pose; sample(P, this.bank.get('idle1', this.rest.sex), this.time, 1, ALL, true); settle(P, ALL); this.last.copy(P); this.mode = 'seat'; this.modeT = 0; }
   /** Leap clear, or get bowled over: the whole body follows a clip, body/evade.ts moves it. */
   stunt(how: How) { if (how === 'step') { this.dipV -= 1.5; this.jolt = .8; this.joltF = -.4; this.joltR = 0; return; } this.how = how; this.mode = 'stunt'; this.modeT = 0; this.act = null; this.actName = null; this.actW = 0; this.fidget = null; this.lying = this.falling = false; this.rising = null; this.bridge.jump(.1); this.feet[0].on = this.feet[1].on = false; } private how: How | null = null;
   private poseStunt(bones: readonly number[], dt: number) {
@@ -77,6 +81,7 @@ export class Animator {
   } private remoteT = 0;
   /** Brush the dirt off first, then do what was asked last. Returns how long that takes. */ dust(): number { const n = this.actName; if (n) this.act = DUST; this.actName = null; this.actClip = this.bank.get('dust', this.rest.sex); this.actT = 0; this.actRate = DUST.rate!; this.actHold = this.leaving = false; this.next = n; this.fidget = null; return this.actClip.sec / DUST.rate! - .1; } private next: CharacterAction | null = null;
   land(speed: number) { this.dipV -= clamp(speed * .32, 0, 2.6); }
+  /** Cut a dive or roll short; whatever comes next blends in. */ endStunt() { this.how = null; }
   /** Forget continuity: teleported or first shown. */ snap() { this.bridge.cancel(); this.how = null; this.falling = this.lying = false; this.rising = null; this.mode = ''; this.replant(); }
   /** Forget where the feet stood: they were not looked after while this person was far away. */ replant() { for (const f of this.feet) { f.on = false; f.ox = f.oy = f.oz = 0; f.ground = NaN; f.swing = 0; } this.sink = this.dip = this.dipV = 0; }
 
@@ -88,14 +93,17 @@ export class Animator {
     if (mode === 'spent') { sample(pose, this.bank.get('rise'), .6, 1, bones, true); settle(pose, bones); this.bridged(dt, bones); fk(rest, pose, this.body, bones); this.finish(dt, d, tier, w, bones, false); return; }
     const speed = Math.hypot(d.vf, d.vr), s = speed / (rest.hip * d.scale);
     if (mode === 'stunt') this.poseStunt(bones, dt); else if (mode === 'rise') this.poseRise(bones); else if (mode === 'fall') sample(pose, this.bank.get('death'), Math.min(2.35, this.modeT * 1.6), 1, bones, true); else if (mode === 'swim') { const m = ease((speed - .2) / .8); sample(pose, this.bank.get('tread'), this.time, 1 - m, bones, true); sample(pose, this.bank.get('swim'), this.time * clamp(.7 + speed * .25, .7, 1.4), m, bones, false); }
-    else if (mode === 'air') { const j = this.bank.get('jump'), a = this.bank.get('air'), u = ease((this.modeT - .5) / .5); sample(pose, j, .42 + this.modeT * 1.1, 1 - u, bones, true); if (u > 0) sample(pose, a, this.modeT, u, bones, false); }
+    else if (mode === 'air') { const j = this.bank.get('jump'), a = this.bank.get('air'), u = ease((this.modeT - .5) / .5), run = this.runs[1].clip; if (this.modeT <= dt) this.leap = s > 2.2 ? this.flight(run) : -1; const w = this.leap >= 0 ? 1 - ease((this.modeT - .5) / .4) : 0; sample(pose, j, .42 + this.modeT * 1.1, (1 - u) * (1 - w), bones, true); if (u > 0) sample(pose, a, this.modeT, u * (1 - w), bones, false); if (w > 0) { this.phase = (this.leap + this.modeT * .14) % 1; sample(pose, run, this.phase * run.sec, w, bones, false); } }
     else this.poseGround(dt, d, s, bones, w);
     settle(pose, bones); if (this.act && this.actW > 0) this.layer(bones, mode === 'ground' ? 1 - this.moveW : this.actName === 'glide' ? 1 : 0); if (this.bridge.busy) this.bridge.apply(pose, this.last, dt, bones);
     fk(rest, pose, this.body, bones); if (mode === 'stunt') { const P = this.body.p; let low = 0; for (const [b, r] of HULL) low = Math.min(low, P[b * 3 + 1] - r); if (low < 0) shift(this.body, 0, -low, 0); } this.finish(dt, d, tier, w, bones, false);
   }
 
+  /** Is a jump between two poses still being hidden? */ get blending() { return this.bridge.busy; }
   /** Soften the change into a pose. */ bridged(dt: number, bones: readonly number[]) { if (this.bridge.busy) this.bridge.apply(this.pose, this.last, dt, bones); }
 
+  /** Jumping at a run is one long stride: where in the running clip both feet are off the ground, from the step we are in. The clip goes on from there on landing. */
+  private leap = -1; private flight(c: Clip) { const F = c.feet, n = F.length; for (let i = 0; i < n; i++) { const k = (Math.floor(this.phase * n) + i) % n; if (!+F[k]) return k / n; } return this.phase; }
   private poseGround(dt: number, d: Drive, s: number, bones: readonly number[], w: World) {
     // direction: legs follow the movement, the upper body keeps facing the heading
     const ang = s > .12 ? Math.atan2(d.vr, d.vf) : 0; if (s > .12) { const b = Math.abs(ang) > (this.back ? 1.6 : 1.85); if (b !== this.back) { this.back = b; this.bridge.jump(.2); } } else this.back = false; this.warp = damp(this.warp, wrap(this.back ? ang - Math.sign(ang) * Math.PI : ang) * (s > .12 ? 1 : 0), 12, dt);

@@ -19,7 +19,7 @@ export function installPhone(kit: Kit, engine: MissionEngine, garage: Garage, ho
   app('gp-jobs', 'Farm Run', 'delivery', (root, again) => {
     const run = engine.run; if (run) root.append(row(`Stop ${run.def.name}`, 'You can start it again later', '', () => { engine.abort('You called it off'); again(); })); else if (engine.canRetry) root.append(row('Retry the last mission', 'From the checkpoint', '', () => { engine.retry(); again(); }));
     for (const kind of ['story', 'delivery', 'side', 'activity', 'race'] as const) {
-      const all = [...engine.defs.values()].filter(d => d.kind === kind && !d.unlisted && engine.unlocked(d)), open = all.filter(d => kind !== 'story' || !engine.done(d.id)), old = kind === 'story' ? all.filter(d => engine.done(d.id)) : []; if (!all.length) continue; root.append(el('h3', 'gp-head', KIND[kind]));
+      const all = [...engine.defs.values()].filter(d => d.kind === kind && !d.unlisted && !d.group && engine.unlocked(d)), open = all.filter(d => kind !== 'story' || !engine.done(d.id)), old = kind === 'story' ? all.filter(d => engine.done(d.id)) : []; if (!all.length) continue; root.append(el('h3', 'gp-head', KIND[kind]));
       for (const d of open) { const rec = state.d.done[d.id]; root.append(row(d.name, d.blurb, rec?.medal ? MEDALS[rec.medal] : far(d), () => { const p = d.at(); g.ui.setWaypoint({ x: p.x, z: p.z }); g.ui.notify(`Waypoint set: ${d.name}`, { icon: 'map' }); })); }
       for (const d of old) { const rec = state.d.done[d.id]; root.append(row(d.name, 'Play again for a better medal', rec?.medal ? MEDALS[rec.medal] : 'Done', () => { if (!engine.run) void g.player.teleport(d.at().x, d.at().z).then(() => engine.start(d.id)); })); }
     }

@@ -13,7 +13,7 @@ interface Live { id: string; kit: Kit; play: Play; mine: boolean; key: string }
 
 export class Party {
   private live: Live | null = null; private board = new Board(); private pos = new THREE.Vector3(); private off: (() => void)[] = []; private back: { x: number; z: number; h: number; until: number } | null = null; private ended: { g: NetGame; until: number } | null = null; private lobby = false;
-  constructor(private c: Context, private engine: Games, private plays: Record<PartyKind, PlayMaker>, private name: (id: string) => string) {}
+  constructor(private c: Context, private engine: Games, private plays: Record<PartyKind, PlayMaker>, private name: (id: string) => string) { engine.onRefused = kind => this.g.ui.notify(kind === 'bingo' ? 'Photo bingo needs the camera, which is not available.' : `There is no good place for ${engine.titleOf(kind).toLowerCase()} near here. Try it closer to the middle of campus.`); }
   private get g() { return this.c.g; }
   /** The game we take part in, open or running. */ get mine(): NetGame | undefined { const p = this.engine.party; return p?.players[this.c.selfId] ? p : undefined; }
 

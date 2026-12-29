@@ -15,7 +15,7 @@ export function table(g: NetGame, name: (id: string) => string, selfId: string):
 }
 /** Who won, for the big card at the end. */
 export function verdict(g: NetGame, name: (id: string) => string, selfId: string): { title: string; mine: boolean } {
-  const all = Object.entries(g.players); if (all.some(([, p]) => p.team >= 0)) { if (g.teams[0] === g.teams[1]) return { title: 'A draw', mine: false }; const t = +(g.teams[1] > g.teams[0]); return { title: `${TEAM[t].name} wins`, mine: g.players[selfId]?.team === t }; }
+  const all = Object.entries(g.players); if (all.some(([, p]) => p.team >= 0)) { if (new Set(all.map(([, p]) => p.team)).size === 1 && g.kind === 'relay') return { title: g.note.startsWith('Delivered') ? 'Delivered' : 'Too late', mine: g.note.startsWith('Delivered') }; if (g.teams[0] === g.teams[1]) return { title: 'A draw', mine: false }; const t = +(g.teams[1] > g.teams[0]); return { title: `${TEAM[t].name} wins`, mine: g.players[selfId]?.team === t }; }
   const best = Math.max(0, ...all.map(([, p]) => p.score)), top = all.filter(([, p]) => p.score === best).map(([id]) => id).sort(); if (!best || !top.length) return { title: 'Nobody wins', mine: false };
   const names = top.map(id => (id === selfId ? 'you' : name(id))), line = names.length > 3 ? `${names.length} players` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0], mine = top.includes(selfId); return { title: `${line[0].toUpperCase()}${line.slice(1)} ${top.length > 1 || mine ? 'win' : 'wins'}`, mine };
 }

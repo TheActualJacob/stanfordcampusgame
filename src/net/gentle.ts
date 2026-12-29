@@ -65,8 +65,8 @@ export class Gentle {
     for (const e of avatars.values()) {
       const v = e.ref ? asCharacter(e).vehicle : null; if (!v || !v.remote || v === mine || asCharacter(e).seat > 0 && v.occupants[0]) continue; // once per vehicle
       const reach = mine ? (Math.hypot(v.spec.size[0], v.spec.size[2]) + Math.hypot(mine.spec.size[0], mine.spec.size[2])) / 2 : 0, closing = mine ? Math.hypot(mine.vel.x - v.vel.x, mine.vel.z - v.vel.z) : 0;
-      const near = !!mine && Math.hypot(v.pos.x - mine.pos.x, v.pos.z - mine.pos.z) < reach + 1.5 + closing * .15;
-      if (near !== this.ghosts.has(v)) { if (near) this.ghost(v, true); else this.solid(v); } if (near) this.push(mine!, v, dt);
+      const unseen = this.c.unseen(e.owner), near = unseen || !!mine && Math.hypot(v.pos.x - mine.pos.x, v.pos.z - mine.pos.z) < reach + 1.5 + closing * .15;
+      if (near !== this.ghosts.has(v)) { if (near) this.ghost(v, true); else this.solid(v); } if (near && mine && !unseen) this.push(mine, v, dt); // hidden players do not even bump into us
     }
   }
   /** Our car and theirs do not collide in the physics engine: theirs is moved by the network there, which makes it a wall. */

@@ -17,7 +17,7 @@ All 18 specs are drawn by one renderer, `src/vehicles/models/`. `src/vehicles/mo
 | high | 4, 18 m | 60 | 900 | yes | 300 |
 | ultra | 9, 27 m | 90 | 1200 | yes | 420 |
 
-- `material.ts` patches three materials. Clear coat code must sit inside `#ifdef USE_CLEARCOAT`, or `low` does not compile.
+- `material.ts` patches three materials. Clear coat code must sit inside `#ifdef USE_CLEARCOAT`, or `low` does not compile. Surface grain must fade once it is finer than a pixel (`GRAIN`), or it turns into rings.
 
 ## Broken down, not burnt
 
@@ -27,6 +27,8 @@ One front wheel is missing and the body sags onto that corner. If the physics ma
 
 ## Standing on the ground
 
+- `contact.ts` darkens the ground under each vehicle by how much of it stands (`grounded`). Parked and remote vehicles never test their wheels, so `asleep` and `remote` count as standing.
+- Two-wheelers have a side stand in the `door1` group. It folds back while `driver` is set. Its foot is flat on the ground at the parked lean (`STAND` in `recovery.ts`, `LEAN` in `cycles.mjs`); change both together.
 - The build scales the simplified tyres back to the rig's radius, so the lowest point is at y = 0 at every level.
 - **Known problem, not in these files:** `src/ai/traffic/parking.ts` puts street slots .82 m from the kerb (`e.w / 2 - 0.82`), but half the track of the pickup, SUV, EV, sports car and van is .82 to .86 m. Their wheel centres land on the kerb top and `restPose` tilts them up to 4.4°. About 1.15 m would clear every parked car.
 

@@ -24,12 +24,12 @@ const rigid = (r: Rest) => { let b = standing.get(r); if (!b) { b = new Body(); 
 export class Person implements Character {
   object = new THREE.Group(); pos = new THREE.Vector3(); prev = new THREE.Vector3(); heading = 0; vel = new THREE.Vector3(); grounded = true; health = 100; stamina = 1; down = false; dead = false;
   vehicle: Vehicle | null = null; seat = 0; swimming = false; action: CharacterAction | null = null; aimPitch = 0; remote = false; data: Record<string, any> = {}; name: string; kind: CharacterKind; netId: string; id: number; look: string;
-  /** movement state, see body/motor.ts */ m = { wx: 0, wz: 0, vx: 0, vz: 0, vy: 0, rx: 0, rz: 0, face: null as number | null, air: 0, rest: 0, water: NaN, blocked: .3, look: 0, slope: 0, /** seconds left of a step up */ lift: 0, ride: null as Vehicle | null, yaw: 0 };
-  body: RAPIER.RigidBody; col: RAPIER.Collider; anim: Animator | null = null; doll: Ragdoll | null = null; trip: Trip | null = null; crouching = false; /** climbing in: 0 → 1 */ enter = 1; door = new THREE.Vector3();
+  /** movement state, see body/motor.ts */ m = { wx: 0, wz: 0, vx: 0, vz: 0, vy: 0, rx: 0, rz: 0, face: null as number | null, air: 0, rest: 0, water: NaN, /** in a swimming pool, see Motor.pool; how far the body has got to its surface, and when */ pool: false, float: 0, floatAt: 0, blocked: .3, look: 0, slope: 0, /** seconds left of a step up */ lift: 0, ride: null as Vehicle | null, yaw: 0 };
+  body: RAPIER.RigidBody; col: RAPIER.Collider; anim: Animator | null = null; doll: Ragdoll | null = null; trip: Trip | null = null; crouching = false; /** climbing in: 0 → 1 */ enter = 1; door = new THREE.Vector3(); /** heading beside the door, relative to the vehicle's */ turn = 0;
   /** drawing: slot in the crowd textures, level of detail, time since the pose was last worked out */ slot = -1; tier = 2; stale = 0; shown = false; model: Look; rest: Rest; scale = 1; build = 0; tints = new Float32Array(16); seed: number; fade = 1; stepY = 0;
   /** jumping clear or tumbling, see body/evade.ts */ evade: Evade | null = null; /** a person at a keyboard, here or elsewhere */ get isPlayer() { return this.kind === 'player' || this.kind === 'remote'; }
   private timer = 0; private riseT = 0; private actT = 0; private seq = 0; private gazeAt: THREE.Vector3 | null = null; /** what the head turns to on its own */ glance: THREE.Vector3 | null = null; private handles = new Map<BoneName, THREE.Object3D>(); private headingPrev = 0;
-  readonly drive: Drive = { x: 0, y: 0, z: 0, h: 0, vf: 0, vr: 0, vy: 0, yawRate: 0, grounded: true, crouch: false, swimming: false, air: 0, aimPitch: 0, look: null, scale: 1, vehicle: null, seat: 0, enter: 1, fit: 1, door: this.door, loose: false };
+  readonly drive: Drive = { x: 0, y: 0, z: 0, h: 0, vf: 0, vr: 0, vy: 0, yawRate: 0, grounded: true, crouch: false, swimming: false, air: 0, aimPitch: 0, look: null, scale: 1, vehicle: null, seat: 0, enter: 1, fit: 1, door: this.door, turn: 0, loose: false };
 
   constructor(private cast: Cast, id: number, o: { kind: CharacterKind; x: number; y: number; z: number; heading: number; look: string; name: string; netId: string }) {
     const { physics } = cast.g, R = physics.R; this.id = id; this.kind = o.kind; this.netId = o.netId; this.name = o.name; this.look = o.look; this.heading = this.headingPrev = o.heading; this.pos.set(o.x, o.y, o.z); this.prev.copy(this.pos); this.seed = hash(o.netId);
@@ -38,7 +38,7 @@ export class Person implements Character {
   }
 
   // ── contract
-  move(vx: number, vz: number) { if (this.trip) { if (this.kind === 'player' && this.trip.phase === 'walk' && this.trip.t > .35 && Math.hypot(vx, vz) > .4) this.cast.boarding.cancel(this); else return; } this.m.wx = vx || 0; this.m.wz = vz || 0; }
+  move(vx: number, vz: number) { if (this.trip) return; /* boarding steers; g.characters.quit() ends it */ this.m.wx = vx || 0; this.m.wz = vz || 0; }
   face(h: number | null) { this.m.face = h; }
   jump() { if ((!this.grounded && !this.swimming) || this.down || this.vehicle || this.trip) return; this.crouching = false; this.cast.motor.jump(this); this.cast.g.events.emit('jump', { char: this }); }
   crouch(on: boolean) { this.crouching = on && !this.vehicle && !this.swimming; }
@@ -62,7 +62,7 @@ export class Person implements Character {
     if (!late) this.launch(d.x * Math.cos(this.heading) + d.z * Math.sin(this.heading) < -.25 ? 'back' : 'front', d.x, d.z); this.cast.g.events.emit('knocked', { char: this, vel });
   }
   /** Back on the feet after a dodge or a tumble. */
-  recovered() { const e = this.evade; this.evade = null; if (!e) return; const m = this.m; m.wx = m.wz = 0; m.vx *= .3; m.vz *= .3; m.blocked = .4; if (this.down && !this.dead) { this.down = false; if (!this.swimming) { this.play('annoyed'); this.actT += this.anim?.dust() ?? 0; } } }
+  recovered() { const e = this.evade; this.evade = null; if (!e) return; const m = this.m; if (this.data.dizzy && !this.down) { /* straight from the roll into sitting there */ this.stopAction(); this.anim?.endStunt(); } m.wx = m.wz = 0; m.vx *= .3; m.vz *= .3; m.blocked = .4; if (this.down && !this.dead) { this.down = false; if (!this.swimming) { this.play('annoyed'); this.actT += this.anim?.dust() ?? 0; } } }
 
   /** Only players run out of breath. They sit down where they are and catch it; nobody passes out. Everybody else is just shaken for a moment. */
   hurt(amount: number, by: Character | Vehicle | null = null, dir?: THREE.Vector3) {
@@ -76,7 +76,9 @@ export class Person implements Character {
     if (this.evade) { this.evade = null; if (!this.dead) this.down = false; this.action = null; }
     // climbing arrives here as one small move per step: no reason to start the pose afresh
     if (this.data.climb && !this.doll && !this.vehicle) { this.edge ??= this.ledge(heading ?? this.heading); this.prev.copy(this.pos); this.headingPrev = this.heading; if (heading !== undefined) this.heading = heading; const m = this.m; this.pos.set(p.x, p.y, p.z); m.vx = m.vz = m.vy = m.rx = m.rz = m.air = m.lift = 0; m.ride = null; m.blocked = .5; m.rest = 0; this.vel.set(0, 0, 0); this.grounded = true; this.stepY = 0; this.follow(); return; }
-    this.pos.set(p.x, p.y, p.z); this.prev.copy(this.pos); if (heading !== undefined) this.heading = heading; this.headingPrev = this.heading; const m = this.m; m.vx = m.vz = m.vy = m.rx = m.rz = m.air = m.lift = 0; m.ride = null; m.blocked = .5; m.rest = 0; this.vel.set(0, 0, 0); this.grounded = true; this.swimming = false; this.stepY = 0; this.body.setTranslation(this.pos, true); if (this.doll) { this.drop(); this.anim?.snap(); } else if (!this.vehicle) this.anim?.snap(); this.stale = 9; if (!this.vehicle) { this.object.position.copy(this.pos); this.object.rotation.set(0, -this.heading, 0); }
+    const far = this.pos.distanceToSquared(p) > .04; this.pos.set(p.x, p.y, p.z); this.prev.copy(this.pos); if (heading !== undefined) this.heading = heading; this.headingPrev = this.heading; const m = this.m; m.vx = m.vz = m.vy = m.rx = m.rz = m.air = m.lift = 0; m.ride = null; m.blocked = .5; m.rest = 0; this.vel.set(0, 0, 0); this.grounded = true; this.swimming = false; this.stepY = 0; this.body.setTranslation(this.pos, true);
+    if (far) this.cast.g.physics.world.propagateModifiedBodyPositionsToColliders(); // or the next step is worked out from the old place: people were thrown out of the car they had just left, and the car dipped
+    if (this.doll) { this.drop(); this.anim?.snap(); } else if (!this.vehicle) this.anim?.snap(); this.stale = 9; if (!this.vehicle) { this.object.position.copy(this.pos); this.object.rotation.set(0, -this.heading, 0); }
   }
   bone(name: BoneName): THREE.Object3D { let h = this.handles.get(name); if (!h) { h = new THREE.Object3D(); h.name = name; const [, x, y, z] = HANDLES[name]; h.position.set(x, y, z); this.object.add(h); this.handles.set(name, h); this.stale = 9; if (this.anim) this.attach(name, h); } return h; }
   setRemote(r: boolean) { if (this.remote === r) return; this.remote = r; const m = this.m; m.wx = m.wz = 0; m.vx = r ? 0 : this.vel.x; m.vz = r ? 0 : this.vel.z; m.vy = 0; m.blocked = 1; if (this.trip) this.cast.boarding.cancel(this); }
@@ -113,6 +115,8 @@ export class Person implements Character {
   /** Before physics. */
   step(dt: number, near: boolean) {
     if (this.data.climb) { this.edge ??= this.ledge(this.heading); this.m.rest = 0; this.follow(); return; } this.edge = null; this.prev.copy(this.pos); this.headingPrev = this.heading; this.cast.boarding.step(this, dt); if (this.action && (this.actT -= dt) <= 0 && !this.remote) { this.action = null; this.seq = (this.seq + 1) & 255; }
+    // somebody else moves this person for a while (paraglider): they write pos, heading and vel after us in the same step
+    if (this.data.carried && !this.vehicle && !this.doll && !this.down && !this.remote) { const m = this.m; this.evade = null; this.swimming = this.grounded = m.pool = false; m.ride = null; m.vy = m.lift = m.rest = m.slope = 0; m.air += dt; m.vx = m.rx = this.vel.x; m.vz = m.rz = this.vel.z; m.yaw = 0; this.follow(); return; }
     const v = this.vehicle; if (v) { this.evade = null; this.pos.copy(v.pos); this.heading = v.heading; this.vel.copy(v.vel); this.follow(); return; }
     // someone outside decided this person is fine again (respawn, missions)
     if (!this.down && (this.doll || this.anim?.lying) && !this.riseT) { this.getUp(); this.riseT = .3; } if (this.remote) { if (this.riseT) this.riseT = Math.max(0, this.riseT - dt); if (this.dead && this.doll && this.doll.still > .2) this.getUp(); return; }
@@ -127,9 +131,15 @@ export class Person implements Character {
 
   /** Where to draw this frame, and everything the animator wants to know. */
   place(alpha: number) {
-    const d = this.drive, m = this.m, v = this.vehicle; d.vehicle = v; d.seat = this.seat; d.enter = v ? this.enter : 1; d.scale = this.scale; d.aimPitch = this.aimPitch; d.crouch = this.crouching; d.held = !!this.data.held; d.spent = (this.dead || !!this.data.dizzy) && !this.doll && this.grounded && !this.swimming && !v; d.look = this.gazeAt ?? this.glance; if (v) { const u = this.enter; d.fit = 1 - (1 - seatScale(v, this.seat)) * u * u * (3 - 2 * u); this.object.scale.setScalar(d.fit); this.object.updateWorldMatrix(true, false); const e = this.object.matrixWorld.elements; d.x = e[12]; d.y = e[13]; d.z = e[14]; d.h = v.heading; return; }
-    const o = this.object; o.position.lerpVectors(this.prev, this.pos, alpha); o.position.y += this.stepY; const h = this.headingPrev + Math.atan2(Math.sin(this.heading - this.headingPrev), Math.cos(this.heading - this.headingPrev)) * alpha; o.rotation.set(0, -h, 0); d.x = o.position.x; d.y = o.position.y; d.z = o.position.z; if (this.swimming) d.y += SWIM_DEPTH + .02;
+    const d = this.drive, m = this.m, v = this.vehicle; d.vehicle = v; d.seat = this.seat; d.enter = v ? this.enter : 1; d.scale = this.scale; d.aimPitch = this.aimPitch; d.crouch = this.crouching; d.held = !!this.data.held; d.spent = (this.dead || !!this.data.dizzy) && !this.doll && this.grounded && !this.swimming && !v; d.look = this.gazeAt ?? this.glance; if (v) { const u = this.enter; d.turn = this.turn; d.fit = this.scale + (seatScale(v, this.seat) - this.scale) * u * u * (3 - 2 * u); this.object.scale.setScalar(d.fit); this.object.updateWorldMatrix(true, false); const e = this.object.matrixWorld.elements; d.x = e[12]; d.y = e[13]; d.z = e[14]; d.h = v.heading; return; }
+    const o = this.object; o.position.lerpVectors(this.prev, this.pos, alpha); o.position.y += this.stepY; const h = this.headingPrev + Math.atan2(Math.sin(this.heading - this.headingPrev), Math.cos(this.heading - this.headingPrev)) * alpha; o.rotation.set(0, -h, 0); d.x = o.position.x; d.y = o.position.y; d.z = o.position.z; this.float(d);
     const c = Math.cos(h), s = Math.sin(h); d.h = h; d.vf = m.rx * c + m.rz * s; d.vr = -m.rx * s + m.rz * c; d.vy = m.vy; d.yawRate = m.yaw; d.grounded = this.grounded; d.swimming = this.swimming; d.air = m.air; d.loose = !!m.ride || this.swimming; const k = this.data.climb, w = this.edge; d.climb = k && w ? { kind: k.kind, t: k.t, x: ((w.x - d.x) * c + (w.z - d.z) * s) / this.scale, y: (w.top - d.y) / this.scale } : null;
+  }
+  /** Swimmers are drawn at the surface, whatever their feet stand on. */
+  private float(d: Drive) {
+    const m = this.m, g = this.cast.g; if (!this.swimming && !m.float) return; if (this.swimming && this.remote) { const w = g.ground.waterAt(this.pos.x, this.pos.z); m.pool = !!w && this.cast.motor.pool(this, w.y); m.water = w ? w.y : NaN; }
+    const inside = this.swimming && m.pool, k = 1 - Math.exp(-9 * Math.min(.1, Math.max(0, g.time.now - m.floatAt))); m.floatAt = g.time.now; m.float = inside ? m.float + (1 - m.float) * k : m.float * (1 - k); if (m.float < .01) m.float = 0;
+    if (this.swimming && !m.pool) d.y += SWIM_DEPTH + .02; else if (Number.isFinite(m.water)) d.y += (m.water + .02 - d.y) * m.float; else m.float = 0;
   }
   /** Placement rows of the instance texture, relative to the crowd's origin. */
   matrix(out: Float32Array, at: number, o: THREE.Vector3) {
@@ -140,7 +150,7 @@ export class Person implements Character {
   attachAll() { for (const [n, h] of this.handles) this.attach(n, h); }
   /** Hands: +X along the fingers, +Y towards the thumb. Everything else keeps the character's axes. */
   private attach(name: BoneName, h: THREE.Object3D) {
-    const b = this.anim!.body, i = HANDLES[name][0], s = this.vehicle ? 1 : this.scale, r = this.rest; h.position.fromArray(b.p, i * 3).multiplyScalar(s); if (this.swimming) h.position.y += SWIM_DEPTH; q0.fromArray(b.q, i * 4).multiply(q1.fromArray(r.q, i * 4).invert());
+    const b = this.anim!.body, i = HANDLES[name][0], s = this.vehicle ? 1 : this.scale, r = this.rest; h.position.fromArray(b.p, i * 3).multiplyScalar(s); if (this.swimming || this.m.float > 0) h.position.y += this.drive.y - this.object.position.y; q0.fromArray(b.q, i * 4).multiply(q1.fromArray(r.q, i * 4).invert());
     if (name === 'handR' || name === 'handL') { const S = name === 'handR' ? 'R' : 'L', f = v0.fromArray(r.p, B['m0' + S] * 3).sub(v1.fromArray(r.p, i * 3)).normalize(), t = v1.fromArray(r.p, B['i0' + S] * 3).sub(new THREE.Vector3().fromArray(r.p, B['p0' + S] * 3)).normalize(), z = new THREE.Vector3().crossVectors(f, t).normalize(); t.crossVectors(z, f); q0.multiply(q1.setFromRotationMatrix(m0.makeBasis(f, t, z))); } h.quaternion.copy(q0);
   }
   dispose() { if (this.trip) this.cast.boarding.cancel(this); this.doll?.dispose(); this.doll = null; this.object.removeFromParent(); this.cast.g.physics.removeBody(this.body); }

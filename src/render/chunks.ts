@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const ENV_N = 16;
 export const ENV = new Float32Array(ENV_N * 4);
 /** Slots in ENV (vec4 each). */
-export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13 } as const;
+export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14 } as const;
 export const setEnv = (slot: number, x: number, y: number, z: number, w: number) => { const i = slot * 4; ENV[i] = x; ENV[i + 1] = y; ENV[i + 2] = z; ENV[i + 3] = w; };
 
 export const ENV_GLSL = /* glsl */`
@@ -23,12 +23,21 @@ float frHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * .1031 ); q += dot( q, q
 float frNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3. - 2. * f ); return mix( mix( frHash( i ), frHash( i + vec2( 1, 0 ) ), f.x ), mix( frHash( i + vec2( 0, 1 ) ), frHash( i + 1. ), f.x ), f.y ); }
 float frHazePhase( float c ) { const float g = .78, g2 = g * g; return .85 * ( 1. - g2 ) / ( 12.566371 * pow( max( 1e-4, 1. + g2 - 2. * g * c ), 1.5 ) ) + .15 / 12.566371; }
 // Low sun: yellow haze over blue air averages to olive on screen, where the eye (and film) sees rose. Pull surplus green out.
-vec3 frRose( vec3 c ) { c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); return c; }
+// Then the colours of a good sunset: orange towards the sun, rose opposite it, violet overhead, and bright parts held back so they keep their colour.
+// up: height above the horizon 0..1, near: -1 away from the sun .. 1 towards it
+vec3 frMood( vec3 c, float up, float near ) {
+	c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); float k = uEnv[14].x; if ( k <= 0. ) return c;
+	float l = dot( c, vec3( .2126, .7152, .0722 ) ), n = .5 + .5 * near; c = max( mix( vec3( l ), c, 1. + .5 * k ), 0. );
+	vec3 t = mix( mix( vec3( 1.06, .84, 1.02 ), vec3( 1.2, .86, .58 ), n * n ), vec3( .92, .87, 1.2 ), smoothstep( .0, .5, up ) );
+	return c * mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l );
+}
 vec3 frHorizon( vec3 dir ) {
 	vec2 s = uEnv[13].xz / max( 1e-4, length( uEnv[13].xz ) ), d = dir.xz / max( 1e-4, length( dir.xz ) ); float c = dot( s, d );
 	vec3 fd = vec3( d.x, 0., d.y ); float cosT = dot( normalize( mix( dir, fd, .5 ) ), uEnv[13].xyz );
-	return frRose( mix( uEnv[3].rgb, c > 0. ? uEnv[4].rgb : uEnv[5].rgb, c * c ) + max( vec3( 0. ), uEnv[6].rgb + uEnv[7].rgb * c ) * frHazePhase( cosT ) );
+	return frMood( mix( uEnv[3].rgb, c > 0. ? uEnv[4].rgb : uEnv[5].rgb, c * c ) + max( vec3( 0. ), uEnv[6].rgb + uEnv[7].rgb * c ) * frHazePhase( cosT ), max( 0., dir.y ), c );
 }
+// Air between here and there. After sunset it lies in the earth's shadow while the sky behind still glows, so hills and low clouds turn into dark violet shapes.
+vec3 frAirLight( vec3 dir ) { return frHorizon( dir ) * mix( vec3( 1. ), vec3( .2, .24, .46 ), uEnv[14].w ); }
 // Mean density along a ray for an exponential layer: base density at the eye times the integral.
 float frLayer( float y, float dy, float d, float invH ) { float k = dy * d * invH; return exp( - max( -20., y * invH ) ) * ( abs( k ) < 1e-3 ? 1. - k * .5 : ( 1. - exp( - clamp( k, -30., 30. ) ) ) / k ) * d; }
 vec4 frAir( vec3 eye, vec3 rel, out vec3 trans ) {
@@ -36,7 +45,7 @@ vec4 frAir( vec3 eye, vec3 rel, out vec3 trans ) {
 	vec3 tau = uEnv[1].rgb * d + uEnv[2].x * frLayer( eye.y - uEnv[2].z, dir.y, d, uEnv[2].y );
 	float g = uEnv[8].x * frLayer( eye.y - uEnv[8].z, dir.y, d, uEnv[8].y );
 	vec3 T = max( exp( - tau ), vec3( 1. - uEnv[2].w ) ); float G = exp( - g );
-	trans = T * G; return vec4( frHorizon( dir ) * ( 1. - T ) * G + ( uEnv[9].rgb + uEnv[6].rgb * frHazePhase( dot( dir, uEnv[13].xyz ) ) * uEnv[9].w ) * ( 1. - G ), 1. );
+	trans = T * G; return vec4( frAirLight( dir ) * ( 1. - T ) * G + ( uEnv[9].rgb + uEnv[6].rgb * frHazePhase( dot( dir, uEnv[13].xyz ) ) * uEnv[9].w ) * ( 1. - G ), 1. );
 }
 // 1 = open sky. Same drift as the visible clouds.
 float frCloudShadow( vec3 p ) {
@@ -64,7 +73,7 @@ ${ENV_GLSL}
 			float texel = info.x * info.z * 2.;
 			vec3 c = ( M * vec4( P + N * texel * ( 1.1 + 1.6 * ( 1. - nl ) ), 1. ) ).xyz; if ( c.z >= 1. ) return 1.;
 			vec2 o = vec2( float( tileIndex & 1 ), float( tileIndex >> 1 ) ) * .5; vec4 tile = vec4( o + info.z * 1.5, o + .5 - info.z * 1.5 );
-			float perM = .5 / info.x; c.z -= .02 / info.y;
+			float perM = .5 / info.x; c.z -= max( .02 / info.y, 2.6e-5 ); // 2 cm, or a step and a half of the 16 bit depth
 			if ( nl <= 0. ) return frProbe( m, c, vec2( max( texel * 1.35, .05 ) * perM ), phi, tile ); // only light shining through leaves gets here, any softness is lost in it
 			${search ? `if ( info.w > 0. ) {
 				float R = info.w; vec2 wide = vec2( R * perM );
@@ -93,6 +102,18 @@ ${ENV_GLSL}
 		}
 `;
 
+/**
+ * three runs the full light model for every point and spot light on every lit pixel of every material, even at intensity 0: six dark street lamps cost 3 ms a
+ * frame by day. This skips a light that adds nothing at this pixel, so the picture is identical. If the text of the chunk ever changes, it is left alone.
+ */
+export function skipDarkLights(C: Record<string, string> = THREE.ShaderChunk as any): boolean {
+  const key = 'lights_fragment_begin', call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );'; let ok = true; if (C[key].includes('/* dark lamps */')) return true;
+  for (const k of ['point', 'spot']) {
+    const s = C[key], open = `${k}Light = ${k}Lights[ i ];`, a = s.indexOf(open), b = s.indexOf(call, a); if (a < 0 || b < 0 || s.indexOf('#pragma unroll_loop_end', a) < b) { console.warn(`[env] ${k} light loop changed: dark lights are not skipped`); ok = false; continue; }
+    C[key] = s.slice(0, a) + open + ` /* dark lamps */ if ( ${k}Light.color.r + ${k}Light.color.g + ${k}Light.color.b > 0. ) {` + s.slice(a + open.length, b) + 'if ( directLight.visible ) ' + call + ' }' + s.slice(b + call.length);
+  }
+  return ok;
+}
 let done = false;
 /** Call once, before any material compiles. */
 export function patchChunks(o: { taps: number; search: boolean }) {
@@ -102,6 +123,7 @@ export function patchChunks(o: { taps: number; search: boolean }) {
   const key = 'shadowmap_pars_fragment', src = C[key], a = src.indexOf('float getSunShadow('), b = a < 0 ? -1 : src.indexOf('#endif', src.indexOf('return shadow;', a));
   if (a < 0 || b < 0) console.error('[env] getSunShadow not found; cascades disabled'); else C[key] = src.slice(0, a) + '#if defined( SHADOWMAP_TYPE_PCF )\n' + SHADOW(o.taps, o.search) + '\n#else\nfloat getSunShadow( sampler2D shadowMap, SunLightShadow s, int i ) { return 1.; }\n#endif\n' + src.slice(b);
   swap(key, '#define SUN_LIGHT_CASCADES 2', '#define SUN_LIGHT_CASCADES 3');
+  skipDarkLights();
   // ── fog
   C.fog_pars_vertex = `#ifdef USE_FOG\n\tvarying float vFogDepth;\n\tvarying vec3 vFogRel;\n#endif\n`;
   C.fog_vertex = `#ifdef USE_FOG\n\tvFogDepth = - mvPosition.z;\n\tvFogRel = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;\n#endif\n`;

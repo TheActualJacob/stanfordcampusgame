@@ -41,7 +41,7 @@ export class Obstacles {
   private link(o: Body2) { const k = this.cell(Math.floor(o.x / CELL), Math.floor(o.z / CELL)); o.next = this.head[k]; this.head[k] = this.count++; }
 
   /** Up on a bridge rather than on the terrain? */
-  private raised(p: { x: number; y: number; z: number }) { return p.y - this.g.map.height(p.x, p.z) > 1.8; }
+  private raised(p: { x: number; y: number; z: number }) { const { map } = this.g; return p.y - map.height(p.x, p.z) > 1.8 && (!map.cutAt(p.x, p.z) || p.y > map.over(p.x, p.z) - 1.2); } // in an underpass the paths lie higher than the road, but still below the ground
   /**
    * Everything whose centre lies within r of (x, z). With `from`, only what is on the same level as that position, so traffic on a
    * bridge and under it ignore each other. Reuses one array: copy if you need to keep it.

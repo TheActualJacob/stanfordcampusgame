@@ -34,6 +34,8 @@ They let a shader know what lies nearby without extra data in the ground meshes.
 
 The painter reports road edges that have something raised behind them. `buildCurbs` joins them, merges straight runs (within 2 mm) and gives them a rounded, slightly leaning face. The gutter pan is not geometry: the asphalt and concrete shaders draw it from the distance to the curb line, so it follows every corner. The straight sliver of concrete that used to run on past street corners came from the old gutter strips and cannot occur any more.
 
+Where a street changes its width or bends, its edge jogs by a few centimetres. The running length goes on across such steps (`startsOf`, up to 14 cm), or every step would show an extra joint.
+
 Red paint stands at mapped hydrants (4.6 m), mapped bus stops (9 m) and about a third of street corners; yellow in front of about a third of shops and offices.
 
 ### What a pixel costs
@@ -45,6 +47,16 @@ At eye height nine tenths of the ground on screen are nearer than 50 m, so a che
 - Borders, walls and curbs are looked up only where a blurred read of the cover map says that something is near, and layers with a share below 7 % are not read at all.
 - A blade first asks whether its kind can grow at its place at all (`may` in `kinds.ts`); most candidates end there.
 - Anisotropic filtering is the dearest single number (`ANISO` in `textures.ts`): 8 instead of 4 costs about 2 ms at `high`.
+
+Measured on Palm Drive (151,-760), ground and grass drawn alone in alternation with an empty scene, 28 December:
+
+| Quality | Time | Calls | Triangles |
+|---|---|---|---|
+| high (3.2 MP) | 5.4 ms before, about 3.5 ms now; the same surfaces with one plain lit material cost 1.5 ms | 79 | 502k |
+| medium (1.9 MP) | 1.6 ms | 61 | 326k |
+| low (1.1 MP) | 0.9 ms | 30 | 208k |
+
+`tools/perf.mjs` swings by up to 4 ms between equal runs on a busy machine, so take the mean of several pairs. For small changes, compare with a plain lit material in the same page.
 
 ## Tuning
 
@@ -65,4 +77,7 @@ At eye height nine tenths of the ground on screen are nearer than 50 m, so a che
 - `gFoot` is the true pixel size and drives line antialiasing; `gDx`/`gDy` carry the texture bias of the upscaler (`uEnv[12].z`).
 - Textures are uploaded and their unpacked pictures freed at once, and chunk geometry gives up its arrays after upload (`release` in `index.ts`). Code that wants to read ground triangles must use the colliders or `map.height`.
 - Main Quad: the landmarks pave the inner court. `gen/court.ts` lays plain paving under it and keeps paths and grass out, except in the eight round beds.
+- Vertex alpha of the near dry surfaces (blue for curbs) is the share of the sky in view, for places under a lid. It dims light from the sky only; 255 is open. Distant chunks keep the layer number there.
+- `gHeight` is the upper surface. What lies below it gets nothing from the maps that follow the camera, and stays dry: `gOpen` in `common.ts`. It goes by height (`vGUp` under -2) and by the sky share (.5 or less is under the lid, .55 or more is an open ramp).
+- Rain: asphalt and concrete turn glossy, soil and grass only darker (negative `low` in `gWetten`). Glossy soil mirrored the white sky and looked pale.
 - `public/world/ground.webp` is the far ground colour (`gAerial`). There is no second aerial photo.

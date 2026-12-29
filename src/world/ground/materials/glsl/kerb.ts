@@ -21,7 +21,7 @@ ${KERB_LOOKUP_GLSL}
 #define G_POUR 3.048
 /** Curb and gutter are poured together: a tooled joint every ten feet, a wider one with filler every fourth. */
 float gPour(float s) { return max(gJoint(s, G_POUR, .0045), gJoint(s, G_POUR * 4., .009)); }
-GKerb gKerbNear(vec2 p) { if (gDist < 118.) return gKerbAt(p); GKerb o; o.s = 0.; o.d = 9.; o.k = 0.; o.on = 0.; o.zone = 0; o.dir = vec2(1., 0.); return o; }
+GKerb gKerbNear(vec2 p) { if (gDist < 118. && vGUp > -2.5 && gLid > .5) return gKerbAt(p); GKerb o; o.s = 0.; o.d = 9.; o.k = 0.; o.on = 0.; o.zone = 0; o.dir = vec2(1., 0.); return o; }
 /** Tone of one pour. */
 float gPourTone(float s) { return mix(.86, 1.1, gHash(vec2(floor(s / G_POUR), 7.3))); }
 /** Old curb paint: brittle, bleached, scraped off by tyres. v: 0 at the foot, 1 on top. */
@@ -31,7 +31,7 @@ void gCurbPaint(inout GMat m, int zone, vec2 u, float v) {
 }
 /** The gutter: a concrete pan sloping to the curb, with a ragged asphalt edge, silt, leaf mould and damp along the flow line. low: 0..1 where water stands. */
 void gPanAt(inout GMat m, inout float ao, inout float low, GKerb k, vec2 p) {
-  float on = k.on * smoothstep(118., 88., gDist); if (on < .01 || k.d < -G_PAN - .3 || k.d > .06 || vGUp > .4) return;
+  float on = k.on * smoothstep(118., 88., gDist) * gOpen(); if (on < .01 || k.d < -G_PAN - .3 || k.d > .06 || vGUp > .4) return;
   float a = gNz(vec2(k.s, 2.7), 1.7).b, b = gNz(p, .83).b, wide = gNz(vec2(k.s, 9.1), 13.).r, spot = gNz(vec2(k.s, 4.4), 3.9).g, near_ = smoothstep(.03, .006, gFoot), x = max(0., -k.d), e = G_PAN - x + ((a - .5) * .008 + (b - .5) * .012 + (gNz(p, .19).b - .5) * .012) * near_;
   float in_ = smoothstep(-gFoot * .6, gFoot * .6, e) * on; vec2 right = vec2(-k.dir.y, k.dir.x);
   if (in_ > .003) {
@@ -58,7 +58,7 @@ void gCurbTop(inout GMat m, inout float joint, GKerb k, vec2 p) {
 
 /** The rounded face itself. vGUv: along, way down from the top edge. Vertex colour: r zone, a share of the full height. */
 export const CURB = /* glsl */`
-  float k = vColor.a, h = vGUp / max(.02, ${f(CURB_H)} * k), nose = smoothstep(.1, .5, vGN.y) * smoothstep(1., .9, vGN.y); vec2 q = vec2(vGUv.x, .3 - vGUv.y), dx = dFdx(q) * gSharp, dy = dFdy(q) * gSharp; vec3 T = normalize(vec3(-vGN.z, 0., vGN.x) + vec3(1e-4)), U = normalize(vec3(0., 1., 0.) - vGN * vGN.y + vec3(0., 1e-4, 0.));
+  float k = vColor.a, h = vGUp < -.5 ? 1. : vGUp / max(.02, ${f(CURB_H)} * k), nose = smoothstep(.1, .5, vGN.y) * smoothstep(1., .9, vGN.y); vec2 q = vec2(vGUv.x, .3 - vGUv.y), dx = dFdx(q) * gSharp, dy = dFdy(q) * gSharp; vec3 T = normalize(vec3(-vGN.z, 0., vGN.x) + vec3(1e-4)), U = normalize(vec3(0., 1., 0.) - vGN * vGN.y + vec3(0., 1e-4, 0.));
   float a = gNz(q, .83).b, b = gNz(q, .27).b, run = gNz(vec2(q.x, 1.3), 8.3).r, spot = gNz(vec2(q.x, 6.1), 3.1).g, near_ = smoothstep(.03, .006, gFoot);
   GMat m = gTex(S_concrete, q * 1.6, dx * 1.6, dy * 1.6); m.c *= gPourTone(q.x) * mix(.84, 1.06, a); m.c *= mix(1., .8, smoothstep(.45, .8, gNz(vec2(q.x, q.y * .2), 1.1).b) * smoothstep(1.1, .3, h)); // drips
   gCurbPaint(m, int(vColor.r * 255. / 80. + .5), q, h);

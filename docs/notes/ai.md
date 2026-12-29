@@ -10,8 +10,11 @@
 | Driver | `traffic/driver.ts`, `traffic/pilot.ts` | One `RoadDriver` for traffic, cyclists, police and missions: car following (IDM), corner speeds, lights, stop signs, right of way, crossings, going round obstacles, backing out, pulling over for sirens |
 | Traffic | `traffic/traffic.ts`, `traffic/car.ts` | Population by road class and hour, spawning out of view, driver moods: honk, stop after a crash, get out and complain, come back, flee |
 | Parked vehicles | `traffic/parking.ts` | Deterministic slots along wide residential streets, parking aisles, mapped stalls and bike racks |
-| People | `peds/` | Paths, crossings and lights, benches, cafes and plazas, chatting, phones, dive, flee, watch, film, complain, phone campus safety |
+| People | `peds/` | Paths, crossings and lights, benches, cafes and plazas, chatting, phones, flee, watch, film, complain, phone campus safety, tour groups |
+| Getting out of the way | `peds/evade.ts` | Predicts every moving vehicle and moves people clear of all of them; pushes aside whoever is reached anyway |
+| Manners | `manners.ts` | Goodwill for stopping at crossings, less for scaring or touching people |
 | Wanted | `police/wanted.ts`, `police/crimes.ts` | Heat, stars, witnesses, pursuit, search, cleared, bust |
+| Hiding | `police/hiding.ts` | Bench, tour group, shuttle, crowd, new clothes |
 | Pursuit | `police/dispatch.ts`, `police/unit.ts` | Units per star, routing plus direct pursuit, boxing in, roadblocks, officers on foot, standing down |
 | Walls and dead ends | `traffic/feelers.ts`, `traffic/offroad.ts` | Rays for walls ahead and behind, only while off the lane or turning; search for a way back to a road |
 | Scripted journeys | `tasks.ts` | `g.ai.driveTo` and `g.ai.walkTo` |
@@ -27,9 +30,33 @@ Details other systems may rely on:
 - `walkTo` plans around a passage that turns out to be closed. After three failures without getting closer, the person stands still and the task ends without calling `onArrive`.
 - `clearArea` removes traffic, parked vehicles and pedestrians, and officers only when the player is not wanted. Set `g.ai.enabled = false` first if the area must stay empty.
 
+## Nobody gets hurt (docs/PLAY.md)
+
+- Everybody on foot who would be touched by a vehicle within 1.55 s picks a spot that is clear of every moving vehicle, whether a turning one keeps turning or straightens up, with no wall, bench or person in between, and off the road if possible. With time they hop aside with `move()`. Without it they dive with `Character.dodge(dir, 'dive')`, or with `move()` while `dodge` is missing. The plan counts on the whole movement: a dive leaps 2.2 m and rolls on to 3.3 m, a step goes 1.45 m (`EVADE.own`). If the characters system changes that, change it here too. This covers pedestrians, officers and mission characters, not players or remote characters. Law-abiding traffic stops by itself, so people react to it only at 0.55 s.
+- `gadgetFired` alarms people and drivers nearby, except for discs, frisbees, kites and cameras (`HARMLESS`).
+- `dodged` is emitted once per person when it is over, with the vehicle and the smallest gap. People never count as near misses.
+- Riders on bicycles, scooters and motorcycles swerve first, and hop off below 1.15 s if they land clear.
+- If a vehicle reaches somebody anyway, they are pushed sideways with `knock()` before the vehicles system sees a hit: no damage, up again within two seconds, and the vehicle keeps 70 % of its speed (`slowBy` if it exists).
+- Whoever directs a character every frame should stop while `dodge` runs. Our own code asks `ctx.evading(c)`.
+- Goodwill goes through `g.economy.addGoodwill(amount, reason)` if it exists, with the reasons `scare` (-0.3 for a step, -1.5 for a dive), `bump` (-6) and `crossing` (+1.5, once per crossing and 25 s). A dive also reports `recklessDriving`, a bump reports `hitPed`. Above 55 goodwill bystanders start to look the other way, up to 80 % of them at 100. Below 50 they are quicker on the phone.
+- Officers never knock anybody over and never ram. They follow, draw level with 1.1 m of room, get in front, block the road, and ask the player to stop through `g.ui.subtitle('Campus safety', ...)`. Gadget hits slow an officer or their vehicle to 40 % for 4 seconds and raise trouble.
+- `g.ai.askOut(vehicle)`: the driver of an ambient car pulls up, gets out, waves and walks off. Resolves false if it is not one of ours.
+
+## Hiding in plain sight
+
+| Cover | How | Officers see |
+| --- | --- | --- |
+| Bench | Player action `study` anywhere, or `sit` within 2.2 m of a bench | 12 % as far |
+| Shuttle | Passenger in a `bus` with a driver | 10 % |
+| Tour group | Walking within 4 m of a group | 20 % |
+| Crowd | Walking with five or more people within 5.5 m | 40 % |
+| Clothes | `setLook` while out of sight | 30 % |
+
+It has to begin out of sight, being spotted spoils it for 8 seconds, and the search goes cold 1.4 times faster meanwhile. `g.ai.cover()` returns the current one for the HUD, or null. Shuttles in traffic stop at the mapped bus stops for 8 seconds, 14 when the player stands there. Tours run from 9 to 18 h outside downtown and never stop at a quiet place.
+
 ## Wanted system
 
-- Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; knocking or scaring the caller stops the call. Hitting or ramming an officer always counts.
+- Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; anything that makes the caller jump stops the call. Hitting or ramming an officer always counts.
 - Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once.
 - Stars: 1 bike officers, 2 golf carts, 3 cruisers, 4 more cruisers and a roadblock, 5 the lot.
 - Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. That clock runs at 40 % speed until an officer has actually looked at the last known position. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
@@ -44,7 +71,7 @@ Details other systems may rely on:
 
 ## Tuning
 
-All numbers are in `src/ai/config.ts`: `TRAFFIC` (counts, distances, density per road class, patience), `SIGNALS`, `PEDS`, `CRIME_HEAT`, `WANTED` (star thresholds, sight, evade and bust times), `DISPATCH` (units per star), `POLICE` (speeds, distances). Hour and zone curves are in `src/ai/zones.ts`. Driver temper is `CALM` and `HURRIED` in `traffic/driver.ts`. `g.ai.density` and the quality setting scale the counts.
+All numbers are in `src/ai/config.ts`: `TRAFFIC` (counts, distances, density per road class, patience), `SIGNALS`, `PEDS`, `CRIME_HEAT`, `WANTED` (star thresholds, sight, evade and bust times), `DISPATCH` (units per star), `POLICE` (speeds, distances), `EVADE`, `GOODWILL`, `HIDING`, `TOURS`, `SHUTTLE`. Hour and zone curves are in `src/ai/zones.ts`. Driver temper is `CALM` and `HURRIED` in `traffic/driver.ts`. `g.ai.density` and the quality setting scale the counts.
 
 ## Measured
 
@@ -55,7 +82,9 @@ Headless in a cloud container, baseline systems unless noted.
 | AI cost with 50 vehicles, 120 people and a five-star response | median 0.3 ms, 95th percentile about 0.6 ms, worst frame about 7 ms (first spawns in a new place) |
 | Loading | about 0.35 s to prepare the road network, measured while other tests were running |
 | Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
-| Idle player caught | about 15 to 25 s after the stars appear |
+| Idle player caught | 11 to 36 s after the stars appear, over 16 runs |
+| Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems, 0 in 249 with the finished characters, vehicles and player merged locally |
+| The same with a driver who keeps steering at them until 4 to 8 m away | 1 contact in 75, measured with the baseline systems before the last improvements |
 | Player moved out of reach in one jump | cleared after about 13 s at one star, 60 s at three, 105 s at five |
 
 Lane figures leave out cars that are deliberately going round something. The vehicles branch and the ground branch were merged locally for that check only; nothing from them is on this branch.
@@ -68,7 +97,6 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - The I-280 main carriageways carry no traffic. They run off the map, and traffic only uses roads it can drive on forever. Alpine Road beside them does.
 - Trains, buses with stops, and dogs do not exist. Shuttles drive like large cars.
 - People use paths, sidewalks and crossings. They do not enter buildings.
-- `walkTo` from the inner Quad cannot succeed while the Quad is a generic building with solid walls. The person tries other exits, then stops. `ai.tasks.test.ts`, "walkTo gets there", fails in the merged game for that reason until the detailed Quad with open arches is in.
 - A car put down in a courtyard that is closed on all sides stays there. Nothing teleports it; missions have their own fallback for that.
 - Looking for a way out of a courtyard takes up to a few seconds of game time, during which the car stands still. It costs about 2 ms per decision, twelve times a second, for one car at a time.
 - Boxing in needs room. On narrow campus paths cruisers stay behind and officers go on foot.
@@ -83,10 +111,21 @@ Lane figures leave out cars that are deliberately going round something. The veh
 
 ## For the visual pass
 
-- Actions used: `phone`, `talk`, `laugh`, `sit`, `drink`, `idleLook`, `yell`, `point`, `scared`. `sit` is played at the bench position from the map, so a seat offset may be needed.
+- Actions used: `phone`, `talk`, `laugh`, `sit`, `drink`, `idleLook`, `point`, `scared`, `wave`, and from docs/PLAY.md `dive`, `annoyed`, `shrug`, `photo`. `sit` is played at the bench position from the map, so a seat offset may be needed.
 - Officers use looks tagged `cop`.
 - `data.ai` tells traffic, parked and police vehicles apart, for lights and drivers.
 
 ## Contract additions
 
-None. No shared file was changed.
+- `src/ai/contract.ts` declares `Character.dodge`, `g.economy.goodwill`, `addGoodwill` and the `dodged` event exactly as `src/core` does on the integration branch, so both compile alone and merged.
+- New and optional on `g.ai`: `askOut(vehicle)` and `cover()`.
+- `src/core/quiet.ts` is an unchanged copy of the file on the integration branch, needed by the tours.
+
+## Wishes for other systems
+
+- **player**: treat a car with a driver (`data.ai` is `traffic` or `police`) like a mission car when boarding: passenger seat only, never `force`. Until then the driver is still pulled out by `characters.board(..., { force: true })`. Use `askOut` where the player should get the car.
+- **player**: a way to sit on a bench with a book (`play('study', { hold: true })`).
+- **vehicles**: riders thrown off in a crash (`throwRiders`) still lose health, and a scooter hit by a car was once measured at 151 m/s.
+- **vehicles**: riderless scooters and bicycles knocked about by a car still brush people at walking pace, about 1 in 15 attempts. They could count as harmless below 3 m/s.
+- **vehicles**: `hitPeople` still hurts whoever our push misses. Pushing sideways without damage there as well would close the gap.
+- **ui**: show `g.ai.cover()` while the player is wanted.
