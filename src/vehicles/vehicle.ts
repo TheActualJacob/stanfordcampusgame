@@ -39,7 +39,7 @@ export class VehicleImpl implements Vehicle {
   indicator: Indicator = 'auto'; fallen = false; lean = 0; steerAngle = 0; steerLimit = .6; boostCharge = 1; stride = 0; removed = false; alarm = 0;
   // simulation state shared with the modules around it
   readonly mods: Mods = { power: 1, over: 1, brake: 1, grip: 1, armour: 1 }; readonly handicap: Handicap = { power: 1, brake: 1, drag: 1, pull: 0 }; readonly expected = { x: 0, y: 0, z: 0 }; readonly crash = new THREE.Vector3(); readonly preCrash = new THREE.Vector3(); readonly touch: Touch = { other: undefined, handle: -1, force: 0 };
-  drive: Drivetrain; damages: Damage; score: Score; asleep = false; misfire = 0; immune = 0; crashPaid = 0; sinceHit = 9; lastImpact = -9; lastHitBy: unknown; focusDist = 0; /** had a rider who is gone */ jumpedOff = false; private hadDriver = false; readonly isTwo: boolean;
+  drive: Drivetrain; damages: Damage; score: Score; asleep = false; misfire = 0; immune = 0; crashPaid = 0; sinceHit = 9; lastImpact = -9; lastHitBy: unknown; focusDist = 0; /** seconds since the rider left and nobody else took the controls; 0 = not abandoned */ abandoned = 0; private hadDriver = false; readonly isTwo: boolean;
   private sim: CarSim | CycleSim; private net: RemoteSim; private lighting: Lighting; private fx: Effects; private recovery: Recovery; private still = 0; private posed = false; private wasHealth = 1; private wasUp = ''; private rev = false; private revT = 0; private ped: Pedals = { throttle: 0, brake: 0, hand: false, reverse: false, hold: false, over: 1, power: 1 }; private wetT = 0; private wade = 0;
   private readonly g: Game;
 
@@ -77,7 +77,12 @@ export class VehicleImpl implements Vehicle {
     const f = this.g.focus, p = this.pos; this.focusDist = Math.hypot(f.x - p.x, f.z - p.z); if (this.immune > 0) this.immune -= dt; if (this.health !== this.wasHealth) { this.wasHealth = this.health = clamp01(this.health); if (!this.health) this.damages.wreck(this.lastHitBy); else this.damages.refresh(); }
     if (this.remote) { this.net.step(dt, this.focusDist < 90); return; }
     if (this.asleep) { if (!this.driver && !this.busy && !this.parts.fire && this.body.isSleeping()) return; this.wake(); }
-    const driven = !!this.driver; if (driven !== this.hadDriver) { this.hadDriver = driven; this.jumpedOff = !driven; } this.checkUpgrades(); const near = this.focusDist < FAR || this.driver?.kind === 'player'; this.sim.step(dt, !near, this.g.env.wet); this.damages.step(dt); if (near) this.fx.step(dt, this.focusDist);
+    this.whoDrives(dt); this.checkUpgrades(); const near = this.focusDist < FAR || this.driver?.kind === 'player'; this.sim.step(dt, !near, this.g.env.wet); this.damages.step(dt); if (near) this.fx.step(dt, this.focusDist);
+  }
+  /** Nobody keeps their foot on the pedal after leaving. AI may drive on without a body (distant traffic): then its next inputs show that. */
+  private whoDrives(dt: number) {
+    const driven = !!this.driver; if (driven !== this.hadDriver) { this.hadDriver = driven; if (!driven) Object.assign(this.controls, { throttle: 0, brake: 0, steer: 0, handbrake: false, boost: false }); this.abandoned = driven ? 0 : dt; }
+    else if (this.abandoned) this.abandoned = driven || this.busy ? 0 : this.abandoned + dt;
   }
   postFixed(dt: number) {
     if (this.asleep) { if (this.body.isSleeping()) { if (!this.posed) { this.prevPos.copy(this.pos); this.prevQuat.copy(this.quat); } return; } this.asleep = false; this.still = 0; } // struck while parked: `expected` stays zero, so the blow counts
@@ -148,7 +153,7 @@ export class VehicleImpl implements Vehicle {
   topple() { if (!this.isTwo || this.fallen || this.removed || this.remote) return; this.fallen = true; if (this.asleep) this.wake(); this.body.angvel(T3); const s = this.lean >= 0 ? 1 : -1; T3.x += Math.cos(this.heading) * 2.2 * s; T3.z += Math.sin(this.heading) * 2.2 * s; this.body.setAngvel(T3, true); }
   /** Riders fly off with the speed they had before the crash. */
   throwRiders(vel: THREE.Vector3) {
-    const keep = tmp.copy(this.vel), out = new THREE.Vector3(vel.x * .8, Math.min(5, Math.max(0, vel.y) + 1.4 + vel.length() * .11), vel.z * .8); for (const c of [...this.occupants]) { if (!c || c.remote) continue; this.vel.copy(out); void this.g.characters.alight(c, { instant: true, bail: true }).then(() => { if (!c.down && !c.vehicle && !c.dead) c.knock(out.clone(), 2.6); }); if (out.length() > 6) c.hurt(Math.min(45, (out.length() - 5) * 3), null); } this.vel.copy(keep); this.topple();
+    const keep = tmp.copy(this.vel), out = new THREE.Vector3(vel.x * .8, Math.min(5, Math.max(0, vel.y) + 1.4 + vel.length() * .11), vel.z * .8); for (const c of [...this.occupants]) { if (!c || c.remote) continue; this.vel.copy(out); void this.g.characters.alight(c, { instant: true, bail: true }).then(() => { if (!c.down && !c.vehicle && !c.dead && this.g.characters.all.has(c)) c.knock(out.clone(), 2.6); }); if (out.length() > 6) c.hurt(Math.min(45, (out.length() - 5) * 3), null); } this.vel.copy(keep); this.topple();
   }
   /** Back on its wheels (somebody got on). */
   standUp() { if (!this.fallen) return; const p = new THREE.Vector3(), q = new THREE.Quaternion(); restPose(this.g, this.rig, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); if (!isClear(this.g, this, p, q)) findSpot(this.g, this, this.pos.x, this.pos.y, this.pos.z, this.heading, p, q); this.place(p, q); }

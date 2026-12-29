@@ -49,6 +49,7 @@ export class Recovery {
     const v = this.v, p = v.pos, l = v.vel; if (!Number.isFinite(p.x + p.y + p.z + l.x + l.y + l.z + v.quat.x + v.quat.w)) return this.rescue();
     if (!this.g.map.inWorld(p.x, p.z, 6)) return this.rescue(); const t = this.g.map.height(p.x, p.z); if (p.y < t - 1.4 || p.y > t + 900) { if (p.y < t - 1.4 && p.y > t - 12) { p.y = t + .25; v.body.setTranslation(p, true); v.body.setLinvel({ x: l.x, y: 0, z: l.z }, true); return; } return this.rescue(); }
     if (v.grounded && (this.goodT += dt) > .5) { this.goodT = 0; this.good.copy(p); this.goodH = v.heading; }
+    if (v.isTwo && v.fallen && v.busy && !v.driver && !v.wrecked) { if (l.lengthSq() < 1 && (this.over += dt) > 2.5) v.standUp(); return; } // AI without a body picks it up after a while
     if (!v.driver || v.wrecked) { this.over = this.stuck = 0; return; } const slow = l.lengthSq() < 1.6;
     if (v.isTwo) { if (v.fallen) v.standUp(); return; }
     if (v.upY < .42 && slow) { if ((this.over += dt) > 2) { this.over = 0; this.last = -99; this.flip(); } } else this.over = 0;

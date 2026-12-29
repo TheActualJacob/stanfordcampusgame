@@ -66,7 +66,7 @@ export class CycleSim {
     v.slip = on && abs > 2 ? slip : 0; v.lean = this.lean;
     for (const w of W) { w.slip = w.onGround ? v.slip : 0; w.skid = skidding && !w.front ? 1 : 0; const y = w.onGround ? w.comp - rig.sag : -rig.sag; w.y += (Math.max(-rig.sag, Math.min(T.bump, y)) - w.y) * .5; w.steer = w.front ? v.steerAngle : 0; w.spin = w.skid ? 0 : speed / w.radius; w.roll = (w.roll + w.spin * dt) % (Math.PI * 2); }
     // the rider jumped off at speed: it goes over
-    if (!ridden && !board && v.jumpedOff && abs > 2.2 && on) v.topple();
+    if (!ridden && !board && v.abandoned > .35 && abs > 2.2 && on) v.topple();
   }
 
   /** Pedal strokes and push-offs: force comes in pulses whose mean is 1. */
