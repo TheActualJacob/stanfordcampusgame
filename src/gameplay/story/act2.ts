@@ -2,15 +2,8 @@
 import { stage, type ScriptDef } from '../engine/types';
 import { buildCourse } from '../routes';
 import type { Places } from '../places';
+import { comfort } from '../engine/care';
 import { CAST } from './cast';
-import { Mission } from '../engine/pursuit';
-
-/** Passenger comfort: smooth driving keeps it up, hard braking, swerving and bumps wear it down. */
-function comfort(m: Mission, reason: string) {
-  const bar = m.meter('comfort', 'Comfort'), c = { value: 1 }; let sp = 0, vx = 0, vz = 0, t = 0, on = false;
-  m.guard('cargo', reason, dt => { const v = m.ride; if (!v) { on = false; return false; } if (!on) { on = true; vx = v.vel.x; vz = v.vel.z; t = 0; } if ((t += dt) >= 0.2) { const a = Math.hypot(v.vel.x - vx, v.vel.z - vz) / t; vx = v.vel.x; vz = v.vel.z; t = 0; sp = a; if (a < 200) c.value = Math.max(0, Math.min(1, c.value + (a > 6.5 ? -(a - 6.5) * 0.012 : 0.004))); } bar.set(sp > 6.5 ? 'rough' : `${Math.round(c.value * 100)}%`, c.value, c.value < 0.35); return c.value <= 0; }, Object.assign(c, { hit: (n: number) => { c.value -= n; } })); return c;
-}
-export { comfort };
 
 export const act2 = (P: Places): ScriptDef[] => [
   {

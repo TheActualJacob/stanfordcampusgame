@@ -2,7 +2,7 @@ import type { EconomyApi, Game } from '../../core/types';
 import type { State } from '../state';
 
 /** Installs g.economy on top of the save. Cash never goes negative and is always a whole number. */
-export function createWallet(g: Game, state: State): EconomyApi {
+export function createWallet(g: Game, state: State, onStat?: (key: string, n: number) => void): EconomyApi {
   const owned = new Set(state.d.owned);
   // Set.add from other systems must persist too, so `owned` writes through.
   const add = owned.add.bind(owned), del = owned.delete.bind(owned), sync = () => { state.d.owned = [...owned]; state.touch(); };
@@ -14,7 +14,7 @@ export function createWallet(g: Game, state: State): EconomyApi {
     add(n, reason) { n = Math.round(n); if (!Number.isFinite(n)) return; if (n > 0) api.stat('earned', n); change(Math.max(n, -state.d.cash), reason); },
     spend(n, reason) { n = Math.round(n); if (!Number.isFinite(n) || n < 0 || state.d.cash < n) return false; if (n) { api.stat('spent', n); change(-n, reason); } return true; },
     owned, own(id) { owned.add(id); }, get stats() { return state.d.stats; },
-    stat(k, a = 0) { const s = state.d.stats; if (a && Number.isFinite(a)) { s[k] = (s[k] ?? 0) + a; state.touch(); } return s[k] ?? 0; },
+    stat(k, a = 0) { const s = state.d.stats; if (a && Number.isFinite(a)) { s[k] = (s[k] ?? 0) + a; state.touch(); onStat?.(k, a); } return s[k] ?? 0; },
   };
   return api;
 }

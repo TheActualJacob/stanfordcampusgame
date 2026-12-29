@@ -25,6 +25,8 @@ export class Steps extends Scene {
   alive(c: Character, reason = `${c.name} is out of the game`) { return this.guard('dead', reason, () => c.dead || !this.g.characters.all.has(c), c); }
   /** The script fails if the player wanders this far from something. */
   stayNear(t: Target, r: number, reason: string, grace = 10) { let out = 0; return this.guard('left', reason, dt => { const far = dist(this.me, posOf(t)) > r; out = far ? out + dt : 0; if (far && out > 1) this.nudge(`Go back, ${Math.ceil(grace - out)} s`); else if (!far) this.nudge(null); return out > grace; }, t); }
+  /** The script fails if the player stays out of any vehicle this long. */
+  stayOn(seconds: number, reason = 'You got out and stayed out') { let t = 0; return this.guard('left', reason, dt => { t = this.ride ? 0 : t + dt; return t > seconds; }); }
   /** Countdown on screen. Pauses during cutscenes. */
   clock(seconds: number, reason = 'Out of time', label = 'Time'): Clock {
     const m = this.meter('clock', label), c = { left: seconds, total: seconds } as Clock, off = this.guard('timer', reason, dt => { if (!this.inScene) c.left -= dt; m.set(clockText(c.left), Math.max(0, c.left / c.total), c.left < 15); return c.left <= 0; }, c);

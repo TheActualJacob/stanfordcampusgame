@@ -3,15 +3,15 @@
  * Amounts are whole dollars; distances in metres; times in seconds.
  */
 export const TUNE = {
-  /** Delivery base fee + per-metre rate, before multipliers. */ deliveryBase: 14, deliveryPerMetre: 0.03,
-  /** Pay multiplier per courier rating point above 1 (rating 1..5). */ ratingBonus: 0.55,
+  /** Delivery base fee + per-metre rate, before multipliers. */ deliveryBase: 22, deliveryPerMetre: 0.045,
+  /** Pay multiplier per courier rating point above 1 (rating 1..5). */ ratingBonus: 0.8,
   fragileBonus: 1.35, heatBonusPerStar: 0.25, /** Per consecutive order, capped. */ streakStep: 0.05, streakCap: 10,
   /** Best tip as a share of the fee. */ tipShare: 0.6,
   /** Seconds allowed per metre of route, plus slack. */ patiencePerMetre: 0.15, patienceBase: 45,
-  shuttleFare: 9, shuttlePerMetre: 0.012, taxiBase: 18, taxiPerMetre: 0.055,
+  shuttleFare: 9, shuttlePerMetre: 0.016, taxiBase: 30, taxiPerMetre: 0.09,
   raceShare: { 1: 1, 2: 0.45, 3: 0.2 } as Record<number, number>, replayShare: 0.25,
   wastedFee: { share: 0.05, max: 350 }, bustedFee: { share: 0.06, perStar: 35, max: 600 },
-  resale: 0.55, /** Passive income is paid once per this many seconds of play (one in-game day at the default clock). */ incomePeriod: 2880,
+  resale: 0.55, /** Seconds of play in one in-game day at the default clock, and how often a day's income is paid out. */ day: 2880, payoutsPerDay: 4,
 } as const;
 
 export const money = (n: number) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -65,7 +65,7 @@ export function simulateCurve(c: CurveInput): { hoursStory: number; hoursAll: nu
   let t = 0, cash = START, rating = 1, earned = 0, story = 0, hoursStory = 0, income = 0, spentOn = 0; const step = 1 / 60, homes = [...c.incomes].sort((a, b) => a.price - b.price), goods = [...c.prices].sort((a, b) => a - b), hourly: number[] = [];
   while (t < 60) {
     const work = deliveryPay({ dist: 700, rating, left: 0.5, streak: 3 }).total * 19 * (c.sideShare ?? 0.5); // ~19 orders an hour at full tilt
-    const gain = work * step + (income / TUNE.incomePeriod) * 3600 * step; cash += gain; earned += gain; hourly[Math.floor(t)] = (hourly[Math.floor(t)] ?? 0) + gain; rating = Math.min(5, rating + 0.45 * step);
+    const gain = work * step + (income / TUNE.day) * 3600 * step; cash += gain; earned += gain; hourly[Math.floor(t)] = (hourly[Math.floor(t)] ?? 0) + gain; rating = Math.min(5, rating + 0.45 * step);
     if (story < c.storyRewards.length && t >= (story + 1) * 0.5) { cash += c.storyRewards[story]; earned += c.storyRewards[story]; hourly[Math.floor(t)] += c.storyRewards[story]; if (++story === c.storyRewards.length) hoursStory = t; }
     if (homes.length && cash >= homes[0].price * 1.1) { cash -= homes[0].price; income += homes.shift()!.perDay; } else if (spentOn < goods.length && cash >= goods[spentOn] * 1.15) cash -= goods[spentOn++];
     t += step; if (!homes.length && spentOn === goods.length) break;

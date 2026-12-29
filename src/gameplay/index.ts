@@ -1,28 +1,56 @@
 /** Gameplay: missions, story, side work, shops, homes and money. Installs g.missions and g.economy. */
 import type { Game, System, SystemFactory } from '../core/types';
+import { Daily } from './activities/daily';
+import { deliveryShift, Network } from './activities/delivery';
+import { Finds } from './activities/finds';
+import { RACES, raceScript } from './activities/races';
+import { Stunts } from './activities/stunts';
+import { bikeRecovery } from './activities/theft';
+import { golfTaxi, LINES, shuttleRun } from './activities/transport';
+import { Coop } from './coop';
 import { createWallet } from './economy/wallet';
+import { PROPERTIES } from './economy/property';
 import { Litter } from './engine/litter';
 import { MissionEngine } from './engine/missions';
 import { pickLook, type Kit } from './engine/scene';
+import { installPhone } from './phone';
 import { Places } from './places';
 import { Respawn } from './respawn';
+import { Sites } from './sites';
 import { State } from './state';
 import { act1 } from './story/act1';
 import { act2 } from './story/act2';
 import { act3 } from './story/act3';
 import { Givers } from './story/givers';
+import { Garage } from './town/garage';
+import { Homes } from './town/homes';
+import { Shops } from './town/shops';
+import { Tracker } from './tracker';
 
-export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; givers: Givers }
+export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
-  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, look: who => pickLook(g, who) };
-  g.economy = createWallet(g, state);
-  const engine = new MissionEngine(kit); g.missions = engine; engine.add(...act1(places), ...act2(places), ...act3(places));
-  const respawn = new Respawn(kit, engine), givers = new Givers(kit, engine);
+  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, look: who => pickLook(g, who) }; let daily: Daily | null = null;
+  g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
+  const engine = new MissionEngine(kit); g.missions = engine;
+  const sites = new Sites(g), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g); daily = new Daily(kit);
+  engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), bikeRecovery(kit), finds.hop(), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
+  const respawn = new Respawn(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1;
+
+  // A new game opens with the first mission. A saved one starts at the last home. Dev URLs start wherever they say.
+  g.events.on('state', e => { if (e.to === 'playing' && !state.d.seenIntro && !dev) { opening = 1.2; } });
   return {
-    id: 'gameplay', gp: { kit, engine, respawn, givers },
-    update(dt) { if (g.state !== 'playing' || !g.player.char) return; state.update(dt); respawn.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); },
-    dispose() { engine.abort(); state.commit(); },
+    id: 'gameplay', gp: { kit, engine, respawn, givers, sites, garage, homes, shops, daily, finds, coop, network },
+    start() {
+      shops.restore(); finds.start(); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
+      if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.door(home); void g.player.teleport(p.x, p.z, p.heading); }
+    },
+    update(dt) {
+      if (g.state !== 'playing' || !g.player.char || dt <= 0) return;
+      if (opening > 0 && (opening -= dt) <= 0) { state.d.seenIntro = true; state.touch(); if (!engine.done('s01')) engine.start('s01'); }
+      state.update(dt); respawn.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); sites.update(dt); finds.update(dt); stunts.update(dt); homes.update(dt); day.update(dt); tracker.update(dt); coop.update();
+    },
+    dispose() { engine.abort(); finds.dispose(); coop.dispose(); state.commit(); },
   };
 };
 export default factory;
