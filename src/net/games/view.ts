@@ -63,10 +63,10 @@ export class GamesView {
     const word = text.slice(1).trim().split(/\s+/)[0].toLowerCase(), say = (t: string) => this.g.ui.notify(t), kind = WORDS[word];
     if (kind) this.open(kind); else if (word === 'play') this.menu(); else if (word === 'tag') this.tag(); else if (word === 'race') this.race(); else if (word === 'join') this.join(); else if (word === 'stop' || word === 'leave') this.leave();
     else if (word === 'who') say(players.length ? `Here: you, ${players.join(', ')}` : 'You are alone here.');
-    else say('Commands: /play, /ball, /flag, /hide, /freeze, /race, /tag, /join, /leave, /who');
+    else say('Commands: /play, /ball, /flag, /hide, /freeze, /relay, /race, /tag, /join, /leave, /who');
   }
 }
-const WORDS: Record<string, PartyKind | undefined> = { freeze: 'freeze', hide: 'hide', seek: 'hide', ball: 'ball', flag: 'flag' };
+const WORDS: Record<string, PartyKind | undefined> = { freeze: 'freeze', hide: 'hide', seek: 'hide', ball: 'ball', flag: 'flag', relay: 'relay' };
 export function winner(n: NetGame) {
   const all = Object.entries(n.players).filter(([, p]) => (n.kind === 'race' ? p.finished > 0 : p.score > 0));
   return all.sort((a, b) => (n.kind === 'race' ? a[1].finished - b[1].finished : b[1].score - a[1].score) || (a[0] < b[0] ? -1 : 1))[0];
