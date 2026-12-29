@@ -7,8 +7,8 @@ import * as THREE from 'three';
 
 export interface DiscKind { id: string; name: string; color: number; /** fastest throw, m/s */ launch: number; /** airspeed it was made for */ speed: number; glide: number; drag: number; /** lean per second when too fast / too slow, radians */ turn: number; fade: number; /** extra upward angle of a throw, radians */ loft: number }
 export const DISCS: DiscKind[] = [
-  { id: 'driver', name: 'Driver', color: 0xff6a2a, launch: 27, speed: 23.5, glide: 1, drag: .062, turn: .42, fade: .62, loft: .1 },
-  { id: 'midrange', name: 'Midrange', color: 0x18b5a8, launch: 22, speed: 18.5, glide: 1.12, drag: .078, turn: .24, fade: .36, loft: .12 },
+  { id: 'driver', name: 'Driver', color: 0xff6a2a, launch: 28.5, speed: 24.5, glide: 1.04, drag: .054, turn: .42, fade: .62, loft: .1 },
+  { id: 'midrange', name: 'Midrange', color: 0x18b5a8, launch: 23, speed: 19.5, glide: 1.14, drag: .07, turn: .24, fade: .36, loft: .12 },
   { id: 'putter', name: 'Putter', color: 0xff4f93, launch: 16.5, speed: 13.5, glide: 1.3, drag: .1, turn: .1, fade: .2, loft: .13 },
 ];
 /** ½ · air density · area / mass, 1/m. */ const K = .5 * 1.2 * .0346 / .175, G = 9.81;
