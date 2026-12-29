@@ -7,7 +7,7 @@ import { clamp } from '../geom';
 import type { Ped } from './ped';
 import { FOOT_MASK, footCost, steer } from './walker';
 
-interface Tour { guide: Ped; visitors: Ped[]; /** where the guide walked, newest last */ trail: { x: number; z: number }[]; stop: { x: number; z: number } | null; /** talking until */ talk: number; seen: Set<number>; lost: number }
+interface Tour { guide: Ped; visitors: Ped[]; /** where the guide walked, newest last */ trail: { x: number; z: number }[]; stop: { x: number; z: number } | null; /** talking until */ talk: number; seen: Set<number>; lost: number; /** passages that turned out to be closed */ shut: Set<number> }
 
 /** Visitors being shown around campus: a guide who walks from sight to sight and explains, and a loose group behind. The player may tag along. */
 export class Tours {
@@ -29,7 +29,7 @@ export class Tours {
   spawn(x: number, z: number, heading: number): boolean {
     if (this.list.length >= TOURS.max || this.ctx.now < this.next || !this.sight(x, z, new Set())) return false;
     this.next = this.ctx.now + TOURS.every;
-    const guide = this.recruit(x, z, heading), t: Tour = { guide, visitors: [], trail: [{ x, z }], stop: null, talk: 0, seen: new Set(), lost: 0 };
+    const guide = this.recruit(x, z, heading), t: Tour = { guide, visitors: [], trail: [{ x, z }], stop: null, talk: 0, seen: new Set(), lost: 0, shut: new Set() };
     guide.lead = dt => this.guide(t, dt);
     for (let i = 0; i < TOURS.size; i++) {
       const b = 1.4 + i * 0.45, s = i % 2 ? 0.7 : -0.7, v = this.recruit(x - Math.cos(heading) * b - Math.sin(heading) * s, z - Math.sin(heading) * b + Math.cos(heading) * s, heading);
@@ -61,8 +61,9 @@ export class Tours {
       t.talk = now + ctx.jitter(TOURS.talk[0], TOURS.talk[1]);
       return;
     }
-    if (!t.stop || w.stuck > 5) {
-      const q = this.sight(c.pos.x, c.pos.z, t.seen), r = q && ctx.router.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 6000 });
+    if (!t.stop || w.stuck > 3) {
+      if (t.stop) for (const m of [1, 4, 8]) { const a = w.ahead(m), e = ctx.g.map.nearestEdge(a.x, a.z, FOOT_MASK, 5); if (e) t.shut.add(e.edge.i); }
+      const q = this.sight(c.pos.x, c.pos.z, t.seen), r = q && ctx.router.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 6000, avoid: t.shut });
       if (!q || !r || t.lost++ > 6) { t.guide.lead = null; t.visitors.length = 0; t.guide.rejoin(); return; }
       t.stop = q; c.stopAction(); c.face(null);
       w.follow(r, q);
@@ -93,7 +94,7 @@ export class Tours {
   /** The next thing worth seeing: near, not seen yet, and not one of the quiet places. */
   private sight(x: number, z: number, seen: Set<number>): { x: number; z: number } | null {
     const { map } = this.ctx.g;
-    this.sights ??= [...map.props.filter(p => /artwork|fountain/.test(p.kind)), ...map.pois.filter(p => /monument|attraction|gallery|theatre|library/.test(p.kind))].filter(p => !isQuiet(p.x, p.z, 15)).map(p => { const e = map.nearestEdge(p.x, p.z, FOOT_MASK, 40); return e && { x: e.x, z: e.z }; }).filter(p => !!p) as { x: number; z: number }[];
+    this.sights ??= [...map.props.filter(p => /artwork|fountain/.test(p.kind)), ...map.pois.filter(p => /monument|attraction|gallery|theatre|library|museum|building/.test(p.kind))].filter(p => !isQuiet(p.x, p.z, 15)).map(p => { const e = map.nearestEdge(p.x, p.z, FOOT_MASK, 40); return e && { x: e.x, z: e.z }; }).filter(p => !!p) as { x: number; z: number }[];
     let best = -1, bd = 1e9;
     for (let i = 0; i < this.sights.length; i++) { const d = Math.hypot(this.sights[i].x - x, this.sights[i].z - z); if (!seen.has(i) && d > 25 && d < 190 && d < bd) { bd = d; best = i; } }
     if (best < 0) return null;

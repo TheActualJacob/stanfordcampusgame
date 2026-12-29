@@ -5,13 +5,13 @@ import type { Plan, Portal } from './plan';
 import { paneMaterial } from './surface';
 import { daylight, TUNE } from './light';
 
-const W = 1024, H = 640, FOV = 92, frame = () => new Promise<void>(r => (typeof requestAnimationFrame === 'undefined' ? setTimeout(r, 0) : requestAnimationFrame(() => r())));
+/** Size of one picture by quality. */ const SIZE: Record<string, [number, number]> = { low: [768, 480], medium: [1280, 800], high: [2048, 1280], ultra: [2048, 1280] }, FOV = 92, frame = () => new Promise<void>(r => (typeof requestAnimationFrame === 'undefined' ? setTimeout(r, 0) : requestAnimationFrame(() => r())));
 interface Pane { target: THREE.WebGLRenderTarget; mat: THREE.ShaderMaterial; mesh: THREE.Mesh | null; n: [number, number, number]; mid: THREE.Vector3; /** daylight of the picture */ at: { sun: number; sky: number[] } }
 export class Views {
   private pool: Pane[] = []; private used = 0; private at = { sun: 1, sky: [1, 1, 1] }; tod = -1;
   constructor(private g: Game) {}
   /** Materials and pictures stay for the next room: a new program or texture would cost a hitch. */
-  private take(): Pane { return (this.pool[this.used++] ??= { target: new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mat: paneMaterial(), mesh: null, n: [0, 0, 1], mid: new THREE.Vector3(), at: { sun: 1, sky: [1, 1, 1] } }); }
+  private take(): Pane { const [W, H] = SIZE[this.g.settings.quality] ?? SIZE.high; return (this.pool[this.used++] ??= { target: new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, /* half the bytes of half float, and nobody needs alpha outside */ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mat: paneMaterial(), mesh: null, n: [0, 0, 1], mid: new THREE.Vector3(), at: { sun: 1, sky: [1, 1, 1] } }); }
   /** One textured sheet per side of the house that has windows. */
   build(plan: Plan, root: THREE.Object3D, origin: THREE.Vector3) {
     const by = new Map<string, Portal[]>(); for (const p of plan.portals) { const k = p.n.map(v => Math.round(v * 2)).join(); by.set(k, [...(by.get(k) ?? []), p]); }
@@ -30,7 +30,7 @@ export class Views {
   private take1(p: Pane, turn: number) { const { renderer: r, scene, camera } = this.g; r.setRenderTarget(p.target); r.clear(); r.render(scene, camera); const m = new THREE.Matrix4().copy(camera.matrixWorldInverse); m.setPosition(0, 0, 0); p.mat.uniforms.uMat.value.multiplyMatrices(camera.projectionMatrix, m).multiply(new THREE.Matrix4().makeRotationY(turn)); p.at = { ...this.at, sky: [...this.at.sky] }; }
   /** A new picture of the outside when the hour or the weather has moved on, one side at a time. Call it after the camera of this frame is final. */
   refresh(light: { world(draw: () => void): void }, all = false) {
-    const g = this.g; if (!this.plan?.view || !this.used) return; const gap = Math.abs(((g.env.tod - this.tod + 36) % 24) - 12); if (all || gap > .7 || this.weather !== g.env.weather) { this.stamp(); this.queue = this.pool.slice(0, this.used); this.next = 0; } if (!this.queue.length || (!all && g.time.now < this.next)) return; this.next = g.time.now + .6;
+    const g = this.g; if (!this.plan?.view || !this.used) return; const gap = Math.abs(((g.env.tod - this.tod + 36) % 24) - 12); if (all || gap > .7 || this.weather !== g.env.weather) { this.stamp(); this.queue = this.pool.slice(0, this.used); this.next = all ? 0 : g.time.now + .7; /* after a jump the sky needs a few frames itself */ } if (!this.queue.length || (!all && g.time.now < this.next)) return; this.next = g.time.now + .6;
     this.shootNext(light, all);
   }
   private shootNext(light: { world(draw: () => void): void }, all = false) {

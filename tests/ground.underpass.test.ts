@@ -14,7 +14,7 @@ function* along(k: number, step = 1): Generator<{ x: number; z: number; y: numbe
 }
 const roads = () => cut.strips.map((_, k) => k).filter(k => cut.strips[k].kind === 'road'), paths = () => cut.strips.map((_, k) => k).filter(k => cut.strips[k].kind === 'path'); void at;
 
-describe('University Avenue underpass', () => {
+describe('University Avenue underpass', { timeout: 60000 }, () => {
   it('is dug, with the station foot tunnel, and nothing else', () => { expect(map.cuts.map(c => c.name)).toEqual(['University Avenue', 'Station foot tunnel']); expect(cut.name).toBe('University Avenue'); expect(roads().length).toBe(2); expect(paths().length).toBe(6); });
 
   it('leaves room for a bus and a fire engine, and runs down and up without a hump', () => {

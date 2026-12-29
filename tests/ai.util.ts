@@ -32,7 +32,7 @@ export function watch(t: Headless & { ai: Ai }): { stats: TrafficStats; sample()
         if (!q.j.plan || !a) continue;
         stats.crossedSignals++;
         const l = sys.ctx.junctions.light(q.j, a.phase, g.net.now()), other = sys.ctx.junctions.light(q.j, a.phase, g.net.now() - 1.2);
-        if (l.light === 'red' && other.light === 'red' && c.driver.style.lawful) stats.ranRed++;
+        if (l.light === 'red' && other.light === 'red' && c.driver.style.lawful && Math.abs(c.v.speed) > 1) stats.ranRed++; // moving, that is: standing a little over the line is not running it
       }
       if (n % 30) continue;
       stats.samples++; stats.speed.push(Math.abs(c.v.speed)); if (Math.abs(c.v.speed) > 1) stats.moving++;

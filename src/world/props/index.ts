@@ -1,5 +1,5 @@
 import * as THREE from 'three'; import RAPIER from '@dimforge/rapier3d-compat'; import { G, groups } from '../../core/physics'; import type { Game, SystemFactory } from '../../core/types'; import { ChunkStreamer, type Chunk } from '../../core/streaming'; import { Batch } from './batch'; import { ALIAS, KINDS, KIND } from './kinds'; import { loadPool } from './models'; import { loadTextures } from './material'; import { lookOf } from './looks';
-import { Plan, type Put, type Sig } from './layout/plan'; import { streets } from './layout/street'; import { index, Local, steps, type Index } from './layout/area'; import { PropPhysics, quatOf, type Prop } from './physics'; import { wireMaterial, wireMesh } from './wires'; import { lampAt, Lights, type LampAt } from './lights';
+import { stripAt } from '../../core/mapdata'; import { Plan, type Put, type Sig } from './layout/plan'; import { streets } from './layout/street'; import { index, Local, steps, type Index } from './layout/area'; import { PropPhysics, quatOf, type Prop } from './physics'; import { wireMaterial, wireMesh } from './wires'; import { lampAt, Lights, type LampAt } from './lights';
 /**
  * Street furniture, signs, fences, bikes and everything else that stands around. See docs/notes/props-visual.md.
  * layout/ decides what stands where (deterministic), batch.ts draws it, physics.ts lets it fly.
@@ -23,6 +23,7 @@ const factory: SystemFactory = (g: Game) => {
   /** Landmark sites bring their own lamps, tables and walls. Their colliders exist from the start, so anything of ours that would stand inside one is left out. */
   const atSite = (p: Put) => g.landmarks.places.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 170), BOX = new RAPIER.Cuboid(.4, .5, .4), PANELS = /^(wall|fence)_/, theirs = (c: RAPIER.Collider) => !(g.physics.tagOf(c)?.ref as Prop | undefined)?.kids;
   const blocked = (p: Put) => {
+    if (p.y === undefined && g.map.cuts.some(c => stripAt(c, p.x, p.z, true, .45))) return true; // nothing stands in the open ramp of an underpass
     const r = KIND.get(p.k)!.r, panel = PANELS.test(p.k); if ((p.y !== undefined && !panel) || r > 6 || !atSite(p)) return false; const e = Math.max(.12, Math.min(1.1, r * .6)), b = BOX.halfExtents; if (panel) { b.x = .5; b.y = .3; b.z = .12; } else { b.x = b.z = e; b.y = .5; } // a wall panel gives way only where its middle stands in a balustrade or wall of the site
     const q = Math.sin(-p.h / 2), w = Math.cos(-p.h / 2); return !!g.physics.world.intersectionWithShape({ x: p.x, y: panel ? (p.y ?? g.map.top(p.x, p.z)) + .55 : g.map.top(p.x, p.z) + .95, z: p.z }, { x: 0, y: q, z: 0, w }, BOX, undefined, groups(0xffff, G.STATIC), undefined, undefined, theirs);
   };

@@ -98,7 +98,7 @@ class PromptLine {
   /** Touch: the prompt is the button. Held for a few frames so fixed-step readers see it too. */
   private tap() { const k = this.core.help.prompt?.key?.toUpperCase(), a = k && BINDS.find(b => b.key.toUpperCase() === k && b.where !== 'vehicle')?.action; if (!a) return; const i = this.g.input; i.press(a, 'prompt', true); setTimeout(() => i.press(a, 'prompt', false), 90); }
   update() {
-    const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt, tip = help.tip ?? this.core.hints.text(d); this.pOn.set(!!p); this.tOn.set(!!tip);
+    const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt, tip = this.core.feeds.get('talk') ? null : help.tip ?? this.core.hints.text(d); /* the talking panel explains itself */ this.pOn.set(!!p); this.tOn.set(!!tip);
     if (p) { const s = d + v + p.key + p.text + bindings.version; if (s !== this.sig) { this.sig = s; const k = p.key ? glyph(p.key, d, v) : ''; this.p.replaceChildren(...(d === 'touch' ? [iconEl(v ? 'door' : 'hand')] : k ? [cap(k)] : []), el('span', '', p.text)); } }
     if (tip) { const s = d + v + tip + bindings.version; if (s !== this.tsig) { this.tsig = s; this.t.replaceChildren(...keyText(tip, d, v)); } }
   }

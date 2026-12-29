@@ -34,7 +34,7 @@ describe('ground generator', () => {
 
   it('lays a far sheet that follows the terrain and runs on past the border', () => {
     const f = farTerrain(map); let off = 0, reach = 0; expect(f.perChunk * N * N).toBeLessThanOrEqual(f.index.length);
-    for (let i = 0; i < f.position.length; i += 3) { const [x, y, z] = [f.position[i], f.position[i + 1], f.position[i + 2]]; if (!Number.isFinite(x + y + z)) off++; reach = Math.max(reach, Math.abs(x)); if (i / 3 < (WORLD.size / 32 + 1) ** 2 && Math.abs(y - map.height(x, z)) > 0.01) off++; }
+    for (let i = 0; i < f.position.length; i += 3) { const [x, y, z] = [f.position[i], f.position[i + 1], f.position[i + 2]]; if (!Number.isFinite(x + y + z)) off++; reach = Math.max(reach, Math.abs(x)); if (i / 3 < (WORLD.size / 32 + 1) ** 2 && Math.abs(y - map.over(x, z)) > 0.01) off++; }
     expect(off).toBe(0); expect(reach).toBeGreaterThan(6000); expect(f.index.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(f.position.length / 3);
   });
 

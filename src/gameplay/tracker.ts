@@ -1,6 +1,6 @@
 /** Counts what the player does: distances by mode, topped up in small lumps so the save is not written every frame. */
 import type { Game } from '../core/types';
-const BIKES = new Set(['bicycle', 'ebike', 'scooter', 'skateboard']);
+export const BIKES = new Set(['bicycle', 'ebike', 'scooter', 'skateboard']);
 export class Tracker {
   private x = 0; private z = 0; private on = false; private acc = { walked: 0, driven: 0, cycled: 0 }; private t = 0;
   constructor(private g: Game) { const s = g.economy; g.events.on('vehicleWrecked', e => { if (e.vehicle === g.player.vehicle) s.stat('wrecks', 1); }); g.events.on('wanted', e => { if (e.stars === 0 && e.prev > 0 && !g.player.char?.dead) s.stat('escapes', 1); }); g.events.on('respawn', () => { this.on = false; }); }

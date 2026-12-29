@@ -120,7 +120,7 @@ export class People {
        side = ctx.rnd() < 0.5 ? 1 : -1, off = isDrive(e.cls) ? side * (e.w / 2 + 0.95) : ctx.jitter(-0.3, 0.3) * e.w, q = graph.point(d, s, off, { x: 0, z: 0 });
     if (!place(q.x, q.z) || g.map.onEdge(q.x, q.z, 0b11_1111, 0)) return false; // never in the road
     // on campus by day, visitors are shown around
-    if (!isDrive(e.cls) && !e.bridge && this.target > 24 && ctx.g.env.tod > 9 && ctx.g.env.tod < 18 && ctx.zones.at(f.x, f.z) !== 'downtown' && this.tours.spawn(q.x, q.z, graph.heading(d, s))) return true;
+    if (!isDrive(e.cls) && !e.bridge && this.target > 24 && this.room > 8 && Math.hypot(q.x - f.x, q.z - f.z) > 50 && ctx.g.env.tod > 9 && ctx.g.env.tod < 18 && ctx.zones.at(f.x, f.z) !== 'downtown' && this.tours.spawn(q.x, q.z, graph.heading(d, s))) return true;
     const p = this.make(q.x, q.z, graph.heading(d, s), e.y ? g.physics.groundY(q.x, q.z, pathY(e, d & 1 ? e.len - s : s), 1) ?? undefined : g.map.height(q.x, q.z) + 0.05);
     p.walker.wander(d, s);
     // some people walk together
@@ -140,7 +140,7 @@ export class People {
     let extra = this.population() - this.target - 8;
     for (const p of this.peds.values()) {
       const c = p.c, d = ctx.playerDistance(c.pos.x, c.pos.z);
-      if (d > PEDS.keep || c.pos.y < ctx.g.map.height(c.pos.x, c.pos.z) - 6 || (d > 40 && (extra > 0 || p.walker.stuck > 7 || c.dead) && !ctx.visible(c.pos.x, c.pos.y, c.pos.z, 170))) { extra--; this.remove(c); }
+      if (d > PEDS.keep || c.pos.y < ctx.g.map.height(c.pos.x, c.pos.z) - 6 || (d > 40 && (extra > 0 && !p.lead /* not out of the middle of a tour */ || p.walker.stuck > 7 || c.dead) && !ctx.visible(c.pos.x, c.pos.y, c.pos.z, 170))) { extra--; this.remove(c); }
       else if (c.dead && !ctx.visible(c.pos.x, c.pos.y, c.pos.z, 60)) this.remove(c);
     }
   }

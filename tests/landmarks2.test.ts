@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { headless } from './harness';
 import { MASK } from '../src/core/mapdata';
-import landmarks2, { REACH } from '../src/world/landmarks2/index';
+import landmarks2, { NEAR_ONLY, REACH } from '../src/world/landmarks2/index';
 import { SITES } from '../src/world/landmarks2/sites/index';
 import { Builder } from '../src/world/landmarks2/kit/builder';
 import { reseed } from '../src/world/landmarks2/kit/arch';
-import { foldPaint } from '../src/world/landmarks2/materials';
+import { foldPaint, folds } from '../src/world/landmarks2/materials';
 
 /** Landmarks close enough to be drawn in detail together must fit these. */
 const NEAR_TRIS = 350_000, NEAR_CALLS = 80;
@@ -25,6 +25,12 @@ describe('landmarks2', () => {
     for (const [id, x, z, lo, hi] of [['memorial-hall', 0, 0, 15, 26], ['concert-hall', 11, 11, 12, 19], ['concert-hall', -30, 30, 5, 8], ['alumni-center', 0, 15, 14, 24], ['pavilion', 0, 0, 10, 16], ['engineering-center', .5, -14, 12, 17], ['computer-science', -30, 10, 15, 24], ['station', 10, 0, 6, 9], ['station', 60, -12.5, .2, 1.2], ['museum', 0, 0, 8, 26]] as const) { const [X, Z] = at(id, x, z), h = down(X, Z) - g.map.height(X, Z); expect(h, `${id} ${x},${z}`).toBeGreaterThan(lo); expect(h, `${id} ${x},${z}`).toBeLessThan(hi); }
     // a person walking into the fronts is stopped
     for (const [id, x, z, dx, dz] of [['alumni-center', 40, 40, -1, 0], ['pavilion', -70, 0, 1, 0], ['memorial-hall', 12, 50, 0, -1], ['station', 5, -9, 0, 1]] as const) { const [X, Z] = at(id, x, z), [X1, Z1] = at(id, x + dx, z + dz), hit = g.physics.raycast({ x: X, y: g.map.height(X, Z) + 1.6, z: Z }, { x: X1 - X, y: 0, z: Z1 - Z }, 45); expect(hit, id).not.toBeNull(); }
+  }, 60_000);
+
+  it('hands every material of the near models to the loading screen', async () => {
+    const { g } = await headless([landmarks2]), near = new Set<string>(), handed = new Set<string>(NEAR_ONLY);
+    for (const s of SITES) for (const lod of [0, 1] as const) { const b = new Builder(true, lod, [s.x, 0, s.z], s.yaw); reseed(7919 + s.id.length * 131); const it = s.build(b, g); if (it) for (const _ of it); if (!lod) foldPaint(b); for (const k of b.bufs.keys()) if (!lod) near.add(k); else if (!folds(k)) handed.add(k); }
+    expect([...near].filter(k => !handed.has(k))).toEqual([]);
   }, 60_000);
 
   it('leaves every public road open', async () => {

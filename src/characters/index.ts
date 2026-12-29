@@ -36,7 +36,7 @@ const factory: SystemFactory = g => {
   const api: CharactersApi = {
     all: people as unknown as Set<Character>, looks: LOOKS.map(l => ({ id: l.id, name: l.name, tags: l.tags, price: l.price })),
     spawn(o) {
-      const h = g.map.height(o.pos.x, o.pos.z), y = o.pos.y ?? g.physics.groundY(o.pos.x, o.pos.z, h + .7, .6) ?? h, /* the floor, not the eaves above it */ p = new Person(cast, ++ids, { kind: o.kind, x: o.pos.x, y, z: o.pos.z, heading: o.heading ?? 0, look: o.look ?? unlike(o.kind, o.pos.x, o.pos.z), name: o.name ?? '', netId: o.netId ?? `${g.net.selfId}:c${ids}` });
+      const h = g.map.top(o.pos.x, o.pos.z), y = o.pos.y ?? g.physics.groundY(o.pos.x, o.pos.z, h + .7, .6) ?? h, /* the floor, not the eaves above it */ p = new Person(cast, ++ids, { kind: o.kind, x: o.pos.x, y, z: o.pos.z, heading: o.heading ?? 0, look: o.look ?? unlike(o.kind, o.pos.x, o.pos.z), name: o.name ?? '', netId: o.netId ?? `${g.net.selfId}:c${ids}` });
       g.scene.add(p.object); people.add(p); byNet.set(p.netId, p); p.object.position.copy(p.pos); p.object.rotation.set(0, -p.heading, 0); animate(p); if (o.remote) p.setRemote(true); g.events.emit('characterSpawn', p); return p;
     },
     remove(c) { const p = c as Person; if (!people.delete(p)) return; if (byNet.get(p.netId) === p) byNet.delete(p.netId); if (p.trip) boarding.cancel(p); if (p.vehicle && p.vehicle.occupants[p.seat] === p) p.vehicle.occupants[p.seat] = null; g.events.emit('characterRemove', p); p.dispose(); if (p.slot >= 0) free.push(p.slot); p.slot = -1; },

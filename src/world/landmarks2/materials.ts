@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Game } from '../../core/types';
 import { material, type MaterialName, type MaterialOptions } from '../../materials/index';
 import { applySurface } from '../../materials/patch';
+import { SKYLINE } from '../../materials/rooms';
 import { FINISHES, MASONRY, METALS } from '../../materials/glsl';
 import { lampLit } from './lights';
 import { SPECIAL } from './special';
@@ -33,6 +34,8 @@ const OWN = 500;
 const STONE: Record<string, [number, number, number, number, number, number]> = {
   mstone: [0xc3ae84, 1.15, .46, .22, 1, .8], mdrum: [0xc3ae84, 0, 0, .5, 2, .8], mbase: [0xb39d74, 1.3, .52, .85, 3, 1], mtrim: [0xd2c8b4, 0, 0, .4, 4, .7],
   hstone: [0xd0c4ae, .92, .46, .2, 5, .5], hband: [0xa8a298, 0, 0, .4, 6, .6], gbase: [0xcfb27c, .74, .36, 1.0, 7, .8], gtrim: [0xcdb588, 0, 0, .5, 8, .7],
+  // memorials: pale grey granite
+  granite: [0xa3a5a6, 1.45, .7, .12, 14, .45], granitefine: [0xa9abab, 0, 0, .14, 15, .45],
   // concert hall and alumni center
   shell: [0xcbbfa8, 0, 0, .18, 9, .35], bstone: [0xc3b496, 1.2, .6, .3, 10, .6], precast: [0xc4b096, 0, 0, .22, 11, .55],
 };
@@ -42,7 +45,7 @@ const NOCAST = new Set(['paver', 'paverbrick', 'aggregate', 'mulch', 'turf', 'gr
 /** Window glass: sky reflection over a room drawn by tracing the view ray into a box. aData = [random, share lit at night, random, room size]. */
 function glass(g: Game): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .05, metalness: 0 }); m.name = 'lm2-glass';
-  return applySurface(g, m, { id: 'lm2-glass', blocks: '', vertexPars: 'attribute vec4 aData; varying vec4 vData;', vertexMain: 'vData = aData;', fragmentPars: 'varying vec4 vData;', uniforms: { uNight: g.env.uniforms.uNight }, code: /* glsl */ `{
+  return applySurface(g, m, { id: 'lm2-glass', blocks: SKYLINE, vertexPars: 'attribute vec4 aData; varying vec4 vData;', vertexMain: 'vData = aData;', fragmentPars: 'varying vec4 vData;', uniforms: { uNight: g.env.uniforms.uNight }, code: /* glsl */ `{
   vec3 V = normalize(mtWp - cameraPosition), T = normalize(vec3(mtWn.z, 0., -mtWn.x) + 1e-5); vec3 rd = vec3(dot(V, T), V.y, max(.04, -dot(V, mtWn)));
   float big = step(.8, vData.w); vec2 cell = mix(vec2(4.4, 3.3), vec2(27., 7.5), big); float D = mix(5.5, 11., big); vec2 q = (mtUv - vec2(0., big * (vData.w - .805) / .19 * 7.5)) / cell, id = floor(q), f = (q - id) * cell; vec3 h = fr_h3(ivec2(id) + ivec2(int(vData.x * 7.) * 31, 0), 5.);
   vec3 inv = 1. / (rd + sign(rd) * 1e-4); vec3 t = vec3((step(0., rd.x) * cell.x - f.x) * inv.x, (step(0., rd.y) * cell.y - f.y) * inv.y, D * inv.z); float tt = min(t.x, min(t.y, t.z)); vec3 p = vec3(f, 0.) + rd * tt;
@@ -61,7 +64,7 @@ function glass(g: Game): THREE.Material {
   // roller shades pulled part of the way
   float drop = vData.z > .62 && big < .5 ? .8 + 1.5 * fract(vData.z * 13.) : -9.; float shade = smoothstep(cell.y - drop - .02, cell.y - drop + .02, f.y); vec3 cloth = vec3(.62, .58, .5);
   vec3 seen = c * (.022 + .095 * fall); mtShade = .16; mtS.c = mix(seen, cloth * .3, shade) * mix(1., .5, uNight); mtEmit = mix(c * (.20 + .45 * exp(-p.z * .1)) + glow * 2.4, cloth * .7, shade) * warm * lit * .34 + glow * .22 * day * (1. - shade) * step(h.z, .45);
-  mtS.r = .05; mtF0 = .07; mtWeather = 0.; mtS.a = mix(.3, 1., smoothstep(-.12, .06, reflect(V, mtWn).y)); vec4 gg = fr_g(mtUv, mtDx, mtDy, 1.7); mtS.n = (gg.yz - .5) * .014;
+  mtS.r = .05; mtF0 = .07; mtWeather = 0.; mtMirror = fr_skyline(mtWp, reflect(V, mtWn), mtH); vec4 gg = fr_g(mtUv, mtDx, mtDy, 1.7); mtS.n = (gg.yz - .5) * .014;
 }` }, { weather: 0, porous: 0 });
 }
 function paint(g: Game, hex: number, rough: number, kind: string): THREE.Material {
@@ -75,8 +78,10 @@ const mine = new WeakSet<THREE.Material>();
 function own(g: Game, m: THREE.MeshStandardMaterial) { if (!mine.has(m)) { mine.add(m); if (!/^roof/.test(m.name)) lampLit(g, m); } return m; }
 
 /** Plain paints differ only in colour, so they share two materials (with and without shadow): vertex colour = paint colour, alpha = roughness. */
+/** Is this one of the plain paints that near models fold into one material? */
+export const folds = (k: string): boolean => !!PAINT[k] && !PAINT[k][2];
 export function foldPaint(b: Builder) {
-  for (const [k, q] of [...b.bufs]) { const p = PAINT[k]; if (!p || p[2]) continue; const c = new THREE.Color(p[0]), to = NOCAST.has(k) ? 'paintflat' : 'paint', o = b.buffer(to), s = o.n; for (const v of q.pos) o.pos.push(v); for (const v of q.nor) o.nor.push(v); for (const v of q.uv) o.uv.push(v); for (let i = 0; i < q.n; i++) o.col.push(c.r * q.col[i * 4], c.g * q.col[i * 4 + 1], c.b * q.col[i * 4 + 2], p[1]); for (const v of q.idx) o.idx.push(s + v); b.bufs.delete(k); }
+  for (const [k, q] of [...b.bufs]) { const p = PAINT[k]; if (!folds(k)) continue; const c = new THREE.Color(p[0]), to = NOCAST.has(k) ? 'paintflat' : 'paint', o = b.buffer(to), s = o.n; for (const v of q.pos) o.pos.push(v); for (const v of q.nor) o.nor.push(v); for (const v of q.uv) o.uv.push(v); for (let i = 0; i < q.n; i++) o.col.push(c.r * q.col[i * 4], c.g * q.col[i * 4 + 1], c.b * q.col[i * 4 + 2], p[1]); for (const v of q.idx) o.idx.push(s + v); b.bufs.delete(k); }
 }
 const cache = new Map<string, Look>();
 export function look(g: Game, key: string): Look {

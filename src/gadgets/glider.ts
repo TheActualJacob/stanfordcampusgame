@@ -74,7 +74,7 @@ export class Glider {
   draw(s: Shots) {
     const g = this.g, c = this.who, w = this.wing; if (c && this.on) { s.put('canopy', this.matrix(c, w.h, w.bank * this.open, w.surge, this.open), 0xffffff); this.pack(s, c, w.h); } else if (this.lays) { const u = Math.min(1, this.lays.t / 1.1); E.set(0, 0, 0); M.copy(this.lays.m).multiply(T.makeRotationZ(u * u * 1.7)).multiply(T.makeScale(1, 1 - u * .45, 1 - u * .5)); if (u < 1) s.put('canopy', M, 0xffffff); }
     for (const o of g.characters.all) { if (o.kind !== 'remote' || o.action !== 'glide' || o.pos.distanceToSquared(g.focus) > 9e5) { this.turns.delete(o); continue; } let q = this.turns.get(o); if (!q) this.turns.set(o, (q = { h: o.heading, bank: 0 })); const rate = wrap(o.heading - q.h) / Math.max(1e-3, g.time.dt); q.h = o.heading; q.bank += (clamp(Math.atan(rate * 10.6 / 9.81), -.8, .8) - q.bank) * .08; s.put('canopy', this.matrix(o, o.heading, q.bank, 0, 1), 0xc8e0ff); this.pack(s, o, o.heading); }
-    if (this.on || this.lays) this.hawks(s);
+    if ((this.on || this.lays) && !(g as { wildlife?: unknown }).wildlife) this.hawks(s); // the wildlife system has real ones in the same thermals
   }
   private pack(s: Shots, c: Character, h: number) { const o = c.object.position; s.put('harness', M.compose(v.set(o.x, o.y, o.z), Q.setFromAxisAngle(UP, -h), S.set(1, 1, 1)), 0xffffff); }
   /** Two hawks circle in every thermal near the pilot: where they go up, so can you. */

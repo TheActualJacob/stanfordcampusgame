@@ -33,7 +33,11 @@ export interface Listener {
 export class Evade {
   private moves = new Map<Character, Move>(); private motion = new WeakMap<Vehicle, Motion>(); private tracks: Track[] = []; private pool: Track[] = [];
   private next = 0; private touchedAt = new WeakMap<Character, number>(); private dir = new Vector3(); private clock = 0;
-  constructor(readonly ctx: Ctx, private on: Listener) { ctx.g.events.on('characterRemove', c => this.moves.delete(c)); }
+  constructor(readonly ctx: Ctx, private on: Listener) {
+    ctx.g.events.on('characterRemove', c => this.moves.delete(c));
+    // vehicles hurt nobody but players, on foot, in the seat or falling off, whatever the vehicles system makes of it
+    ctx.g.events.on('hurt', e => { const c = e.char, by = e.by as { stamina?: number } | null | undefined; if (c.kind !== 'player' && c.kind !== 'remote' && !c.remote && !c.dead && by?.stamina === undefined) c.health = Math.min(100, c.health + e.amount); });
+  }
 
   /** True while somebody is jumping aside: whoever directs them has to wait. */
   busy(c: Character) { return this.moves.has(c); }
@@ -65,15 +69,16 @@ export class Evade {
     const { ctx } = this;
     for (const v of ctx.g.vehicles.all) {
       const sp = Math.hypot(v.vel.x, v.vel.z);
-      if (sp < 1.3) continue;
+      if (sp < 0.4) continue;
       const hl = v.spec.size[0] / 2 + 0.34 + sp / 110 + sp * dt, hw = v.spec.size[2] / 2 + 0.28, c = Math.cos(v.heading), s = Math.sin(v.heading);
       for (const o of ctx.obstacles.near(v.pos.x, v.pos.z, hl + hw + 0.5, v.pos)) {
         const p = o.char;
         if (!p || p.kind === 'player' || p.kind === 'remote' || p.remote || p.down || p.dead || p.vehicle || Math.abs(p.pos.y - v.pos.y) > 2) continue;
         const rx = p.pos.x - v.pos.x, rz = p.pos.z - v.pos.z, f = rx * c + rz * s, r = rz * c - rx * s;
-        if (Math.abs(f) > hl || Math.abs(r) > hw || rx * (v.vel.x - p.vel.x) + rz * (v.vel.z - p.vel.z) < 0) continue;
-        const away = (p.vel.z * c - p.vel.x * s) * Math.sign(r);
-        if (Math.abs(r) + Math.max(0, away) * dt * 1.5 > hw - 0.02) continue; // just about clear by themselves
+        // how fast the gap to the side opens (or closes) in this very step
+        const away = ((p.vel.z - v.vel.z) * c - (p.vel.x - v.vel.x) * s) * Math.sign(r), own = Math.hypot(p.vel.x, p.vel.z) * dt;
+        if (Math.abs(f) > hl + own || Math.abs(r) + away * dt * 1.5 > hw - (away > 0 ? 0.02 : 0) || rx * (v.vel.x - p.vel.x) + rz * (v.vel.z - p.vel.z) < 0) continue;
+        if (sp < 1.3 && Math.hypot(v.vel.x - p.vel.x, v.vel.z - p.vel.z) < 3.3) continue; // brushing past something that barely moves
         this.push(p, v, sp, Math.abs(r) < 0.05 ? (p.id & 1 ? 1 : -1) : Math.sign(r));
       }
     }
@@ -133,6 +138,8 @@ export class Evade {
     const dx = x - t.x[i], dz = z - t.z[i];
     return Math.hypot(Math.max(0, Math.abs(dx * t.c[i] + dz * t.s[i]) - t.hl), Math.max(0, Math.abs(dz * t.c[i] - dx * t.s[i]) - t.hw));
   }
+  /** Distance from the vehicle's centre line at step i. */
+  private side(t: Track, i: number, x: number, z: number) { return Math.abs((z - t.z[i]) * t.c[i] - (x - t.x[i]) * t.s[i]); }
   /** Seconds until t touches somebody moving at (vx, vz), or Infinity. */
   private eta(t: Track, x: number, z: number, vx: number, vz: number) {
     for (let i = 0; i < N; i++) if (this.gap(t, i, x + vx * i * DT, z + vz * i * DT) < EVADE.body + t.doubt * i * DT) return i * DT;
@@ -163,20 +170,23 @@ export class Evade {
       eta = this.eta(t, c.pos.x, c.pos.z, 0, 0);
       if (eta > t.lead) { if (left > 0) return; eta = t.lead; }
     } else { eta = Math.min(this.eta(t, c.pos.x, c.pos.z, c.vel.x, c.vel.z), this.eta(t, c.pos.x, c.pos.z, 0, 0) + 0.25); if (eta > t.lead) return; }
-    const to = this.choose(c.pos.x, c.pos.y, c.pos.z, eta, c, blocked, blocked ? null : m);
+    let to = this.choose(c.pos.x, c.pos.y, c.pos.z, eta, c, blocked, blocked ? null : m);
     if (!to) return;
-    this.dir.set(to.dx, 0, to.dz);
-    const { how } = to, own = to.own && c.dodge?.(this.dir, how) === true;
-    if (to.own && !own && m) return; // still getting up from the last one
-    const speed = to.own && !own ? EVADE.step : to.speed, go = now + to.far / speed;
+    let own = to.own && c.dodge?.(this.dir.set(to.dx, 0, to.dz), to.how) === true;
+    if (to.own && !own) { // still getting up from the last one, say: on foot, then
+      to = this.choose(c.pos.x, c.pos.y, c.pos.z, eta, null, blocked, blocked ? null : m, c);
+      if (!to) return;
+      own = false;
+    }
+    const { how, speed } = to, go = now + to.far / speed;
     this.moves.set(c, { c, dx: to.dx, dz: to.dz, speed, go, until: Math.max(go, now + Math.min(eta, 1.6)) + 0.35, v: t.v, how, gap: m ? m.gap : 9, own, far: to.far, x: c.pos.x, z: c.pos.z, since: now });
     if (!m) this.on.startled(c, t.v, how, Math.max(go - now, eta) + 0.35);
     if (!own) { c.face(null); c.move(to.dx * speed, to.dz * speed); }
   }
 
   /** The best way out: clear of every vehicle on its way here, no wall, no lane with traffic, no crowd, and not far. */
-  private choose(x: number, y: number, z: number, eta: number, self: Character | null, not: Move | null = null, now: Move | undefined | null = null): Escape | null {
-    const { ctx } = this, { own, step, dive } = EVADE, able = !!self?.dodge;
+  private choose(x: number, y: number, z: number, eta: number, self: Character | null, not: Move | null = null, now: Move | undefined | null = null, walker: Character | null = null): Escape | null {
+    const { ctx } = this, { own, step, dive } = EVADE, able = !!self?.dodge, me = self ?? walker, last = walker ? 4 : eta < EVADE.diveWithin ? 8 : 4;
     let best: Escape | null = null;
     // staying put is an option as well: better than crossing in front of it
     let top = Math.min(this.room(x, z, 0, 0, 0, step), 0.8) * 10 + 0.5;
@@ -185,7 +195,7 @@ export class Evade {
       const a = (k / 16) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
       if (not && dx * not.dx + dz * not.dz > 0.5) continue;
       const free = this.free(x, y, z, dx, dz);
-      for (let n = 0; n < 8; n++) {
+      for (let n = 0; n < last; n++) {
         // hop aside by one of four distances, or throw yourself
         const jump = n > 3, self1 = able && (jump || n === 1), speed = jump ? (able ? own.dive[0] / own.dive[1] : dive) : self1 ? own.step[0] / own.step[1] : step;
         if (jump && able && n > 4) break;
@@ -193,8 +203,8 @@ export class Evade {
         const far = self1 ? Math.min(jump ? own.dive[0] : own.step[0], free - 0.35) : jump ? JUMPS[n - 4] : HOPS[n];
         if (free < far + 0.34 || (self1 && far < (jump ? 2.2 : 1.1))) { if (jump) break; continue; }
         const ex = x + dx * far, ez = z + dz * far;
-        let score = Math.min(this.room(x, z, dx, dz, far, speed, self1), 0.8) * 10 - far * 0.5 - (jump ? (eta > 0.85 ? 2.5 : 0.5) : 0);
-        for (const o of others) if (o.char && o.char !== self) {
+        let score = Math.min(this.room(x, z, dx, dz, far, speed, self1), 0.8) * 10 - far * 0.5 - (jump ? 0.5 : 0);
+        for (const o of others) if (o.char && o.char !== me) {
           // bodies are solid: somebody standing in the way stops a dive
           const ox = o.x + o.vx * 0.2 - x, oz = o.z + o.vz * 0.2 - z, along = clamp(ox * dx + oz * dz, 0, far), d = Math.hypot(ox - dx * along, oz - dz * along);
           if (d < 0.75 && ox * dx + oz * dz > 0) score -= (0.75 - d) * 14;
@@ -207,7 +217,7 @@ export class Evade {
     return best;
   }
   /** Could the rider get off here without ending up under somebody else? */
-  private lands(b: Vehicle, eta: number) { const p = b.doorPoint(0, this.dir), { x, z } = p; return this.room(x, z, 0, 0, 0, EVADE.step) > -1 || (this.choose(x, b.pos.y, z, eta, b.occupants[0])?.score ?? -9) > -2; }
+  private lands(b: Vehicle, eta: number) { const p = b.doorPoint(0, this.dir), { x, z } = p; return this.room(x, z, 0, 0, 0, EVADE.step) > -0.9 || (this.choose(x, b.pos.y, z, eta, b.occupants[0])?.score ?? -9) > -2; }
   /** Smallest gap to any vehicle over the next 1.8 s while moving `far` metres and then standing; far below zero if one of them gets there. */
   private room(x: number, z: number, dx: number, dz: number, far: number, speed: number, own = false): number {
     let clear = 1.2;
@@ -215,7 +225,7 @@ export class Evade {
       if (Math.hypot(t.x[0] - x, t.z[0] - z) > 42) continue;
       for (let i = 0; i < N; i++) {
         const q = travel(i * DT, far, speed, own), raw = this.gap(t, i, x + dx * q, z + dz * q);
-        if (raw <= 0.05) { if (i < 3 && far > 0) continue; /* already touching: get away from it */ return -2 + i * DT * 0.2; }
+        if (raw <= 0.05) { if (i < 3 && far > 0) continue; /* already touching: get away from it */ return -2 + Math.min(1, this.side(t, i, x + dx * q, z + dz * q) / t.hw) * 0.8 + i * DT * 0.1; /* the nearer the edge the better */ }
         clear = Math.min(clear, raw - EVADE.body - t.doubt * i * DT * 0.7);
       }
     }

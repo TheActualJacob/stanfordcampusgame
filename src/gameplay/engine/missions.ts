@@ -9,6 +9,7 @@ import type { Result, ScriptDef } from './types';
 interface Snapshot { stage: number; x: number; z: number; heading: number; time: number; data: string; car: { key: string | null; spec: string; color: number; health: number } | null }
 interface Run { def: ScriptDef; m: Mission; stage: number; from: Snapshot | null; replay: boolean; ended: boolean }
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
+/** Seconds a title card stays up. */ const TITLE = 3.4;
 
 export class MissionEngine implements MissionsApi {
   readonly defs = new Map<string, ScriptDef>(); run: Run | null = null; private last: { def: ScriptDef; snap: Snapshot | null } | null = null; private busy = false; private offer = 0; private infoCache = new Map<string, MissionInfo>();
@@ -40,7 +41,7 @@ export class MissionEngine implements MissionsApi {
 
   private launch(def: ScriptDef, snap: Snapshot | null) {
     this.kit.litter.purge(false); const m = new Mission(this.kit), run: Run = { def, m, stage: snap?.stage ?? 0, from: snap, replay: this.done(def.id), ended: false }; this.run = run; this.last = null; if (snap) { m.data = JSON.parse(snap.data); m.time = snap.time; }
-    m.onHalt = h => this.finish(run, h.outcome, h.reason); this.g.events.emit('missionStart', { id: def.id, name: def.name }); if (!snap && def.kind === 'story') this.g.ui.big(def.name, undefined, 'info');
+    m.onHalt = h => this.finish(run, h.outcome, h.reason); this.g.events.emit('missionStart', { id: def.id, name: def.name }); if (!snap && def.kind === 'story') { this.g.ui.big(def.name, undefined, 'info'); this.kit.titleT = TITLE; }
     void this.exec(run).then(() => this.finish(run, 'pass'), e => { if (!run.ended) { if (e?.name !== 'Halt') console.error(`[mission ${def.id}]`, e); this.finish(run, 'fail', 'Something went wrong. It was not you.'); } });
   }
   private async exec(run: Run) {

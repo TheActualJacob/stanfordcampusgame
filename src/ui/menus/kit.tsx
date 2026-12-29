@@ -15,7 +15,9 @@ export function useNav<T extends HTMLElement>(fn: (k: NavKey) => boolean | void)
 
 /** How much of a long list to show: a few more rows every frame, so opening one never takes a whole frame from the game. */
 export function useGrow(total: number, per: number, first = per) {
-  const [n, set] = useState(first); useEffect(() => { if (n >= total) return; const id = requestAnimationFrame(() => set(v => v + per)); return () => cancelAnimationFrame(id); }, [n, total]); return Math.min(n, total);
+  const [n, set] = useState(first), last = useRef(0); if (!last.current) last.current = performance.now();
+  // Follows time, not frames: at 15 frames a second each step is bigger, so the list is there just as soon.
+  useEffect(() => { if (n >= total) return; const id = requestAnimationFrame(() => { const t = performance.now(), steps = Math.max(1, Math.min(6, Math.round((t - last.current) / 34))); last.current = t; set(v => v + per * steps); }); return () => cancelAnimationFrame(id); }, [n, total]); return Math.min(n, total);
 }
 /** A list that grows that way. */
 export function Rows({ children, cls, per = 3, of: Tag = 'ul' }: { children: ComponentChildren; cls?: string; per?: number; of?: 'ul' | 'div' }) { const all = toChildArray(children), n = useGrow(all.length, per, Math.min(per, 3)); return <Tag class={cls}>{n < all.length ? all.slice(0, n) : all}</Tag>; }

@@ -2,7 +2,7 @@
 import type * as THREE from 'three'; import type RAPIER from '@dimforge/rapier3d-compat'; import type { Quality, SystemFactory } from '../../core/types'; import { G, groups } from '../../core/physics'; import { bakeCards } from './cards'; import { loadPlacement, MODELS, type Vegetation } from './data'; import { Forest } from './forest'; import { loadPlants } from './plants'; import { uniforms } from './shaders';
 const TIER: Record<Quality, { tier: number; detail: number; tris: number; fine: number; card: number }> = { low: { tier: 0, detail: .45, tris: 130e3, fine: 0, card: 64 }, medium: { tier: 1, detail: .7, tris: 260e3, fine: 14, card: 80 }, high: { tier: 2, detail: 1, tris: 480e3, fine: 20, card: 96 }, ultra: { tier: 3, detail: 1.35, tris: 900e3, fine: 40, card: 128 } };
 /** Trunks are solid this close to the focus. */
-const SOLID = 76, STEP = 8;
+const SOLID = 76, STEP = 8, /** hedges */ HEDGE = 48;
 const factory: SystemFactory = g => {
   let V: Vegetation | null = null, forest: Forest | null = null, tier: Quality | null = null, atX = 1e9, atZ = 1e9; const solid = new Map<number, RAPIER.Collider>(), gpu = typeof (g.renderer as any)?.getContext === 'function';
   /** The ground system draws a map of its surfaces around the camera. Borrow it once its material exists; without it plants stand on the bare terrain. */
@@ -11,7 +11,9 @@ const factory: SystemFactory = g => {
   const sun = () => { light ??= g.scene.getObjectByName('sun'); const s = (light as any)?.shadow; return s?.isSunLightShadow ? s : null; };
   const trunks = () => {
     if (!V) return; const { x, z } = g.focus; if ((x - atX) ** 2 + (z - atZ) ** 2 < STEP * STEP) return; atX = x; atZ = z; const T = V.trees, keep = new Set<number>(), P = g.physics;
-    T.near(x, z, SOLID, i => { keep.add(i); if (solid.has(i)) return; const sp = MODELS[T.model[i]].sp, h = Math.max(1.6, sp.clear * T.sy[i]) / 2; solid.set(i, P.tag(P.world.createCollider(P.R.ColliderDesc.cylinder(h, Math.max(.07, sp.trunk * T.s[i])).setTranslation(T.x[i], T.y[i] + h - .3, T.z[i]).setFriction(.7).setCollisionGroups(groups(G.STATIC))), { kind: 'static', name: 'tree' })); });
+    T.near(x, z, SOLID, i => { keep.add(i); if (solid.has(i)) return; const sp = MODELS[T.model[i]].sp, h = Math.max(1.6, sp.clear * T.sy[i]) / 2 + .1; solid.set(i, P.tag(P.world.createCollider(P.R.ColliderDesc.cylinder(h, Math.max(.07, sp.trunk * T.s[i])).setTranslation(T.x[i], T.y[i] + h - .3, T.z[i]).setFriction(.7).setCollisionGroups(groups(G.STATIC))), { kind: 'static', name: 'tree' })); });
+    const U = V.under, n = T.n; U.near(x, z, HEDGE, i => { const sp = MODELS[U.model[i]].sp; if (sp.id !== 'hedge') return; keep.add(n + i); if (solid.has(n + i)) return; const h = (sp.h * U.sy[i] + .3) / 2, a = U.yaw[i] / 2; // boxes a metre long, end to end
+      solid.set(n + i, P.tag(P.world.createCollider(P.R.ColliderDesc.cuboid(.57 * U.s[i], h, .4).setRotation({ x: 0, y: Math.sin(a), z: 0, w: Math.cos(a) }).setTranslation(U.x[i], U.y[i] + h - .3, U.z[i]).setFriction(.5).setCollisionGroups(groups(G.STATIC))), { kind: 'static', name: 'hedge' })); });
     for (const [i, c] of solid) if (!keep.has(i)) { P.removeCollider(c); solid.delete(i); }
   };
   return {

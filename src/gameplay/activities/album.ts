@@ -36,9 +36,11 @@ export class Album {
   get found() { return this.kit.state.found('album'); }
   start() { const view = { subjects: this.goals.map(q => ({ id: q.id, name: q.name, hint: q.hint })) }; this.kit.g.ui.feed?.('album', () => (this.open ? view : null)); }
   private fits(q: Goal, e: Photo): boolean {
-    const named = !!q.see && e.subjects.some(s => q.see!.test(`${s.kind}:${s.id}`) || q.see!.test(s.name)); if (named) return true; if (q.when) return q.when(e);
+    if (q.id === 'odd-jump' && this.high(e)) return false; const named = !!q.see && e.subjects.some(s => q.see!.test(`${s.kind}:${s.id}`) || q.see!.test(s.name)); if (named) return true; if (q.when) return q.when(e);
     if (!q.at) return false; const d = dist(q.at, e.pos); return d < (q.r ?? 60) && (d < 6 || Math.abs(angDiff(this.kit.g.player.camera.yaw, headingTo(e.pos, q.at))) < 0.55);
   }
+  /** Is somebody in the air far above the ground here, other than under a wing? Such a picture is never a goal. */
+  private high(e: Photo) { const { characters, vehicles, map } = this.kit.g, up = (p: XZ & { y: number }) => dist(p, e.pos) < 130 && p.y - map.height(p.x, p.z) > 3.5; for (const c of characters.all) if (!c.grounded && !c.vehicle && !c.swimming && c.action !== 'glide' && up(c.pos)) return true; for (const v of vehicles.all) if (v.driver && !v.grounded && up(v.pos)) return true; return false; }
   private check(e: Photo) {
     this.seen = true; if (!(e.score >= ALBUM.least)) return; const { g, state } = this.kit, list = this.found, fresh: Goal[] = [];
     for (const q of this.goals) { if (!this.fits(q, e)) continue; if (!e.subjects.some(s => s.id === q.id)) e.subjects.push({ kind: 'goal', id: q.id, name: q.name, score: e.score }); if (!list.includes(q.id)) { list.push(q.id); fresh.push(q); } }

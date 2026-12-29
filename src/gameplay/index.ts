@@ -8,6 +8,7 @@ import { deliveryShift, Network } from './activities/delivery';
 import { discGolf } from './activities/discgolf';
 import { Finds } from './activities/finds';
 import { Flow } from './activities/flow';
+import { Footing } from './footing';
 import { gliderJobs } from './activities/glider';
 import { fountainHop } from './activities/fountains';
 import { foodTruck } from './activities/foodtruck';
@@ -27,6 +28,7 @@ import { PROPERTIES } from './economy/property';
 import { Litter } from './engine/litter';
 import { MissionEngine } from './engine/missions';
 import { pickLook, type Kit } from './engine/scene';
+import { Sight } from './engine/sight';
 import { installPhone } from './phone';
 import { Places, type XZ } from './places';
 import { Respawn } from './respawn';
@@ -46,7 +48,7 @@ import { Wildlife } from './wildlife';
 export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow; album: Album; life: CampusLife; collections: Collections; wildlife: Wildlife; inside: Inside }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
-  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), look: who => pickLook(g, who) }; let daily: Daily | null = null;
+  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), sight: new Sight(g), footing: new Footing(g), titleT: 0, look: who => pickLook(g, who) }; let daily: Daily | null = null;
   g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
   const engine = new MissionEngine(kit); g.missions = engine;
   const sites = new Sites(g, () => { for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit), album = new Album(kit), life = new CampusLife(kit), collections = new Collections(kit, finds), wildlife = new Wildlife(g, places); homes.collections = collections; const inside = new Inside(kit, engine, homes, shops, collections, sites); daily = new Daily(kit); shops.goodwill = goodwill;
@@ -61,6 +63,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   return {
     id: 'gameplay', gp: { kit, engine, respawn, caught, givers, sites, garage, homes, shops, daily, finds, coop, network, goodwill, flow, album, life, collections, wildlife, inside },
     start() {
+      if (typeof document !== 'undefined') void kit.sight.load(places.feet).catch(e => console.warn('[gameplay] no plants for the cameras', e));
       shops.restore(); inside.start(sites); finds.start(); flow.start(); album.start(); collections.start([...engine.defs.values()].filter(d => d.kind !== 'delivery' && !d.unlisted).map(d => ({ id: d.id, name: d.name }))); prankFeed(kit, prankDefs, d => engine.unlocked(d), prankHints(kit, finds)); coop.start(); installPhone(kit, engine, garage, homes, day, finds);
       if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.door(home); void g.player.teleport(p.x, p.z, p.heading); }
     },
@@ -70,7 +73,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
     update(dt) {
       if (g.state !== 'playing' || !g.player.char || dt <= 0) return;
       if (opening > 0 && (opening -= dt) <= 0) { state.d.seenIntro = true; state.touch(); if (!engine.done('s01')) engine.start('s01'); }
-      state.update(dt); respawn.update(dt); caught.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); sites.update(dt); finds.update(dt); stunts.update(dt); homes.update(dt); day.update(dt); tracker.update(dt); goodwill.update(dt); flow.update(dt); life.update(dt); collections.update(dt); wildlife.update(dt); inside.update(); coop.update();
+      state.update(dt); respawn.update(dt); caught.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); sites.update(dt); finds.update(dt); stunts.update(dt); kit.footing.update(); kit.titleT = Math.max(0, kit.titleT - dt); homes.update(dt); day.update(dt); tracker.update(dt); goodwill.update(dt); flow.update(dt); life.update(dt); collections.update(dt); wildlife.update(dt); inside.update(); coop.update();
     },
     dispose() { engine.abort(); life.stop(); wildlife.clear(); finds.dispose(); coop.dispose(); state.commit(); },
   };

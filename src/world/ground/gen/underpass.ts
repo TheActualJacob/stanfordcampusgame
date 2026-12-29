@@ -29,7 +29,7 @@ const has = (s: Shape, x: number, z: number, g = 0) => { if (x < s.x0 - g || x >
 /** Share of the sky in view at the floor: falls off quickly behind a portal, and a little between the walls in front of it. */
 export function skyAt(all: Plan[], x: number, z: number): number {
   const cut = (p: Plan) => { const d = Math.min(...p.mouths.map(m => Math.hypot(m.x - x, m.z - z))); return d; }, p = all.length > 1 ? all.reduce((a, b) => (cut(b) < cut(a) ? b : a)) : all[0]; let under = false, road = false; for (const q of p.quads) if (has(q.shape, x, z, 0.02)) { under ||= q.covered; road ||= q.road; } let near = 1e9, k = 4.2; for (const m of p.mouths) { if (m.path === road) continue; const d = Math.hypot(m.x - x, m.z - z); if (d < near) { near = d; k = m.h; } }
-  if (under) return Math.max(0.07, 0.5 * Math.exp(-Math.max(0, near - 1) / (k * 1.15))); return near > 30 ? 1 : 1 - 0.45 * Math.exp(-near / (k * 1.3));
+  if (under) return Math.max(road ? 0.07 : 0.16, 0.5 * Math.exp(-Math.max(0, near - 1) / (k * 1.15))); return near > 30 ? 1 : 1 - 0.45 * Math.exp(-near / (k * 1.3));
 }
 
 export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
@@ -42,8 +42,8 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
 
   /** Pipe rails on posts, with a plain wall as collider. */
   function railing(ax: number, az: number, bx: number, bz: number, ya: number, yb: number, h: number, l: number, ux: number, uz: number) {
-      for (const f of [1, 0.52]) b.beam(L.metal, P(ax, ya + h * f - 0.06, az), P(bx, yb + h * f - 0.06, bz), 0.028, 0.055, STEEL); b.solid(P(ax, ya, az), P(bx, yb, bz), P(bx, yb + h, bz), P(ax, ya + h, az));
-      const m = Math.max(1, Math.round(l / 1.8)); for (let i = 0; i <= m; i++) { if (i === m && l > 2.4) continue; const t = i / m, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ya + (yb - ya) * t; b.box(L.metal, x, z, ux, uz, 0.03, 0.03, y, y + h, STEEL, false, false); }
+      b.beam(L.metal, P(ax, ya + h - 0.06, az), P(bx, yb + h - 0.06, bz), 0.028, 0.055, STEEL); const f0 = h * 0.52, sx = -uz * 0.024, sz = ux * 0.024, side = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, y2: number, y3: number) => { for (const s of [-1, 1]) b.quad(L.metal, P(x0 + sx * s, y0, z0 + sz * s), P(x1 + sx * s, y1, z1 + sz * s), P(x1 + sx * s, y2, z1 + sz * s), P(x0 + sx * s, y3, z0 + sz * s), [sx * s, 0, sz * s], STEEL); }; side(ax, az, bx, bz, ya + f0 - 0.05, yb + f0 - 0.05, yb + f0, ya + f0); b.solid(P(ax, ya, az), P(bx, yb, bz), P(bx, yb + h, bz), P(ax, ya + h, az));
+      const m = Math.max(1, Math.round(l / 2.4)); for (let i = 0; i <= m; i++) { if (i === m && l > 2.4) continue; const t = i / m, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ya + (yb - ya) * t; side(x - ux * 0.025, z - uz * 0.025, x + ux * 0.025, z + uz * 0.025, y, y, y + h, y + h); }
     }
 
   // ── floors of the paths, ceilings, beams ──
@@ -84,14 +84,15 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
       // open: a retaining wall up to the ground above, or a kerb down to it where the slab stands proud
       if (ga < fa - 0.01 || gb < fb - 0.01) face(L.concrete, ax, az, bx, bz, Math.min(fa, ga) - 0.25, fa, Math.min(fb, gb) - 0.25, fb, nx, nz, WHITE); if (ga - fa < 0.02 && gb - fb < 0.02) return;
       const guard = Math.max(ga - fa, gb - fb) > 0.55; if (!guard) { face(L.concrete, ax, az, bx, bz, fa - 0.1, ga, fb - 0.1, gb, inX, inZ, WHITE); return; }
-      parapet(ax, az, bx, bz, fa - 0.1, fb - 0.1, ga, gb, nx, nz, q.ramp ? 0.3 : COPING, l); railing(ax + nx * 0.14, az + nz * 0.14, bx + nx * 0.14, bz + nz * 0.14, ga + (q.ramp ? 0.3 : COPING), gb + (q.ramp ? 0.3 : COPING), q.ramp ? RAIL - 0.25 : RAIL, l, ux, uz);
+      parapet(ax, az, bx, bz, fa - 0.1, fb - 0.1, ga, gb, nx, nz, q.ramp ? 0.3 : COPING, t0 > 0.001 || q.s < 0.01, t1 < 0.999 || !quads.some(o => o.strip === q.strip && o.s > q.s + 0.01)); railing(ax + nx * 0.14, az + nz * 0.14, bx + nx * 0.14, bz + nz * 0.14, ga + (q.ramp ? 0.3 : COPING), gb + (q.ramp ? 0.3 : COPING), q.ramp ? RAIL - 0.25 : RAIL, l, ux, uz);
     }
     /** Wall from the floor up past the ground above, with a coping that shows on both sides. (nx, nz) points away from the cut. */
-    function parapet(ax: number, az: number, bx: number, bz: number, fa: number, fb: number, ga: number, gb: number, nx: number, nz: number, h: number, l: number) {
-      const w = PARAPET_W, o = (x: number, d: number, n: number) => x + n * d; void l;
+    function parapet(ax: number, az: number, bx: number, bz: number, fa: number, fb: number, ga: number, gb: number, nx: number, nz: number, h: number, capA: boolean, capB: boolean) {
+      const w = PARAPET_W, o = (x: number, d: number, n: number) => x + n * d;
       face(L.concrete, ax, az, bx, bz, fa, ga + h, fb, gb + h, -nx, -nz, WHITE); face(L.concrete, o(ax, w, nx), o(az, w, nz), o(bx, w, nx), o(bz, w, nz), ga - 0.1, ga + h, gb - 0.1, gb + h, nx, nz, WHITE);
       b.quad(L.concrete, P(ax, ga + h, az), P(bx, gb + h, bz), P(o(bx, w, nx), gb + h, o(bz, w, nz)), P(o(ax, w, nx), ga + h, o(az, w, nz)), [0, 1, 0], WHITE, true); b.shade?.push(ax, fa, az, bx, fb, bz, bx, gb + h, bz, ax, fa, az, bx, gb + h, bz, ax, ga + h, az);
-      for (const [x, z, f, g] of [[ax, az, fa, ga], [bx, bz, fb, gb]]) { const s = x === ax && z === az ? -1 : 1; b.quad(L.concrete, P(x, Math.max(f, g - 0.2), z), P(o(x, w, nx), Math.max(f, g - 0.2), o(z, w, nz)), P(o(x, w, nx), g + h, o(z, w, nz)), P(x, g + h, z), [ux * s, 0, uz * s]); }
+      b.solid(P(ax, ga, az), P(bx, gb, bz), P(bx, gb + h + 0.75, bz), P(ax, ga + h + 0.75, az)); // nobody climbs onto the coping from a ramp or its end
+      for (const [x, z, f, g, s, cap] of [[ax, az, fa, ga, -1, capA], [bx, bz, fb, gb, 1, capB]] as const) { if (cap) b.solid(P(x, g - 0.1, z), P(o(x, w, nx), g - 0.1, o(z, w, nz)), P(o(x, w, nx), g + h + 0.75, o(z, w, nz)), P(x, g + h + 0.75, z)); if (cap) b.quad(L.concrete, P(x, Math.max(f, g - 0.2), z), P(o(x, w, nx), Math.max(f, g - 0.2), o(z, w, nz)), P(o(x, w, nx), g + h, o(z, w, nz)), P(x, g + h, z), [ux * s, 0, uz * s]); }
     }
     /** Between path and road: a wall with a window in every bay under the lid, a low wall with a railing in the open. */
     function divider(ax: number, az: number, bx: number, bz: number, fa: number, fb: number, l: number) {

@@ -4,11 +4,15 @@ import { CHUNKS, WORLD, type MapData } from '../../../core/mapdata';
 const CELL = 32, N = WORLD.size / CELL, PER = WORLD.chunk / CELL;
 export interface FarTerrain { position: Float32Array; normal: Float32Array; uv: Float32Array; index: Uint32Array; /** indices per chunk; chunk k starts at k × this */ perChunk: number }
 
+/** Where the town goes on past the border (1) and where the hills begin (0): the line runs from north-west to south-east. The shader has the same line, see gDistance in materials/glsl/surfaces.ts. */
+const town = (x: number, z: number) => Math.max(0, Math.min(1, (500 - (z - x) / Math.SQRT2) / 400));
+/** Height of the tree tops that stand for the town out there. They rise behind the last real trees and hide the empty plain. */
+const CROWNS = 8;
 /** Heights past the border: the edge height carried outwards, with low hills building up to the south-west and flat bay to the north-east. */
 function beyond(map: MapData, x: number, z: number): number {
   const x1 = WORLD.x0 + WORLD.size, z1 = WORLD.z0 + WORLD.size, cx = Math.max(WORLD.x0, Math.min(x1, x)), cz = Math.max(WORLD.z0, Math.min(z1, z)), d = Math.hypot(x - cx, z - cz), edge = map.height(cx, cz); if (d < 1) return edge;
   const sw = Math.max(0, Math.min(1, ((z - x) / Math.SQRT2 - 500) / 3500)), t = Math.min(1, d / 2600), s = t * t * (3 - 2 * t), hills = 120 + 330 * sw + 60 * Math.sin(x * 0.0021 + z * 0.0013) + 45 * Math.sin(z * 0.0034 - x * 0.0009), target = sw > 0 ? hills * sw + 6 * (1 - sw) : 4;
-  return edge + (target - edge) * s;
+  return edge + (target - edge) * s + CROWNS * town(x, z) * Math.min(1, d / 40) * (1 - Math.max(0, Math.min(1, (d - 1800) / 1400)));
 }
 
 export function farTerrain(map: MapData): FarTerrain {

@@ -62,6 +62,8 @@ export const EVADE = {
   leadAlt: 1.05,
   /** Riders of two-wheelers swerve first, and hop off when there is less time than this. */
   hopOff: 1.15,
+  /** Nobody dives earlier than this: a dive cannot be changed for over a second, and drivers do steer. */
+  diveWithin: 0.95,
   /** Hopping aside, m/s. */
   step: 3.6,
   /** A dive without help from the characters system: speed and distances. */
@@ -131,7 +133,7 @@ export const DISPATCH = [
   { bikes: 0, carts: 0, cruisers: 0, road: 0, every: 9 },
   { bikes: 2, carts: 0, cruisers: 0, road: 0, every: 6 },
   { bikes: 1, carts: 2, cruisers: 0, road: 0, every: 5.5 },
-  { bikes: 0, carts: 1, cruisers: 2, road: 0, every: 5 },
+  { bikes: 1, carts: 1, cruisers: 2, road: 1, every: 4.5 },
   { bikes: 0, carts: 1, cruisers: 4, road: 1, every: 4.2 },
   { bikes: 0, carts: 2, cruisers: 5, road: 2, every: 3.4 },
 ] as const;

@@ -8,7 +8,7 @@ import { ENTRIES } from './doors';
 import type { Own } from './plan';
 
 interface Site { id: string; at?: { x: number; z: number }; spot?(): { x: number; z: number }; label: string | (() => string | null); use(): void; enabled?(): boolean }
-interface Gp { kit?: { state?: { d?: { owned?: string[]; found?: Record<string, string[]>; done?: Record<string, { medal?: number }>; garage?: { uid: string; spec: string; color: number }[]; home?: string } } }; sites?: { get(id: string): Site | undefined; add?(...s: Site[]): void; remove?(id: string): void }; homes?: { openGarage?(): void }; garage?: { isOut?(uid: string): boolean }; engine?: { run?: unknown } }
+interface Gp { kit?: { look?(who: { name: string; tags: string[]; seed: string }): string; state?: { d?: { owned?: string[]; found?: Record<string, string[]>; done?: Record<string, { medal?: number }>; garage?: { uid: string; spec: string; color: number }[]; home?: string } } }; sites?: { get(id: string): Site | undefined; add?(...s: Site[]): void; remove?(id: string): void }; homes?: { openGarage?(): void }; garage?: { isOut?(uid: string): boolean }; engine?: { run?: unknown } }
 export class Links {
   private menus = new Map<string, () => void>(); private undo: (() => void)[] = [];
   constructor(private g: Game) {}
@@ -30,6 +30,7 @@ export class Links {
   menu(id: string): boolean { const m = this.menus.get(id); if (!m) return false; m(); return true; }
   /** Opens a gameplay site by its own name. */
   site(id: string): boolean { const own = Object.entries(ENTRIES).find(([, e]) => e.site === id); if (own) return this.menu(own[0]); const s = this.gp?.sites?.get(id); if (!s) return false; s.use(); return true; }
+  look(who?: { name: string; tags: string[]; seed: string }): string | undefined { return who && this.gp?.kit?.look?.(who); }
   /** The garage menu of the homes. */ garage(): boolean { const h = this.gp?.homes; if (!h?.openGarage) return false; h.openGarage(); return true; }
   /** Food from the nearest place that sells any. */ food(): boolean { const s = this.gp?.sites as unknown as { ids?(): string[]; get(id: string): Site | undefined } | undefined, id = s?.ids?.().find(q => q.startsWith('food:')); if (!id) return false; const { ui } = this.g, menu = ui.menu; /* the menu is that of another cafe: put our name on it */ ui.menu = o => menu.call(ui, { ...o, title: 'Corner cafe' }); try { s!.get(id)!.use(); } finally { ui.menu = menu; } return true; }
   get mission() { return !!this.gp?.engine?.run; }

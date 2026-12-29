@@ -6,13 +6,15 @@ export class Duck extends Critter {
   declare readonly anim: BirdAnim; readonly fly: Flight; private act = 'swim'; private left = 0; private paddle = this.rnd(); private wet = true; private stay = 20 + this.rnd() * 60;
   constructor(c: Ctx, sp: Species, g: Group, seed: number) { super(c, sp, g, seed, birdOf(c, sp)); this.fly = new Flight(sp.flight!, this.anim as BirdAnim); }
   private water(x: number, z: number) { return this.c.g.ground.waterAt(x, z); }
-  private spot(): [number, number] | null { const g = this.group; for (let i = 0; i < 14; i++) { const a = this.rnd() * TAU, d = Math.sqrt(this.rnd()) * g.r, x = g.x + Math.cos(a) * d, z = g.z + Math.sin(a) * d, w = this.water(x, z); if (w && w.depth > .12) return [x, z]; } return null; }
+  /** Open water: no stones, rims or jets standing in it. */
+  private open(x: number, z: number, y: number) { const { land, g } = this.c; if (land.budget <= 0) return true; land.budget--; const h = g.physics.raycast({ x, y: y + 2.2, z }, { x: 0, y: -1, z: 0 }, 2.16, 2); return !h; }
+  private spot(): [number, number] | null { const g = this.group; for (let i = 0; i < 14; i++) { const a = this.rnd() * TAU, d = Math.sqrt(this.rnd()) * g.r, x = g.x + Math.cos(a) * d, z = g.z + Math.sin(a) * d, w = this.water(x, z); if (w && w.depth > .12 && this.open(x, z, w.y)) return [x, z]; } return null; }
   begin() { const p = this.spot(); if (!p) { this.gone = true; return; } this.put(p[0], this.water(p[0], p[1])!.y, p[1], this.rnd() * TAU); this.state = 'swim'; this.next(); }
   private as(k: keyof typeof BIRD) { const b: Record<string, number> = { ...BIRD[k] }; if (!b.swim) for (const q in this.sp.stance) b[q] = (b[q] ?? 0) + (this.sp.stance as Record<string, number>)[q]; this.anim.pose_(b); }
   private next() {
     const u = this.rnd(), S = this.S; this.anim.extra({}); if (this.c.g.env.night > .6 && u < .8) { this.act = 'rest'; this.left = 10 + this.rnd() * 20; this.anim.pose_(this.wet ? { ...BIRD.swim, puff: 1.6, n1: -.1, n2: -.1, head: -.05 } : BIRD.rest); return; }
     if (this.wet) {
-      if (u < .46) { const p = this.spot(); this.act = 'swim'; this.left = p ? 14 : 1; if (p) this.to(p[0], p[1], .3 + this.rnd() * .35); this.as('swim'); } else if (u < .66) { this.act = 'dabble'; this.left = 2 + this.rnd() * 3; this.as('dabble'); this.stop(); } else if (u < .82) { this.act = 'sip'; this.left = 1.5 + this.rnd() * 2.5; this.as('sip'); }
+      if (u < .46) { const p = this.spot(), way = p && this.c.land.path(S.x, S.z, p[0], p[1], true) ? p : null; this.act = 'swim'; this.left = way ? 14 : 1; if (way) this.to(way[0], way[1], .3 + this.rnd() * .35); this.as('swim'); } else if (u < .66) { this.act = 'dabble'; this.left = 2 + this.rnd() * 3; this.as('dabble'); this.stop(); } else if (u < .82) { this.act = 'sip'; this.left = 1.5 + this.rnd() * 2.5; this.as('sip'); }
       else if (u < .9) { this.act = 'flap'; this.left = 1; this.c.splash(S.x, S.y, S.z, .3); } else { this.act = 'float'; this.left = 2 + this.rnd() * 5; this.as('swim'); if (this.rnd() < .5) this.c.voice(this, this.sp.call!, .6); } return;
     }
     if (u < .35) { this.act = 'rest'; this.left = 6 + this.rnd() * 14; this.as('rest'); } else if (u < .6) { this.act = 'preen'; this.left = 2 + this.rnd() * 4; this.as('preen'); } else if (u < .8) { this.act = 'look'; this.left = 1 + this.rnd() * 3; this.as('alert'); this.anim.extra({ yaw: (this.rnd() - .5) * 1.6 }); } else this.shore(true);
