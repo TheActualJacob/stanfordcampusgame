@@ -1,6 +1,6 @@
 /** Act 1: move-in day. A broke frosh, a kitchen startup and the first enemies. */
 import { stage, type ScriptDef } from '../engine/types';
-import type { Places } from '../places';
+import { headingTo, type Places } from '../places';
 import { CAST } from './cast';
 
 export const act1 = (P: Places): ScriptDef[] => [
@@ -13,7 +13,7 @@ export const act1 = (P: Places): ScriptDef[] => [
           ['Dot', 'You are moving in with one box and it says "misc". You are exactly who I am looking for.'], ['you', 'Is this a club?'], ['Dot', 'It is a company. The clubs have more money.'],
           ['Dot', 'Farm Run. We carry food to people who cannot stand up. It is a real market. I have a slide.'], ['Dot', 'Dinner is going cold at Stern and my last courier graduated, which I took personally.'], ['you', 'What does it pay?'], ['Dot', 'There is the spirit. Take the bike.'],
         ], 'wilbur');
-        const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.help('Walk with WASD. Press F next to a vehicle to get on.'); await m.enter(bike, 'Get on the bike');
+        const by = m.around(m.me, 1, 3.5, 6.5, 'bike')[0], bike = m.car('bike', 'bicycle', { ...by, heading: headingTo(by, m.kerb) }, { color: 0x8c1515 }); await m.enter(bike, 'Get on the bike');
       }),
       stage('First pickup', async m => {
         const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.vital(bike, 'The bike is now a sculpture'); m.dismiss('dot'); await m.enter(bike, 'Get on the bike');
