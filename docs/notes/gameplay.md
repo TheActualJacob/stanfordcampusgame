@@ -10,7 +10,9 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Mission engine | `engine/` | Scripts are async functions split into stages. Each stage is a checkpoint: failing offers a retry from there |
 | Side work | `activities/` | Delivery shift, two shuttle lines, golf-cart taxi, bike recovery, stunt session, six races, five bike trials, "Handle with care", food truck rush, tour guide |
 | Harmless fun | `fountains.ts`, `pranks.ts`, `lostfound.ts`, `campuslife.ts` in `activities/` | Ten fountains in order while dripping, eight pranks with a tidy-up bonus, six lost things with clues, eight campus events with a crowd and a job each |
-| Waiting for their part | `discgolf.ts`, `glider.ts`, `album.ts` in `activities/` | Eighteen holes with a scorecard, landing targets and air mail, eighty photo goals. The album is on, because the camera exists |
+| Disc golf | `activities/discgolf.ts` | Eighteen holes, the card and the rewards, played with `g.gadgets.golf` |
+| Album | `activities/album.ts` | Eighty photo goals for the camera |
+| Waiting for the wing | `activities/glider.ts` | Landing targets and air mail, hidden until `g.player.glider` exists |
 | Collections | `activities/collections.ts` | Stickers, room, outfits, vehicles driven, acorns, fountains, gold medals; on the phone and on the shelf at home |
 | Animals | `wildlife.ts` | Fifteen kinds by ground and hour, at most seven near the player, all known to the camera |
 | Rooms | `town/inside.ts` | Menus at named points inside buildings, see below |
@@ -114,9 +116,9 @@ What the points do: `bed` sleeps and saves, `wardrobe`, `mirror` and the clothes
 
 Nice to have: a place for each earned thing of the `room` set (`ROOM` in `collections.ts`, sixteen ids). `g.ui.feed('collections')` or `gp.collections.set('room')` says which are owned.
 
-### Disc, glider, camera
+### Glider and camera
 
-`src/gameplay/contract.ts` declares what gameplay looks for: `g.player.disc` (`ready`, `onThrow`, `onRest`, `wind`) and `g.player.glider` (`active`, `lend`). If the real calls differ, only `discgolf.ts` and `glider.ts` need a small change. The camera is used through the `photo` event and `g.gadgets.photo.add`.
+`src/gameplay/contract.ts` declares what the glider jobs look for: `g.player.glider` with `active` (in the air under the wing) and optionally `lend(on)` (hand the pack over for a job). If the real calls differ, only `glider.ts` needs a small change. The camera is used through the `photo` event and `g.gadgets.photo.add`.
 
 A photo goal counts from 25 points. Goals that a photo fulfils are added to the event's `subjects`, so the album on the phone files them.
 
@@ -142,5 +144,6 @@ Things this relies on from others:
 - **Real gadgets.** Gadget hits were sent as events, not thrown. The gadget system is still the stub.
 - **Real network play.** Shared races were tested with two worlds joined by a fake connection.
 - **Playing for hours.** The longest single run was about 18 minutes of game time.
-- **Disc golf and glider jobs** were played with a stand-in for the flight, because the real one does not exist yet.
+- **A whole round of disc golf.** Rounds were played with a stand-in; with the real discs only the start of the course was tried, by a bot that throws badly. Par follows the lengths in the player notes.
+- **The glider jobs** were played with a stand-in, because the wing is not connected yet.
 - `net` has its own races behind chat commands. Keep whichever feels better; both can be present.
