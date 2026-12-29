@@ -1,4 +1,4 @@
-import { Cls } from '../../core/mapdata';
+import { Cls, type PropPoint } from '../../core/mapdata';
 import { hash2, rng } from '../../core/rng';
 import type { Vehicle } from '../../core/types';
 import { TRAFFIC } from '../config';
@@ -17,6 +17,8 @@ const CORNERS = [[2.6, 1], [2.6, -1], [0, 1], [0, -1], [-2.6, 1], [-2.6, -1]] as
  */
 export class Parking {
   private cells = new Map<number, Slot[]>();
+  /** Parts of a new area still to be worked out, one per frame: all of them at once would be a stutter. */
+  private missing: [number, number][] = []; private racks: PropPoint[] | null = null;
   private live = new Map<string, Vehicle>();
   /** Slots emptied by the player, and when. */
   private taken = new Map<string, number>();
@@ -30,11 +32,17 @@ export class Parking {
 
   update() {
     const { ctx } = this, { g } = ctx, f = ctx.focus;
+    if (this.missing.length) {
+      this.cell(...this.missing.pop()!);
+      if (this.missing.length) return;
+      this.scan(); // complete now
+    }
     if (ctx.now >= this.nextScan) {
       this.nextScan = ctx.now + 1.3;
       if (Math.hypot(f.x - this.last.x, f.z - this.last.z) > 90) this.fill = 60;
       this.last = { x: f.x, z: f.z };
       this.scan();
+      if (this.missing.length) return;
     }
     if (!g.ai.enabled || g.interiors.current || (this.fill <= 0 && ctx.now < this.next)) return;
     this.next = ctx.now + 0.2;
@@ -69,9 +77,14 @@ export class Parking {
     }
     for (const [id, t] of this.taken) if (ctx.now - t > 240) this.taken.delete(id);
     const list: { s: Slot; d: number }[] = [];
-    for (let i = Math.floor((f.x - R) / CELL); i <= Math.floor((f.x + R) / CELL); i++) for (let j = Math.floor((f.z - R) / CELL); j <= Math.floor((f.z + R) / CELL); j++) for (const s of this.cell(i, j)) {
-      const d = Math.hypot(s.x - f.x, s.z - f.z);
-      if (d < R && s.rank < (s.bike ? (day ? 0.9 : 0.45) : s.street ? (day ? 0.32 : 0.5) : day ? 0.62 : 0.16)) list.push({ s, d });
+    this.missing.length = 0;
+    for (let i = Math.floor((f.x - R) / CELL); i <= Math.floor((f.x + R) / CELL); i++) for (let j = Math.floor((f.z - R) / CELL); j <= Math.floor((f.z + R) / CELL); j++) {
+      const c = this.cells.get((i + 512) * 1024 + j + 512);
+      if (!c) { this.missing.push([i, j]); continue; }
+      for (const s of c) {
+        const d = Math.hypot(s.x - f.x, s.z - f.z);
+        if (d < R && s.rank < (s.bike ? (day ? 0.9 : 0.45) : s.street ? (day ? 0.32 : 0.5) : day ? 0.62 : 0.16)) list.push({ s, d });
+      }
     }
     this.near = list.sort((a, b) => a.d - b.d).map(q => q.s);
   }
@@ -124,7 +137,8 @@ export class Parking {
       const depth = hi - lo, across = depth > 3.8, step = across && long > 7.8 ? 2.75 : long > 9 ? 6.2 : long, count = Math.max(1, Math.floor(long / step));
       for (let i = 0; i < count; i++) { const t = (i + 0.5 - count / 2) * step; const x = cx + ux * t, z = cz + uz * t, q = across && long > 7.8 ? h + Math.PI / 2 : h; if (offRoad(x, z, q, -1)) add(x, z, q, false, false, 2.3); }
     }
-    for (const q of map.props) if (q.kind === 'bicycle_parking' && q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) {
+    this.racks ??= map.props.filter(q => q.kind === 'bicycle_parking');
+    for (const q of this.racks) if (q.x >= x0 && q.x < x1 && q.z >= z0 && q.z < z1) {
       const h = q.dir !== undefined ? ((q.dir - 90) * Math.PI) / 180 : (hash2(q.x, q.z) % 314) / 100, n = 2 + (hash2(q.z, q.x) % 4);
       for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * 0.75; add(q.x - Math.sin(h) * t, q.z + Math.cos(h) * t, h, true, false, 0.6); }
     }
