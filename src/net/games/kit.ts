@@ -62,9 +62,12 @@ export class Kit {
   async travel(x: number, z: number, h?: number): Promise<boolean> {
     const { g } = this, mine = ++this.trip, p = g.player.pos; if (isQuiet(x, z, 20) || !g.map.inWorld(x, z, 30)) return false; this.home ??= { x: p.x, z: p.z, h: this.c.me?.heading ?? 0 };
     const far = Math.hypot(p.x - x, p.z - z) > 25; this.travelling = true; g.player.lock(TRAVEL);
-    try { if (g.interiors.current) await g.interiors.exit(); if (far) await g.ui.fade(1, 250); if (mine !== this.trip) return false; await g.player.teleport(x, z, h); if (h !== undefined) g.player.camera.yaw = h; return mine === this.trip; }
-    finally { if (mine === this.trip) { this.travelling = false; g.player.unlock(TRAVEL); if (far) void g.ui.fade(0, 350); } }
+    try { if (g.interiors.current) await g.interiors.exit(); if (far) { this.dark = true; await g.ui.fade(1, 250); } if (mine !== this.trip) return false; await g.player.teleport(x, z, h); if (h !== undefined) g.player.camera.yaw = h; return mine === this.trip; }
+    finally { if (mine === this.trip) { this.travelling = false; g.player.unlock(TRAVEL); this.light(); } }
   }
+  /** Whoever faded the picture out, and whatever interrupted them: it comes back. */ private light() { if (!this.dark) return; this.dark = false; void this.g.ui.fade(0, 350); } private dark = false;
+  /** Our player is no longer part of it, now or at the end: free to go. */
+  release() { this.trip++; this.travelling = false; this.hold(false); this.g.player.unlock(TRAVEL); this.light(); if (this.strayed) { this.strayed = false; this.g.ui.objective(null); } this.g.ui.stat('net-game', null); }
   /** On the way to a field. */ travelling = false;
   /** Games on foot and outdoors: get out of whatever we are in. */
   onFoot() { const me = this.c.me; if (this.travelling) return; if (me?.vehicle) void this.g.characters.alight(me, { instant: true }); if (this.g.interiors.current) void this.g.interiors.exit(); }
@@ -76,5 +79,5 @@ export class Kit {
   /** Put something above a person's head, bobbing a little. */
   above(o: THREE.Object3D, id: string, up = 2.25): boolean { const p = this.person(id); if (!p) return false; o.position.copy(p.object.getWorldPosition(o.position)); o.position.y += up + Math.sin(this.g.time.now * 3 + this.index(id)) * .06; o.rotation.y = this.g.time.now * 1.5; return true; }
 
-  end() { this.trip++; this.travelling = false; for (const f of this.undo) f(); this.undo = []; this.refresh(); this.hold(false); this.g.player.unlock(TRAVEL); if (this.strayed) this.g.ui.objective(null); this.g.ui.stat('net-game', null); this.stage.dispose(); }
+  end() { this.release(); for (const f of this.undo) f(); this.undo = []; this.refresh(); this.stage.dispose(); }
 }

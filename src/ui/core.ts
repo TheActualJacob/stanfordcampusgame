@@ -10,6 +10,7 @@ import { areaName, SteadyName } from './logic/areas';
 import { Album, type PhotoIn } from './logic/album';
 import { isFromSomebody, NOT_PEOPLE, say } from './logic/words';
 import { LiveFeeds } from './api';
+import { inParty } from './logic/play';
 import { Hints, type HintWorld } from './logic/hints';
 import { clean } from './logic/format';
 import { Signal } from './logic/signal';
@@ -39,7 +40,7 @@ export class UiCore {
   chat: ChatLine[] = []; chatVersion = 0; private chatIds = 1; cashDelta = 0; cashAge = 99; /** Bumped on every hit the player takes. */ hits: { angleFrom: { x: number; z: number }; id: number }[] = []; private hitIds = 1;
   /** Layout scale and reduced motion, set by the shell. */ unit = 1; still = false;
   /** Slow-changing things the menus show. */ changed = new Signal(); lastVehicle: { name: string; x: number; z: number } | null = null; station: { name: string; age: number } | null = null;
-  private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = []; private area = new SteadyName(); private cargoOn = false;
+  private t = 0; private slow = 0; private placeT = 0; private lastWanted = 'none'; private zoneFrom: string | null = null; private later: { at: number; run(): void }[] = []; private choices: (() => void)[] = []; private area = new SteadyName(); private cargoOn = false; private party = false;
   /** Goodwill (null while nobody provides it) and its last change. */ goodwill: number | null = null; goodDelta = 0; goodAge = 99;
   /** How the last driving run ended. */ run: { score: number; how: 'banked' | 'crash' | 'scare'; age: number } | null = null;
   /** The shell takes a small picture for the album when a photo is filed. */ onPhoto: ((id: number, dropped: number[]) => void) | null = null;
@@ -82,13 +83,14 @@ export class UiCore {
   private headlessMenu(o: MenuSpec) { const l: Layer = { id: 'menu', onClose: o.onClose }; this.stack.push(l); return { close: () => this.stack.close(l), refresh() {} }; }
   after(ms: number, run: () => void) { this.later.push({ at: this.t + ms / 1000, run }); }
 
-  /** Everybody who hands out work. */
-  people(): Set<string> { return new Set(this.g.missions.list().map(m => m.giver).filter(n => n && !NOT_PEOPLE.test(n))); }
+  /** Everybody who hands out stories and favours. Events, races and trials have givers too, but those are not people. */
+  people(): Set<string> { return new Set(this.g.missions.list().filter(m => m.kind === 'story' || m.kind === 'side').map(m => m.giver).filter(n => n && !NOT_PEOPLE.test(n))); }
   readPrefs() { this.prefs = readUi(this.g.settings); }
   start() {
     const g = this.g, ev = g.events; applySetting(g); this.cash.snap(g.economy.cash);
     const playing = () => g.state === 'playing' || g.state === 'paused';
     ev.on('settings', () => this.readPrefs());
+    ev.on('state', e => { if (e.from === 'menu' || e.from === 'boot') this.playing = 0; });
     ev.on('cash', e => { this.cash.set(e.cash); if (!playing() || !e.delta) return; this.cashDelta = this.cashAge < 2.5 && Math.sign(this.cashDelta) === Math.sign(e.delta) ? this.cashDelta + e.delta : e.delta; this.cashAge = 0; });
     // The gameplay system normally draws these cards itself; this covers the case where nobody does.
     ev.on('busted', () => this.after(300, () => { if (!this.cards.recent('busted', 2)) this.cards.push('Written up', 'Campus safety would like a word', 'busted'); }));
@@ -102,10 +104,10 @@ export class UiCore {
     ev.on('dodged', e => { if (e.vehicle === g.player.vehicle) this.jumpedAt = this.t; });
     ev.on('goodwill', e => { this.goodDelta = this.goodAge < 2.5 ? this.goodDelta + e.delta : e.delta; this.goodAge = 0; });
     ev.on('flow', e => { if (e.vehicle === g.player.vehicle) this.run = { score: e.score, how: e.ended, age: 0 }; });
-    ev.on('photo', e => this.photo(e));
+    ev.on('photo', e => { this.usedAt = this.t; this.photo(e); });
     ev.on('chat', e => this.addChat(e.name, e.text, e.from === g.net.selfId));
-    ev.on('playerJoin', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} joined`, false, true); this.changed.emit(); });
-    ev.on('playerLeave', e => { this.addChat('', `${clean(e.name, 24) || 'Someone'} left`, false, true); this.changed.emit(); });
+    ev.on('playerJoin', () => this.changed.emit()); // net says so in a note
+    ev.on('playerLeave', () => this.changed.emit()); // net says so in a note
     if (!this.messages.items.length) this.messages.add('Campus welcome desk', 'Welcome. Your phone has your jobs, your contacts and a map. Anything with a door, a seat or a grudge can be interacted with.', g.env.tod, 'info');
   }
   addChat(name: string, text: string, own: boolean, system = false) { const t = clean(text, 200); if (!t) return; this.chat.push({ id: this.chatIds++, name: clean(name, 24) || (system ? '' : 'Player'), text: t, age: 0, own, system }); if (this.chat.length > 60) this.chat.shift(); this.chatVersion++; }
@@ -120,7 +122,7 @@ export class UiCore {
     if (this.later.length) { const due = this.later.filter(l => l.at <= this.t); if (due.length) { this.later = this.later.filter(l => l.at > this.t); for (const l of due) l.run(); } }
     if (g.state === 'boot' || g.state === 'menu') return;
     this.help.update(this.running ? dt : 0);
-    if (this.running) { this.subs.update(dt); this.cards.update(dt); this.notices.update(dt); if (this.station) this.station.age += dt; for (const c of this.chat) c.age += dt; this.cashAge += dt; this.goodAge += dt; if (this.run) this.run.age += dt; }
+    if (this.running) { this.subs.update(dt); this.cards.update(dt); this.playing += dt; this.notices.hush = this.playing < 2.5 || !!this.cards.current; this.notices.update(dt); if (this.station) this.station.age += dt; for (const c of this.chat) c.age += dt; this.cashAge += dt; this.goodAge += dt; if (this.run) this.run.age += dt; }
     if (this.cash.target !== g.economy.cash) this.cash.set(g.economy.cash);
     this.cash.update(dt);
     if ((this.slow -= dt) <= 0) { this.slow = .22; this.routes(); this.wanted(); this.live(); }
@@ -135,7 +137,7 @@ export class UiCore {
     if (this.waypoint) this.wayRoute.update(p, mode, this.t);
     const b = this.goal(); this.jobRoute.set(b ? b.pos : null); if (b) this.jobRoute.update(p, mode, this.t);
   }
-  private walked = 0; private from = { x: 0, z: 0 }; private jumpedAt = -99; private tipT = .1; private usedAt = -99; private news = 4; private told: Set<string> | null = null;
+  private walked = 0; private from = { x: 0, z: 0 }; private jumpedAt = -99; private tipT = .1; /** seconds since the player came from the title */ private playing = 0; private usedAt = -99; private news = 4; private told: Set<string> | null = null;
   /** First-time tips, about five times a second. Facts come from the contracts only, so a system that is missing just stays quiet. */
   private teach(dt: number) {
     const g = this.g, c = g.player.char, p = g.player.pos, v = g.player.vehicle; if (!c || !this.running) { this.hints.current = null; return; }
@@ -151,17 +153,19 @@ export class UiCore {
   }
   /** A new story or favour is a text from the person who has it. One at a time, and never in the middle of a job. */
   private announce() {
-    const g = this.g; if (g.missions.active || g.wanted.stars > 0 || g.player.locked || this.letterbox) return; this.told ??= new Set(g.save.get<string[]>('ui.told', []));
+    const g = this.g; if (g.missions.active || g.wanted.stars > 0 || g.player.locked || this.letterbox || this.cards.current || !this.notices.idle) return; this.told ??= new Set(g.save.get<string[]>('ui.told', []));
     const m = g.missions.list().filter(q => q.available && !q.done && (q.kind === 'story' || q.kind === 'side') && q.giver && !NOT_PEOPLE.test(q.giver) && !this.told!.has(q.id)).sort((a, b) => +(b.kind === 'story') - +(a.kind === 'story'))[0]; if (!m) return;
     this.told.add(m.id); g.save.set('ui.told', [...this.told]); const text = `${m.name}? Come and find me, I will explain.`; this.messages.add(m.giver, text, g.env.tod, 'chat'); this.notices.push(text, { title: m.giver, icon: 'chat' }); this.sound('ui_notify'); this.news = 25;
   }
   /** Goodwill, and cargo shown as an ordinary meter. Gameplay's own cargo meter wins if it is up. */
   private live() {
+    // A party game takes over the player when it begins: whatever is open gets out of the way.
+    const party = inParty(this.g.net); if (party && !this.party) this.stack.closeAll(); this.party = party;
     const n = this.g.economy.goodwill; this.goodwill = typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null;
     const c = this.feeds.get('cargo'), own = [...this.counters.map.keys()].some(k => k !== 'feed:cargo' && isCargo(k)); if (c && !own) { const v = Math.max(0, Math.min(1, +c.condition || 0)); this.counters.set('feed:cargo', { label: clean(c.name, 28) || 'Cargo', value: c.total ? `${Math.max(0, c.left ?? c.total)} of ${c.total}` : `${Math.round(v * 100)}%`, bar: v, warn: v < .35 }); this.cargoOn = true; } else if (this.cargoOn) { this.counters.set('feed:cargo', null); this.cargoOn = false; }
   }
   /** Files a photo in the album and says so when it shows something new. */
-  photo(e: PhotoIn) { const r = this.album.add(e, this.g.env.tod); this.onPhoto?.(r.id, r.dropped); if (r.fresh.length) this.notices.push(`New in your album: ${r.fresh.slice(0, 3).join(', ')}`, { icon: 'camera' }); this.changed.emit(); return r.id; }
+  photo(e: PhotoIn) { const r = this.album.add(e, this.g.env.tod); this.onPhoto?.(r.id, r.dropped); if (r.fresh.length && !this.feeds.get('album')) /* gameplay announces its own */ this.notices.push(`New in your album: ${r.fresh.slice(0, 3).join(', ')}`, { icon: 'camera' }); this.changed.emit(); return r.id; }
   private wanted() {
     const w = this.g.wanted, p = this.g.player.pos;
     // Calm mode: nothing counts as trouble, and trouble a mission sets goes away again.

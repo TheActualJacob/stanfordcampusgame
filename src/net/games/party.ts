@@ -18,7 +18,7 @@ export class Party {
   /** The game we take part in, open or running. */ get mine(): NetGame | undefined { const p = this.engine.party; return p?.players[this.c.selfId] ? p : undefined; }
 
   start(on: (cb: (g: NetGame, c: GameChange) => void) => () => void) {
-    const at = this.pos, { interact } = this.g; this.off = [on((g, c) => { if (isParty(g.kind)) this.changed(g, c); }),
+    const at = this.pos, { interact } = this.g; this.off = [this.g.events.on('busted', () => { this.askedAt = this.g.time.now; }), this.g.events.on('caught', () => { this.askedAt = -1e9; }), on((g, c) => { if (isParty(g.kind)) this.changed(g, c); }),
       // Follows the player, so it can be answered anywhere. Real prompts nearby come first.
       interact.add({ pos: at, r: 6, when: 'any', priority: -1, label: () => this.invitation(), use: () => { const p = this.engine.party; if (p) this.engine.request({ op: 'join', id: p.id }); } }),
       interact.add({ pos: at, r: 6, when: 'any', priority: -1, label: () => (this.back && !this.mine && !this.invitation() ? 'Go back to where you were' : null), use: () => this.goBack() })];
@@ -26,7 +26,8 @@ export class Party {
   stop() { this.end(); for (const f of this.off) f(); this.off = []; this.board.show(null); this.ended = null; this.back = null; }
 
   /** Why we cannot take part right now, or null. */
-  busy(): string | null { const { g } = this; return g.missions.active ? 'Finish your current job first.' : g.wanted.stars > 0 ? 'Shake off campus safety first.' : null; }
+  busy(): string | null { const { g } = this; return g.missions.active ? 'Finish your current job first.' : g.wanted.stars > 0 ? 'Shake off campus safety first.' : this.g.time.now < this.askedAt + 90 ? 'Talk to campus safety first.' : null; }
+  /** They have caught us and are waiting for an answer. (`player.locked` would not tell: menus and the phone lock the player too.) */ private askedAt = -1e9;
   private invitation(): string | null {
     const p = this.engine.party; if (!p || p.players[this.c.selfId] || this.busy()) return null; const now = this.engine.now; if (p.state === 'lobby') return `Join ${p.title.toLowerCase()}, starts in ${Math.max(0, Math.ceil(p.startAt - now))} s`; return now - p.startAt < INVITE ? `Join ${p.title.toLowerCase()}` : null;
   }
@@ -49,8 +50,9 @@ export class Party {
   /** Bring our side in line with the latest state. */
   private sync() {
     const p = this.engine.party, here = !!p?.players[this.c.selfId]; if (this.live && (this.live.id !== p?.id || p.state !== 'running')) this.end(); if (!p || p.state !== 'running' || (p.field && isQuiet(p.field.x, p.field.z, 40))) return;
-    let l = this.live; if (!l) { const kit = new Kit(this.c, this.engine, p.id, this.name); l = this.live = { id: p.id, kit, play: this.plays[p.kind as PartyKind](kit), mine: here, key: '' }; this.guard(() => l!.play.begin?.()); if (here) this.back = null; }
-    if (l.mine !== here) { l.mine = here; this.guard(() => l!.play.mine?.(here)); if (!here) { this.g.ui.stat('net-game', null); this.back = l.kit.home ? { ...l.kit.home, until: this.engine.now + RETURN } : null; } else { l.key = ''; } }
+    let l = this.live; if (!l && here && this.g.missions.active) { this.g.ui.notify(`${p.title} starts without you, because you have taken on a job.`); this.engine.request({ op: 'quit', id: p.id }); return; }
+    if (!l) { const kit = new Kit(this.c, this.engine, p.id, this.name); l = this.live = { id: p.id, kit, play: this.plays[p.kind as PartyKind](kit), mine: here, key: '' }; this.guard(() => l!.play.begin?.()); if (here) this.back = null; }
+    if (l.mine !== here) { l.mine = here; this.guard(() => l!.play.mine?.(here)); if (!here) { l.kit.release(); this.back = l.kit.home ? { ...l.kit.home, until: this.engine.now + RETURN } : null; } else { l.key = ''; } }
     const key = `${p.round}/${p.phase}`; if (key !== l.key) { l.key = key; this.guard(() => l!.play.phase?.()); }
   }
 
