@@ -1,8 +1,13 @@
-html,body{margin:0;height:100%;overflow:hidden;background:#14100e;color:#f3ead8;font:16px/1.45 system-ui,sans-serif;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none}
-#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+@import './core/theme.css';
+@import './landing/landing.css';
+
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#14100e;color:#f3ead8;font:16px/1.45 var(--sans);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{touch-action:none;-webkit-user-select:none;user-select:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
 #ui{position:fixed;inset:0;pointer-events:none}
-#boot{position:fixed;inset:0;display:grid;place-items:center;background:#14100e;transition:opacity .8s;z-index:100}
-#boot.done{opacity:0;pointer-events:none}
-.boot-inner{width:min(420px,80vw)}.boot-inner h1{font:700 56px/1 Georgia,serif;margin:0 0 24px;color:#f3ead8}
-.boot-track{height:3px;background:#3a2c26;overflow:hidden}#boot-bar{height:100%;background:#c8352b;transform:scaleX(0);transform-origin:left;transition:transform .25s}
-#boot-label{opacity:.7;margin:12px 0 0;font-size:14px}
+/* Thin progress line for links that skip the title screen (auto, cam, fly). */
+#boot{display:none}
+.skip #landing{display:none}
+.skip #boot{display:block;position:fixed;left:50%;top:50%;width:min(320px,70vw);height:2px;margin-left:calc(min(320px,70vw) / -2);background:#3a2c26;z-index:100}
+#boot span{display:block;height:100%;background:var(--cardinal-bright);transform:scaleX(0);transform-origin:left;transition:transform .25s}
+.skip #boot.failed{height:auto;background:none;text-align:center;-webkit-user-select:text;user-select:text}
