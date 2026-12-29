@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'; import { rig } from './gameplay.bot'; import { driverBot, type DriverOpts } from './gameplay.driver';
 const ALL = Object.fromEntries(Array.from({ length: 14 }, (_, i) => ['s' + String(i + 1).padStart(2, '0'), { n: 1 }]));
 const open = async (id: string) => { const t = await rig({ save: { v: 1, cash: 500, seenIntro: true, done: ALL } }); t.ui.answer = (p, o) => (o.some(q => /Leave it/.test(q)) ? o.length - 1 : 0); t.tp(t.gp.engine.defs.get(id)!.at()); await t.play(0.6); t.g.missions.start(id); return t; };
-it.each(['s03', 's07', 's08', 's10', 's13', 't-lake'])('%s can be finished by driving', async id => {
+it.each(['s03', 's05', 's07', 's08', 's10', 's13', 't-lake'])('%s can be finished by driving', async id => {
   const t = await open(id), { step } = driverBot(t); await t.play(700, () => { step(); return !!t.log.missionEnd?.length; }); expect(t.log.missionEnd?.at(-1)?.passed, `${t.ui.big.at(-1)} / ${t.ui.objective}`).toBe(true);
 }, 60000);
 it('keeps the car still while the grid counts down', async () => {
