@@ -24,7 +24,7 @@ export class Deck {
   get up() { const p = this.g.player.char?.pos; return !!p && p.y > 85 && Math.hypot(p.x - ARRIVE.x, p.z - ARRIVE.z) < 14; }
 
   start() {
-    this.walls(); const { g } = this, at = (u: number, v: number, y = 1) => { const [x, z] = toWorld(u, v); return new THREE.Vector3(x, FLOOR + y, z); }, free = () => !this.view && !g.player.locked;
+    this.walls(); const { g } = this, at = (u: number, v: number) => { const [x, z] = toWorld(u, v); return new THREE.Vector3(x, FLOOR, z); } /* on the floor: reach is measured from the feet */, free = () => !this.view && !g.player.locked;
     this.off.push(g.interact.add({ pos: at(-1.5, 0), r: 1.5, priority: 4, label: () => (free() ? 'Take the lift down' : null), use: () => void this.down() }), g.interact.add({ pos: at(1.75, 0), r: 1.2, priority: 3, label: () => (free() ? 'Pull the bell rope' : null), use: () => this.ring() }));
     for (const [i, [k, q]] of SCOPES.entries()) { const a = k * OCT; this.off.push(g.interact.add({ pos: at(Math.cos(a) * 4.95 - Math.sin(a) * q, Math.sin(a) * 4.95 + Math.cos(a) * q), r: 1.05, priority: 4, label: () => (free() ? 'Look through the telescope ($1)' : null), use: () => this.look(i) })); }
   }
