@@ -13,6 +13,7 @@
 | People | `peds/` | Paths, crossings and lights, benches, cafes and plazas, chatting, phones, dive, flee, watch, film, complain, phone campus safety |
 | Wanted | `police/wanted.ts`, `police/crimes.ts` | Heat, stars, witnesses, pursuit, search, cleared, bust |
 | Pursuit | `police/dispatch.ts`, `police/unit.ts` | Units per star, routing plus direct pursuit, boxing in, roadblocks, officers on foot, standing down |
+| Walls and dead ends | `traffic/feelers.ts`, `traffic/offroad.ts` | Rays for walls ahead and behind, only while off the lane or turning; search for a way back to a road |
 | Scripted journeys | `tasks.ts` | `g.ai.driveTo` and `g.ai.walkTo` |
 
 Details other systems may rely on:
@@ -22,7 +23,8 @@ Details other systems may rely on:
 - `ai.signal(node, edge)` depends only on the node, the edge and `g.net.now()`, so clients agree. It returns `'green'` for nodes without a signal.
 - The AI steers only through `vehicle.controls` and `character.move/face/play/knock` plus `characters.board/alight`. The steering learns how much curvature full lock gives per vehicle type and speed, so new vehicle physics should not need retuning.
 - Vehicles we create have `data.ai` = `traffic`, `parked` or `police`; people have `data.ai` = `ped`, `driver` or `cop`. A vehicle with role `mission` is never recycled and never counts as stolen.
-- `driveTo` works on any vehicle, with or without an occupant. It parks and calls `onArrive` once. With a function as target it keeps following and calls `onArrive` each time it catches up.
+- `driveTo` works on any vehicle, with or without an occupant. It parks and calls `onArrive` once. With a function as target it keeps following and calls `onArrive` each time it catches up. It never gives up: a car that gets nowhere backs out, passes what is in the way, and then plans around it. In a courtyard or behind a building it searches a grid for a road it can really reach (`traffic/offroad.ts`). Closed in on all sides, it stands still and looks again every 12 seconds, so a caller can notice and move it. A mission may still take the wheel at any time with `stop()`.
+- `walkTo` plans around a passage that turns out to be closed. After three failures without getting closer, the person stands still and the task ends without calling `onArrive`.
 - `clearArea` removes traffic, parked vehicles and pedestrians, and officers only when the player is not wanted. Set `g.ai.enabled = false` first if the area must stay empty.
 
 ## Wanted system
@@ -66,6 +68,9 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - The I-280 main carriageways carry no traffic. They run off the map, and traffic only uses roads it can drive on forever. Alpine Road beside them does.
 - Trains, buses with stops, and dogs do not exist. Shuttles drive like large cars.
 - People use paths, sidewalks and crossings. They do not enter buildings.
+- `walkTo` from the inner Quad cannot succeed while the Quad is a generic building with solid walls. The person tries other exits, then stops. `ai.tasks.test.ts`, "walkTo gets there", fails in the merged game for that reason until the detailed Quad with open arches is in.
+- A car put down in a courtyard that is closed on all sides stays there. Nothing teleports it; missions have their own fallback for that.
+- Looking for a way out of a courtyard takes up to a few seconds of game time, during which the car stands still. It costs about 2 ms per decision, twelve times a second, for one car at a time.
 - Boxing in needs room. On narrow campus paths cruisers stay behind and officers go on foot.
 
 ## Not verified
@@ -73,7 +78,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - Anything visual or audible: poses, animation blending, sirens, how a crowd reads from the player's camera.
 - Frame rate in a browser.
 - Real multiplayer. Remote entities were simulated in one process.
-- The corrected terrain with the El Camino Real and Embarcadero underpasses, which was not pushed when this was written. As a stand-in, the crossing of Palm Drive and El Camino Real was dug out by hand in a local merge with the ground branch: traffic flowed on both levels. At Alma Street and Embarcadero Road the same crude dig caused a jam, with people on the road and a car wedged under the end of the deck. The steep banks of the dig are the likely cause, but that is not proven, so look there first once the real terrain is in.
+- The real underpasses, first hand. The session that merges the branches reports that on the corrected terrain traffic uses both levels at Palm Drive / El Camino Real and at Alma Street / Embarcadero Road without jams.
 - The characters, player and missions systems from the other branches. Boarding that takes several seconds is handled, but was only tested with the instant baseline.
 
 ## For the visual pass

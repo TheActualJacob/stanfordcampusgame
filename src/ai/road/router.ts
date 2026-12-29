@@ -3,7 +3,7 @@ import { wrap } from '../geom';
 import { directed, type RoadGraph } from './graph';
 
 export interface Route { /** directed edges in order */ d: number[]; /** arc length on the first and last directed edge */ s0: number; s1: number; len: number }
-export interface RouteOptions { mask: number; oneway: boolean; /** heading of the traveller: starting the other way costs extra */ heading?: number; maxNodes?: number; /** metres-equivalent multiplier per edge class */ cost?: (cls: number) => number; radius?: number }
+export interface RouteOptions { mask: number; oneway: boolean; /** heading of the traveller: starting the other way costs extra */ heading?: number; maxNodes?: number; /** edges found impassable: only used if there is no other way */ avoid?: ReadonlySet<number>; /** metres-equivalent multiplier per edge class */ cost?: (cls: number) => number; radius?: number }
 
 /** A* over road nodes with typed arrays reused between calls: about ten times cheaper than the general map.findPath. */
 export class Router {
@@ -41,9 +41,14 @@ export class Router {
   }
 
   private between(A: EdgeHit, B: EdgeHit, o: RouteOptions): Route | null {
-    const { map } = this.graph, N = map.nodes, cost = o.cost ?? this.defaultCost, ea = A.edge, eb = B.edge, ok = (e: typeof ea, fwd: boolean) => !o.oneway || e.oneway === 0 || (e.oneway === 1) === fwd;
+    const { map } = this.graph, N = map.nodes, cost = o.cost ?? this.defaultCost, ea = A.edge, eb = B.edge, legal = (e: typeof ea, fwd: boolean) => e.oneway === 0 || (e.oneway === 1) === fwd, ok = (e: typeof ea, fwd: boolean) => !o.oneway || legal(e, fwd);
+    const drive = !(o.mask & (1 << Cls.Footway)); // roads drawn through a building are walls to a car, but often an arcade to people
+    // those in a hurry may go up a one-way street, but meeting everybody head-on is only worth it for a short cut
+    const wrong = (e: typeof ea, fwd: boolean) => (drive && !legal(e, fwd) ? 4 : 1);
     const against = (h: number) => (o.heading === undefined ? 0 : Math.abs(wrap(h - o.heading)) > 1.9 ? 45 : 0);
-    const pf = against(A.heading), pb = against(A.heading + Math.PI);
+    // something is in the way on the street we are on: prefer to turn round
+    const shut = o.heading !== undefined && o.avoid?.has(ea.i) ? 400 : 0;
+    const pf = against(A.heading) || shut, pb = against(A.heading + Math.PI) || shut;
     if (ea === eb) {
       const fwd = B.s >= A.s;
       if (ok(ea, fwd) && !(fwd ? pf : pb)) { const d = directed(ea.i, fwd); return { d: [d], s0: fwd ? A.s : ea.len - A.s, s1: fwd ? B.s : eb.len - B.s, len: Math.abs(B.s - A.s) }; }
@@ -51,9 +56,9 @@ export class Router {
     this.size = 0; this.run++;
     const run = this.run, h = (i: number) => Math.hypot(N[i].x - B.x, N[i].z - B.z) * 0.98;
     const seed = (i: number, g: number, d: number) => { if (this.stamp[i] !== run || g < this.gScore[i]) { this.stamp[i] = run; this.gScore[i] = g; this.came[i] = -1 - d; this.push(g + h(i), i); } };
-    if (ok(ea, true)) seed(ea.b, (ea.len - A.s) * cost(ea.cls) + pf, directed(ea.i, true));
-    if (ok(ea, false)) seed(ea.a, A.s * cost(ea.cls) + pb, directed(ea.i, false));
-    const ga = ok(eb, true) ? B.s * cost(eb.cls) : 1e9, gb = ok(eb, false) ? (eb.len - B.s) * cost(eb.cls) : 1e9;
+    if (ok(ea, true)) seed(ea.b, (ea.len - A.s) * cost(ea.cls) * wrong(ea, true) + pf, directed(ea.i, true));
+    if (ok(ea, false)) seed(ea.a, A.s * cost(ea.cls) * wrong(ea, false) + pb, directed(ea.i, false));
+    const ga = ok(eb, true) ? B.s * cost(eb.cls) * wrong(eb, true) : 1e9, gb = ok(eb, false) ? (eb.len - B.s) * cost(eb.cls) * wrong(eb, false) : 1e9;
     let end = -1, best = 1e9, it = 0;
     const max = o.maxNodes ?? 9000;
     while (this.size && it++ < max) {
@@ -69,7 +74,7 @@ export class Router {
         if (!(o.mask & (1 << e.cls)) || k === ea.i) continue; // never double back over the first edge
         const fwd = e.a === i;
         if (!ok(e, fwd)) continue;
-        const j = fwd ? e.b : e.a, ng = g + e.len * cost(e.cls) * (e.private ? 1.6 : 1);
+        const j = fwd ? e.b : e.a, ng = g + e.len * cost(e.cls) * (e.private ? 1.6 : 1) * (o.avoid?.has(k) ? 40 : 1) * (drive && this.graph.blocked(k) ? 6 : 1) * wrong(e, fwd);
         if (this.stamp[j] !== run || ng < this.gScore[j]) { this.stamp[j] = run; this.gScore[j] = ng; this.came[j] = directed(k, fwd); this.push(ng + h(j), j); }
       }
     }
