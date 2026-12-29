@@ -33,7 +33,7 @@ export class Subjects {
   gather(eye: THREE.Vector3) {
     const g = this.g; this.n = 0; for (const q of g.landmarks.places) { if (isQuiet(q.x, q.z)) continue; const [h, w, rare = 0] = SIZE[q.id] ?? [7, 25], c = this.centre(q); this.put('place:' + q.id, 'landmark', q.name, c.x, g.map.height(c.x, c.z) + h, c.z, h, w, rare); }
     for (const v of g.vehicles.all) { if (v === g.player.vehicle || Math.abs(v.pos.x - eye.x) > 260 || Math.abs(v.pos.z - eye.z) > 260) continue; this.vehicle(v); }
-    for (const c of g.characters.all) { if (c === g.player.char || c.vehicle || c.down || Math.abs(c.pos.x - eye.x) > 120 || Math.abs(c.pos.z - eye.z) > 120) continue; this.person(c); }
+    for (const c of g.characters.all) { if (c === g.player.char || c.vehicle || c.down || /** in disguise */ !c.object.visible || Math.abs(c.pos.x - eye.x) > 120 || Math.abs(c.pos.z - eye.z) > 120) continue; this.person(c); }
     const sun = g.env.sunDir, calm = g.env.weather === 'clear' || g.env.weather === 'cloudy'; if (!g.interiors.current) { if (sun.y > -.02 && sun.y < .24 && calm) { const eve = g.env.tod > 12; this.put(eve ? 'sky:sunset' : 'sky:sunrise', 'sky', eve ? 'Sunset' : 'Sunrise', sun.x, sun.y, sun.z, .05, .05, .55, null, true); } if (g.env.night > .8 && g.env.weather === 'clear') this.put('sky:stars', 'sky', 'A sky full of stars', NaN, 0, 0, .3, .3, .5, null, true); }
     for (const s of this.extra) { const q = s.at(p); if (q && !isQuiet(q.x, q.z)) this.put(s.id, s.kind, s.name, q.x, q.y, q.z, s.h, s.w, s.rare ?? .3, s); }
   }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Vehicle } from '../../core/types';
 import type { NetGame } from '../api';
 import { toField, toWorld } from './fields';
-import type { Kit, Play } from './kit';
+import { driving, type Kit, type Play } from './kit';
 import { levelTeams, makeTeams, smallerTeam, type Referee, type Rules } from './rules';
 import { BALL, SharedBall } from './shared-ball';
 import { TEAM } from './stage';
@@ -16,7 +16,7 @@ function goal(r: Referee, g: NetGame, team: number) {
 export const ballRules: Rules = {
   title: 'Cart ball', about: 'Two teams, golf carts and one huge ball. First to five.', lobby: 20, teams: true,
   setup(r, g, by) { g.field = r.field('ball', by); return !!g.field; },
-  start(r, g) { makeTeams(r, g); g.goal = PITCH.time; r.phase(g, 'ready', PITCH.ready + 2); },
+  start(r, g) { makeTeams(r, g); g.goal = PITCH.time; r.phase(g, 'ready', PITCH.ready + 4); },
   timeout(r, g) {
     const level = g.teams[0] === g.teams[1];
     if (g.phase === 'ready') { if (g.goal > 0) r.phase(g, 'play', g.goal); else r.phase(g, 'golden', PITCH.golden); }
@@ -62,6 +62,7 @@ export class BallPlay implements Play {
     if (g.phase === 'goal') { const by = g.holder && g.players[g.holder], s = TEAM; k.g.fx.burst('confetti', this.ball.pos, { count: 60, scale: 1.4 }); k.g.audio.play('sting.passed', { volume: .6 }); if (me) k.g.ui.big('Goal', `${by ? `${k.name(g.holder)}. ` : ''}${s[0].name} ${g.teams[0]}, ${s[1].name} ${g.teams[1]}`, 'info'); }
     if (!me) return; if (g.phase === 'ready') { void this.lineUp(); if (!this.kickedOff) { this.kickedOff = true; k.g.ui.big(`You play for ${TEAM[me.team]?.name ?? 'Orange'}`, `Push the ball into the ${TEAM[1 - me.team]?.name.toLowerCase() ?? 'other'} goal`, 'info'); } } else if (g.phase === 'play') k.g.audio.play('countdown.go'); else if (g.phase === 'golden') k.g.ui.big('Next goal wins', undefined, 'info');
   }
+  rule() { const { k } = this; return `Push the ball into the ${TEAM[1 - k.me!.team]?.name.toLowerCase() ?? 'other'} goal. ${driving(k.g)}`; }
   /** To our place in our cart, facing the ball. */
   private async lineUp() {
     const { k } = this, { g } = k; if (this.busy || !k.me) return; this.busy = true;

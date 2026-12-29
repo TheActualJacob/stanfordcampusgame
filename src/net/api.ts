@@ -57,6 +57,7 @@ declare module '../core/types' {
     /** Address that brings a friend into the current room, or null when offline. */ link?(): string | null;
     /** Mute, hide, report and remove players. */ people?: NetPeopleApi;
     /** Shared races, deliveries and party games. */ games?: NetGamesApi;
+    /** Our player is in a running party game, from the way to the field until the score table is gone. Stories, messages and hints wait so long. */ readonly inParty?: boolean;
     /** Upload in payload bytes per second (average of the last seconds) and number of replicated entities. */ traffic?: { up: number; mine: number; theirs: number };
   }
 }

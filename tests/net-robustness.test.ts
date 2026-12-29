@@ -57,7 +57,7 @@ describe('bad networks', () => {
   }, 20_000);
   it('the thirteenth player is told that the game is full', async () => {
     const p = await party(12, { conditions: BAD_NETWORK }); for (const q of p.peers) expect(others(q)).toBe(11); expect(new Set([...p.peers[0].g.net.players.values()].map(x => x.color)).size).toBe(12); await expect(p.add('P12', [-70, -320, 0])).rejects.toThrow('full'); const last = p.peers.pop()!; expect(last.g.net.status).toBe('error'); expect(last.g.net.error).toMatch(/full/); expect(last.g.net.active).toBe(false); expect(problems(p)).toEqual([]);
-    p.peers.pop()!.g.net.leave(); await p.run(1); expect((await p.add('P13', [-70, -320, 0])).g.net.players.size).toBe(12);
+    p.peers.pop()!.g.net.leave(); await p.run(1); const next = await p.add('P13', [-70, -320, 0]); await p.run(1, () => next.g.net.players.size === 12); expect(next.g.net.players.size).toBe(12); // the last name may come a moment later
   }, 30_000);
   it('another version is refused with a clear message, an empty room too', async () => {
     const p = await party(1), odd = p.network.transport(); odd.onPeer = id => odd.send(id, packJson(Msg.Hello, { v: PROTOCOL + 1, id: 'aaaaaaaa', name: 'New', inc: 1, ack: false, host: 'aaaaaaaa', term: 1, n: 1, peers: [] }), true); await odd.open('BCDFG'); p.code = 'BCDFG'; const late = p.add('Old', [-62, -330]).catch((e: Error) => e.message); void late; await p.run(30); expect(p.peers[1].g.net.error).toMatch(/different version/); expect(p.peers[1].g.net.active).toBe(false);

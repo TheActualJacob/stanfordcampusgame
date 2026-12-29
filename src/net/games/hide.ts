@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import type { NetGame } from '../api';
 import { DISGUISES, Disguises, LABELS } from './disguise';
 import { outside } from './fields';
-import type { Kit, Play } from './kit';
+import { RUN, type Kit, type Play } from './kit';
 import { fewOf, having, lineUp, rolesFor, set, type Referee, type Rules } from './rules';
 
-export const HIDE = { hide: 35, seek: 150, rest: 8, maxRounds: 3, /** every so often a hider makes a noise */ noise: 25, /** how far off the noise seems to come from */ blur: 14, /** seconds outside before a hider counts as found */ away: 8, touch: 1.9, /** seconds of hiding per point */ perPoint: 15 };
+export const HIDE = { hide: 35, seek: 150, rest: 8, maxRounds: 3, /** every so often a hider makes a noise */ noise: 25, /** how far off the noise seems to come from */ blur: 14, /** seconds outside before a hider counts as found */ away: 8, touch: 1.9, /** seconds of hiding per point */ perPoint: 15, /** how far a hider can make out a seeker, and for how many seconds they remember where */ sight: 45, recall: 1 };
 
 function round(r: Referee, g: NetGame) {
   const ids = lineUp(r, g), chosen = rolesFor(ids, ++g.round, fewOf(ids.length)); r.memo.clear(); for (const id of ids) { g.players[id].role = chosen.has(id) ? 'seeker' : 'hider'; g.players[id].step = 0; set(g, id, '', r.now); } g.goal = 0; r.phase(g, 'hide', HIDE.hide);
@@ -47,10 +47,13 @@ export class HidePlay implements Play {
   private get hider() { const g = this.k.game; return this.k.me?.role === 'hider' && (g.phase === 'hide' || g.phase === 'seek'); }
   begin() {
     const { k } = this; k.stage.fence(k.field, 0x7b5bb5); this.noise = k.game.goal;
-    // Seekers and onlookers get no name tags, map arrows or list entries that would give a hider away.
-    k.veil(id => { const g = k.game, p = g.players[id]; return !!p && p.role === 'hider' && (g.phase === 'hide' || g.phase === 'seek') && k.me?.role !== 'hider'; });
+    // Seekers and onlookers get no name tags, map arrows or list entries that would give a hider away. Hiders know where a seeker is only while they see them.
+    k.veil(id => { const g = k.game, p = g.players[id]; if (!p || (g.phase !== 'hide' && g.phase !== 'seek')) return false; return k.me?.role === 'hider' ? p.role === 'seeker' && !this.spotted.has(id) : p.role === 'hider'; });
     k.prompt(() => (this.hider && k.now - this.changedAt > 1 ? `Turn into ${LABELS[this.next]}` : null), () => { this.changedAt = k.now; k.act('wear', '', this.next); k.g.fx.burst('leaves', k.g.player.pos, { count: 10 }); }, 3);
   }
+  private spotted = new Map<string, number>();
+  private watch() { const { k } = this, before = this.spotted.size; let changed = false; for (const id of k.others(p => p.role === 'seeker')) if (k.sees(id, HIDE.sight)) { changed ||= !this.spotted.has(id); this.spotted.set(id, k.now); } for (const [id, at] of this.spotted) if (k.now - at > HIDE.recall) this.spotted.delete(id); if (changed || this.spotted.size !== before) k.refresh(); }
+  rule() { return this.k.me!.role === 'seeker' ? `Count to thirty, then walk right up to whatever looks wrong. ${RUN}` : 'Find a good place and keep still. [E] turns you into something else, [Shift] makes you run.'; }
   private get next() { return ((this.k.me?.step ?? 0) + 1) % DISGUISES.length; }
   mine(joined: boolean) { if (joined) void this.go(); else { this.k.hold(false); this.look(false); } }
   phase() {
@@ -65,7 +68,7 @@ export class HidePlay implements Play {
   tick() {
     const { k } = this, me = k.me, g = k.game, ui = k.g.ui; if (this.blip && k.now > this.blipUntil) { this.blip.remove(); this.blip = null; }
     if (g.goal !== this.noise) { this.noise = g.goal; if (g.phase === 'seek' && me) { if (g.holder === k.selfId) ui.notify('Your stomach rumbles. Somebody may have heard it.'); else if (me.role === 'seeker') { ui.notify('You hear something. Look near the marker.'); this.blip?.remove(); this.blip = ui.blip({ id: 'net-noise', pos: { x: g.x, z: g.z }, icon: 'search', color: '#b79be0', label: 'A noise', edge: true }); this.blipUntil = k.now + 9; k.g.audio.play('ui.message', { volume: .7 }); } } }
-    if (!me) return; const it = me.role === 'seeker', wait = it && g.phase === 'hide'; k.onFoot(); k.hold(wait); this.look(wait && !k.travelling); if (!wait) k.stray();
+    if (!me) return; if (this.hider) this.watch(); const it = me.role === 'seeker', wait = it && g.phase === 'hide'; k.onFoot(); k.hold(wait); this.look(wait && !k.travelling); if (!wait) k.stray();
     if (me.state === 'found' && !this.wasFound) { this.wasFound = true; ui.notify('Found. Now help to look for the others.'); k.refresh(); }
     if (it && g.phase === 'seek') { const who = k.reach(k.others(p => p.role === 'hider'), HIDE.touch); if (who) k.act('find', who); }
     const all = Object.values(g.players), left = all.filter(p => p.role === 'hider').length; k.stat(g.phase === 'hide' ? (it ? 'Counting' : 'Find a place') : `${left} still hidden, round ${g.round} of ${g.rounds}`, k.clock(), undefined, g.phase === 'hide' && !it && k.left < 8);
