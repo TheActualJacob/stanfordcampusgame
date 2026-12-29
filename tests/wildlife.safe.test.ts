@@ -48,7 +48,7 @@ describe('cars and animals', () => {
   }, 240000);
   it('never touch owls at dusk', () => {
     const { g } = h, W = (globalThis as any).__wild, worst: Record<string, number> = {}, tried: Record<string, number> = {}; g.env.setTod(20.2); const go = (x: number, z: number) => { g.focus.set(x, g.map.height(x, z), z); g.camera.position.set(x, g.map.height(x, z) + 2, z); h.run(4); };
-    for (const k of ['burrowowl', 'barnowl']) { let q: any; for (const [x, z] of [[-900, 1600], [-1500, 1500], [100, 1700], [-1900, 1000], [-1300, 1900], [-600, 1900], [-900, 1200]]) { q = [...W.pop.residents()].find((r: any) => r.sp.id === k); if (q) break; go(x, z); h.run(6); } if (!q) continue; go(q.x + 12, q.z); hunt(16, () => W.pop.all.filter((c: any) => c.sp.id === k && c.S.y - g.map.height(c.S.x, c.S.z) < 3), worst, tried); }
-    say(tried, '\nlargest overlap, m (below zero = clear):', show(worst)); expect(h.errors).toEqual([]); expect(tried.burrowowl ?? 0).toBeGreaterThan(4); for (const [k, q] of Object.entries(worst)) expect(q, k).toBeLessThan(0);
+    for (const k of ['burrowowl', 'barnowl']) { let q: any; for (const [x, z] of [[-900, 1600], [-1500, 1500], [100, 1700], [-1900, 1000], [-1300, 1900], [-600, 1900], [-900, 1200]]) { q = [...W.pop.residents()].find((r: any) => r.sp.id === k); if (q) break; go(x, z); h.run(6); } if (!q) continue; for (let visit = 0; visit < 8 && (tried[k] ?? 0) < 8; visit++) { /* one that was chased off stays away for a while: leave, and come back later */ if (visit) { go(q.x + 420, q.z); h.run(25); } go(q.x + 12, q.z); hunt(16, () => W.pop.all.filter((c: any) => c.sp.id === k && c.S.y - g.map.height(c.S.x, c.S.z) < 5), worst, tried); } }
+    say(tried, '\nlargest overlap, m (below zero = clear):', show(worst)); expect(h.errors).toEqual([]); expect(tried.burrowowl ?? 0).toBeGreaterThan(4); expect(tried.barnowl ?? 0).toBeGreaterThan(4); for (const [k, q] of Object.entries(worst)) expect(q, k).toBeLessThan(0);
   }, 240000);
 });
