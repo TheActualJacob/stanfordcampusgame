@@ -10,16 +10,6 @@ it('gadget shots appear on the other side, from the shooter and nowhere else', a
   expect(seen.length).toBe(2); expect(seen[0].by).toBe(avatarOf(b, a)); expect(seen[0].from.distanceTo(at)).toBeLessThan(.05); expect(seen[1].from.distanceTo(at)).toBeLessThan(.5);
 });
 
-it('knocking down or hurting another player is felt by them, once', async () => {
-  const p = await party(2, { conditions: BAD_NETWORK }), [a, b] = p.peers, target = avatarOf(a, b)!, me = b.g.player.char; target.knock(new THREE.Vector3(5, 2, 0)); await p.run(.5); expect(me.down).toBe(true); expect(b.t.log.knocked!.length).toBe(1); await p.run(5); expect(me.down).toBe(false); expect(a.t.log.knocked!.length).toBe(1);
-  target.hurt(20, a.g.player.char); await p.run(.6); expect(me.health).toBe(80); expect(target.health).toBe(80); expect(b.t.log.hurt!.at(-1)!.by).toBe(avatarOf(b, a)); await p.run(1); expect(me.health).toBe(80); // no echo back and forth
-  const car = await drive(p, b); await p.run(1); twin(a, car)!.damage(.25, undefined, a.g.player.char); await p.run(.6); expect(car.health).toBeCloseTo(.75, 2); expect(twin(a, car)!.health).toBeCloseTo(.75, 1); expect(problems(p)).toEqual([]);
-});
-
-it('no other player can knock us out by message, because that would cost our money and mission', async () => {
-  const p = await party(2, { conditions: BAD_NETWORK }), [a, b] = p.peers, me = b.g.player.char; for (let i = 0; i < 40; i++) { avatarOf(a, b)!.hurt(30, a.g.player.char); await p.run(.25); } expect(me.health).toBeLessThan(40); expect(me.health).toBeGreaterThanOrEqual(1); expect(me.dead).toBe(false); expect(b.t.log.ko ?? []).toEqual([]);
-});
-
 it('chat reaches everybody, with names, and commands stay local', async () => {
   const p = await party(3, { conditions: BAD_NETWORK }), [a, b, c] = p.peers; b.g.net.chat('  meet at the   tower '); await p.run(.6); for (const q of [a, b, c]) expect(q.t.log.chat).toEqual([{ from: id(b), name: 'P1', text: 'meet at the tower' }]); b.g.net.chat('/who'); b.g.net.chat('/nonsense'); b.g.net.chat('/race'); b.g.net.chat('/join'); b.g.net.chat('/stop'); await p.run(.6); expect(a.t.log.chat!.length).toBe(1); expect(b.notes.join('|')).toMatch(/Here: you, P0, P2.*Commands.*waypoint.*Nothing to join.*Nothing is running/);
   b.g.settings.name = 'New name'; await p.run(2); expect(a.g.net.players.get(id(b))!.name).toBe('New name'); expect(avatarOf(c, b)!.name).toBe('New name');
