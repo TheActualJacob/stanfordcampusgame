@@ -15,6 +15,14 @@ async function mask(polys, lines = [], grow = 0) {
 }
 const area = (...k) => j.areas.filter(a => k.includes(a.k)).map(a => a.r);
 const built = await mask(j.buildings.map(b => b.r), [], 2.5), ways = await mask([], j.edges.map(e => ({ pts: e.pts, w: e.w + 2 }))), hard = await mask(area('parking', 'stall', 'plaza', 'pool', 'fountain', 'track', 'playground', 'pitch', 'stadium'), [], 1), wood = blur(await mask(area('wood')), N, N, 2), lawnArea = await mask(area('grass', 'park', 'cemetery')), scrub = blur(await mask(area('scrub')), N, N, 2);
+/** Where sprinklers run, whatever the photo shows: it was taken in a dry month and at 1.25 m per pixel. World metres, [share added, ring].
+ * The campus inside Campus Drive, then lawns that are green in reality: Old Union courtyard, the front of the Quad, Memorial Court, both sides of the museum. */
+const WATERED = [
+  [.42, [-760, -480, -470, -700, -115, -742, 230, -716, 480, -560, 640, -270, 800, -90, 880, 120, 840, 330, 640, 460, 420, 620, 200, 640, -60, 560, -250, 470, -560, 420, -860, 380, -1000, 0, -900, -300]],
+  [.9, [-58, 236, -30, 246, 4, 256, -6, 292, -34, 288, -66, 278]], [.7, [-92, -182, 72, -140, 62, -118, -100, -160]], [.8, [-44, -116, 0, -106, -20, -36, -64, -48]], [.65, [586, -700, 600, -640, 700, -640, 745, -662, 640, -780, 600, -760]], [.7, [-76, -612, -52, -606, -34, -530, -60, -536]], [.7, [-70, -660, -42, -654, -54, -618, -80, -622]],
+];
+const zones = async (...k) => blur(await mask(area(...k)), N, N, 3), home = await zones('zone_residential'), trade = await zones('zone_retail', 'zone_commercial'), water = new Float32Array(n);
+for (const [w, r] of WATERED) { const m = blur(await mask([[r.map(v => v * 100)]]), N, N, 1); for (let i = 0; i < n; i++) water[i] = Math.max(water[i], w * m[i]); }
 
 const raw = await sharp(path.join(ROOT, 'public/world/ground.webp')).removeAlpha().resize(N, N, { kernel: 'cubic' }).raw().toBuffer();
 const HAZE = [0.03, 0.043, 0.055], GAIN = [1.04, 1.02, 0.92]; // the photo is veiled and cool; this is also what the shader applies to it (materials/glsl/common.ts)
@@ -41,7 +49,7 @@ const w = blur(ok, N, N, 1).map((v, i) => Math.min(v, ok[i])), [mr, mg, mb, gl, 
 const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
 for (let i = 0; i < n; i++) {
   // under canopy and on masked pixels the class comes from the surroundings; woods always have a leaf floor
-  const c = Math.max(leaf[i], wood[i] * 0.55); B[i] = clamp(c); R[i] = clamp(mix(gl[i], 1, lawnArea[i] * 0.0)) ; G[i] = clamp(gb[i] + scrub[i] * 0.18);
+  const c = Math.max(leaf[i], wood[i] * 0.55); B[i] = clamp(c); const wet = Math.max(water[i], home[i] * .1, trade[i] * .45) * (1 - wood[i] * .7); R[i] = clamp(mix(gl[i] + wet, 1, lawnArea[i] * .8)); G[i] = clamp(gb[i] * (1 - wet) * (1 - lawnArea[i] * .6) + scrub[i] * 0.18);
 }
 const splat = [blur(R, N, N, 1, 2), blur(G, N, N, 1, 2), blur(B, N, N, 1, 3)];
 await sharp(bytes(splat, n), { raw: { width: N, height: N, channels: 3 } }).webp({ quality: 74, effort: 6, smartSubsample: true }).toFile(path.join(OUT, 'splat.webp'));

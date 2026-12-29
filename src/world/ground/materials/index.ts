@@ -34,6 +34,9 @@ const DULL = new Set<string>(['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel
 /** Share of the sky a vertex sees, baked for places under a lid: in the alpha of the vertex colour, except where that holds something else. */
 const SKY: Partial<Record<Layer | 'distant', string>> = { curb: 'vColor.b', water: '1.', distant: '1.' };
 
+/** Underpasses are lit by lamps every few metres, but only the nearest four are real lights: this is what all of them together add under the lid. */
+const LAMPLIT = '\n reflectedLight.indirectDiffuse += (1. - smoothstep(.36, .52, vColor.a)) * RECIPROCAL_PI * diffuseColor.rgb * vec3(1., .86, .62) * .24;';
+
 function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, number], uniforms: Uniforms, o: Options): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, ...o.params }); m.name = `ground:${layer}`; m.defines = { ...m.defines, G_TAPS: taps, G_FINE: Math.max(fine, 0.001).toFixed(3) };
   m.onBeforeCompile = shader => {
@@ -50,7 +53,7 @@ function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, numbe
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix) * gN);')
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= gAO * gSky; reflectedLight.indirectSpecular *= gAO * gSky; reflectedLight.directDiffuse *= mix(1., gAO, .4);');
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= gAO * gSky; reflectedLight.indirectSpecular *= gAO * gSky; reflectedLight.directDiffuse *= mix(1., gAO, .4);' + (SKY[layer] ? '' : LAMPLIT));
     if (layer !== 'water') lean(shader, { matte: DULL.has(layer) ? 'rough' : 'never' });
   };
   m.customProgramCacheKey = () => `ground:${layer}:${taps}:${fine}`;

@@ -38,16 +38,16 @@ Headless, dry asphalt, speeds in m/s (26.8 m/s = 60 mph).
 | cruiser | 26.8 m/s in 5.4 s | 5.4 s | 60 | 54.0 | 35 m from 27 | 1.11 | 2° |
 | golfcart | 10 m/s in 5 s | 4.7 s | 13 | 13.3 | 8 m from 11 | 0.47 | 26° |
 | utility | 10 m/s in 4.4 s | 4.2 s | 14 | 14.3 | 10 m from 12 | 0.83 | 9° |
-| bicycle | 8 m/s in 5.2 s | 4.8 s | 11 | 11.3 | 6 m from 9 | 0.62 | 32° |
-| ebike | 11 m/s in 5.2 s | 4.9 s | 16 | 16.3 | 14 m from 14 | 0.67 | 34° |
-| scooter | 8 m/s in 4 s | 3.7 s | 11 | 11.3 | 7 m from 9 | 0.61 | 16° |
-| skateboard | 6 m/s in 4.2 s | 3.4 s | 9 | 9.5 | 7 m from 8 | 0.62 | 12° |
+| bicycle | 8 m/s in 3.3 s | 3.1 s | 11 | 11.2 | 6 m from 9 | 0.62 | 32° |
+| ebike | 11 m/s in 3.8 s | 3.6 s | 16 | 16.2 | 14 m from 14 | 0.67 | 34° |
+| scooter | 8 m/s in 2.5 s | 2.4 s | 11 | 11.2 | 6 m from 9 | 0.61 | 16° |
+| skateboard | 6 m/s in 2.82 s | 2.4 s | 9 | 9.6 | 7 m from 8 | 0.62 | 12° |
 | motorcycle | 26.8 m/s in 3.9 s | 3.7 s | 58 | 54.6 | 35 m from 27 | 0.94 | 43° |
 
 Fast cars and the motorcycle are still gaining speed after 1.3 km. The strip is real terrain with grades under 2%, so numbers move by a few percent when the map does.
 
 - **Load:** 60 mixed vehicles driving near the Main Quad take about 1.4 ms per step including Rapier, in a cloud container. 60 parked ones take 0.03 ms.
-- **Climbing:** from a standstill, bicycles, e-bikes and scooters get up 50% on asphalt and on grass, slowly. Skateboards manage 40% on asphalt and 25% on grass. Motorcycles climb everything tried. Sedans manage 35% on asphalt and 25% on grass, golf carts 25% and 20%.
+- **Climbing:** from a standstill, scooters get up 50% on asphalt and on grass, bicycles and e-bikes 50% and 40%, all slowly. Skateboards manage 35% and 25%, sedans the same, golf carts 25% on asphalt. Motorcycles climb everything tried.
 - **Hard landings:** 45 drops per vehicle from 0.6, 2 and 4 m at various headings. All end on the wheels with their speed kept, except 6 of the shuttle's, which scrape the nose and lose about half of it.
 - **People:** 216 passes at 1 to 35 m/s with 7 vehicle types and the real characters, half of them unable to jump. The closest was 0.35 m between the bumper and the middle of a person, at walking pace. A sedan slows from 10 to 8 m/s, from 20 to 16 and from 35 to about 26. Ten minutes of wild driving through crowds of 45 put nobody inside the outline of a moving vehicle and hurt nobody.
 - **Soak:** 3 runs of 30 simulated minutes with 6 vehicles each and random inputs, covering all 18 types. No NaN, nothing under the ground, nothing outside the world.
@@ -85,7 +85,7 @@ Elsewhere: surface grip in `tyres.ts` (`SURFACES`), crash cost in `damage.ts` (`
 Four quirks of the physics engine shaped this code. `tests/vehicles.terrain.test.ts` and `tests/vehicles.cargo.test.ts` cover them.
 
 - **Rays miss the terrain along its grid lines**, within about 0.1 mm of each 4 m line. `Contacts.cast` in `wheels.ts` tries again a few millimetres away before it accepts a miss. `Physics.raycast` in core does the same for everybody else.
-- **A hull that hits the terrain can catch on the seams between cells** and stop dead. `landing()` in `rigid.ts` stops a fall within the wheel travel that is left, so the hull stays clear.
+- **A hull that hits the terrain can catch on the seams between cells** and stop dead. `landing()` in `rigid.ts` stops a fall within the wheel travel that is left, so the hull stays clear. Its limit was too low for a 4 m drop on a skateboard, which stopped dead in 2 of 240 landings; that is what `feel.md` ran into. The board's `sprint` can now be chosen freely.
 - **The riding hull of a bike starts above its wheels**, so that it rolls over kerbs. While a bike lies on the ground, a second collider covers the wheels; without it they sank into walls.
 - **Continuous collision detection freezes a body at its first contact of a step.** With cargo touching a thin bed wall the vehicle stood still while the cargo flew through. Vehicles with a load area switch it on only when they are fast for their length and something is close ahead.
 
@@ -112,8 +112,9 @@ Four quirks of the physics engine shaped this code. `tests/vehicles.terrain.test
 **net**
 - A remote vehicle is kinematic: a local car bounces off it, and it moves only when its owner's next snapshot says so.
 
-**characters**
-- For somebody in the way, `dodge(dir, 'step' | 'dive')` is called once, with a sideways direction, about a third of a second ahead (half a second at speed). If it returns false: `knock(velocity, 1.6)` with 2 to 3 m/s sideways and nothing upwards, and `move()` sideways until they are clear. Below 2.4 m/s it is a step or `move()` only.
+**characters, ai**
+- With the ai system running, `ai/peds/evade.ts` moves everybody but the players. About a third of a second before contact the vehicle brakes and calls `dodge(dir, 'step' | 'dive')` as a last chance. It leaves the push to the ai, so a bump costs goodwill and brings trouble. Over 212 drives straight at people: 1 contact and nobody hurt, against 1 contact in 237 and 12 people hurt with the vehicles from before.
+- Without ai, and for players, the vehicle does it all: `dodge`, or `knock(velocity, 1.6)` with 2 to 3 m/s sideways and nothing upwards, and `move()` sideways until they are clear. Below 2.4 m/s it is a step or `move()` only.
 - The vehicle watches where they really are. If they do not move, it stops in front of them.
 - People who walk on their own pass into the side of parked cars, because the cheap walking mode does not test for vehicles. Moving vehicles make them step back.
 - `vehicle.sway` is how far a crash throws the people inside, in metres, for seated poses. Nobody reads it yet.

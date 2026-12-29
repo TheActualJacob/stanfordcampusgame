@@ -5,7 +5,7 @@
  */
 const quad = [
   'pelvis', 'spine', 'chest', 'neck', 'neck2', 'head', 'jaw', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5',
-  'FLa', 'FLb', 'FLc', 'FLd', 'FRa', 'FRb', 'FRc', 'FRd', 'HLa', 'HLb', 'HLc', 'HLd', 'HRa', 'HRb', 'HRc', 'HRd',
+  'FLa', 'FLb', 'FLc', 'FLd', 'FRa', 'FRb', 'FRc', 'FRd', 'HLa', 'HLb', 'HLc', 'HLd', 'HRa', 'HRb', 'HRc', 'HRd', /* something held in the paws or the mouth */ 'held',
 ] as const;
 const bird = [
   'body', 'neck1', 'neck2', 'neck3', 'head', 'jaw', 'tail', 'tailL', 'tailR', 'LLa', 'LLb', 'LLc', 'LRa', 'LRb', 'LRc', 'foldL', 'foldR',
@@ -19,7 +19,7 @@ const QP: Record<QuadBone, QuadBone | null> = {
   pelvis: null, spine: 'pelvis', chest: 'spine', neck: 'chest', neck2: 'neck', head: 'neck2', jaw: 'head', earL: 'head', earR: 'head',
   tail1: 'pelvis', tail2: 'tail1', tail3: 'tail2', tail4: 'tail3', tail5: 'tail4',
   FLa: 'chest', FLb: 'FLa', FLc: 'FLb', FLd: 'FLc', FRa: 'chest', FRb: 'FRa', FRc: 'FRb', FRd: 'FRc',
-  HLa: 'pelvis', HLb: 'HLa', HLc: 'HLb', HLd: 'HLc', HRa: 'pelvis', HRb: 'HRa', HRc: 'HRb', HRd: 'HRc',
+  HLa: 'pelvis', HLb: 'HLa', HLc: 'HLb', HLd: 'HLc', HRa: 'pelvis', HRb: 'HRa', HRc: 'HRb', HRd: 'HRc', held: 'head',
 };
 const BP: Record<BirdBone, BirdBone | null> = {
   body: null, neck1: 'body', neck2: 'neck1', neck3: 'neck2', head: 'neck3', jaw: 'head', tail: 'body', tailL: 'tail', tailR: 'tail',

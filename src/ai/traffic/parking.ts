@@ -46,11 +46,11 @@ export class Parking {
       const s = this.near.find(q => (q.bike ? bikes < maxBikes : cars < maxCars) && !this.live.has(q.id) && !this.taken.has(q.id));
       if (!s) { this.fill = 0; return; }
       this.near.splice(this.near.indexOf(s), 1);
-      if (this.fill <= 0 && ctx.visible(s.x, g.map.height(s.x, s.z), s.z, TRAFFIC.parkedSpawn)) continue;
+      if (this.fill <= 0 && ctx.visible(s.x, g.map.top(s.x, s.z), s.z, TRAFFIC.parkedSpawn)) continue;
       if (Math.hypot(s.x - f.x, s.z - f.z) < 9 || !ctx.obstacles.clear(s.x, s.z, s.bike ? 0.5 : 2.2)) continue;
       const net = 'park:' + s.id, there = g.vehicles.byNetId(net);
       if (there) { this.live.set(s.id, there); there.data.slot = s.id; continue; }
-      const v = g.vehicles.spawn(this.model(s), { x: s.x, z: s.z, y: g.map.height(s.x, s.z) + 0.05 }, s.h, { role: 'parked', netId: net });
+      const v = g.vehicles.spawn(this.model(s), { x: s.x, z: s.z, y: g.map.top(s.x, s.z) + 0.05 }, s.h, { role: 'parked', netId: net });
       v.data.ai = 'parked'; v.data.slot = s.id;
       this.live.set(s.id, v);
       s.bike ? bikes++ : cars++;
@@ -103,7 +103,7 @@ export class Parking {
     for (const e of map.edgeGrid.query(x0, z0, x1, z1)) {
       if (e.cls === Cls.Residential && !e.oneway && e.w >= 8.5 && e.len > 14 && !e.bridge) {
         const ends = [e.a, e.b].map(n => (graph.degree(n) > 2 ? 10 : 4.5));
-        for (const side of [0, 1]) for (let s = side ? ends[1] : ends[0]; s < e.len - (side ? ends[0] : ends[1]); s += 6.4) { graph.point(e.i * 2 + side, s, e.w / 2 - 1.15, p); const h = graph.heading(e.i * 2 + side, s); if (offRoad(p.x, p.z, h, e.i)) add(p.x, p.z, h, false, true, 5.6); }
+        for (const side of [0, 1]) for (let s = side ? ends[1] : ends[0]; s < e.len - (side ? ends[0] : ends[1]); s += 6.4) { graph.point(e.i * 2 + side, s, e.w / 2 - 0.92, p); const h = graph.heading(e.i * 2 + side, s); if (offRoad(p.x, p.z, h, e.i)) add(p.x, p.z, h, false, true, 5.6); }
       } else if (e.cls === Cls.ParkingAisle && e.len > 8) {
         for (const side of [0, 1]) for (let s = 4; s < e.len - 4; s += 2.75) {
           graph.point(e.i * 2 + side, s, Math.max(e.w / 2, 2.7) + 2.7, p);

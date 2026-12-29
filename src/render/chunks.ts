@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const ENV_N = 16;
 export const ENV = new Float32Array(ENV_N * 4);
 /** Slots in ENV (vec4 each). */
-export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14 } as const;
+export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14, frame: 15 } as const;
 export const setEnv = (slot: number, x: number, y: number, z: number, w: number) => { const i = slot * 4; ENV[i] = x; ENV[i + 1] = y; ENV[i + 2] = z; ENV[i + 3] = w; };
 
 export const ENV_GLSL = /* glsl */`
@@ -29,7 +29,7 @@ vec3 frMood( vec3 c, float up, float near ) {
 	c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); float k = uEnv[14].x; if ( k <= 0. ) return c;
 	float l = dot( c, vec3( .2126, .7152, .0722 ) ), n = .5 + .5 * near; c = max( mix( vec3( l ), c, 1. + .5 * k ), 0. );
 	vec3 t = mix( mix( vec3( 1.06, .84, 1.02 ), vec3( 1.2, .86, .58 ), n * n ), vec3( .92, .87, 1.2 ), smoothstep( .0, .5, up ) );
-	return c * mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l );
+	c *= mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l ); c.g = max( c.g, .36 * k * c.r ); return c; // orange, never red
 }
 vec3 frHorizon( vec3 dir ) {
 	vec2 s = uEnv[13].xz / max( 1e-4, length( uEnv[13].xz ) ), d = dir.xz / max( 1e-4, length( dir.xz ) ); float c = dot( s, d );
@@ -88,7 +88,7 @@ ${ENV_GLSL}
 		float getSunShadow( sampler2DShadow shadowMap, SunLightShadow sunLightShadow, int shadowIndex ) {
 			${CUT.has('shade') ? 'return 1.;' : ''}
 			vec3 P = vSunShadowWorldPosition.xyz, N = normalize( vSunShadowWorldNormal + vec3( 0., 1e-5, 0. ) );
-			float phi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + uEnv[12].x ), nl = saturate( dot( N, uEnv[0].xyz ) );
+			float phi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * uEnv[15].x, vec2( .06711056, .00583715 ) ) ) ), /* the pattern itself moves every frame: turning a fixed one leaves a weave in half shadows */ nl = saturate( dot( N, uEnv[0].xyz ) );
 			float shadow = 1., weight = 1.;
 			#pragma unroll_loop_start
 			for ( int i = 0; i < 3; i ++ ) {

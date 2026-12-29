@@ -53,7 +53,7 @@ Everything a player writes goes through `words.ts` on both ends: chat, names, ga
 | Relay delivery | together up to 3, then 2 teams | 4 to 6 legs along streets and paths | another vehicle per leg |
 | Photo bingo | everybody alone | anywhere | uses the camera's `photo` event; first full row wins |
 
-One party game runs at a time. The starter opens a lobby, others press interact (or `/join`), and it starts after 20 s or with "Start now". Late guests can join any time. Players are taken to the field and offered the way back afterwards. Nothing costs or pays money. Balloons and the camera are lent and returned.
+One party game runs at a time. Nobody is taken to one in the middle of a job, a chase or a talk with campus safety. `tests/net-exits.test.ts` leaves and calls off every game at ten different moments. The starter opens a lobby, others press interact (or `/join`), and it starts after 20 s or with "Start now". Late guests can join any time. Players are taken to the field and offered the way back afterwards. Nothing costs or pays money. Balloons and the camera are lent and returned.
 
 How it is built (`src/net/games/`): `engine.ts` is the referee on the session host. Players report what happened, the host checks it against what it sees, applies `rules` and sends the difference. Everybody holds a full copy, so the next host carries on. Each game file has two parts: `Rules` for the host, and a `Play` for our own side. To add a game, write both and add it to `index.ts`, `PARTY` in `model.ts` and `PartyKind` in `api.ts`.
 
@@ -73,7 +73,7 @@ Simulated network with 120 ms latency (one way), up to 40 ms jitter and 5% loss 
 - Cart ball: never more than 0.6 s without exactly one owner of the ball, also with 6 and 12 players.
 - CPU: 0.1 to 0.2 ms per frame with 6 players and 135 entities (Node on the build machine, not a phone).
 - Real Chromium, two pages on one machine: tabs, `tools/relay.mjs` and WebRTC (with a local matchmaking relay) all connect, drive, chat and survive the host leaving. Joining took 1 to 5 s. Snapshots do use the unordered, lossy data channel.
-- Tried in a local merge with all eight other open branches (landing, vehicles, ui, buildings, ground, audio, ai, gameplay; characters and player were still the placeholders). It merged without conflicts, and the net tests and all four browser checks pass there. In an earlier merge with vehicles, ai, gameplay and ui, three 26-second runs with real traffic, including the host leaving, ended with every entity simulated exactly once.
+- Long sessions with bots on the whole merged game (all systems, no drawing), WebRTC between separate Chromium windows on one machine: LONGRUN
 
 ## Tuning
 
@@ -104,7 +104,9 @@ Build-time settings: `VITE_TURN_URLS`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTI
 
 - **Public matchmaking relays.** The build machine cannot open WebSockets to the internet, so the default Nostr relays are untested here. To check from a normal computer: `NET_BROWSER=1 NET_PUBLIC=1 npx vitest run tests/net-browser.test.ts`.
 - **Real NAT traversal.** Not tested between two homes. Without TURN, expect some pairs to fail (strict company, school and mobile networks). If a third player can reach both, they relay automatically; with only two players, use TURN or the relay.
-- Phones, Safari and Firefox, more than two real browsers at once, and real sessions longer than about a minute.
+- Phones, Safari and Firefox, more than four real browsers at once (twelve players only in simulated games), and sessions longer than about a quarter of an hour.
+- The game being drawn while several tabs play: this machine has no graphics card. How cones, goals, flags, ice, disguises, score table and bingo card look is unseen.
+- Real people. Bots find races and stuck states, not whether a game is fun or its rules are clear.
 - Real background tab throttling. Sleeping is tested with simulated timers.
 
 ## Known limits

@@ -14,6 +14,8 @@ import type { Game } from '../../core/types';
 import { applySurface, type Surface } from '../../materials/patch';
 import { FINISHES, MASONRY, METALS, ROOFS, TIMBER } from '../../materials/glsl';
 import { ROOMS } from '../../materials/rooms';
+import { PORCH_ON } from './porchlights';
+import { SIGN } from './signs';
 import { SLOTS } from './types';
 
 export interface BuildingMaterials { near: THREE.Material[]; /** Mid walls with shader windows. */ facade: THREE.Material; /** Mid roofs. */ roof: THREE.Material; far: THREE.Material; dispose(): void }
@@ -37,7 +39,8 @@ vec2 fr_fold(vec2 p, float c, float off){ p.x -= p.x < c ? -off : off; return p;
 /** Share of a pixel (size e) inside a window opening, p in metres from the lower left of the cell. */
 float fr_open(vec2 p, vec3 w, float bay, bool arch, vec2 e){ float x = p.x - bay * .5, top = w.z; if (arch) { float r = w.x * .5, rise = min(r, (w.z - w.y) * .62), k = x / r; top = w.z - rise * (1. - sqrt(max(0., 1. - k * k))); } vec2 a = clamp(vec2(w.x * .5 - abs(x), min(p.y - w.y, top - p.y)) / e + .5, 0., 1.); return a.x * a.y; }
 `;
-const WALL_CODE = /* glsl */ `int slot = int(vId.w + .5); mtS = fr_wall(slot, mtUv, mtDx, mtDy, mtFw, mtSeed); if (slot == 5) mtMetal = .35; if (slot != 6 || mtH < 1.) { mtBelow = slot == 6 ? 99. : fr_below(mtUv); fr_weather(mtS, mtUv, mtDx, mtDy, mtWn, mtH, mtBelow, FR_DIRT * (slot == 5 ? .5 : slot == 3 ? .7 : 1.), mtSeed); } mtPorous = slot == 5 ? .2 : 1.;`;
+const WALL_CODE = /* glsl */ `int slot = int(vId.w + .5); mtS = fr_wall(slot, mtUv, mtDx, mtDy, mtFw, mtSeed); if (slot == 5) mtMetal = .35; if (slot != 6 || mtH < 1.) { mtBelow = slot == 6 ? 99. : fr_below(mtUv); fr_weather(mtS, mtUv, mtDx, mtDy, mtWn, mtH, mtBelow, FR_DIRT * (slot == 5 ? .5 : slot == 3 ? .7 : 1.), mtSeed); } mtPorous = slot == 5 ? .2 : 1.;
+if (vRoom > ${SIGN.board - .5} && uNight > .01) { float on = step(fract(vId.z * .618), vRoom > ${SIGN.porch - .5} ? ${PORCH_ON.toFixed(2)} : .86) * uNight; mtEmit = vRoom > ${SIGN.porch - .5} ? vec3(1., .72, .4) * 7. * on : vRoom > ${SIGN.letters - .5} ? mix(diffuseColor.rgb, vec3(1., .82, .55), .4) * 3.2 * on : diffuseColor.rgb * vec3(1., .86, .66) * .62 * on; } // shop signs: glowing letters on a board lit from above`;
 
 /** Glass of the near level: real reveals and frames around it, so only the pane and the room. */
 const GLASS_CODE = /* glsl */ `
@@ -112,7 +115,7 @@ else { mtS = fr_metal(mtUv, mtDx, mtDy, mtFw, mtSeed, 0.); float x = abs(fract(m
 /** Horizon: no UVs. Storeys and bays are guessed from the world position, their average is exact. */
 const FAR_CODE = /* glsl */ `float glass = vRoom / 255.; vec4 g = fr_g(mtUv, mtDx, mtDy, 23.); mtS.r = .92; mtS.c = vec3(1. + (g.y - .5) * .22); if (glass > .01 && abs(mtWn.y) < .3) {
   vec2 G = vec2(3.4, 3.6), c = mtUv / G, f = fract(c), e = max((abs(mtDx) + abs(mtDy)) / G, vec2(1e-4)), hw = vec2(sqrt(glass) * .5) * vec2(1.08, .93); vec2 a = clamp((hw - abs(f - .5)) / e + .5, 0., 1.); float show = clamp(1.5 - max(e.x, e.y) * 1.5, 0., 1.), cov = mix(glass, a.x * a.y, show); vec3 h = fr_h3(ivec2(floor(c)) + ivec2(floor(mtWn.xz * 7.)), 5.);
-  vec3 V = normalize(cameraPosition - mtWp); mtOver = vec4(.055, .062, .064, cov); mtS.r = mix(.92, .12, cov); mtF0 = mix(.04, .11, cov); mtMirror = mix(vec3(1.), fr_skyline(mtWp, reflect(-V, mtWn), mtH), cov); mtS.a = mix(1., .8, cov); mtEmit = mix(vec3(1., .74, .44), vec3(.82, .9, 1.), step(.7, h.y)) * mix(.38, step(h.x, .38), show) * uNight * cov * (.05 + .42 * h.z * h.z) * FR_LAMPS; }
+  vec3 V = normalize(cameraPosition - mtWp); mtOver = vec4(.055, .062, .064, cov); mtS.r = mix(.92, .12, cov); mtF0 = mix(.04, .11, cov); mtMirror = mix(vec3(1.), fr_skyline(mtWp, reflect(-V, mtWn), mtH), cov); mtS.a = mix(1., .8, cov); mtEmit = mix(vec3(1., .74, .44), vec3(.82, .9, 1.), step(.7, h.y)) * mix(.47, step(h.x, .47), show) * uNight * cov * (.05 + .42 * h.z * h.z) * FR_LAMPS; }
 if (mtWn.y > .3) { vec3 h = fr_h3(ivec2(floor(mtWp.xz / 3.1)), 9.); vec4 b = fr_g(mtUv + 7., mtDx, mtDy, 61.); mtS.c *= 1. + ((h.x - .5) * .16 * fr_fade(mtFw, 3.) + (b.y - .5) * .30) - (g.z - .5) * .12; }`;
 
 export function createMaterials(g: Game): BuildingMaterials {

@@ -16,7 +16,7 @@ Vite + TypeScript, Three.js (WebGL2), Rapier physics, plain DOM/Preact for UI.
 - Metres. +X east, +Y up, +Z south. Origin at the Main Quad. Heading `h`: forward = `(cos h, 0, sin h)`, `rotation.y = -h`. Models face +X, origin at ground contact.
 - World square 5120 m from (-2624, -2592), 256 m chunks (`src/core/streaming.ts`).
 - `g.map` (`src/core/mapdata.ts`): terrain, road/path graph (30k edges, lanes, one-ways, signals, stops), 14k buildings with real heights, areas, 20k trees, street furniture, POIs, A* `findPath`, spatial queries. Read this file before writing any world or AI code.
-- Terrain, physics and `map.height()` share the same triangulation. `physics.groundY()` also sees bridges and buildings.
+- Terrain, physics and `map.height()` share the same triangulation. `physics.groundY()` also sees bridges and buildings. Where a road runs under the ground (University Avenue), `map.height()` is the low road; place things with `map.top()`.
 - Everything generated must be deterministic from ids/positions (`src/core/rng.ts`), so all multiplayer clients see the same world.
 
 ## Ownership rules

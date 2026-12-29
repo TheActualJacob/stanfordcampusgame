@@ -1,4 +1,5 @@
 /** Runs one script at a time: start, checkpoints, pass and fail cards, retry, abort. Installs g.missions. */
+import { CALLS } from '../story/calls';
 import type { Game, MissionInfo, MissionsApi } from '../../core/types';
 import { money, timeMedal, TUNE } from '../economy/model';
 import { Mission } from './pursuit';
@@ -9,6 +10,7 @@ import type { Result, ScriptDef } from './types';
 interface Snapshot { stage: number; x: number; z: number; heading: number; time: number; data: string; car: { key: string | null; spec: string; color: number; health: number } | null }
 interface Run { def: ScriptDef; m: Mission; stage: number; from: Snapshot | null; replay: boolean; ended: boolean }
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
+/** Seconds a title card stays up. */ const TITLE = 3.4;
 
 export class MissionEngine implements MissionsApi {
   readonly defs = new Map<string, ScriptDef>(); run: Run | null = null; private last: { def: ScriptDef; snap: Snapshot | null } | null = null; private busy = false; private offer = 0; private infoCache = new Map<string, MissionInfo>();
@@ -29,7 +31,7 @@ export class MissionEngine implements MissionsApi {
   done(id: string) { return !!this.kit.state.d.done[id]; }
   unlocked(d: ScriptDef) { return (d.needs ?? []).every(n => this.done(n)) && (d.when?.() ?? true); }
   /** The object is stable per script, so lists do not churn. */
-  info(d: ScriptDef): MissionInfo { const p = d.at(), r = this.kit.state.d.done[d.id]; let i = this.infoCache.get(d.id); if (!i) this.infoCache.set(d.id, (i = { id: d.id, name: d.name, giver: d.giver, kind: d.kind, done: false, available: false, pos: { x: 0, z: 0 } })); i.done = !!r; i.available = this.unlocked(d); i.best = r?.best; i.pos.x = p.x; i.pos.z = p.z; return i; }
+  info(d: ScriptDef): MissionInfo { const p = d.at(), r = this.kit.state.d.done[d.id]; let i = this.infoCache.get(d.id); if (!i) this.infoCache.set(d.id, (i = { id: d.id, name: d.name, giver: d.giver, kind: d.kind, done: false, available: false, pos: { x: 0, z: 0 }, text: CALLS[d.id] })); i.done = !!r; i.available = this.unlocked(d); i.best = r?.best; i.pos.x = p.x; i.pos.z = p.z; return i; }
 
   // ── running ──
   /** Restart the last failed script from its checkpoint (or from the top). */
@@ -40,7 +42,7 @@ export class MissionEngine implements MissionsApi {
 
   private launch(def: ScriptDef, snap: Snapshot | null) {
     this.kit.litter.purge(false); const m = new Mission(this.kit), run: Run = { def, m, stage: snap?.stage ?? 0, from: snap, replay: this.done(def.id), ended: false }; this.run = run; this.last = null; if (snap) { m.data = JSON.parse(snap.data); m.time = snap.time; }
-    m.onHalt = h => this.finish(run, h.outcome, h.reason); this.g.events.emit('missionStart', { id: def.id, name: def.name }); if (!snap && def.kind === 'story') this.g.ui.big(def.name, undefined, 'info');
+    m.onHalt = h => this.finish(run, h.outcome, h.reason); this.g.events.emit('missionStart', { id: def.id, name: def.name }); if (!snap && def.kind === 'story') { this.g.ui.big(def.name, undefined, 'info'); this.kit.titleT = TITLE; }
     void this.exec(run).then(() => this.finish(run, 'pass'), e => { if (!run.ended) { if (e?.name !== 'Halt') console.error(`[mission ${def.id}]`, e); this.finish(run, 'fail', 'Something went wrong. It was not you.'); } });
   }
   private async exec(run: Run) {

@@ -31,7 +31,7 @@ export class Mesh {
   get verts() { return this.P.length / 3; } get tris() { return this.I.length / 3; }
 
   // ── material
-  use(s: Surf, c = 0xffffff, r?: number, p = 0): this { this.mat = { s, c, r: r ?? ROUGH[s], p, seed: this.seq++ & 255 }; return this; }
+  use(s: Surf, c = 0xffffff, r?: number, p = 0): this { this.mat = { s, c, r: r ?? ROUGH[s], p, seed: this.seq++ & 255 }; if (s === 'art' || s === 'screen') this.uo = 0; return this; }
   tint(c: number): this { this.mat = { ...this.mat, c }; return this; }
   /** Same surface, colour moved a little. */ vary(k = .08): this { const f = 1 + this.rnd(-k, k), c = this.mat.c, q = (s: number) => Math.min(255, Math.round(((c >> s) & 255) * f)); this.mat = { ...this.mat, c: q(16) << 16 | q(8) << 8 | q(0), seed: this.seq++ & 255 }; return this; }
 

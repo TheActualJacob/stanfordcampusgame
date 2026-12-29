@@ -3,6 +3,7 @@ import { Cls } from '../../../core/mapdata';
 import { at, project, type Pts } from './geom';
 import { makeShape, type Poly, type Shape } from './convex';
 import { outsideCourt } from './court';
+import { pathLayer, pavedVerge } from './fixes';
 import { L, WHITE, type Tint } from './layers';
 import { CURB_W, WALK_W, cornerShape, isRoad, type Arm, type Chain, type Corner, type Net } from './net';
 
@@ -76,7 +77,7 @@ function vergeShapes(net: Net, c: Chain, i: number, to: Shape[]) {
     const cur = { x, z, s: h.s, qx: o.x - o.dz * st.half * side, qz: o.z + o.dx * st.half * side, side };
     if (prev && prev.side === side && Math.abs(cur.s - prev.s) < (L0 / n) * 1.6 + 0.5) {
       const q: Poly = [prev.x, prev.z, cur.x, cur.z, cur.qx, cur.qz, prev.qx, prev.qz], r: Poly = [prev.qx, prev.qz, cur.qx, cur.qz, cur.x, cur.z, prev.x, prev.z], free = (v: Poly): Out => { const o: Out = []; for (const e of [1, 3]) { const f = (e + 1) % 4, dx = v[f * 2] - v[e * 2], dz = v[f * 2 + 1] - v[e * 2 + 1], l = Math.hypot(dx, dz) || 1; o.push([e, dz / l, -dx / l, dz / l, -dx / l]); } return o; };
-      const s = makeShape(q, L.lawn, 3, WHITE, free(q)) ?? makeShape(r, L.lawn, 3, WHITE, free(r)); if (s) to.push(s);
+      const on = pavedVerge(cur.x, cur.z) ? L.concrete : L.lawn, s = makeShape(q, on, 3, WHITE, free(q)) ?? makeShape(r, on, 3, WHITE, free(r)); if (s) to.push(s);
     }
     prev = cur;
   }
@@ -100,6 +101,6 @@ export function chunkShapes(net: Net, x0: number, z0: number, x1: number, z1: nu
   }
   for (const k of net.cornerGrid.query(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) { const q = net.corners[k]; if ((!q.a.chain.lift || !q.b.chain.lift) && (!pick || pick(q.a.chain) || pick(q.b.chain))) cornerShapes(q, net, detail, to); }
   const hit = (s: Shape) => s.x1 > x0 && s.x0 < x1 && s.z1 > z0 && s.z0 < z1, byPrio = (p: Shape, q: Shape) => p.prio - q.prio || p.x0 - q.x0 || p.z0 - q.z0;
-  to.road = to.road.filter(hit).sort(byPrio); to.raised = to.raised.filter(hit).sort(byPrio); to.flat = outsideCourt(to.flat.filter(hit)).sort(byPrio);
+  to.road = to.road.filter(hit).sort(byPrio); to.raised = to.raised.filter(hit).sort(byPrio); to.flat = outsideCourt(to.flat.filter(hit)).sort(byPrio); for (const s of to.flat) s.layer = pathLayer(s.p, s.layer);
   return to;
 }

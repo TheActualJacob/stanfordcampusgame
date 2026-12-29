@@ -19,7 +19,7 @@ const APRONS = [0.6, 0.35, 0.15];
 const tintKey = (t: Tint, raised: number) => (((t[0] << 16) | (t[1] << 8) | t[2]) << 2) | raised;
 
 /** Where an underpass runs through the chunk the ground has two levels. The main pass paints the lower one, with `low` in place of the usual shapes; a second pass (`up`) adds the ground above it, left open where the ramps are, and makes it solid. */
-export interface Levels { up: boolean; low?: ShapeSet; open?: Shape[]; /** share of the sky in view, 0..1, at a point of the lower level */ sky?: (x: number, z: number) => number }
+export interface Levels { up: boolean; low?: ShapeSet; /** all of the floor below that can be seen */ floor?: Shape[]; open?: Shape[]; /** share of the sky in view, 0..1, at a point of the lower level */ sky?: (x: number, z: number) => number }
 
 export class Painter {
   readonly out: MeshSet; readonly n: number; /** m² of plan area painted as road, raised kerbside, path, mapped area and open terrain; together they cover the chunk exactly once */ readonly cover = new Float64Array(5);
@@ -93,7 +93,7 @@ export class Painter {
     const D = this.dug, m = n + 1, q = j * m + i, two = !!D && !!(D[q] || D[q + 1] || D[q + m] || D[q + m + 1]), up = !!this.levels?.up; if (up && !two) return;
     for (const upper of [false, true]) {
       this.setTriangle(i, j, upper); let rem: Poly[] = [upper ? [bx, az, bx, bz, ax, bz] : [ax, az, bx, az, ax, bz]];
-      if (two && this.inCut() !== up) { if (up) continue; this.isLow = true; for (const s of this.low[k] ?? NOSHAPES) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 0); if (!rem.length) break; } this.emitAll(rem, L.concrete, WHITE, 4); this.isLow = false; continue; }
+      if (two && this.inCut() !== up) { if (up) continue; this.isLow = true; for (const s of this.low[k] ?? NOSHAPES) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 0); if (!rem.length) break; } for (const s of this.levels!.floor ?? NOSHAPES) { if (!rem.length) break; const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, L.concrete, WHITE, 4); } this.emitAll(rem, -1, null, 4); /* behind the walls nothing is drawn */ this.isLow = false; continue; }
       if (up) for (const s of this.levels!.open!) { rem = subtract(rem, s, []); if (!rem.length) break; }
       if (road) for (const s of road) { const hit: Poly[] = []; rem = subtract(rem, s, hit); this.emitAll(hit, s.layer, s.tint, 0); if (!rem.length) break; }
       if (raised && rem.length) for (const s of raised) {

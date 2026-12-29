@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import landmarks from '../src/world/landmarks/index';
 import { boot, live, PLACES } from './ai.util';
 
 const spawnCar = (t: Awaited<ReturnType<typeof boot>>, spec = 'sedan') => { const { g } = t, e = g.map.nearestEdge(g.player.pos.x + 20, g.player.pos.z)!; return g.vehicles.spawn(spec, { x: e.x, z: e.z }, e.heading, { role: 'mission' }); };
@@ -36,8 +37,8 @@ describe('scripted journeys', () => {
     expect(t.errors).toEqual([]);
   }, 180000);
 
-  it('walkTo gets there and tells us', async () => {
-    const t = await boot(PLACES.quad), { g } = t, p = g.player.pos, c = g.characters.spawn({ kind: 'npc', pos: { x: p.x + 2, z: p.z } });
+  it('walkTo gets there and tells us: out of the inner Quad, through its arches', async () => {
+    const t = await boot(PLACES.quad, 14, [landmarks]), { g } = t, p = g.player.pos, c = g.characters.spawn({ kind: 'npc', pos: { x: p.x + 2, z: p.z } });
     let arrived = 0;
     const e = g.map.nearestEdge(p.x + 90, p.z - 70, 0b1_1111_1100_0000_0000, 80)!;
     g.ai.walkTo(c, { x: e.x, z: e.z }, { run: true, onArrive: () => { arrived++; } });

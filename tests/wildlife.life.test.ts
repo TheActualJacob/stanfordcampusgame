@@ -1,9 +1,19 @@
 /** The animals in a real map with real physics: they live, stay above ground, and get away. */
 import { beforeAll, describe, expect, it } from 'vitest'; import { headless, type Headless } from './harness';
 import ground from '../src/world/ground/index'; import vegetation from '../src/world/vegetation/index'; import wildlife from '../src/wildlife/index'; import vehicles from '../src/vehicles/index';
-let h: Headless; const at: [number, number] = [-62, -330];
-beforeAll(async () => { h = await headless([ground, vegetation, wildlife, vehicles], { at: [at[0], at[1], 1.57] }); h.g.env.setTod(9); h.g.camera.position.set(at[0], h.g.map.height(...at) + 2, at[1]); h.run(6); await h.flush(); h.run(6); }, 120000);
+let h: Headless, wild: any; const at: [number, number] = [-62, -330];
+beforeAll(async () => { h = await headless([ground, vegetation, wildlife, vehicles], { at: [at[0], at[1], 1.57] }); h.g.env.setTod(9); h.g.camera.position.set(at[0], h.g.map.height(...at) + 2, at[1]); h.run(6); await h.flush(); h.run(6); wild = (globalThis as any).__wild; }, 120000);
 describe('wildlife', () => {
   it('fills the lawns', () => { const w = h.g.wildlife!, all = w.near({ x: at[0], z: at[1] }, 200), by: Record<string, number> = {}; for (const s of all) by[s.kind] = (by[s.kind] ?? 0) + 1; console.log(by, w.stats); expect(all.length).toBeGreaterThan(8); expect(h.errors).toEqual([]); });
   it('keeps everybody on the ground, a trunk, a perch or in the air', () => { h.run(20, () => { for (const s of h.g.wildlife!.near({ x: at[0], z: at[1] }, 150)) { const y = h.g.map.height(s.pos.x, s.pos.z); expect(s.pos.y, `${s.kind} ${s.state}`).toBeGreaterThan(y - .35); expect(s.pos.y).toBeLessThan(y + 90); } }); expect(h.errors).toEqual([]); });
+});
+describe('the hills and the lake', () => {
+  /** What lives around a place at an hour. */
+  const visit = async (x: number, z: number, tod: number, seconds = 12) => { const w = await headless([ground, vegetation, wildlife], { at: [x, z, 0] }); w.g.env.setTod(tod); w.g.camera.position.set(x, w.g.map.height(x, z) + 2, z); for (let i = 0; i < 4; i++) { w.run(seconds / 4); await w.flush(); } const by: Record<string, number> = {}; for (const s of w.g.wildlife!.near({ x, z }, 210)) by[s.kind] = (by[s.kind] ?? 0) + 1; expect(w.errors).toEqual([]); return { w, by }; };
+  it('has ducks and an egret at Lagunita', async () => { const { by } = await visit(-576, 560, 9); console.log('lake', by); expect((by.mallard ?? 0) + (by.hen ?? 0)).toBeGreaterThan(1); }, 60000);
+  it('has every hill animal somewhere, and all of them stand on the ground', async () => { const { w } = await visit(-700, 1450, 8.2, 4), pop = (globalThis as any).__wild.pop as { far: { sp: { id: string }; x: number; z: number; n: number }[]; all: any[] }, kinds: Record<string, number> = {}; for (const q of pop.far) kinds[q.sp.id] = (kinds[q.sp.id] ?? 0) + 1; console.log('of the whole map', kinds); for (const k of ['deer', 'turkey', 'hawk', 'vulture', 'cow', 'coyote', 'barnowl', 'mallard']) expect(kinds[k], k).toBeGreaterThan(0);
+    for (const k of ['deer', 'turkey', 'cow', 'coyote', 'hawk']) { const q = pop.far.find(q => q.sp.id === k)!; w.g.focus.set(q.x + 20, w.g.map.height(q.x, q.z), q.z); w.g.camera.position.set(q.x + 20, w.g.map.height(q.x, q.z) + 2, q.z); w.run(5); const l = pop.all.filter(c => c.sp.id === k || (k === 'deer' && c.sp.id === 'buck')); expect(l.length, k).toBeGreaterThan(0); for (const c of l) { const up = c.S.y - w.g.map.height(c.S.x, c.S.z); expect(up, k).toBeGreaterThan(-.4); if (k !== 'hawk') expect(up, k).toBeLessThan(.6); } } expect(w.errors).toEqual([]); }, 90000);
+});
+describe('trees', () => {
+  it('are walked round, not through: nobody on the ground stands in a trunk or its roots', () => { const { land, pop } = wild, T = { x: 0, y: 0, z: 0, r: 0, top: 0 }; let seen = 0; h.run(40, () => { for (const c of pop.all) { if (c.state !== 'ground' && c.state !== 'graze') continue; land.treesNear(c.S.x, c.S.z, 3, (i: number) => { if (!land.trunk(i, .07, T)) return; seen++; expect(Math.hypot(c.S.x - T.x, c.S.z - T.z), c.sp.id).toBeGreaterThan(T.r - .02); }); } }); expect(seen).toBeGreaterThan(50); }, 60000);
 });

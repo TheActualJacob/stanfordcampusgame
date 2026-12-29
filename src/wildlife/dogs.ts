@@ -7,7 +7,7 @@ export const BREEDS = ['retriever', 'collie', 'terrier', 'corgi'] as const; cons
 /** Length of a lead, m. */ export const LEAD = 1.7; const o2 = { x: 0, z: 0 };
 type Act = keyof typeof DOG;
 export class Dog extends Critter {
-  declare readonly anim: QuadAnim; owner: Character | null = null; name: string; private act: Act = 'stand'; private left = 0; private sit = 0; private side = this.rnd() < .7 ? 1 : -1; private look = 0; greeted = 0; private yaw = 0; private pull = 0; private restless = 4 + this.rnd() * 14; /** lost dogs */ stray: 'waiting' | 'following' | 'home' | null = null; trust = 0; place: { x: number; z: number } | null = null; private trail: number[] = []; private bored = 0; private barkT = 3 + this.rnd() * 20; joy = 0;
+  declare readonly anim: QuadAnim; owner: Character | null = null; name: string; private act: Act = 'stand'; private left = 0; private sit = 0; side = this.rnd() < .7 ? 1 : -1; private look = 0; greeted = 0; private yaw = 0; private pull = 0; private restless = 4 + this.rnd() * 14; /** lost dogs */ stray: 'waiting' | 'following' | 'home' | null = null; trust = 0; place: { x: number; z: number } | null = null; private trail: number[] = []; /** nothing between it and the player */ private clear = true; private bored = 0; private barkT = 3 + this.rnd() * 20; joy = 0;
   constructor(c: Ctx, sp: Species, g: Group, seed: number) { super(c, sp, g, seed, quadOf(c, sp)); this.name = NAMES[seed % NAMES.length]; }
   begin() { this.set('stand', 1); }
   private set(p: Act, s: number) { if (p !== this.act || s) { this.act = p; this.left = s; this.anim.pose_(DOG[p]); } }
@@ -16,12 +16,12 @@ export class Dog extends Critter {
   /** The player's hand on its head. */
   pet() { this.joy = 4; this.greeted++; if (this.stray === 'waiting') this.stray = 'following'; this.set(this.sp.id === 'retriever' || this.rnd() < .5 ? 'sit' : 'happy', 3.5); this.stop(); }
   live(dt: number) {
-    const { c, S, rnd } = this, me = c.g.player.char; this.t += dt; this.left -= dt; this.listen(dt, .5); this.escape(dt, .4); this.joy = Math.max(0, this.joy - dt); this.barkT -= dt;
+    const { c, S, rnd } = this, me = c.g.player.char; this.t += dt; this.left -= dt; this.listen(dt, .5); this.joy = Math.max(0, this.joy - dt); this.barkT -= dt;
     const dx = me ? me.pos.x - S.x : 99, dz = me ? me.pos.z - S.z : 99, dm = me && !me.vehicle ? Math.hypot(dx, dz) : 99, calm = me ? Math.hypot(me.vel.x, me.vel.z) < 2.4 : true, face = Math.atan2(dz, dx); let wag = this.joy > 0 ? .5 : 0, yaw = 0;
     if (this.stray) wag = Math.max(wag, this.strayed(dt, dm, dx, dz)); else if (this.owner) wag = Math.max(wag, this.walkies(dt, dm, calm, dx, dz));
     if (dm < 5 && this.act !== 'sniff') { yaw = clamp(angle(face - this.h), -1.3, 1.3); if (dm < 3) wag = Math.max(wag, .35 + (dm < 1.8 ? .15 : 0)); }
     if (this.joy > 0 && this.act !== 'sit' && this.act !== 'lie' && S.speed < .3) this.anim.pose_(DOG.happy); this.look += (yaw - this.look) * (1 - Math.exp(-dt * 6)); this.anim.wag += (wag - this.anim.wag) * (1 - Math.exp(-dt * 5)); this.anim.wagRate = this.joy > 0 ? 1.35 : 1; const pant = S.speed > 2 || this.joy > 0 || c.g.env.tod > 12 && c.g.env.tod < 17; this.anim.extra({ yaw: this.look, jaw: pant && this.act !== 'sniff' ? .16 + Math.sin(this.t * 17) * .05 : 0, bend2: this.anim.wag > .3 ? Math.sin(this.t * 19.5) * .012 : 0, ...(this.act === 'sniff' ? { head: Math.sin(this.t * 21) * .05, yaw: Math.sin(this.t * 1.9) * .3 } : {}) }); this.anim.shake = this.act === 'shake' ? Math.min(1, this.left * 2) : 0;
-    this.walk(dt, 6.5, 6, .12); this.face(this.h); this.slope(.9);
+    this.tell(dm); this.walk(dt, 6.5, 6, .12); this.face(this.h); this.slope(.9);
   }
   /** Beside the owner, on the lead. Returns how much it wags. */
   private walkies(dt: number, dm: number, calm: boolean, dx: number, dz: number): number {
@@ -43,9 +43,11 @@ export class Dog extends Critter {
     // following: straight if the way is clear, else along the player's own steps
     const px = car ? car.pos.x : me.pos.x, pz = car ? car.pos.z : me.pos.z, d = Math.hypot(px - S.x, pz - S.z), T = this.trail, n = T.length; if (!n || Math.hypot(px - T[n - 2], pz - T[n - 1]) > .8) { T.push(px, pz); if (n > 160) T.splice(0, 2); }
     if (d > 45) { this.stray = 'waiting'; this.trail.length = 0; this.stop(); this.bark(); return 0; } this.trust += dt; const near = car ? 3.6 : 1.5; if (d < near) { this.stop(); T.length = 0; this.bored += dt; if (this.left < 0) { if (this.bored > 2.5) this.set(rnd() < .55 ? 'sit' : rnd() < .5 ? 'bow' : 'look', 2.5 + rnd() * 4); else this.set('look', .5); } return .4; }
-    this.bored = 0; if (this.act === 'sit' && this.left > 1.2) this.left = .3; let gx = px, gz = pz; if (T.length > 4 && ((c.g.time.frame + this.id) % 12 === 0)) (this as any).clear = c.land.path(S.x, S.z, px, pz, false); if ((this as any).clear === false) { while (T.length > 2 && Math.hypot(T[0] - S.x, T[1] - S.z) < .9) T.splice(0, 2); gx = T[0]; gz = T[1]; } const l = Math.hypot(gx - S.x, gz - S.z) || 1, back = (this as any).clear === false ? 0 : near * .7; this.to(gx - (gx - S.x) / l * back, gz - (gz - S.z) / l * back, clamp(1 + (d - near) * 1.15, 1.2, 8.6)); this.gait(); return .25;
+    this.bored = 0; if (this.act === 'sit' && this.left > 1.2) this.left = .3; let gx = px, gz = pz; if (T.length > 4 && ((c.g.time.frame + this.id) % 12 === 0)) this.clear = c.land.path(S.x, S.z, px, pz, false); if (this.clear === false) { while (T.length > 2 && Math.hypot(T[0] - S.x, T[1] - S.z) < .9) T.splice(0, 2); gx = T[0]; gz = T[1]; } const l = Math.hypot(gx - S.x, gz - S.z) || 1, back = this.clear === false ? 0 : near * .7; this.to(gx - (gx - S.x) / l * back, gz - (gz - S.z) / l * back, clamp(1 + (d - near) * 1.15, 1.2, 8.6)); this.gait(); return .25;
   }
-  leave() { this.owner = null; }
+  /** What the owner may know about the dog: read by src/ai/peds/social.ts, which makes people wait and look down. */
+  private tell(dm: number) { const o = this.owner; if (!o) return; const d = (o.data.dog ??= { x: 0, z: 0, side: 1, sniff: false, greet: false, lead: LEAD }); d.x = this.S.x; d.z = this.S.z; d.side = this.side; d.sniff = this.act === 'sniff' && this.left > 0; d.greet = this.joy > 1.2 && dm < 2.6; }
+  leave() { if (this.owner) delete this.owner.data.dog; this.owner = null; }
 }
 /** Gives some of the people who walk by a dog. The same person has the same dog on every machine, because the choice hangs on the shared id. */
 export class Walkers {
@@ -57,7 +59,7 @@ export class Walkers {
     for (const o of g.characters.all) { if (o.kind !== 'ped' || o.vehicle || o.down || this.dogs.has(o)) continue; const h = hash('dog' + (o.netId || o.id)) / 4294967296; if (h > this.share * hours) continue; const d = Math.hypot(o.pos.x - f.x, o.pos.z - f.z); if (d > 95 || (d < 34 && g.time.now > 12)) continue; const seed = hash('breed' + (o.netId || o.id)), id = BREEDS[seed % BREEDS.length], dog = new Dog(c, SPECIES[id], this.group, seed); dog.owner = o; dog.put(o.pos.x - Math.cos(o.heading) * .6, o.pos.y, o.pos.z - Math.sin(o.heading) * .6, o.heading); dog.begin(); this.dogs.set(o, dog); this.born(dog); if (this.dogs.size >= this.most) return; }
   }
   /** Where the lead is held and where it is clipped on. False when there is none to draw. */
-  ends(o: Character, _d: Dog, a: THREE.Vector3, _b: THREE.Vector3): boolean { const h = o.bone('handR'); if (!h) return false; h.updateWorldMatrix(true, false); a.setFromMatrixPosition(h.matrixWorld); if (Math.hypot(a.x - o.pos.x, a.z - o.pos.z) > 1.6) return false; return true; }
+  ends(o: Character, d: Dog, a: THREE.Vector3, _b: THREE.Vector3): boolean { const h = o.bone(d.side > 0 ? 'handR' : 'handL'); if (!h) return false; h.updateWorldMatrix(true, false); a.setFromMatrixPosition(h.matrixWorld); if (Math.hypot(a.x - o.pos.x, a.z - o.pos.z) > 1.6) return false; return true; }
 }
 export function lost(c: Ctx, o: { x: number; z: number; name?: string; breed?: string }, born: (d: Critter) => void, bye: (d: Critter) => void): { api: LostDog; dog: Dog } {
   const id = o.breed && SPECIES[o.breed] ? o.breed : BREEDS[hash(`${o.x}${o.z}`) % BREEDS.length], g: Group = { id: 'lost', sp: SPECIES[id], x: o.x, z: o.z, r: 3, members: [], seed: 7, next: 0, mode: 0, data: {} }, d = new Dog(c, SPECIES[id], g, hash(`lost${o.x},${o.z}`)); if (o.name) d.name = o.name; d.tag = 'lost'; d.stray = 'waiting'; d.put(o.x, c.land.foot(o.x, o.z, c.g.map.height(o.x, o.z)), o.z, rng(hash(`${o.x}`))() * TAU); d.begin(); g.members.push(d); born(d);

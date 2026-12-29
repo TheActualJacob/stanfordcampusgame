@@ -71,6 +71,7 @@ export type Weather = 'clear' | 'cloudy' | 'fog' | 'rain';
 export interface EnvApi {
   /** Hours 0..24. */ tod: number; setTod(h: number): void;
   /** Real seconds per in-game day. */ dayLength: number;
+  /** Time after so many real seconds. It passes unevenly, so that the good hours last longer. */ advance?(tod: number, seconds: number): number; /** Days since the start; picks the kind of evening. */ day?: number;
   weather: Weather; setWeather(w: Weather, transitionSeconds?: number): void;
   /** 0 day → 1 full night. Use for lamps, windows, headlights. */ night: number;
   /** 0 dry → 1 soaked. */ wet: number;

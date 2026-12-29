@@ -13,7 +13,8 @@ void main() {
 	bool wide = seed.w > .6; float box = wide ? 74. : 24., k = wide ? 2.1 : 1.; vec3 size = vec3( box, box * .7, box );
 	vec3 speed = uFall * ( .85 + .3 * seed.w ), p = seed.xyz * size + speed * uClock - cameraPosition; p = mod( p, size ) - size * vec3( .5, .42, .5 ); vec3 at = p + cameraPosition;
 	vec3 rel = speed - uEyeVel, dir = normalize( rel ), side = normalize( cross( dir, normalize( p ) ) ); float dist = length( p ), len = min( length( rel ) * .021, 1.1 ) * k, w = max( .003 * k, dist * .00155 );
-	at += dir * position.y * len + side * position.x * w; vQ = position.xy; vDepth = dist; float edge = smoothstep( box * .5, box * .34, length( p.xz ) ) * smoothstep( .5, 1.6, dist );
+	len *= .3 + .7 * smoothstep( 1., 6., dist ); // a drop next to the lens is a blur, not a streak
+	at += dir * position.y * len + side * position.x * w; vQ = position.xy; vDepth = dist; float edge = smoothstep( box * .5, box * .34, length( p.xz ) ) * smoothstep( 1.1, 3.2, dist );
 	vA = edge * openSky( at ) * step( fract( seed.w * 7.31 + seed.x ), uAmount ) * ( wide ? .2 : .3 ); gl_Position = vA > .001 ? projectionMatrix * viewMatrix * vec4( at, 1. ) : vec4( 2., 2., 2., 1. );
 }`;
 const STREAK_F = /* glsl */`

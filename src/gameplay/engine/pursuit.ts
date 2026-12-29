@@ -30,11 +30,11 @@ export class Mission extends Steps {
   }
 
   /** Catch up with a vehicle: stay close until its driver gives up. It tires, so a steady driver always gets there. Touching it does not help, and it does not break. */
-  async chase(v: Vehicle, o: { route: XZ[]; speed: number; text: string; lose?: number; reason?: string; hold?: number; near?: number }): Promise<void> {
+  async chase(v: Vehicle, o: { route: XZ[]; speed: number; text: string; lose?: number; reason?: string; hold?: number; near?: number; /** seconds until they slow down, and how fast then */ tires?: [number, number] }): Promise<void> {
     this.objective(o.text); this.spar(v, v.driver); const bar = this.meter('catch', 'Catch'), off = this.blip(v, { icon: 'target', color: '#b83a4b', route: true }), lose = o.lose ?? 260, near = o.near ?? 11; let got = 0, away = 0, age = 0;
     const run = this.circuit(v, o.route, o.speed, { loop: true, aggressive: true });
     const lost = this.guard('lost', o.reason ?? 'They got away', dt => { away = dist(this.me, v.pos) > lose && !this.calm ? away + dt : 0; return away > 7; }, v); this.hint = { kind: 'chase', target: v, near };
-    await this.until(dt => { age += dt; if (v.health < 0.6) v.repair(); const d = dist(this.me, v.pos) - v.spec.size[0] / 2; got = clamp01(got + (d < near ? dt / (o.hold ?? 5) : -dt * 0.04)); bar.set(`${Math.round(got * 100)}%`, got, d > lose * 0.6); const tired = Math.max(0.24, 1 - Math.max(0, age - 45) * 0.0062); run.pace(o.speed * tired * (this.calm ? 0.55 : 1) * (d > 110 ? 0.68 : d < 22 ? 1.08 : 1)); return got >= 1 || v.wrecked; });
+    await this.until(dt => { age += dt; if (v.health < 0.6) v.repair(); const d = dist(this.me, v.pos) - v.spec.size[0] / 2; got = clamp01(got + (d < near ? dt / (o.hold ?? 5) : -dt * 0.04)); bar.set(`${Math.round(got * 100)}%`, got, d > lose * 0.6); const [fresh, fade] = o.tires ?? [45, 0.0062], tired = Math.max(0.24, 1 - Math.max(0, age - fresh) * fade); run.pace(o.speed * tired * (this.calm ? 0.55 : 1) * (d > 110 ? 0.68 : d < 22 ? 1.08 : 1)); return got >= 1 || v.wrecked; });
     lost(); off(); bar.done(); run.d.stop();
   }
 

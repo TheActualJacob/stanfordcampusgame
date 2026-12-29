@@ -32,14 +32,14 @@ Details other systems may rely on:
 
 ## Nobody gets hurt (docs/PLAY.md)
 
-- Everybody on foot who would be touched by a vehicle within 1.55 s picks a spot that is clear of every moving vehicle, whether a turning one keeps turning or straightens up, with no wall, bench or person in between, and off the road if possible. With time they hop aside with `move()`. Without it they dive with `Character.dodge(dir, 'dive')`, or with `move()` while `dodge` is missing. The plan counts on the whole movement: a dive leaps 2.2 m and rolls on to 3.3 m, a step goes 1.45 m (`EVADE.own`). If the characters system changes that, change it here too. This covers pedestrians, officers and mission characters, not players or remote characters. Law-abiding traffic stops by itself, so people react to it only at 0.55 s.
+- Everybody on foot who would be touched by a vehicle within 1.55 s picks a spot that is clear of every moving vehicle, whether a turning one keeps turning or straightens up, with no wall, bench or person in between, and off the road if possible. With time they hop aside with `move()`. Within 0.95 s of contact they may dive instead with `Character.dodge(dir, 'dive')`, or with `move()` while `dodge` is missing. The plan counts on the whole movement: a dive leaps 2.2 m and rolls on to 3.3 m, a step goes 1.45 m (`EVADE.own`). If the characters system changes that, change it here too. This covers pedestrians, officers and mission characters, not players or remote characters. Law-abiding traffic stops by itself, so people react to it only at 0.55 s.
 - `gadgetFired` alarms people and drivers nearby, except for discs, frisbees, kites and cameras (`HARMLESS`).
 - `dodged` is emitted once per person when it is over, with the vehicle and the smallest gap. People never count as near misses.
 - Riders on bicycles, scooters and motorcycles swerve first, and hop off below 1.15 s if they land clear.
 - If a vehicle reaches somebody anyway, they are pushed sideways with `knock()` before the vehicles system sees a hit: no damage, up again within two seconds, and the vehicle keeps 70 % of its speed (`slowBy` if it exists).
 - Whoever directs a character every frame should stop while `dodge` runs. Our own code asks `ctx.evading(c)`.
 - Goodwill goes through `g.economy.addGoodwill(amount, reason)` if it exists, with the reasons `scare` (-0.3 for a step, -1.5 for a dive), `bump` (-6) and `crossing` (+1.5, once per crossing and 25 s). A dive also reports `recklessDriving`, a bump reports `hitPed`. Above 55 goodwill bystanders start to look the other way, up to 80 % of them at 100. Below 50 they are quicker on the phone.
-- Officers never knock anybody over and never ram. They follow, draw level with 1.1 m of room, get in front, block the road, and ask the player to stop through `g.ui.subtitle('Campus safety', ...)`. Gadget hits slow an officer or their vehicle to 40 % for 4 seconds and raise trouble.
+- Officers never knock anybody over and never ram. They follow, draw level with 1.1 m of room, get in front, block the road, and ask the player to stop through `g.ui.subtitle('Campus safety', ...)`. The lines are at the top of `police/dispatch.ts`. Gadget hits slow an officer or their vehicle to 40 % for 4 seconds and raise trouble.
 - `g.ai.askOut(vehicle)`: the driver of an ambient car pulls up, gets out, waves and walks off. Resolves false if it is not one of ours.
 
 ## Hiding in plain sight
@@ -58,7 +58,8 @@ It has to begin out of sight, being spotted spoils it for 8 seconds, and the sea
 
 - Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; anything that makes the caller jump stops the call. Hitting or ramming an officer always counts.
 - Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once.
-- Stars: 1 bike officers, 2 golf carts, 3 cruisers, 4 more cruisers and a roadblock, 5 the lot.
+- Stars: 1 bike officers, 2 golf carts, 3 cruisers and a roadblock, 4 more cruisers, 5 the lot.
+- The chase is meant to be clever, not rough. Every other unit and officer does not follow but makes for a point ahead of the player and waits there, across the path or the lane. When they lose a moving car they hurry to where it should be by now, and new units appear around that spot, not around the last sighting. Units stuck or left behind are replaced by others from ahead. They use a megaphone, say when they lose the player, and grumble when they give up.
 - Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. That clock runs at 40 % speed until an officer has actually looked at the last known position. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
 - Going indoors (`g.interiors.current`) counts as hiding.
 - After `busted` crimes are ignored for 8 seconds. `respawn` and `wasted` clear everything.
@@ -82,8 +83,9 @@ Headless in a cloud container, baseline systems unless noted.
 | AI cost with 50 vehicles, 120 people and a five-star response | median 0.3 ms, 95th percentile about 0.6 ms, worst frame about 7 ms (first spawns in a new place) |
 | Loading | about 0.35 s to prepare the road network, measured while other tests were running |
 | Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
+| Chase of a stand-in driver, share of the time | in the merged game, four runs at three to five stars: somebody within 25 m 41 to 63 %, somebody ahead 43 to 60 %, stopped after 14 to 26 s. Before heading off, in one traced run, all units were 70 to 260 m away. The stand-in stops politely for a blocked lane, so a person will last longer |
 | Idle player caught | 11 to 36 s after the stars appear, over 16 runs |
-| Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems, 0 in 249 with the finished characters, vehicles and player merged locally |
+| Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems. With the finished characters, vehicles, player and social code merged locally: 1 in 226, a cyclist knocked off his bike |
 | The same with a driver who keeps steering at them until 4 to 8 m away | 1 contact in 75, measured with the baseline systems before the last improvements |
 | Player moved out of reach in one jump | cleared after about 13 s at one star, 60 s at three, 105 s at five |
 
@@ -106,6 +108,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - Anything visual or audible: poses, animation blending, sirens, how a crowd reads from the player's camera.
 - Frame rate in a browser.
 - Real multiplayer. Remote entities were simulated in one process.
+- The University Avenue underpass. Three tests in `tests/ai.underpass.test.ts` on the integration branch (b7b9cc2) fail while the map data there is being worked on. A shuttle already gets through. Not looked into further.
 - The real underpasses, first hand. The session that merges the branches reports that on the corrected terrain traffic uses both levels at Palm Drive / El Camino Real and at Alma Street / Embarcadero Road without jams.
 - The characters, player and missions systems from the other branches. Boarding that takes several seconds is handled, but was only tested with the instant baseline.
 
@@ -125,7 +128,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 
 - **player**: treat a car with a driver (`data.ai` is `traffic` or `police`) like a mission car when boarding: passenger seat only, never `force`. Until then the driver is still pulled out by `characters.board(..., { force: true })`. Use `askOut` where the player should get the car.
 - **player**: a way to sit on a bench with a book (`play('study', { hold: true })`).
-- **vehicles**: riders thrown off in a crash (`throwRiders`) still lose health, and a scooter hit by a car was once measured at 151 m/s.
+- **vehicles**: riders thrown off in a crash (`throwRiders`), people in a crash and people run into by a bicycle still get `hurt()`. `peds/evade.ts` gives the health back to everybody but players, but the event still fires. A scooter hit by a car was once measured at 151 m/s.
 - **vehicles**: riderless scooters and bicycles knocked about by a car still brush people at walking pace, about 1 in 15 attempts. They could count as harmless below 3 m/s.
 - **vehicles**: `hitPeople` still hurts whoever our push misses. Pushing sideways without damage there as well would close the gap.
 - **ui**: show `g.ai.cover()` while the player is wanted.

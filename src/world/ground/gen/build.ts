@@ -1,12 +1,13 @@
 /** Helpers for free-standing geometry (decks, rails, steps, pool edges) written straight into a chunk's meshes in world coordinates. */
 import type { Tint } from './layers';
 import { WHITE } from './layers';
-import { NOKEY, type MeshSet } from './mesh';
+import { NOKEY, type ColliderMesh, type MeshSet } from './mesh';
 
 export type P3 = readonly [number, number, number];
+const upright = (a: P3, b: P3, c: P3) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], ny = uz * vx - ux * vz; return Math.abs(ny) < 0.4 * Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx); };
 
 export class Builder {
-  /** Share of the sky in view, 0..255, for pieces that lie in the dark. */ alpha: (() => number) | null = null; /** Triangles that throw shadows; the ground itself throws none. */ shade: number[] | null = null;
+  /** Share of the sky in view, 0..255, for pieces that lie in the dark. */ alpha: (() => number) | null = null; /** Where upright solid faces go instead of the ground's collider: people far from the camera only look for walls that are not ground. */ walls: ColliderMesh | null = null; /** Triangles that throw shadows; the ground itself throws none. */ shade: number[] | null = null;
   constructor(readonly out: MeshSet, readonly x0: number, readonly z0: number, readonly x1: number, readonly z1: number) {}
 
   /** A piece belongs to exactly one chunk: the one that holds its middle. */
@@ -31,7 +32,7 @@ export class Builder {
     if (nx * toward[0] + ny * toward[1] + nz * toward[2] < 0) { const t = b; b = c; c = t; nx = -nx; ny = -ny; nz = -nz; } const m = this.out.get(layer), v = (p: P3) => m.vert(p[0] - this.x0, p[1], p[2] - this.z0, nx, ny, nz, p[0], p[2], tint, NOKEY, this.alpha ? this.alpha() : 255); m.tri(v(a), v(b), v(c)); if (solid) { const s = this.out.solid, w = (p: P3) => s.vert(p[0], p[1], p[2]); s.tri(w(a), w(b), w(c)); }
   }
   /** Collision-only quad. */
-  solid(a: P3, b: P3, c: P3, d: P3): void { const s = this.out.solid, v = (p: P3) => s.vert(p[0], p[1], p[2]); s.quad(v(a), v(b), v(c), v(d)); }
+  solid(a: P3, b: P3, c: P3, d: P3): void { const s = this.walls && upright(a, b, c) ? this.walls : this.out.solid, v = (p: P3) => s.vert(p[0], p[1], p[2]); s.quad(v(a), v(b), v(c), v(d)); }
 
   /** Box along a horizontal direction (ux, uz): half length, half width, bottom and top. The underside is left open. */
   box(layer: number, x: number, z: number, ux: number, uz: number, hl: number, hw: number, y0: number, y1: number, tint: Tint = WHITE, solid = false, ends = true): void {

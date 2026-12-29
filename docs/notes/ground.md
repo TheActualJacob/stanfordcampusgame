@@ -17,6 +17,7 @@ Everything lives in `src/world/ground/`. Installs `g.ground`. No shared file was
 | Lane lines, stop lines, arrows, crosswalks, parking bays | `gen/markings.ts` |
 | Sports pitches, courts, infields | `gen/pitches.ts` |
 | Bridge profiles and structures, railway, steps, water | `gen/decks.ts`, `gen/bridges.ts`, `gen/rails.ts`, `gen/steps.ts`, `gen/water.ts` |
+| Underpasses: walls, path slabs, windows, beams, portals, railings, shadows | `gen/underpass.ts` |
 | Far terrain sheet | `gen/far.ts` |
 | Checker used by the tests, SVG plotter | `debug/check.ts`, `debug/plot.ts` |
 
@@ -35,7 +36,7 @@ The generator is pure: `generateChunk(makeSource(map), chunkAt(i, j), lod)` give
 - Carriageways never go below the physics terrain; paint sits 12 mm above it; raised surfaces 13 cm.
 - Chunk borders: 2 m out of 195 km differ, by 8 mm, on verge slopes.
 - Painted road is 0.97 × mapped length × width; the rest is junction overlap counted once.
-- Busiest 3×3 block (downtown Palo Alto, by the station): 391k triangles. Typical blocks: 150k to 250k.
+- Busiest 3×3 block (downtown Palo Alto, by the station): 408k triangles, 8k of them for the underpass and the foot tunnel. The limit in `violations()` is 410k. Typical blocks: 150k to 250k.
 - `surfaceAt`: about 0.1 µs once a tile exists; the first query in a 64 m tile builds it (about 1 ms).
 - `makeSource`: 0.5 to 0.8 s, once per thread. On the main thread it runs behind the loading screen.
 
@@ -45,6 +46,18 @@ The generator is pure: `generateChunk(makeSource(map), chunkAt(i, j), lod)` give
 - `gen/net.ts`: `CURB_H`, `CURB_W`, `GUTTER_W`, `WALK_W`, `VERGE_MAX`, `RAMP_RUN`, `RAMP_DEPTH`; corner radii in `cornerShape` callers; the curve tolerance in `simplify(...)`, which is the cheapest way to trade triangles for smoother bends.
 - `gen/markings.ts`: line widths, dash lengths, parking bay size. `gen/decks.ts`: `MIN_GAP`, the clearance from which a bridge becomes a structure.
 - `gen/water.ts`: pool and creek depths, `LEVEL` for lakes. `gen/steps.ts`: `MIN_RISE`.
+
+## Underpasses
+
+University Avenue dips under a street, the two tracks and Alma Street at (476, -1741), and a foot tunnel runs under the tracks at the station (380, -1808). Both come from the bake (`tools/bake/cuts.mjs`): it lowers the terrain grid and writes `cuts` into the map.
+
+- **The terrain, and so `map.height` and the physics, is the low road.** `map.over(x, z)` is the ground above it, `map.top(x, z)` what one sees from above (ground, lid, or floor of an open ramp). To put something on the ground, use `top`. Everywhere else on the map the three are equal.
+- A `Cut` holds the upper heights for a rectangle of grid points and the strips that run below: stations with floor height, half widths, and whether the piece is roofed over. Everything visible is derived from those at run time.
+- Edges that cross above have `over`: bridges with heights, but painted like any other ground, by a second painter pass over the dug triangles (`Levels` in `paint.ts`), which also makes the lid solid. Edges that run below have `low`: roads on the terrain, paths as slabs of their own with `y`, because the 4 m grid cannot carry two levels side by side.
+- `surfaceAt(x, z, y)` tells the levels apart; without `y` it answers for what one sees from above.
+- Darkness is the share of the sky in the vertex alpha (`skyAt`). It dims indirect light only. The lid throws its sun shadow through a separate mesh named `shade`. The lamps belong to props (`lamp_wall`), and they burn by day too.
+- Coarse chunks and the far sheet show the ground without the cut.
+- To add one: a road mapped as a tunnel is found by rule (residential or larger, not private, ground more than 1 m above the line between its ends). A foot tunnel goes into `tools/bake/cuts.json` by its OSM nodes. Try it first with `BAKE_OUT=dir node tools/bake/bake.mjs`, `FARM_WORLD=dir npx vitest run tests/ground.underpass.test.ts` and `tools/shot.mjs --world dir`.
 
 ## For the other systems
 
@@ -66,7 +79,7 @@ The generator is pure: `generateChunk(makeSource(map), chunkAt(i, j), lod)` give
 ## Decisions
 
 - **Painter instead of Clipper.** Unioning polygons with `clipper2-js` was far too slow. Splitting each terrain triangle among convex shapes gives an exact cover (checked to 0.01 m² per chunk), so there are no gaps, overlaps or z-fighting between surfaces.
-- **Three grade separations are flat.** The terrain data shows no height difference at Palm Drive / El Camino Real, University Avenue / Alma Street / Caltrain and Embarcadero Road / Alma Street. **There is therefore no drivable underpass at any of them, including El Camino Real over University Avenue, which the brief names.** They are painted as crossings at one level, with the bridge on top and the lower road's markings interrupted. Raising a deck here would lift whole junctions off `map.height`, which every other system trusts. The proper fix is in the bake: dig the lower roads about 5.5 m into `height.bin`. Bridges then rise by themselves, because decks are computed from the terrain.
+- **Grade separations.** Palm Drive runs under El Camino Real and Embarcadero Road under Alma Street because the elevation data is open there: the decks rise by themselves, since they are computed from the terrain. At University Avenue the data carries the embankment across the road, so the bake digs it (see Underpasses). Raising a deck instead would lift whole junctions off `map.height`.
 - Bridges with real clearance (13, over San Francisquito Creek, around I-280 and on campus) are full structures.
 - Only flights that really rise in the terrain (about 23 of 160) get treads, with a ramp as collider. The rest stay flat paths.
 

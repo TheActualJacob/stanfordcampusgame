@@ -34,7 +34,7 @@ The order of species, variants and layers is stored in the binaries. After chang
 - Levels change by growing and shrinking leaf cards about their stems, never by dithering. Bands are in `BAND` (`shaders.ts`), in metres divided by tree size.
 - The nearest trees draw their leaves a third time, turned about each stem, so crowns have depth. This costs triangles but no download.
 - Far trees are camera-facing cards with 36 views per model. Their list is rebuilt only after the camera moved 4 m or turned 3 degrees.
-- All lists are chosen and uploaded in `Forest.prepare`, from `scene.onBeforeRender`, before the first pass. Uploading in the middle of a pass is expensive on tile-based GPUs.
+- All lists are chosen and uploaded in `Forest.prepare`, from `scene.onBeforeRender`, before the first pass. Uploading in the middle of a pass is expensive on tile-based GPUs. `Ids.push` sets every unpack value itself and unbinds the pixel buffer: three skips values that its own copy says are set, so relying on it fails when other code changed them.
 - Shadows: single twigs near the player (`fine` in `TIER`, 20 m at high), clumps up to 95 m, cards beyond. Casters are drawn from the sun outward, so what is hidden from it is not shaded. The map nearest the player is redrawn every frame and is the most expensive single part: watch it first.
 - Past the last shadow cascade a far tree shades itself from its own normal and crown darkness (`vegBeyond`), faded in over the edge like env does. Without it the forest turns bright past about 500 m.
 - Leaf cards seen nearly edge-on fade out near the camera (`vegBoost`); they would smear leaves into strokes.

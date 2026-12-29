@@ -12,10 +12,11 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Harmless fun | `fountains.ts`, `pranks.ts`, `lostfound.ts`, `campuslife.ts` in `activities/` | Ten fountains in order while dripping, eight pranks with a tidy-up bonus, six lost things with clues, eight campus events with a crowd and a job each |
 | Disc golf | `activities/discgolf.ts` | Eighteen holes, the card and the rewards, played with `g.gadgets.golf` |
 | Album | `activities/album.ts` | Eighty photo goals for the camera |
-| Waiting for the wing | `activities/glider.ts` | Landing targets and air mail, hidden until `g.player.glider` exists |
+| Glider jobs | `activities/glider.ts` | Four landing targets and three parcels, from the balloon on the Oval or from Alta hill, with a lift in between |
+| Bird count | `activities/census.ts` | Four minutes with Fen and `g.wildlife.census()` |
 | Collections | `activities/collections.ts` | Stickers, room, outfits, vehicles driven, acorns, fountains, gold medals; on the phone and on the shelf at home |
-| Animals | `wildlife.ts` | Fifteen kinds by ground and hour, at most seven near the player, all known to the camera |
-| Rooms | `town/inside.ts` | Menus at named points inside buildings, see below |
+| Scripted cameras | `engine/sight.ts`, `engine/marks.ts` | Finds a view of both faces past walls, props, cars, trunks, hedges and leaves, in the sun, with something nice behind them |
+| Rooms | `town/inside.ts` | What the rooms of `src/interiors` need from gameplay, see below |
 | Collecting | `activities/finds.ts` | 50 golden acorns, photo spots, fountains |
 | Daily jobs | `activities/daily.ts` | Three a day, picked from the date, so everybody gets the same ones |
 | Town | `town/` | Five homes and three ventures (`economy/property.ts`), mechanic, spray shop, clothes, gadgets, food, garage and valet |
@@ -25,12 +26,27 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Places left alone | `peace.ts` | `isQuiet` plus memorials, cemeteries, places of worship, small children |
 | Goodwill | `economy/goodwill.ts` | 0 to 100 on `g.economy.goodwill`. Anybody may call `addGoodwill(amount, reason)` |
 | Flow | `activities/flow.ts` | Score for clean driving. Stand still for 3 s to bank it; a crash or a scared person ends it |
-| Fragile cargo | `engine/load.ts`, `activities/fragile.ts` | Rigid bodies on a tray that follows the vehicle. Job "Handle with care" with five loads |
+| Fragile cargo | `engine/load.ts`, `activities/fragile.ts` | Rigid bodies on the real load area of the vehicle (`spec.load`). Job "Handle with care" with five loads |
 | Small objects | `engine/things.ts` | About fifty simple models for scripts: `m.prop(kind, at)` |
 | Co-op | `coop.ts` | Shared races and a small crew bonus on finished jobs |
 | Phone | `phone.ts` | Jobs and missions (start, stop, retry, replay), today's challenges and progress, garage valet |
 
-A new game opens with mission 1. A saved game starts at the last home.
+A new game opens with mission 1. A saved game starts in front of the last home.
+
+## The first hour
+
+Act 1 driven by the bot from an empty save, reading time not included:
+
+| | Before | Now |
+|---|---|---|
+| Mission 2, soup round | 8:43, longest step 6:07 | 5:21, longest step 2:45 |
+| Mission 4, the chase | 4:22 | between 1:35 and 3:04 |
+| Mission 5, and the way to it | 10:20 + 3:31 | 6:48 + 1:44 |
+| Whole act | 43:51 | 32:38 |
+| New jobs per mission | 5, 11, 5, 5, 2 | 4, 4, 5, 5, 6 |
+| Money at the end | $3,412 | $3,206 |
+
+After each story mission a notice says what is new on the map, and during act 1 the route to the next person is set by itself. Long drives have small talk (`m.chatter`). When a mission ends more than 450 m from the next person, Lorraine offers a lift for $5 in the Farm Run app (`town/lift.ts`).
 
 ## How it was tested
 
@@ -83,42 +99,37 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - **Contact never pays** (docs/PLAY.md). Chases are won by staying close, the escort by honking. Bumping, gadgets and knocked-over riders do nothing for the player, and chased cars do not break. Touching a mission opponent still brings no trouble for 1.5 s, so an accident cannot end a mission.
 - Trouble no longer raises delivery pay, and people who jump aside do not count as near misses here. The AI still sends `nearMiss` for them (`src/ai/peds/people.ts`); it should not.
 - **Goodwill for other systems.** The AI can let witnesses look away when `g.economy.goodwill` is high, and let shortcuts open. Gameplay does neither: witnesses and gates are not its own. People wave or shake their heads at the player on foot (`wave`, `annoyed`).
-- Cargo uses collision bit 256, which nobody else uses. It touches its tray, the ground and buildings, never a vehicle, so it cannot disturb the driving. The tray is a rack behind a rider, the bed of a cart or pickup, or the roof.
+- Cargo uses collision bit 256, which nobody else uses. It touches its tray, the ground and buildings, never a vehicle, so it cannot disturb the driving. It stands in `spec.load`; racks that are too small get a board on top, and vehicles without a load area carry it on the roof. In the two closed vans nothing falls out, but it can still tip over. Things hold still until the felt push exceeds 60% of their friction (`GRIP`): without that, the physics engine lets a stack creep about a millimetre a second, and the length of the trip decided the result. Measured with the driving bot: gentle driving is gold on cart, pickup and van, harder driving costs a box or a cake tier.
 - One jump alone no longer pays; it counts towards flow.
 - Talking works while a mission runs: its clock stands still, and it goes on if the story is good. Fine and service end the mission, with the usual retry.
 - `src/core/quiet.ts` covers three places. Gameplay also stays away from memorial stones, cemeteries, places of worship and the contemplative garden near Lagunita. The other systems may want the same list: it is `playful()` in `peace.ts`.
 - Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.
 - `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
 - Conversations are always filmed from one side, so nobody swaps places on screen. Back skips a scene.
+- **Nobody jumps from a building** (docs/PLAY.md, rule 8). A glider job only counts a flight that began on a hill or in the balloon, and a landing on a roof pays nothing. A car jump scores only if it left the ground, not a deck, roof or bridge (`footing.ts`). A picture of somebody falling is no album goal.
 - No firearms anywhere.
 
 ## What gameplay expects from others
 
 ### Rooms
 
-Gameplay owns the street prompt of every room in this table. It appears, or changes to "go in", as soon as the room exists, and calls `g.interiors.enter(id)`. So please register the room under this id, put its door at this position, and add no prompt of your own there.
+`src/interiors` owns the doors, their prompts, beds, wardrobes, counters, lights and the tower deck. Gameplay adds only this, at spots the rooms already have:
 
-Inside, gameplay asks `g.interiors.spot?.(id, name)` for the points in the last column (world coordinates, or `null`) and puts its own prompts there, with a radius of 1.8 m. A room counts as built when its first point exists. `src/gameplay/contract.ts` declares `spot`; `src/gameplay/town/inside.ts` says what each point does.
+| Room | Spot | What happens |
+|---|---|---|
+| `dorm`, `flat` | `shelf` | The camera goes to the shelf and the list of finds opens |
+| `office` | `board` | The job board: start a delivery shift, or set a waypoint to any open job |
+| `library` | `desk` | Lost and found. Reading for 8 s also counts, and makes everybody stop looking for you |
+| `garage` | `bench` (theirs) | The garage menu can also put away what stands outside the door |
+| tower deck | none | The first visit pays $100 |
 
-| Id | Room | Door x, z, heading | Points |
-|---|---|---|---|
-| `home-wilbur` | Wilbur double | 606.7, 338.5, 1.82 | `bed`, `wardrobe`, `shelf`, `desk` |
-| `home-hill` | Faculty house on the hill | 510.5, 1299.3, -1.84 | `bed`, `wardrobe`, `shelf`, `desk` |
-| `office` | Farm Run | 77.3, 508.3, -1.22 | `board`, `dot`, `shelf` |
-| `cafe` | The café | -133.2, 379.3, -0.34 | `counter` |
-| `shop-clothes` | Bookstore: clothes | 106.4, 334.5, -2.16 | `counter`, `mirror` |
-| `shop-gadgets` | Machine shop | -148.0, 255.8, -1.28 | `counter` |
-| `library` | The reading room | 50.7, 73.8, -0.62 | `seat`, `desk` |
-| `tower` | The tower | 239.6, -56.4, 1.49 | `view` |
-| `garage` | Garage | -1144.1, -511.0, 0.96 | `desk` |
+**Buttons that never appear.** The player module measures reach from the feet in all three directions, so a spot 1.2 m up with a reach of 0.95 m can never be used. Tried with the player standing on the floor all round each spot, these stayed silent: `dorm` window, shelf, photos, light; `cafe` pastry, window; `office` board, coffee, map, light; `library` desk; `tower` model, board; `gear` print; `garage` light. Gameplay puts its own buttons at knee height. The rooms could do the same.
 
-What the points do: `bed` sleeps and saves, `wardrobe`, `mirror` and the clothes `counter` open the outfits, `shelf` opens the collections, `desk` saves at home, lists vehicles in the garage and starts lost and found in the library, `board` lists jobs, `dot` starts a delivery shift, `seat` reads for two hours, `view` is the deck of the tower. The exit is yours.
+### Phone
 
-Nice to have: a place for each earned thing of the `room` set (`ROOM` in `collections.ts`, sixteen ids). `g.ui.feed('collections')` or `gp.collections.set('room')` says which are owned.
+`MissionInfo.text` holds what the next person in the story writes (`story/calls.ts`). The phone still says "Come and find me, I will explain." for everybody; it could use this instead.
 
-### Glider and camera
-
-`src/gameplay/contract.ts` declares what the glider jobs look for: `g.player.glider` with `active` (in the air under the wing) and optionally `lend(on)` (hand the pack over for a job). If the real calls differ, only `glider.ts` needs a small change. The camera is used through the `photo` event and `g.gadgets.photo.add`.
+### Camera
 
 A photo goal counts from 25 points. Goals that a photo fulfils are added to the event's `subjects`, so the album on the phone files them.
 
@@ -136,14 +147,13 @@ Things this relies on from others:
 
 ## Not verified
 
-- **The new models are plain.** Small objects and animals (`engine/things.ts`) are built from boxes, balls and cones. They read well from a few metres, but next to the rest of the world they look simple. Replacing one means changing one entry. Market, club fair, dance, picnic, concert, film night, cargo and flamingos were looked at in still pictures; pranks in progress, the disc golf course and the glider targets were not.
+- **The new models are plain.** Small objects (`engine/things.ts`) are built from boxes, balls and cones. They read well from a few metres, but next to the rest of the world they look simple. Replacing one means changing one entry. Market, club fair, dance, picnic, concert, film night, cargo and flamingos were looked at in still pictures; pranks in progress, the disc golf course and the glider targets were not.
 - `sit` is a chair pose, so seated crowds get a stool. A pose for sitting on the ground would suit the rugs.
 - **How any of it looks.** No GPU here. This branch and the full merge were both booted in a software renderer: they start, mission 1 begins, and there are no errors. The opening conversation was looked at in still frames, on the merge, and is framed properly. The other scenes, markers and movement need a look on a real screen.
 - **How hard it feels to a person.** The bots do not get lost, distracted or impatient. The clocks and gold times are a starting point.
 - **Real wanted level and campus safety.** Missions that raise heat were tested with a fake. Only s07 was driven with the real one.
-- **Real gadgets.** Gadget hits were sent as events, not thrown. The gadget system is still the stub.
 - **Real network play.** Shared races were tested with two worlds joined by a fake connection.
 - **Playing for hours.** The longest single run was about 18 minutes of game time.
 - **A whole round of disc golf.** Rounds were played with a stand-in; with the real discs only the start of the course was tried, by a bot that throws badly. Par follows the lengths in the player notes.
-- **The glider jobs** were played with a stand-in, because the wing is not connected yet.
+- **The glider jobs by hand.** An autopilot flew every target and parcel with the real wing and air, in 100 to 200 seconds each, landing 6 to 22 m from the middle.
 - `net` has its own races behind chat commands. Keep whichever feels better; both can be present.

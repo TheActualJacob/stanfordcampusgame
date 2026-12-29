@@ -57,5 +57,5 @@ export function tourGuide(kit: Kit): ScriptDef {
     live(); for (let i = 0; i < seats; i++) { const p = m.people.get('guest' + i); if (p?.vehicle) await m.ext(g.characters.alight(p, { instant: true })); p?.play(right > 2 ? 'clap' : 'wave'); m.dismiss('guest' + i); } g.economy.stat('tours', 1); if (right > 2) g.economy.addGoodwill?.(GOODWILL.delivery * 3, 'A very good tour');
     const pay = Math.round((TOUR.base + right * TOUR.right) * (0.5 + 0.5 * ease.value) * (0.5 + 0.5 * tipMult(g.economy.goodwill ?? 50))); m.data.result = { title: right === TOUR.stops ? 'Five stars' : 'Tour over', sub: `${right} of ${TOUR.stops} questions right`, reward: pay, medal: right === TOUR.stops && ease.value > 0.6 ? 3 : right >= 3 ? 2 : right >= 1 ? 1 : 0, best: right, better: 'high' };
   };
-  return { id: 'tour', name: 'Tour guide', giver: 'The visitor center', kind: 'side', needs: ['s03'], icon: 'camera', blurb: 'Drive visitors around and answer their questions. They are about what you just drove past', at: () => P.road('visitor'), stages: [stage('Tour', run)] };
+  return { id: 'tour', name: 'Tour guide', giver: 'The visitor center', kind: 'side', needs: ['s04'], icon: 'camera', blurb: 'Drive visitors around and answer their questions. They are about what you just drove past', at: () => P.road('visitor'), stages: [stage('Tour', run)] };
 }

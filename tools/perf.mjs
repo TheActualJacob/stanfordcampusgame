@@ -4,12 +4,9 @@
  *   node tools/perf.mjs [--tiers low,medium,high] [--cpu 4]      --cpu N slows the main thread N times (a weak laptop)
  *   node tools/perf.mjs --vary "base;no=vegetation;no=props" [--tiers high] [--place palm]      cost of each system, by leaving it out
  */
-import { chromium } from 'playwright-core'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const a = process.argv.slice(2), arg = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, sleep = ms => new Promise(r => setTimeout(r, ms)), L = path.join(os.tmpdir(), 'farmrun-shots'); fs.mkdirSync(L, { recursive: true });
-const mine = []; const done = () => { for (const f of mine) fs.rmSync(f, { force: true }); }; process.on('exit', done); for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
-const alive = p => { try { process.kill(p, 0); return true; } catch { return false; } }; const t0 = Date.now();
-while (mine.length < 4) { for (let i = 0; i < 4; i++) { const f = path.join(L, 's' + i); if (mine.includes(f)) continue; try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); mine.push(f); } catch { const p = +(fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 0); if (p && !alive(p)) fs.rmSync(f, { force: true }); } } if (mine.length < 4) await sleep(15); if (Date.now() - t0 > 240000) { console.log(`only ${mine.length} of 4 slots free, measuring anyway`); break; } }
-console.log(`quiet after ${((Date.now() - t0) / 1000).toFixed(0)} s, load ${os.loadavg()[0].toFixed(1)}`);
+import { chromium } from 'playwright-core'; import { takeAll } from './slots.mjs';
+const a = process.argv.slice(2), arg = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, sleep = ms => new Promise(r => setTimeout(r, ms));
+await takeAll();
 const SCREEN = { low: [1366, 768, 1], medium: [1920, 1080, 1], high: [1512, 860, 2], ultra: [1512, 860, 2] }, PLACES = { campus: [620, 560, 2.6], downtown: [470, -1735, -.8], palm: [151, -760, 1.8] }, CAMS = { campus: '620,1.8,560,150,2', downtown: '470,1.8,-1735,-48,2', palm: '151,1.8,-760,104,3' }, cpu = +arg('cpu', 1);
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-gpu-vsync', '--disable-frame-rate-limit'] });
 const vary = arg('vary', ''), only = arg('place', ''); for (const q of arg('tiers', 'low,medium,high,ultra').split(',')) for (const v of vary ? vary.split(';') : ['']) { const [w, h, d] = SCREEN[q], p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: d }); let bytes = 0; const c = await p.context().newCDPSession(p); await c.send('Network.enable'); c.on('Network.loadingFinished', e => { bytes += e.encodedDataLength; });
