@@ -21,6 +21,9 @@ export const HURRIED: Style = { pace: 1.6, cap: 40, accel: 4.5, brake: 6, headwa
 /** Why the vehicle is not moving at full speed. */
 export type Holdup = 'none' | 'leader' | 'light' | 'sign' | 'yield' | 'zebra' | 'blocked' | 'end' | 'told';
 
+/** Cyclists: seconds the other half has to stay free before they overtake, and when they give up and go back. */
+const OVERTAKE = 5, TUCK_IN = 2.8;
+const ahead = { i: 1, s: 0, lat: 0 };
 const at = { i: 1, s: 0, lat: 0 }, spot = { x: 0, z: 0, h: 0 }, lamp = { light: 'green' as 'green' | 'yellow' | 'red', left: 0 };
 
 /** Lane-level driver: follows a LanePath with car-following, junction right of way and obstacle avoidance. Used by traffic, cyclists, police and missions. */
@@ -54,6 +57,8 @@ export class RoadDriver {
   private trail: Spot[] | null = null; private search: WayOut | null = null; private hopBy = 0; private walled = 0; private trapped = 0; private searched = -1e9;
   /** Cyclists: distance kept to somebody riding beside us, metres to the right. */
   private shy = 0;
+  /** On the way back behind somebody we could not pass, until then. */
+  private tuck = 0;
   private nudgeTo = 0; private hint = 1; private accel = 0; private offTrack = 0; private claims: { j: Junction; c: Claim; g: Gate }[] = []; private jam = 1e9; private backs = 0; private seg = { x: 0, z: 0 };
 
   constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly mode: Mode, public style: Style, route: RouteSource) {
@@ -110,7 +115,7 @@ export class RoadDriver {
     const v = this.v, p = this.path;
     p.project(v.pos.x, v.pos.z, this.hint, at);
     this.hint = at.i; this.s = at.s; this.lateral = at.lat;
-    const rate = (0.7 + Math.abs(v.speed) * 0.13) * dt;
+    const rate = (0.7 + Math.abs(v.speed) * 0.13) * (this.ctx.now < this.tuck ? 1.9 : 1) * dt;
     this.nudge += clamp(this.nudgeTo + this.shy - this.nudge, -rate, rate);
     if (this.trail) this.pilot.aim(this.trail[0].x, this.trail[0].z, dt); else this.steer(dt);
     this.pilot.pedals(this.accel, this.accel < 0.05 && (this.halt || this.holdup !== 'none'), dt);
@@ -129,7 +134,7 @@ export class RoadDriver {
     const here = Math.atan2(spot.z - z0, spot.x - x0);
     // which way we are actually travelling: the middle of a turning car moves at an angle to its nose
     const course = sp > 2 && v.grounded ? Math.atan2(v.vel.z, v.vel.x) : v.heading, off = wrap(here - course);
-    if (Math.abs(off) > 1 || Math.abs(e) > 3.5 || sp < 0.3) { // far out: head for a point on the path
+    if (Math.abs(off) > 1 || Math.abs(e) > 3.5 || sp < 0.3 || (this.mode === 'bike' && sp < 3.2 && Math.abs(e) > 0.4)) { // far out: head for a point on the path
       p.sample(this.s + clamp(back * 2 + 1.1 + sp * 0.5, 2, 17), this.hint, this.nudge, spot);
       this.pilot.aim(spot.x, spot.z, dt);
       return;
@@ -141,7 +146,7 @@ export class RoadDriver {
   // ── a few times a second: perception and decisions ──
   think(dt: number) {
     const v = this.v, p = this.path, st = this.style, sp = Math.max(0, v.speed), hl = v.spec.size[0] / 2;
-    p.grow(this.s + Math.max(48, sp * 6));
+    p.grow(this.s + Math.max(this.mode === 'bike' ? 84 : 48, sp * 6)); // whoever overtakes has to see far
     const cut = p.trim(this.s);
     this.hint = Math.max(1, this.hint - cut);
     if (cut) p.project(v.pos.x, v.pos.z, this.hint, at), (this.hint = at.i), (this.s = at.s);
@@ -155,7 +160,10 @@ export class RoadDriver {
 
     this.scan(sp, front);
     if (this.leader) { const l = this.leader, q = this.follow1(sp, this.leadSpeed, this.gap); if (q < a) { a = q; if (this.gap < 14 && Math.abs(this.leadSpeed) < 3) this.holdup = st.lawful && this.queued(l) ? 'leader' : 'blocked'; } }
-    if (this.mode === 'bike' && this.elbows()) a = Math.min(a, sp > 1.6 ? -1.2 : 0.8);
+    const tucking = this.ctx.now < this.tuck;
+    if (tucking && (!this.leader || this.gap > 2.2 && !this.leader.char) && sp < 2.4) a = Math.max(a, 1.4); // never stop out there
+    if (this.mode === 'bike' && !tucking && this.lateral > -0.6 && this.clash()) { a = Math.min(a, sp > 0.3 ? -4.5 : 0); this.holdup = 'yield'; }
+    if (this.mode === 'bike' && this.elbows() && !tucking) a = Math.min(a, sp > 1.6 ? -1.2 : 0.8);
     this.walls(sp, stopAt);
     if (p.ended) stopAt(p.length - front, 'end');
     if (st.lawful) for (const z of p.zebras) {
@@ -281,6 +289,7 @@ export class RoadDriver {
     else if (this.skew > 0.7) best = Math.min(best, this.skew > 1.2 ? 3.4 : 5.5);
     else if (astray > 0) best = Math.min(best, Math.max(4.5, 11 - astray * 1.6));
     if (this.pullOver > 0) best = Math.min(best, 2.6);
+    if (this.mode === 'bike' && this.lateral < -0.7 && this.nudge > -0.4) best = Math.min(best, 3); // swung wide after a turn: gently back to our half
     if (this.mode === 'bike' && this.blocked > 3) best = Math.min(best, 1.6); // squeezing through at walking pace
     if (Math.abs(this.nudgeTo) > 0.6 && st.lawful) best = Math.min(best, 7.5);
     return best;
@@ -327,6 +336,7 @@ export class RoadDriver {
     let need = hw + eW + (o.char ? 0.55 : va < -0.8 ? 0 : o.speed < 0.4 ? 0.12 : 0.28);
     const mine = o.vehicle ? RoadDriver.of.get(o.vehicle) : undefined, agile = this.mode === 'bike';
     // among cyclists the longer it takes the closer they squeeze past each other, or a ring of them would wait for ever
+    if (agile && mine?.mode === 'bike' && this.ctx.now < this.tuck) return -1; // slipping in beside them
     if (agile && mine?.mode === 'bike') need -= Math.min(0.42, Math.max(0, this.blocked - 1) * 0.09);
     if (Math.abs(lat) < need) {
       // cyclists slip through behind somebody who will have crossed by then
@@ -362,6 +372,10 @@ export class RoadDriver {
   // ── going around things ──
   private dodge(sp: number) {
     const p = this.path, hw = this.v.spec.size[2] / 2;
+    // out in the other half when somebody comes: back behind the one we wanted to pass, and keep rolling
+    if (this.mode === 'bike' && (this.nudge < -0.4 || this.nudgeTo < -0.4) && this.oncoming(Math.min(this.nudge, this.nudgeTo), sp, TUCK_IN)) { this.nudgeTo = 0; this.tuck = this.ctx.now + 1.6; return; }
+    if (this.ctx.now < this.tuck) return;
+    if (this.mode === 'bike' && this.nudgeTo === 0 && this.lateral < -0.6 && this.oncoming(this.lateral, sp, TUCK_IN)) { this.tuck = this.ctx.now + 0.8; return; }
     if (this.nudgeTo !== 0) {
       if (this.free(0, hw, 9 + sp * 1.2, true) && !(this.mode === 'bike' && this.beside(0, sp))) this.nudgeTo = 0;
       else if (!this.free(this.nudgeTo, hw, 8 + sp, false) && this.blocked > TRAFFIC.blockedSwerve) this.nudgeTo = 0;
@@ -382,7 +396,7 @@ export class RoadDriver {
     const spare = this.blocked > 9 ? 2.6 : this.blocked > 5 ? 1.2 : 0, left = -(lane + half) + hw - spare, right = half - lane - hw + 0.4 + spare;
     const room = o.char ? 0.85 : 0.55;
     for (const off of [at.lat - wide - hw - room, at.lat + wide + hw + room]) {
-      if (off < left || off > right || (this.mode === 'bike' && this.beside(off, sp))) continue;
+      if (off < left || off > right || (this.mode === 'bike' && (this.beside(off, sp) || (off < 0 && this.oncoming(off, sp, OVERTAKE))))) continue;
       if (!this.free(off, hw, this.gap + o.hl * 2 + 10, false)) continue;
       this.nudgeTo = off;
       // too close to steer round it from here: back up a little first
@@ -394,17 +408,53 @@ export class RoadDriver {
   private elbows(): boolean {
     const { v } = this, c = Math.cos(v.heading), s = Math.sin(v.heading), l = v.spec.size[0] / 2;
     let push = 0, back = false;
-    for (const o of this.ctx.obstacles.near(v.pos.x + c * 2, v.pos.z + s * 2, 7, v.pos)) {
+    for (const o of this.ctx.obstacles.near(v.pos.x + c * 17, v.pos.z + s * 17, 24, v.pos)) {
       if (!o.vehicle || o.vehicle === v || o.hw > 0.6) continue;
       const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * c + rz * s, side = rz * c - rx * s, room = 0.95 - Math.abs(side);
-      // somebody is coming towards us on our line: both keep right
-      if (along > 0 && o.cos * c + o.sin * s < -0.7) { if (along < l + o.hl + 6 && side > -0.95 && side < 0.8) push += side + 0.95; continue; }
+      // somebody is coming towards us on our line: both keep right, and for the player in good time and with more room
+      if (along > 0 && (o.cos * c + o.sin * s < -0.5 || along > 7)) {
+        const ours = RoadDriver.of.has(o.vehicle), wide = ours ? 1 : 1.6, closing = Math.max(0, v.speed + o.speed);
+        this.path.project(o.x, o.z, this.hint, ahead, 60); // where they are beside our way, bends included
+        if (ahead.s - this.s > l + o.hl + Math.max(6, closing * (ours ? 1.2 : 2.8))) continue;
+        this.path.sample(ahead.s, ahead.i, 0, spot);
+        if (o.cos * Math.cos(spot.h) + o.sin * Math.sin(spot.h) > -0.6 || ahead.lat < -wide || ahead.lat > 1) continue;
+        push = Math.max(push, ahead.lat + wide);
+        continue;
+      }
       if (Math.abs(along) > l + o.hl + 0.4 || room <= 0) continue;
       push += side > 0 ? -room : room;
       if (room > 0.2 && (Math.abs(along) < 0.15 ? v.id > o.vehicle.id : along > 0)) back = true;
     }
-    this.shy = clamp(push, -0.8, 1.1);
+    this.shy = clamp(push, -0.8, 1.5);
     return back;
+  }
+  /** About to meet the player, or anybody else we do not steer, on two wheels? Whoever of us can brakes. */
+  private clash(): boolean {
+    const { v } = this;
+    for (const o of this.ctx.obstacles.near(v.pos.x, v.pos.z, 15, v.pos)) {
+      if (!o.vehicle || o.vehicle === v || o.hw > 0.6 || o.speed < 1 || RoadDriver.of.has(o.vehicle)) continue;
+      const rx = o.x - v.pos.x, rz = o.z - v.pos.z, vx = o.vx - v.vel.x, vz = o.vz - v.vel.z, v2 = vx * vx + vz * vz, t = v2 > 0.5 ? -(rx * vx + rz * vz) / v2 : -1;
+      if (t < 0.05 || t > 1.9 || rx * Math.cos(v.heading) + rz * Math.sin(v.heading) < 0) continue; // whoever comes from behind passes us by themselves
+      if (Math.hypot(rx + vx * t, rz + vz * t) < 1.15) return true;
+    }
+    return false;
+  }
+  /** Will somebody who comes towards us need the line shifted by `off` within `seconds`? Everybody counts, the player above all, moving or standing. */
+  private oncoming(off: number, sp: number, seconds: number): boolean {
+    const p = this.path, me = this.s, hw = this.v.spec.size[2] / 2, far = (sp + 10) * seconds + 8;
+    p.sample(me + far / 2, this.hint, 0, spot);
+    for (const o of this.ctx.obstacles.near(spot.x, spot.z, far / 2 + 6, this.v.pos)) {
+      if (!o.vehicle || o.vehicle === this.v) continue;
+      p.project(o.x, o.z, this.hint, ahead, 90);
+      const d = ahead.s - me;
+      if (d < 0.5 || d > far) continue;
+      p.sample(ahead.s, ahead.i, 0, spot);
+      const c = Math.cos(spot.h), s = Math.sin(spot.h), va = o.vx * c + o.vz * s, vl = o.vz * c - o.vx * s;
+      if (va > -0.5 && o.cos * c + o.sin * s > -0.5) continue; // same way as we
+      const t = d / Math.max(1, sp - va), lat = ahead.lat + clamp(vl * t, -1.5, 1.5) * 0.5;
+      if (d < (sp + Math.max(0, -va)) * seconds + 5 && Math.min(ahead.lat, lat) < off + hw + o.hw + 0.7 + 2.2 && Math.max(ahead.lat, lat) > off - hw - o.hw - 0.7) return true;
+    }
+    return false;
   }
   /** A look over the shoulder: is somebody next to us, or about to be, on the way to the line shifted by `off`? */
   private beside(off: number, sp: number): boolean {

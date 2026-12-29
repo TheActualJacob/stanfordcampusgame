@@ -220,9 +220,9 @@ export class LanePath {
   }
 
   /** Nearest point on the path, searching forward from the previous answer. */
-  project(x: number, z: number, hint: number, out: { i: number; s: number; lat: number }) {
+  project(x: number, z: number, hint: number, out: { i: number; s: number; lat: number }, far = 26) {
     let best = 1e9, bi = 1, bs = 0, bl = 0;
-    for (let i = Math.max(1, hint - 4), end = Math.min(this.n, hint + 26); i < end; i++) {
+    for (let i = Math.max(1, hint - 4), end = Math.min(this.n, hint + far); i < end; i++) {
       const ax = this.x[i - 1], az = this.z[i - 1], dx = this.x[i] - ax, dz = this.z[i] - az, l2 = dx * dx + dz * dz || 1e-6, t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1), ex = x - ax - dx * t, ez = z - az - dz * t, d = ex * ex + ez * ez;
       if (d < best) { best = d; bi = i; bs = this.s[i - 1] + (this.s[i] - this.s[i - 1]) * t; bl = Math.sqrt(d) * Math.sign(dx * ez - dz * ex || 1); }
     }

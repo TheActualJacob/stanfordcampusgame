@@ -91,7 +91,7 @@ export const CLASSES = {
   /** A way counts if it passes this close to the player, m. Dorms further out than `far` from the Quad do not take part. */ reach: 60, far: 950,
   /** Most riders in a group. */ group: 4,
   /** Pace of a group, times the usual speed, and how much its members differ. */ pace: [0.78, 1.45], differ: 0.06,
-  /** Metres riders keep to the right of the usual line where there is room. */ spread: [-0.45, 0.75],
+  /** Metres riders keep to the right of the usual line where there is room. */ spread: [0, 0.8],
 } as const;
 
 /** Hiding in plain sight: how much is left of the officers' sight. */
@@ -174,6 +174,8 @@ export const POLICE = {
   /** After being hit by a gadget: how long, and at what share of their pace. */
   gadgetSeconds: 4,
   gadgetPace: 0.4,
+  /** Braking they count on when closing in from behind, m/s². They could do twice that. */
+  brake: 4.5,
   /** Room they leave when driving next to somebody. */
   berth: 1.1,
 } as const;

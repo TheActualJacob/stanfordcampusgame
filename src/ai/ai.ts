@@ -51,8 +51,11 @@ export class Ai implements System {
     ctx.evading = c => this.evade.busy(c);
 
     const { junctions } = ctx;
+    let density = { traffic: 1, peds: 1 };
     const api: AiApi = {
-      density: { traffic: 1, peds: 1 }, enabled: true,
+      // a plain number counts for both: a wrong value here must not end up as no limit at all
+      get density() { return density; }, set density(d: { traffic: number; peds: number }) { density = typeof (d as unknown) === 'number' ? { traffic: Number(d), peds: Number(d) } : d; },
+      enabled: true,
       clearArea: (p: Vector3, r: number) => { this.traffic.clear(p.x, p.z, r); this.parking.clear(p.x, p.z, r); this.people.clear(p.x, p.z, r); if (!this.wanted.stars) this.dispatch.clear(p.x, p.z, r); },
       driveTo: this.tasks.driveTo, walkTo: this.tasks.walkTo,
       askOut: v => this.traffic.askOut(v), cover: () => this.wanted.hiding.cover,

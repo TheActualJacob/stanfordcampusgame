@@ -115,6 +115,9 @@ export class Unit {
       tx = q.x + q.vx * lead + f.x * fx - f.z * rx; tz = q.z + q.vz * lead + f.z * fx + f.x * rx;
       const ahead = (tx - v.pos.x) * f.x + (tz - v.pos.z) * f.z;
       want = clamp(q.speed + ahead * 0.55, 0, top);
+      // coming from behind on their line: never faster than what can still be braked away in the room that is left
+      const back = (q.x - v.pos.x) * f.x + (q.z - v.pos.z) * f.z - half, beside = Math.abs((q.z - v.pos.z) * f.x - (q.x - v.pos.x) * f.z);
+      if (back > -half && beside < wide + 0.5) want = Math.min(want, q.speed + Math.sqrt(2 * POLICE.brake * Math.max(0, back - 3)) - (back < 1.5 ? 2 : 0));
     } else want = clamp((d - (q.vehicle ? v.spec.size[0] / 2 + q.vehicle.spec.size[0] / 2 + 1.4 : 6.5)) * 0.7, 0, Math.min(top, 18));
     // feel for walls
     const h = Math.atan2(tz - v.pos.z, tx - v.pos.x), reach = 5 + Math.abs(v.speed) * 0.8, y = v.pos.y + 0.6;

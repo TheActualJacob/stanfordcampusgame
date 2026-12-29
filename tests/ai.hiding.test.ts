@@ -31,7 +31,7 @@ describe('hiding in plain sight', () => {
     expect(await live(t, 60, () => tours.list.length > 0)).toBe(true);
     const tour = tours.list[0], start = tour.guide.c.pos.clone(), size = tour.visitors.length;
     let talked = false, most = 0;
-    await live(t, 110, () => {
+    await live(t, 170, () => { // the nearest sight that can be reached may be 140 m away, at an amble
       talked ||= tour.talk > g.time.now;
       most = Math.max(most, tour.guide.c.pos.distanceTo(start));
       const v = tour.visitors[2]?.c.pos;
