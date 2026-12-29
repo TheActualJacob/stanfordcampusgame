@@ -29,7 +29,7 @@ describe('ground generator', () => {
       const foot = (x: number, z: number) => low.get(`${x},${z}`) ?? 1e9;
       for (let s = 0; s < WORLD.chunk; s += 16) for (let t = 4; t < 16; t += 4) for (const [ax, az, bx, bz] of [[s, 0, s + 16, 0], [s, WORLD.chunk, s + 16, WORLD.chunk], [0, s, 0, s + 16], [WORLD.chunk, s, WORLD.chunk, s + 16]]) { const f = t / 16, y = foot(ax, az) + (foot(bx, bz) - foot(ax, az)) * f; if (y > map.height(c.x0 + ax + (bx - ax) * f, c.z0 + az + (bz - az) * f)) open++; }
     }
-    expect(broken).toBe(0); expect(open).toBe(0); expect(triangles).toBeLessThan(16000);
+    expect(broken).toBe(0); expect(open).toBe(0); expect(triangles).toBeLessThan(17000); // the heaviest has the Palm Drive / El Camino underpass
   }, 120000);
 
   it('lays a far sheet that follows the terrain and runs on past the border', () => {

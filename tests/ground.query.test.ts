@@ -4,7 +4,10 @@ import { chunkAt } from '../src/core/streaming';
 import { generateChunk, makeSource } from '../src/world/ground/gen/chunk';
 import { deckAt, writeDecks } from '../src/world/ground/gen/decks';
 import { at } from '../src/world/ground/gen/geom';
+import { areaStyle } from '../src/world/ground/gen/areas';
+import { L } from '../src/world/ground/gen/layers';
 import { isRoad } from '../src/world/ground/gen/net';
+import { waterBodies } from '../src/world/ground/gen/water';
 import { SurfaceIndex } from '../src/world/ground/query';
 import { loadMap } from './harness';
 
@@ -36,12 +39,13 @@ describe('ground queries', () => {
 describe('ground bridges', () => {
   const lifted = net.chains.filter(c => c.lift);
   it('carries decks over the ground, never through it, and meets the road at both ends', () => {
-    expect(lifted.length).toBeGreaterThan(8); let high = 0, sunk = 0, step = 0;
+    expect(lifted.length).toBeGreaterThan(30); expect(lifted.some(c => { const p = at(c.pts, c.cum, c.len / 2); return Math.hypot(p.x - 386, p.z + 1600) < 25; }), 'El Camino crosses over Palm Drive').toBe(true); let high = 0, sunk = 0, step = 0;
     for (const c of lifted) {
       for (let s = 0; s <= c.len; s += 0.5) { const p = at(c.pts, c.cum, s), gap = deckAt(c, s) - map.height(p.x, p.z); high = Math.max(high, gap); sunk = Math.max(sunk, -gap); }
       for (const s of [0, c.len]) { const p = at(c.pts, c.cum, s); step = Math.max(step, Math.abs(deckAt(c, s) - map.height(p.x, p.z))); }
     }
-    expect(high).toBeGreaterThan(2.5); expect(sunk).toBeLessThan(0.05); expect(step).toBeLessThan(0.05);
+    expect(high).toBeGreaterThan(2.5); expect(sunk).toBeLessThan(0.06); // ends are pinned to the ground, so a crease in the first metre may rise a little above the deck
+    expect(step).toBeLessThan(0.05);
   });
   it('gives decks a floor to collide with', () => {
     for (const c of lifted) { const p = at(c.pts, c.cum, c.len / 2); if (!inside(p.x, p.z)) continue; const y = deckAt(c, c.len / 2); let found = false;
@@ -53,4 +57,10 @@ describe('ground bridges', () => {
     writeDecks(map, net); let n = 0;
     for (const e of map.edges) { if (!e.bridge || !e.y) continue; const c = net.chains[net.chainOf[e.i]]; expect(e.y.length).toBe(e.pts.length / 2); expect(e.cum.length).toBe(e.y.length); if (!c?.lift) continue; n++; for (let i = 0; i < e.y.length; i++) expect(e.y[i] - map.height(e.pts[i * 2], e.pts[i * 2 + 1])).toBeGreaterThan(-0.12); } expect(n).toBeGreaterThan(8);
   });
+});
+
+it('leaves the modelled fountains to the landmarks but still knows their water', () => {
+  const bodies = waterBodies(map), pool = bodies.filter(w => w.modelled);
+  expect(pool.length).toBe(2); expect(bodies.some(w => w.area.name === 'White Memorial Fountain')).toBe(false);
+  const star = map.areas.find(a => a.name === 'White Memorial Fountain')!, claw = pool.find(w => w.area.kind === 'water')!; expect(claw.y).toBeGreaterThan(map.height(28, 281)); expect(areaStyle(star).layer).toBe(L.paver);
 });

@@ -19,7 +19,8 @@ export class Physics {
   async init(map: MapData) {
     await RAPIER.init(); this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.world.timestep = FIXED_DT; this.queue = new RAPIER.EventQueue(true);
     const n = WORLD.n, H = new Float32Array(n * n); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) H[i * n + j] = map.heights[j * n + i]; // column-major, rows = z
-    const d = RAPIER.ColliderDesc.heightfield(n - 1, n - 1, H, { x: WORLD.size, y: 1, z: WORLD.size }).setTranslation(WORLD.x0 + WORLD.size / 2, 0, WORLD.z0 + WORLD.size / 2).setFriction(1).setCollisionGroups(groups(G.GROUND));
+    // Rapier misses vertical rays that run exactly along a grid line. Half a millimetre of offset keeps those lines away from round coordinates.
+    const d = RAPIER.ColliderDesc.heightfield(n - 1, n - 1, H, { x: WORLD.size, y: 1, z: WORLD.size }).setTranslation(WORLD.x0 + WORLD.size / 2 + 4.3e-4, 0, WORLD.z0 + WORLD.size / 2 + 7.1e-4).setFriction(1).setCollisionGroups(groups(G.GROUND));
     this.tag(this.world.createCollider(d), { kind: 'ground' });
     // invisible world border
     const c = [WORLD.x0 + WORLD.size / 2, WORLD.z0 + WORLD.size / 2], s = WORLD.size / 2 - 12; for (const [x, z, a, b] of [[s, 0, 2, s], [-s, 0, 2, s], [0, s, s, 2], [0, -s, s, 2]]) this.tag(this.world.createCollider(RAPIER.ColliderDesc.cuboid(a, 400, b).setTranslation(c[0] + x, 200, c[1] + z).setCollisionGroups(groups(G.STATIC))), { kind: 'static', name: 'border' });

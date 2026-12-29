@@ -1,6 +1,6 @@
 /** Water: where it stands, how deep it is, and its geometry. Lakes fill the terrain up to a level; pools and fountains are basins with an edge; creeks are shallow ribbons. */
 import { WORLD, pointInRings, type Area, type MapData } from '../../../core/mapdata';
-import { rasterArea, splitByArea } from './areas';
+import { isModelled, isStar, isStarPool, rasterArea, splitByArea } from './areas';
 import type { Builder, P3 } from './build';
 import { contains, makeShape, type Poly, type Shape } from './convex';
 import { Buckets, dedupe, densify, miters } from './geom';
@@ -12,7 +12,7 @@ export interface WaterBody {
   area: Area; kind: 'lake' | 'pool' | 'fountain'; /** surface height */ y: number;
   /** nominal depth of pools and fountains, whose basin the physics terrain does not have */ depth: number | null;
   /** top of the coping or basin wall */ rim: number;
-  /** lakes: 4 m terrain cells that hold water, so the shore follows the ground instead of the mapped outline */ cells: Set<number> | null;
+  /** lakes: 4 m terrain cells that hold water, so the shore follows the ground instead of the mapped outline */ cells: Set<number> | null; /** drawn by the landmarks, not here */ modelled?: boolean;
 }
 const POOL_DEPTH = 1.5, FOUNTAIN_DEPTH = 0.35, FLOOR = 0.22, POOL_FLOOR: Tint = [120, 190, 205], COPING = 0.35, FOUNTAIN_WALL = 0.3;
 const STREAM_W = 1.1, STREAM_LIFT = 0.03; export const STREAM_DEPTH = 0.15;
@@ -33,10 +33,11 @@ const cache = new WeakMap<MapData, WaterBody[]>();
 export function waterBodies(map: MapData): WaterBody[] {
   const known = cache.get(map); if (known) return known; const out: WaterBody[] = [];
   for (const area of map.areas) {
-    if (area.kind !== 'water' && area.kind !== 'pool' && area.kind !== 'fountain') continue;
+    if (area.kind !== 'water' && area.kind !== 'pool' && area.kind !== 'fountain') continue; if (isStar(area)) continue;
+    if (isStarPool(area)) { const star = map.areas.find(isStar) ?? area, o = star.rings[0]; let top = -1e9; for (let i = 0; i < o.length; i += 2) top = Math.max(top, map.height(o[i], o[i + 1])); out.push({ area, kind: 'fountain', y: top + 0.3, depth: FOUNTAIN_DEPTH, rim: top + 0.42, cells: null, modelled: true }); continue; }
     const r = area.rings[0], rim: number[] = []; for (let i = 0; i < r.length; i += 2) rim.push(map.height(r[i], r[i + 1])); rim.sort((a, b) => a - b); const q = (f: number) => rim[Math.floor((rim.length - 1) * f)];
     if (area.kind === 'pool') { const top = Math.min(q(1), q(0.5) + 0.15); out.push({ area, kind: 'pool', y: top - 0.05, depth: POOL_DEPTH, rim: top + 0.06, cells: null }); continue; }
-    if (area.kind === 'fountain') { const top = q(1); out.push({ area, kind: 'fountain', y: top + 0.3, depth: FOUNTAIN_DEPTH, rim: top + 0.42, cells: null }); continue; }
+    if (area.kind === 'fountain') { const top = q(1); out.push({ area, kind: 'fountain', y: top + 0.3, depth: FOUNTAIN_DEPTH, rim: top + 0.42, cells: null, modelled: isModelled(area) }); continue; }
     let lo = 1e9; const st = Math.max(3, (area.bbox[2] - area.bbox[0]) / 60); for (let x = area.bbox[0]; x <= area.bbox[2]; x += st) for (let z = area.bbox[1]; z <= area.bbox[3]; z += st) if (pointInRings(area.rings, x, z)) lo = Math.min(lo, map.height(x, z)); if (lo > 1e8) lo = rim[0];
     // fill from the lowest point up to a share of the typical bank height, then down again until it holds
     let y = Math.max(lo + 0.35, Math.min(lo + 3, lo + (q(0.5) - lo) * (LEVEL[area.name ?? ''] ?? 0.5))), cells = flood(map, area, y); for (let t = y - 0.1; !cells && t > lo + 0.25; t -= 0.1) if ((cells = flood(map, area, t))) y = t;
@@ -71,7 +72,7 @@ export function creekAt(net: Net, map: MapData, x: number, z: number): { y: numb
 export function waterParts(net: Net, map: MapData, b: Builder, detail: boolean, drape: (p: Poly, lift: number, layer: number, tint: Tint) => void): void {
   const n = Math.round((b.x1 - b.x0) / WORLD.cell);
   for (const w of waterBodies(map)) {
-    const q = w.area.bbox, pad = w.cells ? 44 : 1; if (q[2] + pad < b.x0 || q[0] - pad > b.x1 || q[3] + pad < b.z0 || q[1] - pad > b.z1) continue;
+    if (w.modelled) continue; const q = w.area.bbox, pad = w.cells ? 44 : 1; if (q[2] + pad < b.x0 || q[0] - pad > b.x1 || q[3] + pad < b.z0 || q[1] - pad > b.z1) continue;
     if (w.cells) { lakeSheet(map, w, b, n); continue; } if (!detail && w.kind !== 'lake') continue; // far pools are painted on the terrain
     const sheet = (y: number, layer: number, tint: Tint, a: number) => rasterArea(w.area.rings, b.x0, b.z0, WORLD.cell, n, (k, edges, ref) => {
       const x = b.x0 + (k % n) * WORLD.cell, z = b.z0 + Math.floor(k / n) * WORLD.cell, c = WORLD.cell, hit: Poly[] = []; splitByArea([x, z, x + c, z, x + c, z + c, x, z + c], { edges, ref }, x, z, hit, []); const m = b.out.get(layer);

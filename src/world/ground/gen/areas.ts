@@ -8,7 +8,14 @@ export interface AreaStyle { layer: number; tint: Tint }
 export interface CellArea { area: Area; style: AreaStyle; prio: number; /** boundary edges in this cell, x0,z0,x1,z1 each; null = fully covered */ edges: number[] | null; /** is the cell's reference point inside? */ ref: boolean }
 const REF = 0.01371, REFZ = 0.00713;
 
+const covers = (a: Area, x: number, z: number) => a.bbox[0] < x && a.bbox[2] > x && a.bbox[1] < z && a.bbox[3] > z;
+/** The mapped "fountain" at White Plaza is the paved star around the pool; the pool itself is the unnamed water area inside it. */
+export const isStar = (a: Area) => a.kind === 'fountain' && a.name === 'White Memorial Fountain';
+export const isStarPool = (a: Area) => a.kind === 'water' && covers(a, 28, 281) && a.bbox[2] - a.bbox[0] < 20;
+/** Fountains modelled in detail by `src/world/landmarks2`. Their water still answers `waterAt`, but no water, wall or basin is drawn by the ground, which paves the spot instead. */
+export const isModelled = (a: Area) => isStar(a) || isStarPool(a) || (a.kind === 'fountain' && covers(a, -22, 268));
 export function areaStyle(a: Area): AreaStyle {
+  if (a.kind === 'fountain' && isModelled(a)) return { layer: L.paver, tint: WHITE };
   const sport = a.sport ?? '', tag = layerOfTag(a.surface);
   if (a.kind === 'pitch') {
     if (/tennis|pickleball|racquet/.test(sport)) return { layer: L.court, tint: /decoturf/.test(a.surface ?? '') ? TINT.courtBlue : TINT.courtGreen };
