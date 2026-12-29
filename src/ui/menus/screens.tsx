@@ -19,8 +19,8 @@ export class Screens implements View {
   constructor(private g: Game, private core: UiCore, private host: Host, private overlays: Overlays) {}
   fade = (to: 0 | 1, ms: number) => this.overlays.fade(to, ms);
 
-  menu(o: MenuSpec): { close(): void; refresh(): void } {
-    let tick = 0; const r = this.host.open('menu', () => <ListMenu o={o} tick={tick} />, { cls: 'side', label: o.title, onClose: o.onClose });
+  menu(o: MenuSpec, words = false): { close(): void; refresh(): void } {
+    let tick = 0; const r = this.host.open('menu', () => <ListMenu o={o} tick={tick} words={words} />, { cls: 'side', label: o.title, onClose: o.onClose });
     return { close: r.close, refresh: () => { tick++; if (r.el.isConnected) r.rerender(); } };
   }
   choice(prompt: string, options: string[], done: (i: number) => void) {
