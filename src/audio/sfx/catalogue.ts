@@ -10,8 +10,8 @@ export const SOUNDS: SoundBank = { ...IMPACTS, ...HORNS, ...PEOPLE, ...WORLD, ..
 export const SOUND_IDS = Object.keys(SOUNDS);
 
 /** Baked sample rate per sound. Dark or band-limited sounds are stored at a lower rate, which halves the memory of the bank. */
-const RATES: [RegExp, number][] = [[/^(plane|thunder|train\.pass|amb\.city|amb\.wind|amb\.room|car\.stop|sting\.wasted)$/, 16000], [/^(voice|crowd|bell|police|car\.start|dog|amb\.leafblower|explosion|car\.wreck|horn\.(bus|truck|fire|train))/, 24000], [/^(amb|bird|crash|step|splash|siren|sting|star|horn)/, 32000]];
-export const rateOf = (id: string): number => RATES.find(([re]) => re.test(id))?.[1] ?? 44100;
+const RATES: [RegExp, number][] = [[/^(plane|thunder|train\.pass|amb\.city|amb\.wind|amb\.room|car\.stop|sting\.wasted)$/, 16000], [/^(voice|crowd|bell|police|car\.start|dog|amb\.leafblower|explosion|car\.wreck|horn\.(bus|truck|fire|train))/, 24000], [/^(glass|ui|cash|bike\.bell|hit\.metal|hit\.sign|gadget\.airhorn)/, 44100]];
+export const rateOf = (id: string): number => RATES.find(([re]) => re.test(id))?.[1] ?? 32000;
 
 /** Names other systems are likely to use. Keys are normalised (lower case, letters and digits only). */
 const ALIASES: Record<string, string> = {
