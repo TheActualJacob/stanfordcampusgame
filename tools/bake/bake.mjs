@@ -26,9 +26,9 @@ const line = g => g.map(p => [toX(p.lon), toZ(p.lat)]);
 // ---------- terrain ----------
 const tif = await fromFile(path.join(RAW, 'dem.tif'));
 const img = await tif.getImage(); const dw = img.getWidth(), dh = img.getHeight();
-const dem = (await img.readRasters())[0];
+const dem = (await img.readRasters())[0], DB = img.getBoundingBox(); // the server widens requests to square pixels: always use the file's own bounds
 function demAt(x, z) {
-  const u = (toLon(x) - BBOX.W) / (BBOX.E - BBOX.W) * dw - .5, v = (BBOX.N - toLat(z)) / (BBOX.N - BBOX.S) * dh - .5;
+  const u = (toLon(x) - DB[0]) / (DB[2] - DB[0]) * dw - .5, v = (DB[3] - toLat(z)) / (DB[3] - DB[1]) * dh - .5;
   const i = Math.max(0, Math.min(dw - 2, Math.floor(u))), j = Math.max(0, Math.min(dh - 2, Math.floor(v))), a = Math.min(1, Math.max(0, u - i)), b = Math.min(1, Math.max(0, v - j));
   const k = j * dw + i; return (dem[k] * (1 - a) + dem[k + 1] * a) * (1 - b) + (dem[k + dw] * (1 - a) + dem[k + dw + 1] * a) * b;
 }
@@ -102,6 +102,10 @@ function resample(p, step) { const out = [p[0]]; let acc = 0; for (let i = 1; i 
     s.forEach(([x, z], q) => { const i0 = Math.max(0, Math.floor((x - rad - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((x + rad - x0) / cell)), j0 = Math.max(0, Math.floor((z - rad - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((z + rad - z0) / cell));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(x0 + i * cell - x, z0 + j * cell - z); if (d > rad) continue; const f = d < half ? 1 : 1 - (d - half) / fall, g = wt / (1 + d * d), k = j * n + i; W[k] += g; A[k] += g * prof[q]; F[k] = Math.max(F[k], f * f * (3 - 2 * f)); } }); }
   for (let k = 0; k < H.length; k++) if (W[k] > 0) H[k] += (A[k] / W[k] - H[k]) * F[k]; }
+// hand-made earthworks the elevation data flattens away (tools/bake/carves.json): inside `ring` the ground is set to `y`, blending back over `fall` metres outside it
+{ const f = path.join(import.meta.dirname, 'carves.json'); if (fs.existsSync(f)) for (const { ring, y, fall = 6 } of JSON.parse(fs.readFileSync(f))) { const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), i0 = Math.max(0, Math.floor((Math.min(...xs) - fall - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((Math.max(...xs) + fall - x0) / cell)), j0 = Math.max(0, Math.floor((Math.min(...zs) - fall - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((Math.max(...zs) + fall - z0) / cell));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = x0 + i * cell, z = z0 + j * cell; let d = 1e9, ins = false; for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) { const [ax, az] = ring[b], [bx, bz] = ring[a], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); if ((az > z) !== (bz > z) && x < dx * (z - az) / dz + ax) ins = !ins; }
+    const w = ins ? 1 : Math.max(0, 1 - d / fall); if (w > 0) H[j * n + i] += (y - H[j * n + i]) * w * w * (3 - 2 * w); } } }
 // bridge deck heights: ends pinned to terrain, interior nodes relaxed along the bridge
 { const isB = e => e.br && !e.tu; const y = N.map(q => hAt(q.x, q.z)); const free = N.map(q => q.e.length > 0 && q.e.every(i => isB(E[i])));
   const len = E.map(e => { let l = 0; for (let i = 1; i < e.pts.length; i++) l += Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]); return Math.max(.1, l); });
@@ -182,10 +186,13 @@ const buf = Buffer.alloc(16 + q.length * 2); buf.writeUInt32LE(n, 0); buf.writeF
 for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, d = (q[k] - (i ? q[k - 1] : j ? q[k - n] : 0)) & 0xffff; buf[16 + k] = d & 255; buf[16 + q.length + k] = d >> 8; } // delta, split planes
 fs.writeFileSync(path.join(OUT, 'height.bin'), zlib.gzipSync(buf, { level: 9 }));
 // aerial → cropped to exact world square (north up, x east)
-const tiles = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) tiles.push({ input: path.join(RAW, `naip/${r}_${c}.jpg`), top: r * 1024, left: c * 1024 });
+// Each square export covers more latitude than asked (square pixels), so keep only the middle band of every tile. 1_2 was fetched as 2x2 sub-tiles.
+const band = (BBOX.N - BBOX.S) / (BBOX.E - BBOX.W), tiles = [];
+const crop = (file, left, top, size, L, T) => sharp(file).extract({ left, top: top + Math.round(size * (1 - band) / 2), width: size, height: Math.round(size * band) }).resize(size, size, { fit: 'fill' }).toBuffer().then(input => tiles.push({ input, left: L, top: T }));
+for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) { const f = path.join(RAW, `naip/${r}_${c}.jpg`), X = c * 1024, Y = r * 1024; if (r === 1 && c === 2) for (const [i, j] of [[0, 0], [0, 1], [1, 0], [1, 1]]) await crop(f, j * 512, i * 512, 512, X + j * 512, Y + i * 512); else await crop(f, 0, 0, 1024, X, Y); }
 const mos = await sharp({ create: { width: 4096, height: 4096, channels: 3, background: '#777' } }).composite(tiles).png({ compressionLevel: 1 }).toBuffer();
 const L = Math.round((toLon(x0) - BBOX.W) / (BBOX.E - BBOX.W) * 4096), Rr = Math.round((toLon(x1) - BBOX.W) / (BBOX.E - BBOX.W) * 4096), To = Math.round((BBOX.N - toLat(z0)) / (BBOX.N - BBOX.S) * 4096), Bo = Math.round((BBOX.N - toLat(z1)) / (BBOX.N - BBOX.S) * 4096);
-await sharp(mos).extract({ left: L, top: To, width: Rr - L, height: Bo - To }).resize(4096, 4096).webp({ quality: 72 }).toFile(path.join(OUT, 'ground.webp'));
+await sharp(mos).extract({ left: L, top: To, width: Rr - L, height: Bo - To }).resize(4096, 4096, { fit: 'fill' }).webp({ quality: 72 }).toFile(path.join(OUT, 'ground.webp'));
 const cnt = {}; for (const b of B) cnt[b.u] = (cnt[b.u] || 0) + 1;
 console.log({ nodes: N.length, edges: E.length, signals: N.filter(q => q.c === 1).length, stops: N.filter(q => q.c === 2).length, bridges: E.filter(e => e.br).length, areas: map.areas.length, buildings: B.length, use: cnt, trees: T.length, props: P.length, pois: POI.length, lines: lines.length, elev: [mn, mx], json: js.length });
 for (const f of fs.readdirSync(OUT)) console.log(f, (fs.statSync(path.join(OUT, f)).size / 1e6).toFixed(2) + ' MB');

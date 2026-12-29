@@ -2,6 +2,28 @@
 
 **Target: someone glances at a screenshot and thinks it is a modern console open-world game set on the real Stanford campus.** Late-afternoon Northern California: warm low sun, long soft shadows, hazy blue foothills, dry golden grass next to irrigated lawns, sandstone that glows, terracotta roofs, tall palms, oaks, eucalyptus. Photographic, not stylised. No toy proportions, no flat colours, no plastic.
 
+## The bar: ucbsimulator.com/play
+
+The project owner named this Berkeley campus game as the **minimum** quality, and wants ours more realistic and better. Reference captures are in `shots/ref-ucb/` (`sheet.jpg` first, then `load_2.png` and `view_1.png`; local only, not in git). Before you call your work finished, put your best shots next to these and say honestly which looks better. Compare only: never copy its code, models, textures or text.
+
+**What it does well, and we must match**
+- One coherent picture: sky, haze, light and materials share a palette, so nothing looks pasted in.
+- Dense tree canopy from the camera to the horizon, with several species and distinct silhouettes.
+- Depth: near, middle and far separate clearly; hills and horizon melt into coloured haze.
+- Large sculpted clouds lit by the sun, with a real sun disc and glow on the horizon.
+- Hero buildings modelled individually: cornices, dormers, balustrades, arched windows, clock faces.
+- Life everywhere: people and cars visible from the air. It holds 60 fps on this Mac and had loaded roughly 32 MB after 35 seconds.
+
+**Where it is weak, and we should clearly win**
+- Large blank roofs and walls: ours get tile relief, vents, gutters, stains, parapets, colour variation.
+- Windows are flat black: ours reflect the sky, show rooms, and light up at dusk.
+- Shadows and tree interiors go almost black: ours keep bounce light, sky fill and glowing backlit leaves.
+- Leaf cards are oversized and tree levels dissolve in a visible dot pattern: finer leaves, invisible transitions.
+- Tile and brick are oversaturated: keep ours muted and natural.
+- Clouds look painted: ours should look photographed.
+
+Street level was not captured, so judge that against real photos of the campus and the general target above.
+
 ## Rules that make separate work fit together
 
 - **Light belongs to `env`.** Nobody else adds lights, except small emissive surfaces and pooled lamp/headlight lights agreed below. Never fix brightness by changing albedo.
