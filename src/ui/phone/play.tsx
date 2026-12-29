@@ -5,7 +5,7 @@ import type { Best } from '../logic/album';
 import { clean, clock, distance } from '../logic/format';
 import { count, golfTotals, partyFromNet, toPar } from '../logic/play';
 import { useEnv, useSignal, useTick } from '../menus/host';
-import { Btn, Icon, Tabs } from '../menus/kit';
+import { Btn, Icon, Rows, Tabs } from '../menus/kit';
 import { Empty } from './apps';
 import { Pictures } from './pictures';
 
@@ -29,9 +29,9 @@ export function AlbumApp() {
   const tabs = [...(all.length || best.length ? [{ id: 'best' as const, name: 'Best' }] : []), ...(all.length ? [{ id: 'missing' as const, name: 'Missing' }] : []), { id: 'all' as const, name: 'All photos' }];
   const tile = (key: string | number, id: number, name: string, score?: number) => <button type="button" class="photo-tile" key={key} aria-label={`${name}${score === undefined ? '' : `, ${Math.round(score)} points`}`} onClick={() => a.shots.some(s => s.id === id) && setOpen(id)}><Picture id={id} alt="" /><span>{name}</span>{score !== undefined && <b class="num">{Math.round(score)}</b>}</button>;
   return <div class="scroll album">{(all.length > 0 || best.length > 0) && <Head n={best.length} of={all.length || undefined}>subjects found</Head>}{tabs.length > 1 && <Tabs<'best' | 'missing' | 'all'> list={tabs} value={tab} onChange={v => setTab(v)} />}
-    {tab === 'best' && (best.length ? <div class="photos">{best.map(([k, b]) => tile(k, b.shot, b.name, b.score))}</div> : <Empty icon="camera">Nothing yet. Point the camera at something worth keeping.</Empty>)}
-    {tab === 'missing' && (missing.length ? <ul class="ticks">{missing.map(s => <li key={s.id}><i /><div><strong>{clean(s.name, 60)}</strong>{s.hint && <small>{clean(s.hint, 120)}</small>}</div></li>)}</ul> : <Empty icon="trophy">You have photographed everything. Go outside, or stay in, you have earned it.</Empty>)}
-    {tab === 'all' && (a.shots.length ? <div class="photos">{a.shots.map(s => tile(s.id, s.id, s.names[0] ?? clock(s.tod), s.score))}</div> : <Empty icon="camera">No photos yet.</Empty>)}</div>;
+    {tab === 'best' && (best.length ? <Rows of="div" cls="photos" per={4}>{best.map(([k, b]) => tile(k, b.shot, b.name, b.score))}</Rows> : <Empty icon="camera">Nothing yet. Point the camera at something worth keeping.</Empty>)}
+    {tab === 'missing' && (missing.length ? <Rows cls="ticks">{missing.map(s => <li key={s.id}><i /><div><strong>{clean(s.name, 60)}</strong>{s.hint && <small>{clean(s.hint, 120)}</small>}</div></li>)}</Rows> : <Empty icon="trophy">You have photographed everything. Go outside, or stay in, you have earned it.</Empty>)}
+    {tab === 'all' && (a.shots.length ? <Rows of="div" cls="photos" per={4}>{a.shots.map(s => tile(s.id, s.id, s.names[0] ?? clock(s.tod), s.score))}</Rows> : <Empty icon="camera">No photos yet.</Empty>)}</div>;
 }
 
 export function GolfApp() {
@@ -45,12 +45,12 @@ export function GolfApp() {
 
 export function PranksApp() {
   const { g, core } = useEnv(); useTick(1000); const items = core.feeds.get('pranks')?.items ?? [], done = items.filter(i => i.done).length;
-  return <div class="scroll"><Head n={done} of={items.length}>done</Head><p class="muted pad">Nobody hurt, nothing broken. Tidy up afterwards for the bonus.</p><ul class="ticks">{items.map(i => <li key={i.id} class={i.done ? 'done' : ''}><i>{i.done && <Icon n="check" />}</i><div><strong>{clean(i.name, 60)}</strong><small>{i.done ? (i.tidied ? 'Done and tidied up' : 'Done, but not tidied up yet') : clean(i.hint, 120)}</small></div>{i.pos && !(i.done && i.tidied) && <Btn icon="pin" label={`Route to ${clean(i.name, 60)}`} onClick={() => { core.setWaypoint(i.pos!); core.sound('ui_waypoint'); }}>{distance(Math.hypot(i.pos.x - g.player.pos.x, i.pos.z - g.player.pos.z), g.settings.metric)}</Btn>}</li>)}</ul></div>;
+  return <div class="scroll"><Head n={done} of={items.length}>done</Head><p class="muted pad">Nobody hurt, nothing broken. Tidy up afterwards for the bonus.</p><Rows cls="ticks">{items.map(i => <li key={i.id} class={i.done ? 'done' : ''}><i>{i.done && <Icon n="check" />}</i><div><strong>{clean(i.name, 60)}</strong><small>{i.done ? (i.tidied ? 'Done and tidied up' : 'Done, but not tidied up yet') : clean(i.hint, 120)}</small></div>{i.pos && !(i.done && i.tidied) && <Btn icon="pin" label={`Route to ${clean(i.name, 60)}`} onClick={() => { core.setWaypoint(i.pos!); core.sound('ui_waypoint'); }}>{distance(Math.hypot(i.pos.x - g.player.pos.x, i.pos.z - g.player.pos.z), g.settings.metric)}</Btn>}</li>)}</Rows></div>;
 }
 
 export function CollectionsApp() {
   const { core } = useEnv(), [open, setOpen] = useState<string | null>(null); useTick(1500); const sets = core.feeds.get('collections')?.sets ?? [], s = sets.find(q => q.id === open);
-  if (s) return <div class="scroll"><Btn first kind="row" icon="left" onClick={() => setOpen(null)}>All collections</Btn><Head n={count(s)} of={s.items.length}>{clean(s.name, 30).toLowerCase()}</Head><ul class="ticks">{s.items.map(i => <li key={i.id} class={i.got ? 'done' : ''}><i>{i.got && <Icon n="check" />}</i><div><strong>{i.got || !i.hint ? clean(i.name, 60) : 'Not found yet'}</strong>{!i.got && i.hint && <small>{clean(i.hint, 120)}</small>}</div></li>)}</ul></div>;
+  if (s) return <div class="scroll"><Btn first kind="row" icon="left" onClick={() => setOpen(null)}>All collections</Btn><Head n={count(s)} of={s.items.length}>{clean(s.name, 30).toLowerCase()}</Head><Rows cls="ticks">{s.items.map(i => <li key={i.id} class={i.got ? 'done' : ''}><i>{i.got && <Icon n="check" />}</i><div><strong>{i.got || !i.hint ? clean(i.name, 60) : 'Not found yet'}</strong>{!i.got && i.hint && <small>{clean(i.hint, 120)}</small>}</div></li>)}</Rows></div>;
   return <div class="scroll">{sets.map((q, i) => <Btn key={q.id} first={i === 0} kind="row" icon={q.icon ?? 'grid'} right={<span class="num">{count(q)} of {q.items.length}</span>} onClick={() => setOpen(q.id)}>{clean(q.name, 40)}</Btn>)}</div>;
 }
 

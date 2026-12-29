@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { toChildArray, type ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { iconDef } from '../icons';
 import type { NavKey } from '../nav';
 import { useEnv } from './host';
@@ -12,6 +12,13 @@ export function useNav<T extends HTMLElement>(fn: (k: NavKey) => boolean | void)
   useLayoutEffect(() => { const e = ref.current!, h = (ev: Event) => { if (cb.current((ev as CustomEvent<NavKey>).detail)) { ev.preventDefault(); ev.stopPropagation(); } }; e.addEventListener('uinav', h); return () => e.removeEventListener('uinav', h); }, []);
   return ref;
 }
+
+/** How much of a long list to show: a few more rows every frame, so opening one never takes a whole frame from the game. */
+export function useGrow(total: number, per: number, first = per) {
+  const [n, set] = useState(first); useEffect(() => { if (n >= total) return; const id = requestAnimationFrame(() => set(v => v + per)); return () => cancelAnimationFrame(id); }, [n, total]); return Math.min(n, total);
+}
+/** A list that grows that way. */
+export function Rows({ children, cls, per = 3, of: Tag = 'ul' }: { children: ComponentChildren; cls?: string; per?: number; of?: 'ul' | 'div' }) { const all = toChildArray(children), n = useGrow(all.length, per, Math.min(per, 3)); return <Tag class={cls}>{n < all.length ? all.slice(0, n) : all}</Tag>; }
 
 export interface BtnProps { onClick?(): void; icon?: string; right?: ComponentChildren; desc?: string; disabled?: boolean; first?: boolean; kind?: 'plain' | 'primary' | 'row' | 'danger' | 'chip'; on?: boolean; label?: string; children?: ComponentChildren; onFocus?(): void }
 export function Btn(p: BtnProps) {
