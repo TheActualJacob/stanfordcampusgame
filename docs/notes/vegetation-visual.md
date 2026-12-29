@@ -53,7 +53,7 @@ In `place.ts`: `COURT` is the inner court of the Main Quad. No tree is read out 
 - `window.__veg.look`: x light through leaves, y leaf sheen, z crown darkening (0 = flat), w alpha cut of far cards.
 - `window.__veg.detail`: level-of-detail distance. `window.__veg.stats`: draws, triangles (depth pass not counted), cards, main thread ms. `window.__veg.skip = { main, cards, under, s0, s1, s2 }` leaves parts out, for profiling; `skip.sun` sorts casters by distance from the camera again.
 - Quality: `TIER` in `index.ts` (shader tier, detail, triangle target, twig shadows, card resolution). It can change while playing, except the card resolution. Triangles are what costs most now; the number of draws hardly matters.
-- Crown darkness: the `.47 + .53 * pow(ao, .6)` lines and `.34 + .8 * a` in `shaders.ts`. The same numbers appear in the near and the card shader; change them together or trees change tone when they switch level.
+- Crown darkness: the `.47 + .53 * pow(ao, .6)` lines and `.48 + .8 * a` in `shaders.ts`. The same numbers appear in the near and the card shader; change them together or trees change tone when they switch level.
 
 Crown darkness was agreed with env: N8AO 1.7, sky fill +35% and eye adaptation stay as they are, and the rest is done here.
 

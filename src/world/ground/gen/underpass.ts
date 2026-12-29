@@ -40,6 +40,12 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
   const face = (layer: number, ax: number, az: number, bx: number, bz: number, a0: number, a1: number, b0: number, b1: number, nx: number, nz: number, tint: Tint, solid = true) => { if (a1 - a0 < 0.01 && b1 - b0 < 0.01) return; b.quad(layer, P(ax, a0, az), P(bx, b0, bz), P(bx, b1, bz), P(ax, a1, az), [nx, 0, nz], tint, solid); };
   b.alpha = () => Math.round(255 * lit);
 
+  /** Pipe rails on posts, with a plain wall as collider. */
+  function railing(ax: number, az: number, bx: number, bz: number, ya: number, yb: number, h: number, l: number, ux: number, uz: number) {
+      for (const f of [1, 0.52]) b.beam(L.metal, P(ax, ya + h * f - 0.06, az), P(bx, yb + h * f - 0.06, bz), 0.028, 0.055, STEEL); b.solid(P(ax, ya, az), P(bx, yb, bz), P(bx, yb + h, bz), P(ax, ya + h, az));
+      const m = Math.max(1, Math.round(l / 1.8)); for (let i = 0; i <= m; i++) { if (i === m && l > 2.4) continue; const t = i / m, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ya + (yb - ya) * t; b.box(L.metal, x, z, ux, uz, 0.03, 0.03, y, y + h, STEEL, false, false); }
+    }
+
   // ── floors of the paths, ceilings, beams ──
   const roads = quads.filter(q => q.road), first = roads[0]?.strip, inRoad = (x: number, z: number) => roads.some(o => has(o.shape, x, z));
   const done: Shape[] = []; for (const q of [...quads].sort((m, n) => +m.ramp - +n.ramp)) {
@@ -72,7 +78,7 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
       // open: a retaining wall up to the ground above, or a kerb down to it where the slab stands proud
       if (ga < fa - 0.01 || gb < fb - 0.01) face(L.concrete, ax, az, bx, bz, Math.min(fa, ga) - 0.25, fa, Math.min(fb, gb) - 0.25, fb, nx, nz, WHITE); if (ga - fa < 0.02 && gb - fb < 0.02) return;
       const guard = Math.max(ga - fa, gb - fb) > 0.55; if (!guard) { face(L.concrete, ax, az, bx, bz, fa - 0.1, ga, fb - 0.1, gb, inX, inZ, WHITE); return; }
-      parapet(ax, az, bx, bz, fa - 0.1, fb - 0.1, ga, gb, nx, nz, q.ramp ? 0.3 : COPING, l); railing(ax + nx * 0.14, az + nz * 0.14, bx + nx * 0.14, bz + nz * 0.14, ga + (q.ramp ? 0.3 : COPING), gb + (q.ramp ? 0.3 : COPING), q.ramp ? RAIL - 0.25 : RAIL, l);
+      parapet(ax, az, bx, bz, fa - 0.1, fb - 0.1, ga, gb, nx, nz, q.ramp ? 0.3 : COPING, l); railing(ax + nx * 0.14, az + nz * 0.14, bx + nx * 0.14, bz + nz * 0.14, ga + (q.ramp ? 0.3 : COPING), gb + (q.ramp ? 0.3 : COPING), q.ramp ? RAIL - 0.25 : RAIL, l, ux, uz);
     }
     /** Wall from the floor up past the ground above, with a coping that shows on both sides. (nx, nz) points away from the cut. */
     function parapet(ax: number, az: number, bx: number, bz: number, fa: number, fb: number, ga: number, gb: number, nx: number, nz: number, h: number, l: number) {
@@ -81,15 +87,10 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
       b.quad(L.concrete, P(ax, ga + h, az), P(bx, gb + h, bz), P(o(bx, w, nx), gb + h, o(bz, w, nz)), P(o(ax, w, nx), ga + h, o(az, w, nz)), [0, 1, 0], WHITE, true); b.shade?.push(ax, fa, az, bx, fb, bz, bx, gb + h, bz, ax, fa, az, bx, gb + h, bz, ax, ga + h, az);
       for (const [x, z, f, g] of [[ax, az, fa, ga], [bx, bz, fb, gb]]) { const s = x === ax && z === az ? -1 : 1; b.quad(L.concrete, P(x, Math.max(f, g - 0.2), z), P(o(x, w, nx), Math.max(f, g - 0.2), o(z, w, nz)), P(o(x, w, nx), g + h, o(z, w, nz)), P(x, g + h, z), [ux * s, 0, uz * s]); }
     }
-    /** Pipe rails on posts, with a plain wall as collider. */
-    function railing(ax: number, az: number, bx: number, bz: number, ya: number, yb: number, h: number, l: number) {
-      for (const f of [1, 0.52]) b.beam(L.metal, P(ax, ya + h * f - 0.06, az), P(bx, yb + h * f - 0.06, bz), 0.028, 0.055, STEEL); b.solid(P(ax, ya, az), P(bx, yb, bz), P(bx, yb + h, bz), P(ax, ya + h, az));
-      const m = Math.max(1, Math.round(l / 1.8)); for (let i = 0; i <= m; i++) { if (i === m && l > 2.4) continue; const t = i / m, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ya + (yb - ya) * t; b.box(L.metal, x, z, ux, uz, 0.03, 0.03, y, y + h, STEEL, false, false); }
-    }
     /** Between path and road: a wall with a window in every bay under the lid, a low wall with a railing in the open. */
     function divider(ax: number, az: number, bx: number, bz: number, fa: number, fb: number, l: number) {
       const ra = map.height(ax + nx * 0.2, az + nz * 0.2) - 0.1, rb = map.height(bx + nx * 0.2, bz + nz * 0.2) - 0.1, iX = -nx * WALL, iZ = -nz * WALL;
-      if (!q.covered) { const h = 0.14; face(L.concrete, ax, az, bx, bz, ra, fa + h, rb, fb + h, nx, nz, WHITE); face(L.concrete, ax + iX, az + iZ, bx + iX, bz + iZ, fa - 0.05, fa + h, fb - 0.05, fb + h, -nx, -nz, WHITE); b.quad(L.concrete, P(ax, fa + h, az), P(bx, fb + h, bz), P(bx + iX, fb + h, bz + iZ), P(ax + iX, fa + h, az + iZ), [0, 1, 0], WHITE, true); railing(ax + iX / 2, az + iZ / 2, bx + iX / 2, bz + iZ / 2, fa + h, fb + h, 0.98, l); return; }
+      if (!q.covered) { const h = 0.14; face(L.concrete, ax, az, bx, bz, ra, fa + h, rb, fb + h, nx, nz, WHITE); face(L.concrete, ax + iX, az + iZ, bx + iX, bz + iZ, fa - 0.05, fa + h, fb - 0.05, fb + h, -nx, -nz, WHITE); b.quad(L.concrete, P(ax, fa + h, az), P(bx, fb + h, bz), P(bx + iX, fb + h, bz + iZ), P(ax + iX, fa + h, az + iZ), [0, 1, 0], WHITE, true); railing(ax + iX / 2, az + iZ / 2, bx + iX / 2, bz + iZ / 2, fa + h, fb + h, 0.98, l, ux, uz); return; }
       const s0 = q.s + q.len * ((ax - q.a[0]) * q.ux + (az - q.a[1]) * q.uz) / q.len, dir = Math.sign(ux * q.ux + uz * q.uz) || 1; // windows keep their bay along the whole tunnel
       const y = (f0: number, f1: number, t: number) => f0 + (f1 - f0) * t, sq = sky(mid(ax, bx), mid(az, bz)), road = Math.max(0.05, sq * 0.8), path = Math.max(0.05, sq);
       const panel = (u0: number, u1: number, lo: (t: number) => number, hi: (t: number) => number, onRoad: boolean) => { if (u1 - u0 < 0.01) return; const t0 = u0 / l, t1 = u1 / l, X = onRoad ? 0 : iX, Z = onRoad ? 0 : iZ; lit = onRoad ? road : path; face(L.concrete, ax + (bx - ax) * t0 + X, az + (bz - az) * t0 + Z, ax + (bx - ax) * t1 + X, az + (bz - az) * t1 + Z, lo(t0), hi(t0), lo(t1), hi(t1), onRoad ? nx : -nx, onRoad ? nz : -nz, onRoad ? ROAD_WALL : OCHRE, false); };
@@ -111,16 +112,21 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
     function gbAt(x: number, z: number) { return over(x, z) - LID; }
   }
 
-  // ── portals: where the lid ends ──
-  for (let i = 0; i < quads.length; i++) { const q = quads[i], o = quads.find(v => v.strip === q.strip && Math.abs(v.s - (q.s + q.len)) < 1e-6); if (!o || o.covered === q.covered) continue;
-    const e = q.b, dir = q.covered ? 1 : -1 /* towards the open side */, ox = q.ux * dir, oz = q.uz * dir, wide = q.road ? 0 : 0.5, l = -(e[3] + wide), r = e[4] + wide, n = Math.max(1, Math.ceil((r - l) / 3)), X = (d: number) => e[0] - q.uz * d, Z = (d: number) => e[1] + q.ux * d; if (!own(e[0], e[1])) continue; lit = 0.85;
-    // the parapet follows the ground above; behind a ramp there is only a kerb with a railing, like along its sides
-    const h = q.ramp ? 0.3 : PARAPET, w = PARAPET_W; for (let j = 0; j < n; j++) { const d0 = l + (r - l) * j / n, d1 = l + (r - l) * (j + 1) / n, x0 = X(d0), z0 = Z(d0), x1 = X(d1), z1 = Z(d1), g0 = over(x0 - ox * 0.2, z0 - oz * 0.2), g1 = over(x1 - ox * 0.2, z1 - oz * 0.2), t = q.road ? BEAM : PATH_LID, i0 = j === 0 && wide ? 0.02 : 0, bx = -ox * w, bz = -oz * w; void i0;
-      face(L.concrete, x0, z0, x1, z1, g0 - t, g0 + h, g1 - t, g1 + h, ox, oz, WHITE); face(L.concrete, x0 + bx, z0 + bz, x1 + bx, z1 + bz, g0 - 0.05, g0 + h, g1 - 0.05, g1 + h, -ox, -oz, WHITE); b.quad(L.concrete, P(x0, g0 + h, z0), P(x1, g1 + h, z1), P(x1 + bx, g1 + h, z1 + bz), P(x0 + bx, g0 + h, z0 + bz), [0, 1, 0], WHITE, true); b.quad(L.concrete, P(x0, g0 - t, z0), P(x1, g1 - t, z1), P(x1 + bx, g1 - t, z1 + bz), P(x0 + bx, g0 - t, z0 + bz), [0, -1, 0]);
-      b.quad(L.concrete, P(x0 + ox * 0.06, g0 + h - 0.16, z0 + oz * 0.06), P(x1 + ox * 0.06, g1 + h - 0.16, z1 + oz * 0.06), P(x1 + ox * 0.06, g1 + h, z1 + oz * 0.06), P(x0 + ox * 0.06, g0 + h, z0 + oz * 0.06), [ox, 0, oz], WHITE); b.shade?.push(x0, g0 - t, z0, x1, g1 - t, z1, x1, g1 + h, z1, x0, g0 - t, z0, x1, g1 + h, z1, x0, g0 + h, z0);
-      if (q.ramp) { for (const f of [1, 0.52]) b.beam(L.metal, P(x0 + bx / 2, g0 + h + (RAIL - 0.25) * f - 0.06, z0 + bz / 2), P(x1 + bx / 2, g1 + h + (RAIL - 0.25) * f - 0.06, z1 + bz / 2), 0.028, 0.055, STEEL); b.solid(P(x0 + bx / 2, g0 + h, z0 + bz / 2), P(x1 + bx / 2, g1 + h, z1 + bz / 2), P(x1 + bx / 2, g1 + RAIL, z1 + bz / 2), P(x0 + bx / 2, g0 + RAIL, z0 + bz / 2)); } }
-    for (const [d, s] of [[l, -1], [r, 1]]) { const x = X(d), z = Z(d), g = over(x - ox * 0.2, z - oz * 0.2), t = 0.05; b.quad(L.concrete, P(x, g - t, z), P(x - ox * w, g - t, z - oz * w), P(x - ox * w, g + h, z - oz * w), P(x, g + h, z), [-q.uz * s, 0, q.ux * s], WHITE, true); }
-  }
+  // ── portals: where the lid ends ── one straight beam and parapet across all strips that leave it together; a ramp has its own, with a kerb and a railing like along its sides
+  const ends = quads.flatMap(q => { const o = quads.find(v => v.strip === q.strip && Math.abs(v.s - (q.s + q.len)) < 1e-6); return o && o.covered !== q.covered ? [{ q, dir: q.covered ? 1 : -1 }] : []; });
+  while (ends.length) { const e = ends.pop()!, { ramp } = e.q, group = [e]; if (!ramp) for (let i = ends.length - 1; i >= 0; i--) { const o = ends[i]; if (!o.q.ramp && Math.hypot(o.q.b[0] - e.q.b[0], o.q.b[1] - e.q.b[1]) < 26) { group.push(o); ends.splice(i, 1); } }
+    // the line from the outermost corner on one side to that on the other
+    const pts = group.flatMap(g => { const p = g.q.shape.p; return [[p[2], p[3], g.q.road ? 1 : 0], [p[4], p[5], g.q.road ? 1 : 0]]; }), ref = group.find(g => g.q.road) ?? e, ax = -ref.q.uz, az = ref.q.ux, along = (p: number[]) => p[0] * ax + p[1] * az; pts.sort((p, q) => along(p) - along(q));
+    const P0 = pts[0], P1 = pts[pts.length - 1], len = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]), ux = (P1[0] - P0[0]) / len, uz = (P1[1] - P0[1]) / len, sg = Math.sign((uz * ref.q.ux - ux * ref.q.uz) * ref.dir), ox = uz * sg, oz = -ux * sg /* towards the open side */, wide = ramp ? 0.3 : 0.5, inn = ramp ? 0.3 : PARAPET, w = PARAPET_W; if (!own((P0[0] + P1[0]) / 2, (P0[1] + P1[1]) / 2)) continue; lit = 0.85;
+    const at = (d: number) => [P0[0] + ux * d + ox * 0.05, P0[1] + uz * d + oz * 0.05], top = (d: number) => { const [x, z] = at(d); return over(x - ox * 0.25, z - oz * 0.25); }, roadAt = pts.filter(p => p[2]).map(p => (p[0] - P0[0]) * ux + (p[1] - P0[1]) * uz), r0 = Math.min(...roadAt), r1 = Math.max(...roadAt), marks = new Set([-wide, len + wide, ...(roadAt.length ? [r0, r1] : [])]); for (let d = 3; d < len; d += 3) marks.add(d);
+    const ds = [...marks].sort((p, q) => p - q).filter((d, i, l) => !i || d - l[i - 1] > 0.05);
+    for (let i = 1; i < ds.length; i++) { const [x0, z0] = at(ds[i - 1]), [x1, z1] = at(ds[i]), g0 = top(ds[i - 1]), g1 = top(ds[i]), m = (ds[i] + ds[i - 1]) / 2, outside = m < 0 || m > len, t = outside ? 0.1 : m > r0 && m < r1 ? BEAM : PATH_LID, bx = -ox * w, bz = -oz * w;
+      face(L.concrete, x0, z0, x1, z1, g0 - t, g0 + inn, g1 - t, g1 + inn, ox, oz, WHITE); face(L.concrete, x0 + bx, z0 + bz, x1 + bx, z1 + bz, g0 - 0.05, g0 + inn, g1 - 0.05, g1 + inn, -ox, -oz, WHITE); b.quad(L.concrete, P(x0, g0 + inn, z0), P(x1, g1 + inn, z1), P(x1 + bx, g1 + inn, z1 + bz), P(x0 + bx, g0 + inn, z0 + bz), [0, 1, 0], WHITE, true); b.quad(L.concrete, P(x0, g0 - t, z0), P(x1, g1 - t, z1), P(x1 + bx, g1 - t, z1 + bz), P(x0 + bx, g0 - t, z0 + bz), [0, -1, 0], SOFFIT);
+      // a coping stands a little proud, and a thin line under it throws a shadow
+      const c = (x: number, d: number, n: number) => x + n * d; b.quad(L.concrete, P(c(x0, 0.06, ox), g0 + inn - 0.15, c(z0, 0.06, oz)), P(c(x1, 0.06, ox), g1 + inn - 0.15, c(z1, 0.06, oz)), P(c(x1, 0.06, ox), g1 + inn, c(z1, 0.06, oz)), P(c(x0, 0.06, ox), g0 + inn, c(z0, 0.06, oz)), [ox, 0, oz], WHITE); b.quad(L.concrete, P(c(x0, 0.06, ox), g0 + inn, c(z0, 0.06, oz)), P(c(x1, 0.06, ox), g1 + inn, c(z1, 0.06, oz)), P(x1, g1 + inn, z1), P(x0, g0 + inn, z0), [0, 1, 0], WHITE); b.quad(L.concrete, P(c(x0, 0.06, ox), g0 + inn - 0.15, c(z0, 0.06, oz)), P(c(x1, 0.06, ox), g1 + inn - 0.15, c(z1, 0.06, oz)), P(x1, g1 + inn - 0.15, z1), P(x0, g0 + inn - 0.15, z0), [0, -1, 0], SOFFIT);
+      b.shade?.push(x0, g0 - t, z0, x1, g1 - t, z1, x1, g1 + inn, z1, x0, g0 - t, z0, x1, g1 + inn, z1, x0, g0 + inn, z0);
+      if (ramp && !outside) railing(x0 + bx / 2, z0 + bz / 2, x1 + bx / 2, z1 + bz / 2, g0 + inn, g1 + inn, RAIL - 0.25, ds[i] - ds[i - 1], ux, uz); }
+    for (const [d, s] of [[-wide, -1], [len + wide, 1]]) { const [x, z] = at(d), g = top(d); b.quad(L.concrete, P(x, g - 0.1, z), P(x - ox * w, g - 0.1, z - oz * w), P(x - ox * w, g + inn, z - oz * w), P(x, g + inn, z), [ux * s, 0, uz * s], WHITE, true); } }
   b.alpha = null;
 }
 const mid = (a: number, b: number) => (a + b) / 2;

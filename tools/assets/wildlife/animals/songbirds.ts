@@ -4,7 +4,7 @@ const edge = (e: number, c: Rgb, to: Rgb, k = 1) => tint(c, to, smooth(.62, .98,
 /** American robin: slate back, blackish head, brick breast. */
 export const robin = () => {
   const back = hex('#5e5a52'), head = hex('#2f2d2b'), red = hex('#96573a'), white = hex('#d9d5cc'), wing = hex('#4d4842'), pale = hex('#8a857a'), tail = hex('#37342f');
-  return bird({ id: 'robin', grain: .62, body: { l: 10.5, d: 6.4, w: 6, deep: .1, vent: .26, chest: .4 }, neck: { l: 2.7, up: .95, r0: 2.35, r1: 1.75 }, head: { r: 1.62, f: [1.14, 1, .95], brow: .35 }, bill: { l: 2.05, h: .66, w: .62, curve: .06, hook: .08, c: hex('#c79a35'), cTip: hex('#6b5320') }, eye: { r: .33, x: .3, y: .16, iris: hex('#1c120c'), pupil: .8, ring: hex('#d8d4ca') },
+  return bird({ id: 'robin', grain: .62, body: { l: 10.5, d: 6.4, w: 6, deep: .1, vent: .26, chest: .4 }, neck: { l: 2.7, up: .95, r0: 2.35, r1: 1.75 }, head: { r: 1.62, f: [1.14, 1, .95], brow: .35 }, bill: { l: 2.05, h: .66, w: .62, curve: .06, hook: .08, c: hex('#c79a35'), cTip: hex('#6b5320') }, eye: { r: .33, x: .3, y: .16, iris: hex('#1c120c'), pupil: .8, ring: hex('#8f8a80') },
     leg: { tibia: 2.7, tarsus: 3.2, toe: 2, r: .15, c: hex('#5d4a3a'), z: 1.15, claw: .55, thigh: 1.05 },
     wing: { arm: [2.6, 3.3, 2.6], chord: 4, sec: 4.6, prim: [8, 9, 7], pw: 1.7, point: .55, sweep: .42, top: (s, t) => tint(back, wing, smooth(.2, .7, t)), under: () => hex('#96654a'), p: (_i, _t, e, u) => edge(e, u ? hex('#7d7468') : wing, pale, .5), s: (_i, _t, e, u) => edge(e, u ? hex('#857a6c') : wing, pale, .6) },
     fold: { x0: 3.6, x1: -7.4, top: 1.9, bottom: -1.5, tip: 1.1, c: (u, v) => tint(back, tint(wing, pale, .5 * smooth(.35, .5, Math.abs((v * 7.5) % 1 - .5))), smooth(.2, .5, u)), p: (_t, e) => edge(e, wing, pale, .6) },

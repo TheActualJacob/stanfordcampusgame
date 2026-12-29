@@ -8,6 +8,7 @@ export const SYSTEMS: { id: string; load: () => Promise<{ default: SystemFactory
   { id: 'buildings', load: () => import('../world/buildings/index') },
   { id: 'vegetation', load: () => import('../world/vegetation/index') },
   { id: 'props', load: () => import('../world/props/index') },
+  { id: 'wildlife', load: () => import('../wildlife/index') },
   { id: 'fx', load: () => import('../fx/index') },
   { id: 'vehicles', load: () => import('../vehicles/index') },
   { id: 'characters', load: () => import('../characters/index') },

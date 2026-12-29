@@ -93,7 +93,7 @@ export class Animator {
     if (mode === 'spent') { sample(pose, this.bank.get('rise'), .6, 1, bones, true); settle(pose, bones); this.bridged(dt, bones); fk(rest, pose, this.body, bones); this.finish(dt, d, tier, w, bones, false); return; }
     const speed = Math.hypot(d.vf, d.vr), s = speed / (rest.hip * d.scale);
     if (mode === 'stunt') this.poseStunt(bones, dt); else if (mode === 'rise') this.poseRise(bones); else if (mode === 'fall') sample(pose, this.bank.get('death'), Math.min(2.35, this.modeT * 1.6), 1, bones, true); else if (mode === 'swim') { const m = ease((speed - .2) / .8); sample(pose, this.bank.get('tread'), this.time, 1 - m, bones, true); sample(pose, this.bank.get('swim'), this.time * clamp(.7 + speed * .25, .7, 1.4), m, bones, false); }
-    else if (mode === 'air') { const j = this.bank.get('jump'), a = this.bank.get('air'), u = ease((this.modeT - .5) / .5); sample(pose, j, .42 + this.modeT * 1.1, 1 - u, bones, true); if (u > 0) sample(pose, a, this.modeT, u, bones, false); }
+    else if (mode === 'air') { const j = this.bank.get('jump'), a = this.bank.get('air'), u = ease((this.modeT - .5) / .5), run = this.runs[1].clip; if (this.modeT <= dt) this.leap = s > 2.2 ? this.flight(run) : -1; const w = this.leap >= 0 ? 1 - ease((this.modeT - .5) / .4) : 0; sample(pose, j, .42 + this.modeT * 1.1, (1 - u) * (1 - w), bones, true); if (u > 0) sample(pose, a, this.modeT, u * (1 - w), bones, false); if (w > 0) { this.phase = (this.leap + this.modeT * .14) % 1; sample(pose, run, this.phase * run.sec, w, bones, false); } }
     else this.poseGround(dt, d, s, bones, w);
     settle(pose, bones); if (this.act && this.actW > 0) this.layer(bones, mode === 'ground' ? 1 - this.moveW : this.actName === 'glide' ? 1 : 0); if (this.bridge.busy) this.bridge.apply(pose, this.last, dt, bones);
     fk(rest, pose, this.body, bones); if (mode === 'stunt') { const P = this.body.p; let low = 0; for (const [b, r] of HULL) low = Math.min(low, P[b * 3 + 1] - r); if (low < 0) shift(this.body, 0, -low, 0); } this.finish(dt, d, tier, w, bones, false);
@@ -102,6 +102,8 @@ export class Animator {
   /** Is a jump between two poses still being hidden? */ get blending() { return this.bridge.busy; }
   /** Soften the change into a pose. */ bridged(dt: number, bones: readonly number[]) { if (this.bridge.busy) this.bridge.apply(this.pose, this.last, dt, bones); }
 
+  /** Jumping at a run is one long stride: where in the running clip both feet are off the ground, from the step we are in. The clip goes on from there on landing. */
+  private leap = -1; private flight(c: Clip) { const F = c.feet, n = F.length; for (let i = 0; i < n; i++) { const k = (Math.floor(this.phase * n) + i) % n; if (!+F[k]) return k / n; } return this.phase; }
   private poseGround(dt: number, d: Drive, s: number, bones: readonly number[], w: World) {
     // direction: legs follow the movement, the upper body keeps facing the heading
     const ang = s > .12 ? Math.atan2(d.vr, d.vf) : 0; if (s > .12) { const b = Math.abs(ang) > (this.back ? 1.6 : 1.85); if (b !== this.back) { this.back = b; this.bridge.jump(.2); } } else this.back = false; this.warp = damp(this.warp, wrap(this.back ? ang - Math.sign(ang) * Math.PI : ang) * (s > .12 ? 1 : 0), 12, dt);

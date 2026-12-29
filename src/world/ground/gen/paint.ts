@@ -36,7 +36,7 @@ export class Painter {
     const n = (this.n = Math.round(size / cs)), m = n + 1; this.H = new Float64Array(m * m); this.gx = new Float64Array(m * m); this.gz = new Float64Array(m * m);
     const W = WORLD.n, src = map.heights, over = !detail || levels?.up, /* coarse chunks show no underpass */ st = cs / WORLD.cell, i0 = Math.round((x0 - WORLD.x0) / WORLD.cell), j0 = Math.round((z0 - WORLD.z0) / WORLD.cell), h = (i: number, j: number) => { const k = Math.max(0, Math.min(W - 1, j)) * W + Math.max(0, Math.min(W - 1, i)); return over ? map.nodeOver(k) : src[k]; };
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = i0 + i * st, b = j0 + j * st, k = j * m + i; this.H[k] = h(a, b); this.gx[k] = (h(a + st, b) - h(a - st, b)) / (2 * cs); this.gz[k] = (h(a, b + st) - h(a, b - st)) / (2 * cs); }
-    if (levels) { this.dug = new Uint8Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const k = (j0 + j) * W + i0 + i; if (j0 + j < W && i0 + i < W && map.nodeOver(k) - src[k] > 0.004) this.dug[j * m + i] = 1; } if (levels.low) this.low = this.bin(levels.low.road); }
+    if (levels) { this.dug = new Uint8Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const k = (j0 + j) * W + i0 + i; if (j0 + j < W && i0 + i < W && map.nodeOver(k) !== src[k]) this.dug[j * m + i] = 1; } if (levels.low) this.low = this.bin(levels.low.road); }
     this.road = this.bin(shapes.road); this.raised = this.bin(shapes.raised); this.flat = this.bin(shapes.flat);
     const near = map.areaGrid.query(x0, z0, x0 + size, z0 + size); this.areas = binAreas(map, near, x0, z0, cs, n); this.growth = this.growthMap(near);
   }

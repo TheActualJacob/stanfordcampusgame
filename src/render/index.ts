@@ -26,9 +26,9 @@ const factory: SystemFactory = g => {
   const enterRoom = (on: boolean) => { sky.dome.visible = !on; g.scene.environment = on ? room : env.envMap; shadow.enabled = !on; if (!on) shadow.invalidate(); post.finish.adapt.snap = true; post.taa.resetNext = true; };
   /** The settings menu can change quality at any time. Shadow filter taps stay as they were at start-up. */
   const retier = () => { quality = g.settings.quality; tier = TIERS[quality] ?? TIERS.high; shadow.setSize(tier.shadow); shadow.tune[2].r = tier.far; pace.reset(tier.minScale); post.scale = 1; post.apply(tier); trim(); };
-  /** Pace decided to give something up or take it back. */
   /** one more frame, for timing */
   const again = () => { shadow.plan(g.camera); post.render(1 / 60, g.time.now); };
+  /** Pace decided to give something up or take it back. */
   const trim = () => { post.scale = pace.scale; post.trim(pace.cut); shadow.tune[1].every = pace.cut > 0 ? 4 : 3; shadow.tune[2].every = pace.cut > 0 ? 150 : 90; clouds.skip = pace.cut > 1 ? 2 : 1; ENV[E.misc * 4 + 3] = pace.cut > 2 ? Math.min(tier.taps, 5) : tier.taps; };
   // Lightning: a double flicker every so often in heavy rain, thunder after a believable delay.
   let bolt = 25, boltAge = 9;
@@ -36,7 +36,7 @@ const factory: SystemFactory = g => {
     if (weather.now.rain < .8 || interior) return 0; bolt -= g.time.dt; boltAge += g.time.dt; if (bolt <= 0) { bolt = 18 + Math.random() * 45; boltAge = 0; const far = .6 + Math.random() * 4; setTimeout(() => g.audio.play('thunder', { volume: 1 / (1 + far * .4), bus: 'ambience' }), far * 1000); }
     const a = boltAge; return a > .7 ? 0 : (Math.exp(-a * 26) + (a > .11 ? .8 * Math.exp(-(a - .11) * 18) : 0) + (a > .3 ? .35 * Math.exp(-(a - .3) * 9) : 0)) * (.5 + 1.1 * light.night);
   };
-  let lastEnv = -9; const seen = new THREE.Vector3(1e9, 0, 0);
+  let lastEnv = -9, fast = 0; const seen = new THREE.Vector3(1e9, 0, 0);
   const relight = () => {
     light.atm.update(light.sun.y, jump ? 64 : 8, jump); const dry = 1 - weather.now.grey; duskOf(env.day, tod, eve); light.solve(weather.now, base, storm(), 1 + (eve.haze - 1) * dry); const u = sky.uniforms;
     sun.position.copy(light.dir); sun.color.copy(light.color); sun.intensity = interior ? 0 : light.intensity; shadow.dir.copy(light.dir); shadow.intensity = g.settings.shadows ? 1 : 0;
@@ -61,7 +61,7 @@ const factory: SystemFactory = g => {
       if (!gpu) return; const r = g.renderer; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
       sun = new WorldSun(tier.shadow); shadow = sun.shadow; shadow.tune[2].r = tier.far; if (!tier.contact) shadow.tune.forEach(t => (t.soft = 0)); shadow.wrap(r); g.scene.add(sun); sky = new Sky(light.atm); g.scene.add(sky.dome); g.scene.fog = new THREE.Fog(0xb8c8d8, 200, 1400); g.scene.background = null; ibl = new SkyLight(r, sky.envScene); clouds = new Clouds(r, tier.clouds, tier.cloudFrames, tier.cloudSteps, 6); post = new Post(r, g.scene, g.camera, tier); rain = new RainPass(g.camera, shadow, tier.drops, tier.splashes, (x, z) => g.physics.groundY(x, z, g.camera.position.y + 2)); post.addRain(rain);
       setEnv(E.misc, 0, g.time.now, 0, tier.taps); relight(); room = bakeIndoor(ibl.pmrem); g.camera.updateMatrixWorld(); shadow.plan(g.camera); post.warm(); if (params.has('envdbg')) (globalThis as any).__env = { post, light, shadow, weather, clouds, sky, pace, rain, tune, auto, lod: () => ENV[E.misc * 4 + 2] };
-      (g.env as { sceneTarget?: unknown }).sceneTarget = post.composer.inputBuffer; /* what the main scene is drawn into, for core/shaders.ts */ g.render = dt => { if (quality !== g.settings.quality) retier(); const c = g.camera.position; if (seen.distanceToSquared(c) > 3600) pace.pause(4); seen.copy(c); if (pace.frame(dt)) trim(); relight(); if (interior) ENV[3] = 0; ENV[E.misc * 4 + 1] = g.time.now; g.camera.updateMatrixWorld(); shadow.plan(g.camera); ENV[E.misc * 4] = (g.time.frame % 8) * .618034 % 1; pickMovers(); rain.step(g.time.dt, interior ? 0 : weather.now.rain, uniforms.uWind.value); const rt = .55 / Math.PI + light.night * .03; rain.u.uTone.value.set(light.sky[0] * rt + .02, light.sky[1] * rt + .022, light.sky[2] * rt + .026); post.shaftPass.sun.copy(light.sun); post.shaftPass.power = interior ? 0 : .16 * weather.now.sun * Math.min(1, light.intensity) * (light.sun.y > -.02 ? 1 : 0); post.render(dt, g.time.now); if (auto?.tick(again)) pace.pause(1); else auto?.play(pace.stuck, again); };
+      (g.env as { sceneTarget?: unknown }).sceneTarget = post.composer.inputBuffer; /* what the main scene is drawn into, for core/shaders.ts */ g.render = dt => { if (quality !== g.settings.quality) retier(); const c = g.camera.position, step = seen.distanceTo(c); if (step > 60) pace.pause(4); fast += ((step < 4 * dt ? 0 : 1) - fast) * .2; shadow.tune[0].every = fast > .5 ? 1 : tier.near; /* quick cars would drag their shadow */ seen.copy(c); if (pace.frame(dt)) trim(); relight(); if (interior) ENV[3] = 0; ENV[E.misc * 4 + 1] = g.time.now; g.camera.updateMatrixWorld(); shadow.plan(g.camera); ENV[E.misc * 4] = (g.time.frame % 8) * .618034 % 1; pickMovers(); rain.step(g.time.dt, interior ? 0 : weather.now.rain, uniforms.uWind.value); const rt = .55 / Math.PI + light.night * .03; rain.u.uTone.value.set(light.sky[0] * rt + .02, light.sky[1] * rt + .022, light.sky[2] * rt + .026); post.shaftPass.sun.copy(light.sun); post.shaftPass.power = interior ? 0 : .16 * weather.now.sun * Math.min(1, light.intensity) * (light.sun.y > -.02 ? 1 : 0); post.render(dt, g.time.now); if (auto?.tick(again)) pace.pause(1); else auto?.play(pace.stuck, again); };
     },
     update: advance,
   };
