@@ -2,8 +2,8 @@ import type * as THREE from 'three';
 import type { Character, Vehicle } from '../../core/types';
 import { DISPATCH, POLICE, WANTED } from '../config';
 import type { Ctx } from '../context';
-import { settled, wrap } from '../geom';
-import { steer } from '../peds/walker';
+import { clamp, settled, wrap } from '../geom';
+import { FOOT_MASK, steer } from '../peds/walker';
 import { MASK } from '../../core/mapdata';
 import { BIKE_MASK, directed, type Mode } from '../road/graph';
 import { roadY } from '../traffic/traffic';
@@ -14,6 +14,9 @@ const VEHICLE: Record<UnitKind, string> = { bike: 'ebike', cart: 'golfcart', cru
 const THINK = 0.12;
 
 const LINES = ['Hold on a moment, please.', 'Could you stop there, please?', 'A quick word, if you have a minute.', 'That is far enough. Let us talk.', 'Please stay where you are.', 'Nobody is in a hurry here but you.'];
+const CALLS = ['You there in front, please pull over.', 'Please pull over at the next free spot.', 'This is campus safety. Slow down, please.', 'Pull over, please. We only want to talk.', 'The speed limit is there for the squirrels, too.'];
+const LOST = ['Where did they go?', 'I had them a second ago.', 'Lost them. Everybody keep looking.'];
+const OVER = ['Never mind. Back to the parking tickets.', 'All right, everybody, that was it.', 'Call it off. My coffee is getting cold.'];
 
 /** Campus safety: sends units, keeps eyes on the player, and stands everybody down afterwards. */
 export class Dispatch implements Force {
@@ -21,7 +24,7 @@ export class Dispatch implements Force {
   /** Every officer on duty, in a vehicle or not. */
   readonly officers = new Map<Character, Officer>();
   private q: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, h: 0, vehicle: null, live: false };
-  private nextSend = 0; private nextBlock = 0; private nextSlots = 0; private responding = true; private nextWord = 0;
+  private nextSend = 0; private nextBlock = 0; private nextSlots = 0; private responding = true; private nextWord = 0; private said: Wanted['state'] = 'none';
 
   constructor(readonly ctx: Ctx, readonly wanted: Wanted) {
     wanted.force = this;
@@ -63,7 +66,8 @@ export class Dispatch implements Force {
     for (const v of g.vehicles.all) if (v.siren && !v.wrecked) ctx.sirens.push(v);
     if (wanted.state !== 'none') { this.look(); this.track(); this.arrive(); this.reinforce(); } else this.responding = true;
     if (ctx.now > this.nextSlots) { this.nextSlots = ctx.now + 0.6; this.assign(); this.retire(); }
-    for (const u of this.units) if ((u.think -= dt) <= 0) { u.think = Math.max(0, u.think + THINK); u.update(THINK, this.q.live ? this.q : this.beat(u), Math.max(1, wanted.stars)); }
+    for (const u of this.units) if ((u.think -= dt) <= 0) { u.think = Math.max(0, u.think + THINK); u.update(THINK, this.q.live ? this.headOff(u) : this.beat(u), Math.max(1, wanted.stars)); }
+    this.radio();
     let holding = 0;
     for (const o of this.officers.values()) if (this.officer(o, dt)) holding++;
     const p = g.player, sp = p.vehicle ? Math.abs(p.vehicle.speed) : Math.hypot(p.char.vel.x, p.char.vel.z);
@@ -88,6 +92,33 @@ export class Dispatch implements Force {
     q.vehicle = null; q.vx = q.vz = q.speed = 0;
     q.x = wanted.known.x; q.y = wanted.known.y; q.z = wanted.known.z;
   }
+  /**
+   * Not everybody runs after the player: every other unit makes for a point ahead of them and waits there, across the path or the
+   * lane. `d` is how far away they still are.
+   */
+  private ahead(d: number, out: Quarry): Quarry | null {
+    const { q, ctx } = this, { map } = ctx.g;
+    if (q.speed < 2.2 || d < (q.vehicle ? 40 : 8)) return null;
+    const lead = q.vehicle ? clamp(q.speed * (1.5 + d / 40), 30, 110) : clamp(d * 0.8, 10, 28), ux = q.vx / q.speed, uz = q.vz / q.speed;
+    let x = q.x + ux * lead, z = q.z + uz * lead;
+    // follow the bend of the way they are on
+    const e = map.nearestEdge(q.x, q.z, q.vehicle ? MASK.drive : FOOT_MASK, 7);
+    if (e) { const fwd = Math.cos(e.heading) * ux + Math.sin(e.heading) * uz, s = e.s + Math.sign(fwd) * lead; if (Math.abs(fwd) > 0.7 && s > 0 && s < e.edge.len) { const p = ctx.graph.point(e.edge.i * 2, s, 0, { x: 0, z: 0 }); x = p.x; z = p.z; } }
+    out.x = x; out.z = z; out.y = map.height(x, z); out.vx = out.vz = out.speed = 0; out.h = q.h; out.vehicle = null; out.live = true;
+    return out;
+  }
+  private headOff(u: Unit): Quarry { return (u.slot % 2 === 1 && this.ahead(Math.hypot(this.q.x - u.v.pos.x, this.q.z - u.v.pos.z), u.sweep)) || this.q; }
+  /** What the player hears of it: a megaphone from the car, and a word when they lose them or give up. */
+  private radio() {
+    const { ctx, wanted, q } = this, was = this.said;
+    this.said = wanted.state;
+    let near = 1e9;
+    for (const u of this.units) if (u.crewed && u.mode !== 'leave') near = Math.min(near, Math.hypot(u.v.pos.x - ctx.focus.x, u.v.pos.z - ctx.focus.z));
+    if (was === 'pursuit' && this.said === 'search' && near < 70) this.speak(LOST);
+    else if (was === 'search' && this.said === 'none' && near < 120) this.speak(OVER);
+    else if (q.live && this.said === 'pursuit' && near < 38 && q.speed > 3) this.ask(q.vehicle ? CALLS : LINES);
+  }
+  private speak(lines: string[]) { this.nextWord = this.ctx.now + 6; void this.ctx.g.ui.subtitle('Campus safety', this.ctx.rnd.pick(lines), 2600); }
   /** Where they expect the player by now: a car last seen speeding south is further south. */
   private guess() {
     const { wanted } = this, { known: k, knownVel: w } = wanted, t = Math.hypot(w.x, w.z) > 5 ? Math.min(wanted.unseenFor, 14) * 0.85 : 0;
@@ -96,7 +127,7 @@ export class Dispatch implements Force {
   /** Where one unit goes while the player is out of sight: straight to where they should be by now, then fanning out from there. */
   private beat(u: Unit): Quarry {
     const { ctx, wanted } = this, s = u.sweep;
-    s.urgent = this.responding;
+    s.urgent = this.responding; s.live = false; s.vehicle = null;
     if (this.responding) { const p = this.guess(); s.x = p.x; s.z = p.z; s.y = ctx.g.map.height(s.x, s.z); u.sweepUntil = 0; return s; }
     if (ctx.now > u.sweepUntil) {
       const r = 14 + wanted.evade * 90, a = u.slot * 2.4 + ctx.rnd() * 1.6, p = this.guess();
@@ -135,7 +166,8 @@ export class Dispatch implements Force {
     const d = Math.hypot(q.x - c.pos.x, q.z - c.pos.z), stars = Math.max(1, wanted.stars);
     // they are driving off: back to the vehicle
     if (u && u.usable && u.kind !== 'roadblock' && ((q.vehicle && q.speed > 5 && d > 9) || d > POLICE.remount + 18)) { if (this.board(o, u, dt, POLICE.runSpeed[stars])) return false; }
-    const held = pursueOnFoot(o, q, POLICE.runSpeed[stars] * (ctx.now < o.slowUntil ? POLICE.gadgetPace : 1), WANTED.bustReach, dt);
+    const other = o.c.id % 2 && !q.vehicle && q.live ? this.ahead(d, o.goal) : null;
+    const held = pursueOnFoot(o, other ?? q, POLICE.runSpeed[stars] * (ctx.now < o.slowUntil ? POLICE.gadgetPace : 1), other ? 0 : WANTED.bustReach, dt);
     if (!held) { if (q.live && d < 7) this.ask(); return false; }
     this.ask();
     return q.live && ctx.now - o.seesAt < 1;
@@ -147,11 +179,11 @@ export class Dispatch implements Force {
     for (const u of this.units) if (u.v === ref) { u.slowUntil = until; this.wanted.report('hitCop', u.v.pos, 0.4); }
   }
   /** They ask. Whoever stands still long enough is written up. */
-  private ask() {
+  private ask(lines = LINES) {
     const { ctx } = this;
     if (ctx.now < this.nextWord) return;
+    this.speak(lines);
     this.nextWord = ctx.now + ctx.jitter(9, 13);
-    void ctx.g.ui.subtitle('Campus safety', ctx.rnd.pick(LINES), 2600);
   }
   private board(o: Officer, u: Unit, dt: number, speed: number): boolean {
     const { ctx } = this, c = o.c, seat = u.v.occupants[0] ? u.v.occupants.findIndex(x => !x) : 0;
@@ -187,7 +219,7 @@ export class Dispatch implements Force {
   }
   /** Bring a unit in by road, out of sight, preferably from ahead. */
   private send(kind: UnitKind): boolean {
-    const { ctx, wanted } = this, { g, graph } = ctx, t = wanted.known, mode: Mode = kind === 'bike' ? 'bike' : 'car', good = graph.good(mode), vel = wanted.knownVel, sp = Math.hypot(vel.x, vel.z);
+    const { ctx, wanted } = this, { g, graph } = ctx, t = this.guess(), mode: Mode = kind === 'bike' ? 'bike' : 'car', good = graph.good(mode), vel = wanted.knownVel, sp = Math.hypot(vel.x, vel.z);
     for (let i = 0; i < 7; i++) {
       const lead = sp > 6 && ctx.rnd() < 0.65 ? Math.atan2(vel.z, vel.x) + ctx.jitter(-0.9, 0.9) : ctx.rnd() * 6.28, r = ctx.jitter(POLICE.spawnMin, kind === 'bike' ? 110 : POLICE.spawnMax), x = t.x + Math.cos(lead) * r, z = t.z + Math.sin(lead) * r;
       const hit = g.map.nearestEdge(x, z, mode === 'bike' ? 0b1_0010_0111_0000 : 0b0_0011_1111 | 0b100_0000, 45, e => !!(good[e.i * 2] || good[e.i * 2 + 1]));
@@ -267,6 +299,8 @@ export class Dispatch implements Force {
       const p = u.v.pos, d = ctx.playerDistance(p.x, p.z), seen = d < 200 && ctx.visible(p.x, p.y, p.z, 200), empty = !u.officers.some(o => o.able && (o.c.vehicle === u.v || Math.hypot(o.c.pos.x - p.x, o.c.pos.z - p.z) < 60));
       const limit = off ? 70 : u.kind === 'roadblock' ? 170 : POLICE.keep;
       if (d > limit && (!seen || d > 300)) this.drop(u, true);
+      // left behind for good: the next ones come from ahead
+      else if (!off && !seen && (u.useless || (this.q.vehicle && this.q.speed > 8 && d > 140 && (p.x - this.q.x) * this.q.vx + (p.z - this.q.z) * this.q.vz < 0))) this.drop(u, true);
       else if (d > 40 && !seen && (u.v.wrecked || empty || (u.kind === 'roadblock' && ctx.now - u.born > 40))) this.drop(u, true);
     }
     for (const o of this.officers.values()) {

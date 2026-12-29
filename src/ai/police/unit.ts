@@ -22,6 +22,8 @@ export class Officer {
   checkAt = 0; lastX = 0; lastZ = 0; detour = 0; way = 1; dirX = 0; dirZ = 0;
   /** Offset used when several officers surround someone. */
   readonly angle: number;
+  /** Where they head to cut somebody off. */
+  readonly goal: Quarry = { x: 0, y: 0, z: 0, vx: 0, vz: 0, speed: 0, h: 0, vehicle: null, live: false };
   constructor(readonly ctx: Ctx, readonly c: Character, public unit: Unit | null) { this.walker = new Walker(ctx, c); this.angle = ctx.rnd() * 6.28; this.nextLook = ctx.now + ctx.rnd() * 0.3; }
   get able() { return !this.c.down && !this.c.dead && this.ctx.g.characters.all.has(this.c); }
 }
@@ -40,7 +42,7 @@ export class Unit {
   sweepUntil = 0;
   /** Bothered by a gadget until then. */
   slowUntil = 0;
-  private nextRoute = 0; private goal = { x: 1e9, z: 1e9 }; private aim = { x: 0, z: 0, v: 0 }; private bend = 0; private wedge = 0; private clearRun = false; private nextFeel = 0;
+  private nextRoute = 0; private goal = { x: 1e9, z: 1e9 }; private aim = { x: 0, z: 0, v: 0 }; private bend = 0; private wedge = 0; private still = 0; private nextForce = 0; private clearRun = false; private nextFeel = 0;
 
   constructor(readonly ctx: Ctx, readonly v: Vehicle, readonly kind: UnitKind, private wanted: Wanted) {
     this.driver = new RoadDriver(ctx, v, kind === 'bike' ? 'bike' : 'car', { ...HURRIED }, { next: () => -1 });
@@ -81,14 +83,18 @@ export class Unit {
       if (this.mode === 'direct') { this.mode = 'route'; this.nextRoute = 0; }
       this.driver.style.cap = q.live || q.urgent ? top : Math.min(top, 15);
       const moved = Math.hypot(this.goal.x - q.x, this.goal.z - q.z);
-      if (ctx.now > this.nextRoute && (moved > 18 || this.driver.lost || this.driver.arrived || this.driver.path.n < 2)) this.reroute(q);
+      if (ctx.now > this.nextRoute && (moved > Math.max(18, d * 0.18) || this.driver.lost || this.driver.arrived || this.driver.path.n < 2)) this.reroute(q);
       if (this.driver.path.n > 1) this.driver.think(dt);
     }
     // wedged against something: remember it so the crew can carry on on foot
     this.wedge = Math.abs(v.speed) < 0.8 && this.mode === 'route' && !this.driver.arrived ? this.wedge + dt : Math.max(0, this.wedge - dt * 2);
+    this.still = Math.abs(v.speed) < 1.2 && !direct ? this.still + dt : Math.max(0, this.still - dt * 1.5);
+    if (this.still > 5 && ctx.now > this.nextForce) { this.nextForce = ctx.now + 6; this.driver.force(); }
     if (this.mode === 'direct' && this.driver.pilot.stuck > 1.6) this.driver.pilot.back(1.2, wrap(Math.atan2(q.z - v.pos.z, q.x - v.pos.x) - v.heading) > 0 ? -1 : 1);
   }
   /** Cannot get closer by road: blocked, or the road ends here. */
+  /** Getting nowhere for so long that somebody else had better come. */
+  get useless() { return this.still > 11; }
   get wedged() { return this.wedge > 4.5 || (this.mode === 'route' && this.driver.arrived && Math.abs(this.v.speed) < 1.5); }
 
   private reroute(q: Quarry) {
