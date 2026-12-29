@@ -18,7 +18,7 @@ export function duration(seconds: number): string { const m = Math.max(1, Math.r
 export function summarise(v: Visit | null): string | null {
   if (!v || !isReturning(v)) return null; const parts: string[] = [];
   if (v.cash > 0) parts.push('$' + v.cash.toLocaleString('en-US')); if (v.done > 0 && v.total > 0) parts.push(`${v.done} of ${v.total} story missions`); parts.push(`${duration(v.seconds)} played`);
-  return parts.join(' · ');
+  return parts.map(p => p.replaceAll(' ', '\u00a0')).join(' · '); // break lines between facts, never inside one
 }
 /** Delete everything except settings. Runs before the engine reads storage, so no system can write its old state back. */
 export function applyReset(local: Pick<Storage, 'getItem' | 'setItem'>, session: Pick<Storage, 'getItem' | 'removeItem'>) {

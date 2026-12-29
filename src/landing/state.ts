@@ -47,7 +47,7 @@ export function describe(m: Model): Labels {
     sub: loading ? `${m.label}, ${m.percent}%` : m.joining ? 'Connecting to your friends' : null,
     friends: m.code ? (loading && queuedOther ? 'Starting when ready' : 'Play alone') : 'Play with friends',
     fill: loading ? m.percent / 100 : 1, busy: m.joining || m.phase === 'leaving',
-    summary: m.code ? 'You have been invited to a room.' : m.summary,
+    summary: m.message ? null : m.code ? 'You have been invited to a room.' : m.summary, // a message takes the same line
     live: m.phase === 'ready' ? (m.joining ? 'Joining the room' : 'Ready to play') : loading ? (m.queued ? 'The game will start when loading finishes' : 'Loading the campus') : '',
     notice: m.phase === 'failed' ? { title: 'The campus did not load', body: `${m.reason ?? 'Something went wrong.'} Check your connection and try again. Your progress is safe.`, retry: true }
       : m.phase === 'unsupported' ? { title: 'This browser cannot run the game', body: m.reason ?? '', retry: false } : null,
