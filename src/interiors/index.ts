@@ -10,6 +10,7 @@ import { RoomLight } from './light';
 import { loadLight, Place, type Baked } from './place';
 import type { Own, Plan, RoomFile } from './plan';
 import { ROOM, roomMaterial } from './surface';
+import { Mirrors } from './mirror';
 import { Views } from './view';
 import { Links } from './links';
 import { Deeds } from './deeds';
@@ -18,7 +19,7 @@ const TOP = -220, STOREY = 44, tick = () => new Promise<void>(r => setTimeout(r,
 interface Item { id: string; name: string; door: { x: number; z: number; heading: number }; room?: string; def?: InteriorDef; origin: THREE.Vector3 }
 
 const factory: SystemFactory = (g: Game) => {
-  const gpu = typeof (g.renderer as any)?.getContext === 'function', items = new Map<string, Item>(), root = new THREE.Group(), light = new RoomLight(g, root), views = new Views(g), links = new Links(g); root.name = 'interiors'; root.visible = false;
+  const gpu = typeof (g.renderer as any)?.getContext === 'function', items = new Map<string, Item>(), root = new THREE.Group(), light = new RoomLight(g, root), views = new Views(g), mirrors = new Mirrors(g), links = new Links(g); root.name = 'interiors'; root.visible = false;
   let rooms: Promise<{ ROOMS: RoomFile[] }> | null = null, mat: THREE.Material | null = null, art: Promise<THREE.Texture> | null = null, now: { item: Item; place: Place; plan: Plan; custom?: Awaited<ReturnType<InteriorDef['build']>> } | null = null, busy = false, slow = 0, warmed = false; const prompts: (() => void)[] = [], bakes = new Map<string, Promise<Baked | null>>();
   const deeds = new Deeds(g, links, light, () => api.exit());
 
@@ -34,7 +35,7 @@ const factory: SystemFactory = (g: Game) => {
       const item = items.get(id), c = g.player.char; if (!item || busy || api.current === id || !c || c.dead || g.missions.active && links.blocks(id)) return; busy = true; g.player.lock('interiors'); const from = now;
       try {
         const make = plan(item); if (c.vehicle) await g.characters.alight(c, { instant: true }); await g.ui.fade(1, 380); c.move(0, 0); if (from) shut(); const { plan: p, custom, baked } = await make; const place = new Place(g, p, item.origin, gpu ? mat : null); await tick(); if (gpu) { place.build(baked); await tick(); } if (custom) place.root.add(custom.object);
-        if (gpu && p.view) { views.build(p, place.root, item.origin); await views.shoot(p, g.map.height(p.view.x, p.view.z)); } place.solids(); root.add(place.root); root.visible = true; now = { item, place, plan: p, custom }; place.show(links.own()); g.env.setInterior(true); if (gpu) { light.enter(p, item.origin); views.tick(); light.setMean(place.sample(ROOM.uInEye.value)); }
+        if (gpu && p.view) { views.build(p, place.root, item.origin); await views.shoot(p); } if (gpu) mirrors.build(p, place.root, item.origin); place.solids(); root.add(place.root); root.visible = true; now = { item, place, plan: p, custom }; place.show(links.own()); g.env.setInterior(true); if (gpu) { light.enter(p, item.origin); views.tick(); light.setMean(place.sample(ROOM.uInEye.value)); }
         const at = new THREE.Vector3(...p.spawn).add(item.origin); at.y += .02; api.current = id; stand(at, p.heading); custom?.onEnter?.(); deeds.open(p, item.origin, place); g.events.emit('interior', { id }); await ready();
       } catch (e) { console.error('[interiors] enter', id, e); if (now) await leave(false); } finally { await g.ui.fade(0, 480); g.player.unlock('interiors'); busy = false; }
     },
@@ -58,7 +59,7 @@ const factory: SystemFactory = (g: Game) => {
   async function ready() { if (!gpu) return tick(); const gate = (g as any).shaders, t0 = performance.now(); let clean = 0; while (performance.now() - t0 < 3000 && clean < 3) { await new Promise<void>(r => requestAnimationFrame(() => r())); clean = !gate || gate.skipped === 0 ? clean + 1 : 0; } }
   async function settle(x: number, z: number) { const t0 = performance.now(); while (!g.ground.ready(x, z, 40) && performance.now() - t0 < 8000) await new Promise(r => setTimeout(r, 40)); for (let i = 0; i < (gpu ? 4 : 1); i++) await new Promise<void>(r => (gpu ? requestAnimationFrame(() => r()) : setTimeout(r, 0))); }
   /** Takes the room away without moving anybody. */
-  function shut() { if (!now) return; const n = now; deeds.close(); n.custom?.onExit?.(); g.player.camera.shot(null); views.dispose(); light.leave(); n.place.dispose(); root.visible = false; now = null; api.current = null; g.env.setInterior(false); g.events.emit('interior', { id: null }); }
+  function shut() { if (!now) return; const n = now; deeds.close(); n.custom?.onExit?.(); g.player.camera.shot(null); views.close(); mirrors.close(); light.leave(); n.place.dispose(); root.visible = false; now = null; api.current = null; g.env.setInterior(false); g.events.emit('interior', { id: null }); }
   async function leave(move: boolean) { const i = now!.item, d = i.door; shut(); if (move) { await g.player.teleport(d.x + Math.cos(d.heading) * .9, d.z + Math.sin(d.heading) * .9, d.heading); g.player.camera.yaw = d.heading; await settle(d.x, d.z); } }
 
   return {
@@ -72,7 +73,8 @@ const factory: SystemFactory = (g: Game) => {
       if (!now) { near(dt); return; } const c = g.player.char; if (!busy && c && c.pos.distanceTo(now.item.origin) > 60) { shut(); return; } // somebody else moved the player: a mission, a race, a respawn
       deeds.update(dt); now.custom?.update?.(dt); if (gpu) { light.tick(dt); views.tick(); if ((slow -= dt) <= 0) { slow = .25; const e = ROOM.uInEye.value, mean = now.place.sample(e), here = c ? now.place.sample(c.pos.clone().setY(c.pos.y + 1.1)) : mean; light.setMean(mean); const want = Math.max(.35, Math.min(2, here / Math.max(mean, .02))); light.local += (want - light.local) * .35; now.place.show(links.own()); } }
     },
-    dispose() { shut(); for (const f of prompts) f(); light.dispose(); links.dispose(); (mat as THREE.Material | null)?.dispose(); },
+    late() { if (now && gpu) mirrors.draw(); },
+    dispose() { shut(); views.dispose(); for (const f of prompts) f(); light.dispose(); links.dispose(); (mat as THREE.Material | null)?.dispose(); },
   };
   /** Builds the two programs of the rooms ahead of time, without holding up a frame. */
   function warm() { if (warmed || !mat) return; warmed = true; const q = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), mat); q.castShadow = q.receiveShadow = true; q.name = 'interior'; (g as any).shaders?.warm?.(q); }

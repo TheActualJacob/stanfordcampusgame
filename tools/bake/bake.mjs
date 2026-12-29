@@ -143,9 +143,11 @@ const zoneAt = (x, z) => zones.find(q => q.k !== 'university' && pip(q.r, x, z))
 
 // ---------- buildings ----------
 const B = [];
+/** Mapped as buildings, but only roofs or walls round the ramps down to an underpass, which now exist themselves. */
+const overRamp = (x, z) => cuts.some(c => c.strips.some(s => s.ramp && s.st.some((b, i) => { if (!i) return false; const a = s.st[i - 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, t = ((x - a[0]) * dx + (z - a[1]) * dz) / (L * L); return t >= 0 && t <= 1 && Math.abs(dx * (z - a[1]) - dz * (x - a[0])) / L < 1.5; })));
 function building(id, t, rings, part) {
   let r = rings[0]; if (r.length < 4) return; const c = r.reduce((a, p) => [a[0] + p[0] / r.length, a[1] + p[1] / r.length], [0, 0]); if (!inside(...c, 6)) return;
-  const A = Math.abs(area2(r)); if (A < 6) return; const hh = heights[id] || {}; const b = t.building || t['building:part'];
+  const A = Math.abs(area2(r)); if (A < 6) return; if (overRamp(...c)) { console.log('  roof over a ramp left out:', id, t.building || t['building:part'], c.map(v => v.toFixed(0)).join(',')); return; } const hh = heights[id] || {}; const b = t.building || t['building:part'];
   const levels = num(t['building:levels']) ?? hh.f; let h = num(t.height) ?? hh.h ?? (levels ? levels * 3.6 + 1.5 : undefined);
   const onCampus = campus && pip(campus.r, ...c), zone = zoneAt(...c);
   let use = 'house';
@@ -182,7 +184,7 @@ const map = { v: 1, world: WORLD, classes: CLS,
   edges: E.map(e => strip({ ...e, pts: flat(e.pts), y: e.y?.map(cm) })),
   areas: areas.filter(a => a.rings[0].some(p => inside(...p, 0))).map(a => strip({ k: a.kind, r: a.rings.map(flat), n: a.name, sp: a.sport, s: a.surf })),
   buildings: B.map(b => strip({ ...b, r: b.r.map(flat), lo: +b.lo.toFixed(2), hi: +b.hi.toFixed(2), a: Math.round(b.a) })), trees: T.flat(), props: P.map(strip), pois: POI.map(strip), lines: lines.map(strip),
-  cuts: cuts.map(c => ({ ...c, up: c.up.map(cm), strips: c.strips.map(s => strip({ ...s, st: s.st.map(q => q.map((v, i) => i < 5 ? cm(v) : v)) })) })) };
+  cuts: cuts.map(c => ({ ...c, up: c.up.map(v => Math.round(v * 1000)), /* mm */ strips: c.strips.map(s => strip({ ...s, st: s.st.map(q => q.map((v, i) => i < 5 ? cm(v) : v)) })) })) };
 const js = JSON.stringify(map); fs.writeFileSync(path.join(OUT, 'map.bin'), zlib.gzipSync(js, { level: 9 }));
 let mn = Infinity, mx = -Infinity; for (const v of H) { mn = Math.min(mn, v); mx = Math.max(mx, v); }
 const q = new Uint16Array(n * n); for (let k = 0; k < q.length; k++) q[k] = Math.round((H[k] - mn) / (mx - mn) * 65535);

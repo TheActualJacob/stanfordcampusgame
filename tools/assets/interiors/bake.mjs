@@ -1,6 +1,6 @@
 /**
  * Bakes the light of the interiors into public/assets/interiors/<room>.bin.
- *   node tools/assets/interiors/bake.mjs dorm office …   (no names = all)     env RAYS=384 (rays per vertex and bounce), THREADS=6
+ *   node tools/assets/interiors/bake.mjs dorm office …   (no names = all)     env STALE=1 (only rooms whose geometry changed), RAYS=384 (rays per vertex and bounce), THREADS=6
  * Run it after every change to a room file: the light is stored per vertex, in the order the room code creates them. The game notices a stale file and
  * falls back to flat light with a warning.
  */
@@ -22,7 +22,7 @@ if (!isMainThread) {
 } else {
   const file = await bundle(), { ROOMS, SUN_HOURS } = await load(file), want = process.argv.slice(2), rays = +(process.env.RAYS || 256), T = +(process.env.THREADS || 7), OUT = process.env.OUT || 'public/assets/interiors'; fs.mkdirSync(OUT, { recursive: true });
   for (const r of ROOMS) {
-    if (want.length && !want.includes(r.id)) continue; const t0 = Date.now(), plan = await build(file, r.id), M = plan.mesh, nv = M.verts, pr = probes(plan), total = nv + pr.P.length * 6, sh = n => new SharedArrayBuffer(n), sab = { E: sh(total * CH * 4), D: sh(total * CH * 4), X: sh(total * CH * 4), bad: sh(total) }, E = new Float32Array(sab.E), D = new Float32Array(sab.D), X = new Float32Array(sab.X), bad = new Uint8Array(sab.bad);
+    if (want.length && !want.includes(r.id)) continue; const t0 = Date.now(), plan = await build(file, r.id), M = plan.mesh, nv = M.verts; if (process.env.STALE) try { const b = zlib.gunzipSync(fs.readFileSync(`${OUT}/${r.id}.bin`)), h = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0))); if (h.verts === nv && h.sum === check(M)) { console.log(r.id, 'is up to date'); continue; } } catch { /* not baked yet */ } const pr = probes(plan), total = nv + pr.P.length * 6, sh = n => new SharedArrayBuffer(n), sab = { E: sh(total * CH * 4), D: sh(total * CH * 4), X: sh(total * CH * 4), bad: sh(total) }, E = new Float32Array(sab.E), D = new Float32Array(sab.D), X = new Float32Array(sab.X), bad = new Uint8Array(sab.bad);
     const pool = Array.from({ length: T }, () => new Worker(SELF, { workerData: { file, id: r.id, sab, rays, hours: [...SUN_HOURS] } })), run = (job, last = false) => new Promise((ok, no) => { let at = 0, busy = 0; const chunk = 400, feed = w => { if (at >= total) { if (!busy) ok(); return; } busy++; w.postMessage({ job, from: at, to: at + chunk, last }); at += chunk; }; for (const w of pool) { w.removeAllListeners('message'); w.removeAllListeners('error'); w.on('error', no); w.on('message', () => { busy--; feed(w); }); feed(w); } });
     await run('direct'); E.set(D); for (let b = 0; b < BOUNCES; b++) { const last = b === BOUNCES - 1; await run('gather', last); for (let i = 0; i < E.length; i++) E[i] = X[i] + D[i]; } for (const w of pool) w.postMessage('end');
     // The game adds the sun itself, with real shadows: keep only what bounced.

@@ -1,11 +1,12 @@
 import { Vector3 } from 'three';
+import { isQuiet } from '../../core/quiet';
 import type { Character, CharacterAction, Vehicle } from '../../core/types';
 import { SOCIAL } from '../config';
 import type { Ctx } from '../context';
 import { act } from '../contract';
 import { clamp, wrap } from '../geom';
-import type { Ped, Spot } from './ped';
-import { steer } from './walker';
+import { pathNear, type Ped, type Spot } from './ped';
+import { FOOT_MASK, steer } from './walker';
 
 /** Somebody's place: a seat or a spot to stand, what they do there, and until when. */
 interface Place { x: number; z: number; h: number; do: CharacterAction | null; until: number; seat: string | null }
@@ -26,7 +27,8 @@ export class Social {
     ctx.g.events.on('gadgetHit', e => { const c = (e.target?.kind === 'character' ? e.target.ref : e.target) as Character | undefined; if (c && 'stamina' in c) this.amused(c); });
     ctx.g.events.on('characterRemove', c => { const p = peds.get(c); if (p) this.forget(p); });
   }
-  private forget(p: Ped) { this.leave(p); this.places.delete(p); this.looks.delete(p); this.stared.delete(p); this.stuck.delete(p); for (const g of this.groups) g.members = g.members.filter(m => m !== p); }
+  /** No longer one of the crowd. */
+  forget(p: Ped) { this.leave(p); this.places.delete(p); this.looks.delete(p); this.stared.delete(p); this.stuck.delete(p); for (const g of this.groups) g.members = g.members.filter(m => m !== p); }
 
   // ── benches ──
   /** A free seat on a bench near a point. Benches are where the props system has put them, not where the map says. */
@@ -59,6 +61,12 @@ export class Social {
     this.sitDown(this.make(q.x, q.z, q.h), q, this.ctx.jitter(40, 150), 1);
     return true;
   }
+  /** Fill the benches around the player, out of his sight. */
+  bench(fits: Fits): boolean {
+    const f = this.ctx.focus, all = this.ctx.g.props.phys?.around?.(f.x, f.z, 60, id => /^bench/.test(id)) ?? [];
+    for (let i = 0; i < 4 && all.length; i++) { const b = all[this.ctx.rnd.int(all.length)]; if (this.spawnSitting({ x: b.x, z: b.z, kind: 'bench' }, fits)) return true; }
+    return false;
+  }
   /** Time for a break: walk over to a bench if there is one. */
   rest(p: Ped): boolean {
     if (p.lead || this.ctx.rnd() > 0.7) return false;
@@ -71,15 +79,47 @@ export class Social {
 
   // ── groups ──
   /** Two to four people in a circle, all facing the middle. */
-  gather(x: number, z: number, fits: Fits): boolean {
-    const { ctx } = this, n = [2, 2, 3, 3, 4][ctx.rnd.int(5)], r = n === 2 ? 0.52 : n === 3 ? 0.66 : 0.8, a0 = ctx.rnd() * 6.28, spots: { x: number; z: number; h: number }[] = [];
+  gather(x: number, z: number, fits: Fits, most = 4): boolean {
+    const { ctx } = this, n = Math.min(most, [2, 2, 3, 3, 4][ctx.rnd.int(5)]), r = n === 2 ? 0.52 : n === 3 ? 0.66 : 0.8, a0 = ctx.rnd() * 6.28, spots: { x: number; z: number; h: number }[] = [];
     for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 6.283 + ctx.jitter(-0.16, 0.16), q = r * ctx.jitter(0.94, 1.12), sx = x + Math.cos(a) * q, sz = z + Math.sin(a) * q; if (fits(sx, sz)) spots.push({ x: sx, z: sz, h: Math.atan2(z - sz, x - sx) }); }
-    if (spots.length < 2 || this.groups.some(q => Math.hypot(q.x - x, q.z - z) < 3)) return false;
+    if (spots.length < 2 || !this.roomy(x, z) || this.groups.some(q => q.members.length > 1 && Math.hypot(q.x - x, q.z - z) < 3)) return false;
     const g: Group = { members: [], x, z, until: ctx.now + ctx.jitter(30, 100), talk: null, next: 0 };
     for (const s of spots) { const p = this.make(s.x, s.z, s.h); this.places.set(p, { ...s, do: null, until: g.until, seat: null }); p.settle(null, g.until - ctx.now, s.h); g.members.push(p); }
     this.groups.push(g);
     return true;
   }
+  /** Life on the grass around the player: a circle of friends, somebody on the phone, somebody taking the short way across. */
+  lawn(fits: Fits, most = 4): boolean {
+    const { ctx } = this, f = ctx.focus;
+    for (let i = 0; i < 6; i++) {
+      const a = ctx.rnd() * 6.283, r = ctx.jitter(14, 58), x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+      if (!this.grass(x, z) || !fits(x, z) || !pathNear(ctx, x, ctx.g.map.height(x, z), z, 32)) continue; // a way off the grass, or it is a closed courtyard
+      const kind = ctx.rnd();
+      if (kind < 0.5) { if (this.gather(x, z, (u, v) => fits(u, v) && this.grass(u, v), most)) return true; continue; }
+      const p = this.make(x, z, a + Math.PI);
+      if (kind < 0.66) { p.settle(ctx.rnd() < 0.6 ? 'phone' : 'idleLook', ctx.jitter(15, 60), ctx.rnd() * 6.283); return true; }
+      // across the lawn, past the player rather than away from him
+      for (let k = 0; k < 5; k++) {
+        const h = Math.atan2(f.z - z, f.x - x) + ctx.jitter(-0.8, 0.8), far = ctx.jitter(25, 60), e = ctx.g.map.nearestEdge(x + Math.cos(h) * far, z + Math.sin(h) * far, FOOT_MASK, 20, q => !ctx.graph.blocked(q.i));
+        if (!e) continue;
+        const tx = e.x, tz = e.z; // to a path on the other side
+        if (Math.hypot(tx - x, tz - z) < 12 || ![0.15, 0.3, 0.45, 0.6, 0.75, 0.9].every(t => this.grass(x + (tx - x) * t, z + (tz - z) * t))) continue;
+        p.c.face(null); this.go(p, tx, tz, ok => { if (ok) p.rejoin(); });
+        return true;
+      }
+      p.settle('idleLook', ctx.jitter(8, 25), a);
+      return true;
+    }
+    return false;
+  }
+  /** Open grass or paving with room to stand: no road, building or trunk. */
+  private grass(x: number, z: number): boolean {
+    const { g } = this.ctx, y = g.map.height(x, z) + 1;
+    if (!/grass|turf|dirt|brick|concrete/.test(g.ground.surfaceAt(x, z)) || g.map.buildingAt(x, z) || g.map.onEdge(x, z, 0b11_1111, 0.5) || g.map.areasAt(x, z).some(a => /flower|water|pool|fountain|cemetery|pitch|golf|playground|stadium/.test(a.kind)) || isQuiet(x, z, 10)) return false;
+    return !g.physics.raycast({ x: x - 0.6, y, z }, { x: 1, y: 0, z: 0 }, 1.2, 2 | 16) && !g.physics.raycast({ x, y, z: z - 0.6 }, { x: 0, y: 0, z: 1 }, 1.2, 2 | 16);
+  }
+  /** A group needs a way out on nearly every side, or it is trapped when a car comes. */
+  private roomy(x: number, z: number) { const { g } = this.ctx, y = g.map.height(x, z) + 0.9; let shut = 0; for (let i = 0; i < 8; i++) { const a = i * 0.785; if (g.physics.raycast({ x, y, z }, { x: Math.cos(a), y: 0, z: Math.sin(a) }, 3.2, 2 | 16)) shut++; } return shut < 3; }
   private converse(g: Group) {
     const { ctx } = this, now = ctx.now, here = g.members.filter(p => p.state === 'idle' && p.free && !p.lead);
     if (here.length < 2) { g.talk = null; return; }

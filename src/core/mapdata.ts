@@ -88,7 +88,7 @@ export class MapData {
     this.areas = j.areas.map((a: any): Area => { const rings = a.r.map(m); return { kind: a.k, rings, name: a.n, sport: a.sp, surface: a.s, bbox: bboxOf(rings[0]) }; }); for (const a of this.areas) this.areaGrid.add(a, ...a.bbox);
     const t = j.trees as number[], c = t.length / 3; this.trees = { count: c, x: new Float32Array(c), z: new Float32Array(c), type: new Uint8Array(c) }; for (let i = 0; i < c; i++) { this.trees.x[i] = t[i * 3] / 100; this.trees.z[i] = t[i * 3 + 1] / 100; this.trees.type[i] = t[i * 3 + 2]; }
     this.props = j.props.map((p: any) => ({ kind: p.k, x: p.x / 100, z: p.z / 100, dir: p.d, name: p.n })); this.pois = j.pois.map((p: any) => ({ name: p.n, kind: p.k, x: p.x / 100, z: p.z / 100, building: p.b }));
-    this.cuts = (j.cuts ?? []).map((c: any): Cut => ({ name: c.name, i0: c.i0, j0: c.j0, w: c.w, h: c.h, up: m(c.up), strips: c.strips.map((s: any) => ({ kind: s.kind, ramp: !!s.ramp, st: s.st.map((q: number[]) => q.map((v, i) => (i < 5 ? v / 100 : v))) })) }));
+    this.cuts = (j.cuts ?? []).map((c: any): Cut => ({ name: c.name, i0: c.i0, j0: c.j0, w: c.w, h: c.h, up: this.levelOver(c), strips: c.strips.map((s: any) => ({ kind: s.kind, ramp: !!s.ramp, st: s.st.map((q: number[]) => q.map((v, i) => (i < 5 ? v / 100 : v))) })) }));
     this.lines = j.lines.map((l: any) => ({ kind: l.k, pts: m(l.p), h: l.h, tunnel: !!l.tu }));
   }
   /** Terrain height; cell diagonal runs from (i, j+1) to (i+1, j), identical to physics and terrain mesh. */
@@ -96,6 +96,8 @@ export class MapData {
     const n = WORLD.n, H = this.heights, u = Math.max(0, Math.min(n - 1.0001, (x - WORLD.x0) / WORLD.cell)), v = Math.max(0, Math.min(n - 1.0001, (z - WORLD.z0) / WORLD.cell)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i;
     return a + b <= 1 ? H[k] + (H[k + 1] - H[k]) * a + (H[k + n] - H[k]) * b : H[k + n + 1] + (H[k + n] - H[k + n + 1]) * (1 - a) + (H[k + 1] - H[k + n + 1]) * (1 - b);
   }
+  /** Heights above a cut; exactly those of the terrain where nothing was dug, so that comparing the two tells the levels apart. */
+  private levelOver(c: { i0: number; j0: number; w: number; h: number; up: number[] }): Float32Array { const u = new Float32Array(c.up.length); for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) { const q = j * c.w + i, h = this.heights[(c.j0 + j) * WORLD.n + c.i0 + i], y = c.up[q] / 1000; u[q] = y - h < .025 ? h : y; } return u; }
   /** Height of a grid point on the level above underpasses; the terrain itself everywhere else. */
   nodeOver(k: number): number { if (this.cuts.length) { const n = WORLD.n, i = k % n, j = (k / n) | 0; for (const c of this.cuts) if (i >= c.i0 && j >= c.j0 && i < c.i0 + c.w && j < c.j0 + c.h) return c.up[(j - c.j0) * c.w + i - c.i0]; } return this.heights[k]; }
   /** `heights` as they would be without the underpasses. The same array when there are none, otherwise a copy: do not keep it. */
@@ -103,7 +105,7 @@ export class MapData {
   /** The underpass whose dug ground lies under this point, if any. */
   cutAt(x: number, z: number): Cut | null {
     if (!this.cuts.length) return null; const n = WORLD.n, u = (x - WORLD.x0) / WORLD.cell, v = (z - WORLD.z0) / WORLD.cell, i = Math.floor(u), j = Math.floor(v);
-    for (const c of this.cuts) { if (i < c.i0 || j < c.j0 || i >= c.i0 + c.w - 1 || j >= c.j0 + c.h - 1) continue; const k = j * n + i, q = (j - c.j0) * c.w + i - c.i0, H = this.heights, U = c.up; if (U[q + 1] - H[k + 1] > .004 || U[q + c.w] - H[k + n] > .004 || (u - i + v - j <= 1 ? U[q] - H[k] : U[q + c.w + 1] - H[k + n + 1]) > .004) return c; } return null;
+    for (const c of this.cuts) { if (i < c.i0 || j < c.j0 || i >= c.i0 + c.w - 1 || j >= c.j0 + c.h - 1) continue; const k = j * n + i, q = (j - c.j0) * c.w + i - c.i0, H = this.heights, U = c.up; if (U[q + 1] !== H[k + 1] || U[q + c.w] !== H[k + n] || (u - i + v - j <= 1 ? U[q] !== H[k] : U[q + c.w + 1] !== H[k + n + 1])) return c; } return null;
   }
   /** The ground above underpasses, also over their open ramps. */
   over(x: number, z: number): number {

@@ -21,7 +21,7 @@ ${KERB_LOOKUP_GLSL}
 #define G_POUR 3.048
 /** Curb and gutter are poured together: a tooled joint every ten feet, a wider one with filler every fourth. */
 float gPour(float s) { return max(gJoint(s, G_POUR, .0045), gJoint(s, G_POUR * 4., .009)); }
-GKerb gKerbNear(vec2 p) { if (gDist < 118. && vGUp > -2.5) return gKerbAt(p); GKerb o; o.s = 0.; o.d = 9.; o.k = 0.; o.on = 0.; o.zone = 0; o.dir = vec2(1., 0.); return o; }
+GKerb gKerbNear(vec2 p) { if (gDist < 118. && vGUp > -2.5 && gLid > .5) return gKerbAt(p); GKerb o; o.s = 0.; o.d = 9.; o.k = 0.; o.on = 0.; o.zone = 0; o.dir = vec2(1., 0.); return o; }
 /** Tone of one pour. */
 float gPourTone(float s) { return mix(.86, 1.1, gHash(vec2(floor(s / G_POUR), 7.3))); }
 /** Old curb paint: brittle, bleached, scraped off by tyres. v: 0 at the foot, 1 on top. */

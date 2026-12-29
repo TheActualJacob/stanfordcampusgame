@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { Cls } from '../../core/mapdata';
+import { Cls, type RoadEdge } from '../../core/mapdata';
 import type { Character } from '../../core/types';
 import { HARMLESS, PEDS, SOCIAL } from '../config';
 import type { Ctx } from '../context';
@@ -9,13 +9,16 @@ import { Social } from './social';
 import { Tours } from './tours';
 import { FOOT_MASK } from './walker';
 
+/** Height of a path with a level of its own: on a bridge, in an underpass or above one. */
+function pathY(e: RoadEdge, s: number): number { const y = e.y!, c = e.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; return y[i - 1] + (y[i] - y[i - 1]) * Math.max(0, Math.min(1, (s - c[i - 1]) / (c[i] - c[i - 1] || 1))); }
+
 /** The crowd around the player: numbers, gatherings, and who notices what. */
 export class People {
   readonly peds = new Map<Character, Ped>();
   readonly tours: Tours;
   readonly social: Social;
   private target = 0; private weights: { i: number; w: number }[] = []; private spots: Spot[] = []; private allSpots: Spot[] | null = null;
-  private nextCensus = 0; private nextSpawn = 0; private fill = 0; private last = { x: 1e9, z: 1e9 }; private foreign = new WeakSet<Character>();
+  private nextCensus = 0; private nextSpawn = 0; private fill = 0; /** few people close by: put the next ones there */ private empty = false; /** how many more may come */ private room = 0; private last = { x: 1e9, z: 1e9 }; private foreign = new WeakSet<Character>();
 
   constructor(readonly ctx: Ctx) {
     const ev = ctx.g.events;
@@ -44,20 +47,23 @@ export class People {
   }
 
   /** Stop directing somebody without removing them. */
-  let(c: Character) { const p = this.peds.get(c); if (p) { p.dispose(); this.peds.delete(c); c.face(null); c.stopAction(); } }
+  let(c: Character) { const p = this.peds.get(c); if (p) { this.social.forget(p); p.dispose(); this.peds.delete(c); c.face(null); c.stopAction(); } }
 
   private census() {
     const { ctx } = this, { graph, g } = ctx, f = ctx.focus, R = PEDS.spawnMax;
     let len = 0;
     this.weights.length = 0;
     for (const e of g.map.edgeGrid.query(f.x - R, f.z - R, f.x + R, f.z + R)) {
-      if (!(FOOT_MASK & (1 << e.cls)) || e.tunnel || e.len < 4) continue;
+      if (!(FOOT_MASK & (1 << e.cls)) || (e.tunnel && !e.low) || e.len < 4) continue;
       const k = e.pts.length >> 2, d = Math.hypot(e.pts[k * 2] - f.x, e.pts[k * 2 + 1] - f.z);
       if (d > R + e.len / 2 || graph.blocked(e.i)) continue;
       const w = e.len * (e.cls === Cls.Pedestrian ? 3 : e.cls === Cls.Residential ? (e.sidewalk && e.sidewalk !== 'no' && e.sidewalk !== 'separate' ? 0.5 : 0) : isDrive(e.cls) || e.cls === Cls.Crossing ? 0 : e.cls === Cls.Steps ? 0.3 : 1);
-      if (w > 0) { len += w; this.weights.push({ i: e.i, w }); }
+      if (w > 0) { len += w; this.weights.push({ i: e.i, w: w * (d < 50 ? 2.6 : d < 75 ? 1.5 : 0.7) }); } // most of them where the player is
     }
     const zone = ctx.zones.at(f.x, f.z), busy = ctx.zones.people(zone);
+    let near = 0;
+    for (const p of this.peds.values()) if (ctx.playerDistance(p.c.pos.x, p.c.pos.z) < 50) near++;
+    this.empty = near < SOCIAL.near * Math.min(1, busy);
     this.target = Math.round(Math.min(PEDS.max, len * PEDS.perMetre * busy * (zone === 'downtown' ? 3 : 1.6)) * Math.min(1, busy + 0.25) * ctx.budget * g.ai.density.peds);
     if (!this.allSpots) this.allSpots = collectSpots(ctx);
     this.spots = this.allSpots.filter(s => Math.hypot(s.x - f.x, s.z - f.z) < R);
@@ -79,7 +85,7 @@ export class People {
       p.think = Math.max(0, p.think + step);
     }
     this.social.update(dt);
-    if (ctx.now >= this.nextCensus) {
+    if (ctx.now >= this.nextCensus || Math.hypot(f.x - this.last.x, f.z - this.last.z) > 70) { // at once after a jump: the old numbers do not hold here
       this.nextCensus = ctx.now + 1.7;
       if (Math.hypot(f.x - this.last.x, f.z - this.last.z) > 70) this.fill = 90;
       this.last = { x: f.x, z: f.z };
@@ -89,7 +95,7 @@ export class People {
     if (this.fill > 0 || ctx.now >= this.nextSpawn) {
       this.nextSpawn = ctx.now + 0.18;
       const tries = this.fill > 0 ? 5 : 2;
-      for (let i = 0; i < tries; i++) { if (this.population() >= this.target) { this.fill = 0; break; } this.fill = Math.max(0, this.fill - 1); this.spawn(this.fill > 0); }
+      for (let i = 0; i < tries; i++) { this.room = this.target - this.population(); if (this.room <= 0) { this.fill = 0; break; } this.fill = Math.max(0, this.fill - 1); this.spawn(this.fill > 0); }
     }
   }
 
@@ -97,22 +103,25 @@ export class People {
   private spawn(arriving: boolean): boolean {
     const { ctx } = this, { g, graph } = ctx, f = ctx.focus, min = arriving ? 10 : PEDS.spawnMin;
     const place = (x: number, z: number) => { const d = Math.hypot(x - f.x, z - f.z); return d > min && d < PEDS.spawnMax && ctx.obstacles.clear(x, z, 0.8) && (arriving || !ctx.visible(x, g.map.height(x, z), z, PEDS.visibleRange)) && !g.map.buildingAt(x, z); };
+    if (ctx.rnd() < 0.14 && this.social.bench(place)) return true;
+    if (this.empty && ctx.rnd() < 0.55 && this.social.lawn(place, this.room)) return true;
     if (this.spots.length && ctx.rnd() < 0.3) {
       const s = ctx.rnd.pick(this.spots), a = ctx.rnd() * 6.28, r = s.kind === 'bench' ? 0 : ctx.jitter(0.5, s.kind === 'plaza' ? 7 : 3.5), x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
       if (s.kind === 'bench') return this.social.spawnSitting(s, place);
       if (!place(x, z) || g.map.onEdge(x, z)) return false;
-      if (ctx.rnd() < 0.7) return this.social.gather(x, z, place);
+      if (ctx.rnd() < 0.7) return this.social.gather(x, z, place, this.room);
       const p = this.make(x, z, s.heading ?? a);
       p.settle(ctx.rnd() < 0.5 ? 'phone' : s.kind === 'cafe' ? 'drink' : 'idleLook', ctx.jitter(12, 45));
       return true;
     }
     const w = ctx.pick(this.weights, q => q.w);
     if (!w) return false;
-    const e = g.map.edges[w.i], d = e.i * 2 + (ctx.rnd() < 0.5 ? 1 : 0), s = ctx.jitter(0.05, 0.95) * e.len, side = ctx.rnd() < 0.5 ? 1 : -1, off = isDrive(e.cls) ? side * (e.w / 2 + 0.95) : ctx.jitter(-0.3, 0.3) * e.w, q = graph.point(d, s, off, { x: 0, z: 0 });
+    const e = g.map.edges[w.i], s0 = ctx.jitter(0.05, 0.95) * e.len, m = graph.point(e.i * 2, s0, 0, { x: 0, z: 0 }), here = Math.cos(graph.heading(e.i * 2, s0) - Math.atan2(f.z - m.z, f.x - m.x)) > 0, d = e.i * 2 + (here === ctx.rnd() < 0.72 ? 0 : 1), s = d & 1 ? e.len - s0 : s0, // most of them come our way
+       side = ctx.rnd() < 0.5 ? 1 : -1, off = isDrive(e.cls) ? side * (e.w / 2 + 0.95) : ctx.jitter(-0.3, 0.3) * e.w, q = graph.point(d, s, off, { x: 0, z: 0 });
     if (!place(q.x, q.z) || g.map.onEdge(q.x, q.z, 0b11_1111, 0)) return false; // never in the road
     // on campus by day, visitors are shown around
     if (!isDrive(e.cls) && !e.bridge && this.target > 24 && ctx.g.env.tod > 9 && ctx.g.env.tod < 18 && ctx.zones.at(f.x, f.z) !== 'downtown' && this.tours.spawn(q.x, q.z, graph.heading(d, s))) return true;
-    const p = this.make(q.x, q.z, graph.heading(d, s), e.bridge ? undefined : g.map.height(q.x, q.z) + 0.05);
+    const p = this.make(q.x, q.z, graph.heading(d, s), e.y ? g.physics.groundY(q.x, q.z, pathY(e, d & 1 ? e.len - s : s), 1) ?? undefined : g.map.height(q.x, q.z) + 0.05);
     p.walker.wander(d, s);
     // some people walk together
     if (ctx.rnd() < SOCIAL.pairs && p.pace < 2 && !isDrive(e.cls) && e.w > 1.7) this.social.together(p, (x, z) => !g.map.buildingAt(x, z) && !g.map.onEdge(x, z, 0b11_1111, 0));
@@ -135,7 +144,7 @@ export class People {
       else if (c.dead && !ctx.visible(c.pos.x, c.pos.y, c.pos.z, 60)) this.remove(c);
     }
   }
-  remove(c: Character) { const p = this.peds.get(c); if (p) { p.dispose(); this.peds.delete(c); } this.ctx.g.characters.remove(c); }
+  remove(c: Character) { const p = this.peds.get(c); if (p) { this.social.forget(p); p.dispose(); this.peds.delete(c); } this.ctx.g.characters.remove(c); }
   private adopt() {
     for (const c of this.ctx.g.characters.all) if (!c.remote && c.kind === 'ped' && !c.vehicle && !this.peds.has(c) && this.foreign.has(c)) { this.foreign.delete(c); this.take(c, false); }
   }

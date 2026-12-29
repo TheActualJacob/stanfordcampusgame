@@ -73,7 +73,7 @@ ${ENV_GLSL}
 			float texel = info.x * info.z * 2.;
 			vec3 c = ( M * vec4( P + N * texel * ( 1.1 + 1.6 * ( 1. - nl ) ), 1. ) ).xyz; if ( c.z >= 1. ) return 1.;
 			vec2 o = vec2( float( tileIndex & 1 ), float( tileIndex >> 1 ) ) * .5; vec4 tile = vec4( o + info.z * 1.5, o + .5 - info.z * 1.5 );
-			float perM = .5 / info.x; c.z -= .02 / info.y;
+			float perM = .5 / info.x; c.z -= max( .02 / info.y, 2.6e-5 ); // 2 cm, or a step and a half of the 16 bit depth
 			if ( nl <= 0. ) return frProbe( m, c, vec2( max( texel * 1.35, .05 ) * perM ), phi, tile ); // only light shining through leaves gets here, any softness is lost in it
 			${search ? `if ( info.w > 0. ) {
 				float R = info.w; vec2 wide = vec2( R * perM );

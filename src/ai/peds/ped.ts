@@ -41,7 +41,7 @@ export class Ped {
 
   /** Join the path network where we stand. */
   rejoin(): boolean {
-    const { ctx, c } = this, hit = ctx.g.map.nearestEdge(c.pos.x, c.pos.z, FOOT_MASK, 45, e => !ctx.graph.blocked(e.i));
+    const { c } = this, hit = pathNear(this.ctx, c.pos.x, c.pos.y, c.pos.z);
     if (!hit) return false;
     const fwd = Math.cos(hit.heading - c.heading) >= 0;
     this.walker.wander(hit.edge.i * 2 + (fwd ? 0 : 1), fwd ? hit.s : hit.edge.len - hit.s);
@@ -173,4 +173,13 @@ export class Ped {
     c.move(v.x, v.z);
   }
   dispose() { this.walker.stop(); }
+}
+
+/** The nearest path somebody can walk to in a straight line. The nearest one of all may well be on the other side of a wall. */
+export function pathNear(ctx: Ctx, x: number, y: number, z: number, r = 45) {
+  const { map, physics } = ctx.g, ok = (e: { i: number }) => !ctx.graph.blocked(e.i), sees = (h: { x: number; z: number }) => { const dx = h.x - x, dz = h.z - z, d = Math.hypot(dx, dz); return d < 0.6 || !physics.raycast({ x, y: y + 0.9, z }, { x: dx / d, y: 0, z: dz / d }, d, 2 /* static */); };
+  const near = map.nearestEdge(x, z, FOOT_MASK, r, ok);
+  if (!near || sees(near)) return near;
+  const list = [...map.edgeGrid.query(x - r, z - r, x + r, z + r)].filter(e => FOOT_MASK & (1 << e.cls) && ok(e)).map(e => map.project(e, x, z)).filter(h => h.dist < r).sort((a, b) => a.dist - b.dist).slice(0, 10);
+  return list.find(sees) ?? null;
 }

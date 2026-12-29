@@ -79,7 +79,7 @@ export class Traffic {
       if (w > 0) { cars += w; this.weights.push({ i: e.i, w }); }
       if (d < TRAFFIC.bikeSpawnMax + e.len / 2 && (goodB[e.i * 2] || goodB[e.i * 2 + 1])) {
         const b = (e.cls === Cls.Cycleway ? 1 / 90 : e.cls === Cls.Pedestrian ? 1 / 150 : e.cls === Cls.Residential || e.cls === Cls.Service || e.cls === Cls.Tertiary ? 1 / 500 : 0) * e.len;
-        if (b > 0) { bikes += b; this.bikeWeights.push({ i: e.i, w: b }); }
+        if (b > 0) { bikes += b; this.bikeWeights.push({ i: e.i, w: b * (d < 60 ? 2 : 1) }); }
       }
     }
     const busy = 1 - 0.09 * ctx.g.wanted.stars, q = ctx.budget * ctx.g.ai.density.traffic * busy;
