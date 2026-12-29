@@ -109,7 +109,7 @@ export class Running {
     if (this.every('slow', 1000)) this.slow(t);
   }
   private slow(t: number) {
-    this.receiver.checkStale(); this.ownership.slow(); this.adoption.slow(); this.actions.slow();
+    this.entities.slow(); this.receiver.checkStale(); this.ownership.slow(); this.adoption.slow(); this.actions.slow();
     const s = (t - this.up.at) / 1000; if (this.up.at && s > 0) this.traffic.up += ((this.mesh.sentBytes - this.up.bytes) / s - this.traffic.up) * .3; this.up = { at: t, bytes: this.mesh.sentBytes }; this.traffic.mine = this.entities.mine.size; this.traffic.theirs = this.entities.theirs.size;
   }
 

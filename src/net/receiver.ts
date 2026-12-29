@@ -34,7 +34,7 @@ export class Receiver {
       if (!this.ownership.accept(from, e, op.epoch, from)) return;
     } else if (e) e.epoch = Math.max(e.epoch, op.epoch);
     if (!e) {
-      if (entities.countOf(from) >= LIMITS.entitiesPerPeer || op.epoch > 1e9) return;
+      if (entities.countOf(from) >= LIMITS.entitiesPerPeer || op.epoch > 1e9 || entities.buried(op.netId, op.epoch, from)) return;
       if (avatar && avatars.get(from)) entities.drop(avatars.get(from)!); // the player got a new character
       e = entities.create(op.netId, from, op.epoch, op.meta) ?? undefined; if (!e) return;
     }
