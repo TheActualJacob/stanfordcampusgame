@@ -163,7 +163,7 @@ export class Traffic {
   }
   private seat(c: TrafficCar) {
     if (c.person || c.v.occupants[0]) return;
-    const { g } = this.ctx, v = c.v, p = g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z }, heading: v.heading });
+    const { g } = this.ctx, v = c.v, young = v.spec.cls === 'skateboard' ? g.characters.looks.filter(l => l.tags.includes('student') && !l.tags.includes('locked')) : [], p = g.characters.spawn({ kind: 'ped', pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z }, heading: v.heading, look: young.length ? this.ctx.rnd.pick(young).id : undefined }); // nobody boards in a suit
     p.data.ai = 'driver';
     c.person = p;
     settled(g.characters.board(p, v, 0, { instant: true }), ok => { if (!ok && c.person === p) { c.person = null; g.characters.remove(p); } });

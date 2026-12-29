@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { feed } from './batches';
 /**
  * The one directional light of the world (sun by day, moon by night). three r187 has a built-in "SunLight" uniform path with an
  * atlas shadow map; this supplies three cascades of our own fitting and only redraws the ones that are due.
@@ -24,7 +24,8 @@ export class CascadedShadow extends (THREE.LightShadow as unknown as new (c: THR
   }
   invalidate() { this.age.fill(1e9); }
   /** Three only knows about "all viewports". While the shadow pass runs we present just the cascades that are due. */
-  wrap(renderer: THREE.WebGLRenderer) { const sm = renderer.shadowMap as any, orig = sm.render; sm.render = (l: unknown, s: unknown, c: unknown) => { this.drawing = true; try { orig.call(sm, l, s, c); if (!this.bare && this.drawn) this.strip(renderer); } finally { this.drawing = false; } }; }
+  wrap(renderer: THREE.WebGLRenderer) { const sm = renderer.shadowMap as any, orig = sm.render; sm.render = (l: unknown, s: THREE.Scene, c: THREE.Camera) => { this.drawing = true; this.feeding = { renderer, scene: s }; try { orig.call(sm, l, s, c); if (!this.bare && this.drawn) this.strip(renderer); } finally { this.drawing = false; this.feeding = null; if (s === this.world) feed(renderer, s, c, false); } }; }
+  /** the main scene, whose batches are filled before its pass starts */ world: THREE.Scene | null = null; private feeding: { renderer: THREE.WebGLRenderer; scene: THREE.Scene } | null = null;
   private bare = false;
   /** Three wants a colour texture next to the depth. Nothing reads it, so it goes after the first pass: 17 MB less to keep and to move in every frame. */
   private strip(renderer: THREE.WebGLRenderer) {
@@ -36,7 +37,8 @@ export class CascadedShadow extends (THREE.LightShadow as unknown as new (c: THR
   getViewportCount() { return this.drawing ? this.due.length : 3; }
   getViewport(i: number) { return this._viewports[this.drawing ? this.due[i] : i]; }
   getCamera(i = 0) { return this.cams[this.drawing ? this.due[i] : i]; }
-  getFrustum(i = 0) { return this.frusta[this.drawing ? this.due[i] : i]; }
+  /** Three asks for this right before it draws a cascade. */
+  getFrustum(i = 0) { const k = this.drawing ? this.due[i] : i, f = this.feeding; if (f && f.scene === this.world) feed(f.renderer, f.scene, this.cams[k], true, this.frusta[k]); return this.frusta[k]; }
   getMatrix(i = 0) { return this.mats[i]; }
   /** Matrices are final before three asks (see plan). */ updateMatrices() {}
   /** Choose and fit this frame's cascades. Call once per frame, before rendering. */

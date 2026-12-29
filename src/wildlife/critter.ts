@@ -25,12 +25,17 @@ export abstract class Critter {
   settle(dt: number) { const S = this.S, y = this.c.land.foot(S.x, S.z, S.y); this.floorY = y; S.y += (y - S.y) * (1 - Math.exp(-dt * (Math.abs(y - S.y) > .4 ? 8 : 16))); }
   /** Looks around for danger a few times a second. */
   listen(dt: number, near = this.sp.near, room = this.sp.room ?? 2): number { if ((this.ask -= dt) <= 0) { this.ask = .1 + this.rnd() * .06; const a = this.c.senses.worst(this.S.x, this.S.y, this.S.z, near, room); this.alarm.level = a.level; this.alarm.dist = a.dist; this.alarm.t = a.t; } return this.alarm.level; }
-  /** The last word: nothing with wheels ever reaches an animal. Moves it aside in time, however late it noticed. Returns true while it had to. */
-  escape(dt: number, r: number): boolean {
-    const S = this.S; let any = false; for (const t of this.c.senses.cars) {
-      const dx = S.x - t.x, dz = S.z - t.z; if (dx * dx + dz * dz > (t.half + r + 3 + t.speed * 1.1) ** 2 || S.y > t.y + t.tall + .6) continue; const a = dx * t.cx + dz * t.cz, b = dx * -t.cz + dz * t.cx, side = b >= 0 ? 1 : -1, need = t.wide + r + .45 - Math.abs(b); if (need <= 0 || a < -t.half - r - .2) continue; const time = Math.max(0, a - t.half - r) / Math.max(.5, t.speed); if (time > 1 && a > 0) continue;
-      const v = Math.min(need / Math.max(.03, time * .8), time < .05 ? 40 : 11), m = Math.min(need, v * dt); S.x += -t.cz * side * m; S.z += t.cx * side * m; any = true; this.hold = .25;
-    } if ((this.hold -= dt) > 0) any = true; return any;
+  /** A car was about to reach it in the last quarter of a second. */ pressed = false;
+  /** Goes up instead of aside: birds, and squirrels on a trunk. */ protected get climbs() { return this.model.kind === 'bird'; } protected lift(d: number) { this.S.y += d; } protected shift(x: number, z: number) { this.S.x += x; this.S.z += z; }
+  /**
+   * The last word, after everything else has moved: nothing with wheels ever reaches an animal. If a car is less than a second away and would
+   * touch it, it is moved out of the way just fast enough, sideways or upwards; if there is no time left, at once.
+   */
+  guard(dt: number) {
+    const S = this.S, r = Math.min(1.2, Math.max(.14, this.sp.size[1] * (this.climbs ? 1 : .7))); if ((this.hold -= dt) < 0) this.pressed = false; for (const t of this.c.senses.cars) {
+      const dx = S.x - t.x, dz = S.z - t.z, far = t.half + r + 1 + t.speed * 1.1; if (dx * dx + dz * dz > far * far + 9) continue; const top = t.y + t.tall + (t.speed < .5 ? .02 : .35); if (S.y > top || S.y < t.y - 3) continue; const a = dx * t.cx + dz * t.cz, b = dx * -t.cz + dz * t.cx, front = t.half + r + .15 + t.speed * .045, wide = t.wide + r + .18; if (a > front + t.speed || a < -t.half - r - .15 || Math.abs(b) >= wide) continue;
+      const time = Math.max(0, a - front) / Math.max(.5, t.speed), part = (need: number) => (time <= 0 ? need : Math.min(need, need / Math.max(dt, time * .7) * dt)); if (t.speed > .5) { this.pressed = true; this.hold = .25; } if (this.climbs) this.lift(part(top - S.y)); else { const q = part(wide - Math.abs(b)) * (b >= 0 ? 1 : -1); this.shift(-t.cz * q, t.cx * q); }
+    }
   }
   /** Which way is away, as a unit vector: aside of a car's path, straight away from anything else. */
   away(o: { x: number; z: number }) { const t = this.alarm.t, S = this.S; let dx = S.x - t.x, dz = S.z - t.z; if (t.kind === 'car' && t.speed > 1) { const s = dx * -t.cz + dz * t.cx >= 0 ? 1 : -1; dx = -t.cz * s + t.cx * .35; dz = t.cx * s + t.cz * .35; } const l = Math.hypot(dx, dz) || 1; o.x = dx / l; o.z = dz / l; return o; }

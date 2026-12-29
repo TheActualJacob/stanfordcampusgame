@@ -36,7 +36,7 @@ export const HILL = { above: 42, fall: .1, cliff: .95, room: 28 };
 /** The plunger line: metres above the ground it still holds, m/s on the way down. */
 export const LINE = { high: 24, down: 2.6 };
 /** Kite. Metres of line (shortest, usual, longest), m/s it runs out; m/s of wind it can count on, speed across the sky per m/s of wind, radians a second it turns; the tail in metres; points, seconds and brightness of the line of light. */
-export const KITE = { short: 12, line: 26, long: 60, pay: 7, least: 3.4, gain: 3.1, turn: 2.7, tail: 2.6, marks: 150, stay: 11, glow: 5 };
+export const KITE = { short: 12, line: 26, long: 60, pay: 7, least: 3.4, gain: 3.1, turn: 2.7, tail: 2.6, marks: 300, stay: 11, glow: 5 };
 /** Disc golf. Seconds to full power, most tilt (radians), wind in m/s per unit of weather wind, share of the flight the line shows and the power it assumes before charging, metres: how close to the lie to throw, how far before a ride is offered. */
 export const GOLF = { charge: 1.15, bank: .75, wind: 2.3, hint: .62, guess: .8, reach: 2.6, walk: 9 };
 /** Carrying and throwing by hand: metres, kg, m/s. `light`: part of the speed left for the heaviest thing. `lob`: upward share of an easy throw. */

@@ -46,6 +46,7 @@ Street furniture, signs, signals, fences, bikes, cafe terraces, poles and wires,
 - `material.ts` `FINE`: relief and grime are drawn within 45 m on high, 20 m on medium, not at all on low.
 - Shadows follow the quality level: on low the simplest models cast them and small things cast none.
 - Debug switches: `proplights=0..8`, `propshadow=0`.
+- `lamp_wall` hangs in the underpasses (`underpass()` in `layout/area.ts`) and has `day: true` in `kinds.ts`: it takes part in the pool of real lights by day too, and has its own painted pools. `DARK` in `lights.ts` sets its strength.
 
 ## Checked
 

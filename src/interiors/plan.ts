@@ -21,6 +21,7 @@ export interface Plan {
   /** Shows and hides parts for what the player owns. */ state?: (own: Own) => Record<string, boolean>;
   /** Where the camera that films the view outside stands: world metres, height above the ground. */ view?: ViewPoint; /** other places per side of the room, by where the window looks: n, e, s, w, u(p) */ views?: Partial<Record<'n' | 'e' | 's' | 'w' | 'u', ViewPoint>>;
   /** Real mirrors: centre, half width, half height, normal into the room. Drawn while the player is near. */ mirrors?: Portal[];
+  /** Parking places for the player's vehicles: middle and heading. */ bays?: { x: number; z: number; h: number }[];
   /** Colour of light that bounces off the floor. */ warm?: V3;
 }
 /** What the player has done, as far as rooms show it. */

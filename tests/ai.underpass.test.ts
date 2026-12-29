@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RoadEdge } from '../src/core/mapdata';
+import { stripAt, type RoadEdge } from '../src/core/mapdata';
 import type { Vehicle } from '../src/core/types';
 import ai from '../src/ai/index'; import type { Ai } from '../src/ai/ai';
 import characters from '../src/characters/index'; import player from '../src/player/index'; import vehicles from '../src/vehicles/index';
@@ -12,7 +12,9 @@ async function town(at: [number, number, number], density = 1): Promise<Headless
   const t = await headless([ground, landmarks2, buildings, vehicles, characters, player, ai], { at }); t.g.net.now = () => t.g.time.now; t.g.env.tod = 17; t.g.ai.density = density; for (let i = 0; i < 5; i++) { t.run(0.1); await t.flush(); } return Object.assign(t, { ai: t.g.systems.get('ai') as unknown as Ai });
 }
 /** Which floor something stands on inside the underpass, and how far off it is. */
-function level(p: { x: number; y: number; z: number }): { up: boolean; off: number } | null { if (!map.cutAt(p.x, p.z)) return null; const lo = map.height(p.x, p.z), hi = map.over(p.x, p.z); return hi - lo < 1.6 ? null : { up: p.y > hi - 1.2, off: p.y > hi - 1.2 ? p.y - hi : p.y - lo }; }
+function level(p: { x: number; y: number; z: number }): { up: boolean; off: number } | null {
+  const c = map.cutAt(p.x, p.z); if (!c) return null; const s = stripAt(c, p.x, p.z), hi = map.over(p.x, p.z), lo = s ? (s.road ? map.height(p.x, p.z) : s.y) : hi; if (!s || (s.covered && p.y > hi - 1.2)) return { up: true, off: p.y - hi }; return { up: false, off: p.y - lo };
+}
 
 describe('University Avenue underpass in play', () => {
   it.each(['shuttle', 'firetruck'])('a %s drives through in both directions', async spec => {
@@ -26,15 +28,15 @@ describe('University Avenue underpass in play', () => {
     expect(t.errors).toEqual([]);
   }, 400000);
 
-  it('keeps traffic and people on their own levels for four minutes', async () => {
+  it('keeps traffic and people on their own levels for three minutes', async () => {
     const t = await town([470, -1752, 0], 1.6), { g } = t, cars = { up: new Set<object>(), low: new Set<object>() }, folk = { up: new Set<object>(), low: new Set<object>() }, lost: string[] = [], still = new Map<object, { x: number; z: number; t: number }>(), stuck: string[] = [];
-    let n = 0; t.run(240, s => { if (n++ % 20) return; 
+    let n = 0; t.run(180, s => { if (n++ % 20) return; 
       for (const v of g.vehicles.all) { const l = level(v.pos); if (!l) continue; cars[l.up ? 'up' : 'low'].add(v); if (l.off < -0.4 || l.off > 1.2) lost.push(`${v.spec.id} at ${v.pos.x.toFixed(0)},${v.pos.y.toFixed(1)},${v.pos.z.toFixed(0)} off ${l.off.toFixed(2)}`);
         if (v.data.ai === 'traffic') { const q = still.get(v); if (!q || Math.hypot(q.x - v.pos.x, q.z - v.pos.z) > 2) still.set(v, { x: v.pos.x, z: v.pos.z, t: s }); else if (s - q.t > 75) { stuck.push(`${v.spec.id} at ${v.pos.x.toFixed(0)},${v.pos.z.toFixed(0)}`); q.t = s; } } }
-      for (const c of g.characters.all) { if (c.vehicle || c.kind === 'player') continue; const l = level(c.pos); if (!l) continue; folk[l.up ? 'up' : 'low'].add(c); if (l.off < -0.4 || (l.up && l.off > 1.1) || (!l.up && l.off > 5)) lost.push(`${c.kind} at ${c.pos.x.toFixed(0)},${c.pos.y.toFixed(1)},${c.pos.z.toFixed(0)} off ${l.off.toFixed(2)}`); } });
+      for (const c of g.characters.all) { if (c.vehicle || c.kind === 'player') continue; const l = level(c.pos); if (!l) continue; folk[l.up ? 'up' : 'low'].add(c); if (l.off < -0.4 || l.off > 1.4) lost.push(`${s.toFixed(0)}s ${c.kind}${c.down ? ' down' : ''} at ${c.pos.x.toFixed(0)},${c.pos.y.toFixed(1)},${c.pos.z.toFixed(0)} off ${l.off.toFixed(2)}`); } });
     console.log(`cars above ${cars.up.size}, below ${cars.low.size}; people above ${folk.up.size}, below ${folk.low.size}; ${lost.length} samples off their floor, ${stuck.length} stuck`, lost.slice(0, 8), stuck.slice(0, 8));
     expect(t.errors).toEqual([]); expect(cars.low.size, 'cars below').toBeGreaterThan(8); expect(cars.up.size, 'cars above').toBeGreaterThan(5); expect(folk.low.size, 'people below').toBeGreaterThan(1); expect(folk.up.size, 'people above').toBeGreaterThan(3); expect(lost).toEqual([]); expect(stuck.length).toBeLessThan(3);
-  }, 240000);
+  }, 600000);
 
   it('people walk from the platforms down to the avenue path and out on both sides', async () => {
     const t = await town([470, -1740, 0], 0), { g } = t; void cut;

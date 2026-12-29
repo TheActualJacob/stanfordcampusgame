@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const ENV_N = 16;
 export const ENV = new Float32Array(ENV_N * 4);
 /** Slots in ENV (vec4 each). */
-export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14 } as const;
+export const E = { sun: 0, rayleigh: 1, haze: 2, r0: 3, r1: 4, r2: 5, m0: 6, m1: 7, ground: 8, groundCol: 9, cloud: 10, cloud2: 11, misc: 12, sky: 13, mood: 14, frame: 15 } as const;
 export const setEnv = (slot: number, x: number, y: number, z: number, w: number) => { const i = slot * 4; ENV[i] = x; ENV[i + 1] = y; ENV[i + 2] = z; ENV[i + 3] = w; };
 
 export const ENV_GLSL = /* glsl */`
@@ -88,7 +88,7 @@ ${ENV_GLSL}
 		float getSunShadow( sampler2DShadow shadowMap, SunLightShadow sunLightShadow, int shadowIndex ) {
 			${CUT.has('shade') ? 'return 1.;' : ''}
 			vec3 P = vSunShadowWorldPosition.xyz, N = normalize( vSunShadowWorldNormal + vec3( 0., 1e-5, 0. ) );
-			float phi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) + uEnv[12].x ), nl = saturate( dot( N, uEnv[0].xyz ) );
+			float phi = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * uEnv[15].x, vec2( .06711056, .00583715 ) ) ) ), /* the pattern itself moves every frame: turning a fixed one leaves a weave in half shadows */ nl = saturate( dot( N, uEnv[0].xyz ) );
 			float shadow = 1., weight = 1.;
 			#pragma unroll_loop_start
 			for ( int i = 0; i < 3; i ++ ) {
