@@ -65,7 +65,7 @@ export class Evade {
     const { ctx } = this;
     for (const v of ctx.g.vehicles.all) {
       const sp = Math.hypot(v.vel.x, v.vel.z);
-      if (sp < 1.3) continue;
+      if (sp < 0.4) continue;
       const hl = v.spec.size[0] / 2 + 0.34 + sp / 110 + sp * dt, hw = v.spec.size[2] / 2 + 0.28, c = Math.cos(v.heading), s = Math.sin(v.heading);
       for (const o of ctx.obstacles.near(v.pos.x, v.pos.z, hl + hw + 0.5, v.pos)) {
         const p = o.char;
@@ -74,6 +74,7 @@ export class Evade {
         // how fast the gap to the side opens (or closes) in this very step
         const away = ((p.vel.z - v.vel.z) * c - (p.vel.x - v.vel.x) * s) * Math.sign(r), own = Math.hypot(p.vel.x, p.vel.z) * dt;
         if (Math.abs(f) > hl + own || Math.abs(r) + away * dt * 1.5 > hw - (away > 0 ? 0.02 : 0) || rx * (v.vel.x - p.vel.x) + rz * (v.vel.z - p.vel.z) < 0) continue;
+        if (sp < 1.3 && Math.hypot(v.vel.x - p.vel.x, v.vel.z - p.vel.z) < 3.3) continue; // brushing past something that barely moves
         this.push(p, v, sp, Math.abs(r) < 0.05 ? (p.id & 1 ? 1 : -1) : Math.sign(r));
       }
     }

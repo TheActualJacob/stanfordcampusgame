@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { boot, PLACES, seatPlayer } from './ai.util';
 
 export type Where = 'pavement' | 'crossing' | 'crowd';
-export interface Tally { attempts: number; /** attempts in which the player's car reached somebody */ touched: number; knocked: number; dodged: number; /** jumps that ended behind a wall */ intoWall: number; /** people touched by another car meanwhile */ intoTraffic: number; /** or by a bicycle or scooter */ brushed: number; /** people on foot who lost health */ hurt: number; /** riders who lost health falling off, which is up to the vehicles system */ riders: number; crashed: number; slowest: number; notes: string[] }
+export interface Tally { attempts: number; /** attempts in which the player's car reached somebody */ touched: number; knocked: number; dodged: number; /** steps of a jump that went through a wall */ intoWall: number; /** people touched by another car meanwhile */ intoTraffic: number; /** or by a bicycle or scooter */ brushed: number; /** people on foot who lost health */ hurt: number; /** riders who lost health falling off, which is up to the vehicles system */ riders: number; crashed: number; slowest: number; notes: string[] }
 /** Hold a vehicle at a speed along its nose, whatever its pedals and its physics think of that. */
 export function push(v: Vehicle, speed: number) {
   const x = Math.cos(v.heading) * speed, z = Math.sin(v.heading) * speed, y = Math.min(0, v.body.linvel().y);
@@ -50,13 +50,8 @@ export async function hunt(place: keyof typeof PLACES, where: Where, attempts: n
   const rode = new WeakMap<Character, number>();
   g.events.on('vehicleExit', e => { rode.set(e.char, g.time.now); });
   g.events.on('hurt', e => { if (e.char.vehicle || g.time.now - (rode.get(e.char) ?? -9) < 3) r.riders++; else r.hurt++; });
-  const from = new Map<Character, { x: number; y: number; z: number }>();
-  (g.events.on as (k: string, f: (e: { char: Character; gap: number }) => void) => void)('dodged', ({ char: c }) => {
-    r.dodged++;
-    const a = from.get(c), dx = a ? c.pos.x - a.x : 0, dz = a ? c.pos.z - a.z : 0, l = Math.hypot(dx, dz);
-    if (a && l > 0.3 && g.physics.raycast({ x: a.x, y: a.y + 1, z: a.z }, { x: dx / l, y: 0, z: dz / l }, l, 2)) r.intoWall++;
-    from.delete(c);
-  });
+  const last = new Map<Character, { x: number; y: number; z: number }>();
+  (g.events.on as (k: string, f: (e: { char: Character; gap: number }) => void) => void)('dodged', () => { r.dodged++; });
   let crash = false;
   g.events.on('impact', e => { const o = (e.a?.ref === v ? e.b : e.b?.ref === v ? e.a : null) as { kind?: string } | null; if (o && o.kind !== 'character' && o.kind !== 'ground' && e.strength > 2) crash = true; });
   const clear = (x: number, z: number, h: number, len: number) => [-1, 0, 1].every(k => !g.physics.raycast({ x: x - Math.sin(h) * k, y: g.map.height(x, z) + 0.8, z: z + Math.cos(h) * k }, { x: Math.cos(h), y: 0, z: Math.sin(h) }, len, 2 | 4 | 16, v.body));
@@ -92,7 +87,11 @@ export async function hunt(place: keyof typeof PLACES, where: Where, attempts: n
       push(v, k);
       for (const q of g.characters.all) {
         if (q.kind === 'player' || q.vehicle) continue;
-        if (t.ai.evade.busy(q) && !from.has(q)) from.set(q, { x: q.pos.x, y: q.pos.y, z: q.pos.z });
+        if (t.ai.evade.busy(q)) { // did this step of the jump go through a wall?
+          const a0 = last.get(q), sx = a0 ? q.pos.x - a0.x : 0, sz = a0 ? q.pos.z - a0.z : 0, l = Math.hypot(sx, sz);
+          if (a0 && l > 0.01 && l < 1 && g.physics.raycast({ x: a0.x, y: a0.y + 1, z: a0.z }, { x: sx / l, y: 0, z: sz / l }, l, 2)) r.intoWall++;
+          last.set(q, { x: q.pos.x, y: q.pos.y, z: q.pos.z });
+        } else last.delete(q);
         const px = q.pos.x - v.pos.x, pz = q.pos.z - v.pos.z, a = px * Math.cos(v.heading) + pz * Math.sin(v.heading), b = pz * Math.cos(v.heading) - px * Math.sin(v.heading);
         if (Math.abs(a) < hx + 0.1 && Math.abs(b) < hz + 0.1 && Math.abs(q.pos.y - v.pos.y) < 2) hit.add(q);
       }
