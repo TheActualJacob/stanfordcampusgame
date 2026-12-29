@@ -105,3 +105,4 @@
 .touching .good{font-size:calc(var(--t)*13.5)}.touching .run{font-size:calc(var(--t)*12)}.touching .run b{font-size:calc(var(--t)*15)}.touching .run small{display:none}.touching .run.over small{display:block}.touching .drive{align-items:flex-start;flex-direction:column-reverse}.touching .story{pointer-events:auto;touch-action:none;min-height:calc(var(--k)*60)}
 .short.touching .wallet{gap:calc(var(--h)*3)}.short.touching .good{font-size:calc(var(--t)*12.5)}
 .short .card.slip{padding-top:calc(var(--s)*26)}.short .paper{padding:calc(var(--s)*28) calc(var(--s)*24) calc(var(--s)*18)}.hud-bc:has(.story.on) .bust{display:none}
+.short .cards:has(.slip){padding:0}.fr-ui.slipped:is(.short,.narrow) .subs,.touching .hud:has(.story.on) .counters{visibility:hidden}

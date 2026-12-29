@@ -24,7 +24,7 @@ export function mount(g: Game, core: UiCore) {
   core.onPhoto = (id, dropped) => { for (const d of dropped) void Pictures.remove(d); setTimeout(() => void shoot(g, 'none', 480).then(b => b && Pictures.put(id, b)).then(() => core.changed.emit()).catch(() => {}), 0); };
   host.nav = nav; nav.onMove = () => core.sound('ui_move'); core.view = screens;
   root.append(over.tags, touch.pad, hud.el, touch.el, over.chat, over.bars, over.cards, over.subs, hint, over.black, host.el, fps.el); parent.append(root);
-  const touchy = new Cls(root, 'touching'), still = new Cls(root, 'still'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
+  const touchy = new Cls(root, 'touching'), still = new Cls(root, 'still'), lettered = new Cls(root, 'lettered'), hinted = new Cls(hint, 'on'), driving = new Cls(root, 'driving'), online = new Cls(root, 'online'), carded = new Cls(root, 'carded'), asking = new Cls(root, 'asking'), slipped = new Cls(root, 'slipped'); let last = performance.now(), device = '', free = 0, wasLocked = false, reduce = matchMedia('(prefers-reduced-motion: reduce)'), cost = 0;
 
   /** Sizes: --s scales layout, --t scales text. Phones keep 1:1, large screens grow. */
   const layout = () => {
@@ -47,8 +47,8 @@ export function mount(g: Game, core: UiCore) {
 
   /** Keys that open things, read only when nothing was open at the start of the frame. */
   const shortcuts = () => {
-    const i = g.input; if (g.state !== 'playing') return;
-    if (i.pressed('pause')) screens.open('pause'); else if (i.pressed('map')) screens.open('map'); else if (i.pressed('phone')) screens.open('phone'); else if (i.pressed('chat') && g.net.active) screens.open('chat');
+    const i = g.input, free = !core.letterbox; if (g.state !== 'playing') return; // no map or phone in the middle of a scene
+    if (i.pressed('pause')) screens.open('pause'); else if (free && i.pressed('map')) screens.open('map'); else if (free && i.pressed('phone')) screens.open('phone'); else if (i.pressed('chat') && g.net.active) screens.open('chat');
     else if (core.subs.current && (i.pressed('ui_ok') && (i.device === 'kbm' || g.player.locked || core.letterbox) || (g.player.locked && (i.pressed('jump') || i.pressed('interact') || i.pressed('attack'))))) core.subs.skip();
   };
   return {
@@ -62,7 +62,7 @@ export function mount(g: Game, core: UiCore) {
     update() {
       const now = performance.now(), dt = Math.min(.1, (now - last) / 1000), was = core.stack.captured; last = now;
       nav.poll(dt); if (!was) shortcuts(); core.update(dt); if (g.input.device !== device) { device = g.input.device; root.dataset.device = device; touchy.set(device === 'touch'); layout(); }
-      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); asking.set(core.stack.has('choice'));
+      const v = !!g.player.vehicle, q = g.player.vehicle?.speed ?? 0; driving.set(v); online.set(g.net.active); lettered.set(core.letterbox); crowd.update(); carded.set(!!core.cards.current); slipped.set(/busted|wasted/.test(core.cards.current?.style ?? '')); asking.set(core.stack.has('choice'));
       free = g.state === 'playing' && !core.stack.captured && g.input.wantLock && !g.input.locked && device === 'kbm' ? free + dt : 0; hinted.set(free > 2.5 && !g.params.has('fly') && !navigator.webdriver);
       touch.update(dt); if (!core.stack.has('map')) tiles.work(g.state === 'playing' ? (Math.abs(q) > 25 ? 1.2 : .7) : 6);
       if (screens.photo) screens.photo.update(dt, nav); fps.el.hidden = !g.settings.showFps; if (g.settings.showFps) { const f = (g as unknown as { cost?: { frame?: number } }).cost?.frame; fps.set(f ? `${Math.round(1000 / f)} fps, ${f.toFixed(1)} ms` : ''); }
