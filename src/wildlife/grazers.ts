@@ -67,15 +67,15 @@ export class Roamer extends Critter {
     for (let i = 0; i < n; i++) { const [x, z] = p[i], [x2, z2] = p[(i + 1) % n], w = Math.hypot(x2 - x, z2 - z) / sp.pace!; this.legs.push({ x, z, t0: t, walk: w }); t += w + 6 + 10 * h1(g.seed, i, 2); } this.total = t;
   }
   /** Where the round is at a moment; true while it is under way. */
-  private at(t: number, o: { x: number; z: number }): boolean { t %= this.total; let i = this.legs.length - 1; while (i > 0 && this.legs[i].t0 > t) i--; const a = this.legs[i], b = this.legs[(i + 1) % this.legs.length], u = Math.min(1, (t - a.t0) / a.walk); o.x = a.x + (b.x - a.x) * u; o.z = a.z + (b.z - a.z) * u; return u < 1; }
+  private roundAt(t: number, o: { x: number; z: number }): boolean { t %= this.total; let i = this.legs.length - 1; while (i > 0 && this.legs[i].t0 > t) i--; const a = this.legs[i], b = this.legs[(i + 1) % this.legs.length], u = Math.min(1, (t - a.t0) / a.walk); o.x = a.x + (b.x - a.x) * u; o.z = a.z + (b.z - a.z) * u; return u < 1; }
   private get clock() { return this.c.g.net.now() + this.seed % 500; }
-  begin() { this.at(this.clock, o2); this.put(o2.x, this.c.g.map.height(o2.x, o2.z), o2.z, 0); this.state = 'round'; }
+  begin() { this.roundAt(this.clock, o2); this.put(o2.x, this.c.g.map.height(o2.x, o2.z), o2.z, 0); this.state = 'round'; }
   private set(p: string) { if (this.act !== p) { this.act = p; this.anim.pose_(this.pos[p] ?? this.pos.run); } }
   live(dt: number) {
     const { c, S, sp, next } = this, now = this.clock; this.t += dt; const lv = this.listen(dt); this.fled -= dt; let yaw = 0;
     if (lv >= 1 && this.fled < 4) { const a = this.away(o2), d = 34; let x = S.x + a.x * d, z = S.z + a.z * d; if (!c.land.free(x, z, 1)) { x = S.x + a.z * d; z = S.z - a.x * d; } this.fled = 8; this.to(x, z, sp.run!); this.state = 'flee'; this.set('run'); }
     if (this.fled > 0) { if (!this.goal.on) { this.set('look'); const T = this.alarm.t; if (T) yaw = clamp(angle(Math.atan2(T.z - S.z, T.x - S.x) - this.h), -1.4, 1.4); } }
-    else { this.state = 'round'; const go = this.at(now, o2), d = Math.hypot(o2.x - S.x, o2.z - S.z); if (go || d > 2) { this.at(now + .9, next); this.to(next.x, next.z, d > 6 ? Math.min(sp.run!, sp.pace! * 2.2) : sp.pace! * (1 + clamp(d - 1.5, -.3, .6) * .3)); this.set(this.pos.go ? 'go' : 'run'); } else { this.stop(); this.set(['sniff', 'look', 'stand'][Math.floor(now / 3.1) % 3]); yaw = Math.sin(now * .8) * .7; } }
+    else { this.state = 'round'; const go = this.roundAt(now, o2), d = Math.hypot(o2.x - S.x, o2.z - S.z); if (go || d > 2) { this.roundAt(now + .9, next); this.to(next.x, next.z, d > 6 ? Math.min(sp.run!, sp.pace! * 2.2) : sp.pace! * (1 + clamp(d - 1.5, -.3, .6) * .3)); this.set(this.pos.go ? 'go' : 'run'); } else { this.stop(); this.set(['sniff', 'look', 'stand'][Math.floor(now / 3.1) % 3]); yaw = Math.sin(now * .8) * .7; } }
     this.look += (yaw - this.look) * (1 - Math.exp(-dt * 4)); this.anim.extra({ yaw: this.look, earY: Math.sin(this.t * 1.4) * .2 }); this.walk(dt, this.fled > 0 ? 4 : 2.6, this.fled > 0 ? 9 : 3, .4); this.face(this.h); this.slope(.92);
   }
 }

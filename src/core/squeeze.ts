@@ -6,22 +6,22 @@ import * as THREE from 'three';
  *
  * Nothing touches the pixels in script: picture -> scratch texture with its mip chain -> blocks in an integer target -> buffer on the chip -> compressed texture.
  */
-export type Shape = 'plain' | /** first row at the bottom */ 'flip' | /** four grey pictures in a square become the four channels; first row at the bottom */ 'panels' | /** the same, first row on top */ 'panels-down' | /** three grey pages below each other become red, green and blue */ 'pages';
-export interface Look { srgb?: boolean; repeat?: boolean; aniso?: number; /** alpha carries nothing: spend no bits on it */ opaque?: boolean; /** keep plain pixels */ raw?: boolean; name?: string }
-export type Picture = ImageBitmap | HTMLCanvasElement | OffscreenCanvas | { data: Uint8Array; width: number; height: number };
+export type Shape = 'plain' | /** first row at the bottom */ 'flip' | /** four grey pictures in a square become the four channels; first row at the bottom */ 'panels' | /** the same, first row on top */ 'panels-down' | /** one of three grey pages below each other: the page is the number of the layer */ 'page';
+export interface Look { srgb?: boolean; repeat?: boolean; aniso?: number; /** alpha carries nothing: spend no bits on it */ opaque?: boolean; /** keep plain pixels: for numbers a shader compares with a threshold */ raw?: boolean; /** only red counts: half a byte per pixel */ mask?: boolean; name?: string }
+export type Picture = ImageBitmap | HTMLImageElement | { data: Uint8Array; width: number; height: number };
 
 const VERT = `#version 300 es
 void main() { gl_Position = vec4( vec2( ( gl_VertexID << 1 ) & 2, gl_VertexID & 2 ) * 2. - 1., 0., 1. ); }`;
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform sampler2D tSrc; uniform int uLod, uShape; uniform bool uSrgb, uOpaque;`;
+uniform sampler2D tSrc; uniform int uLod, uShape, uPage; uniform bool uSrgb, uOpaque;`;
 /** Rearranges a picture into the scratch texture. */
 const ARRANGE = HEAD + `
 out vec4 o; vec4 at( int x, int y ) { return texelFetch( tSrc, ivec2( x, y ), 0 ); }
 void main() { ivec2 s = textureSize( tSrc, 0 ), p = ivec2( gl_FragCoord.xy );
   if ( uShape == 1 ) o = at( p.x, s.y - 1 - p.y );
   else if ( uShape == 2 || uShape == 3 ) { ivec2 n = s / 2; if ( uShape == 2 ) p.y = n.y - 1 - p.y; o = vec4( at( p.x, p.y ).r, at( p.x + n.x, p.y ).r, at( p.x, p.y + n.y ).r, at( p.x + n.x, p.y + n.y ).r ); }
-  else if ( uShape == 4 ) { int n = s.y / 3; o = vec4( at( p.x, p.y ).r, at( p.x, p.y + n ).r, at( p.x, p.y + 2 * n ).r, 1. ); }
+  else if ( uShape == 4 ) o = at( p.x, p.y + uPage * ( s.y / 3 ) );
   else o = at( p.x, p.y );
 }`;
 /** Sixteen pixels of a block as 0..255, and the line through them in colour space that leaves the least error. */
@@ -73,24 +73,31 @@ void main() { read(); vec4 a, b, k = uOpaque ? vec4( 1., 1., 1., 0. ) : vec4( 1.
   if ( e > 32. ) { uvec4 r; for ( int c = uOpaque ? 1 : 0; c < 4; c++ ) { float f = five( c, r ); if ( f < e ) { e = f; o = r; } } }
 }`;
 
+/** BC4: red alone, two ends and six steps between. A target pixel takes two blocks of 8 bytes, counted along the rows. */
+const BC4 = HEAD + `
+uniform ivec2 uGrid; out uvec4 o;
+uvec2 block( int n ) { ivec2 b = ivec2( n % uGrid.x, n / uGrid.x ) * 4, m = textureSize( tSrc, uLod ) - 1; float v[16], lo = 255., hi = 0.; for ( int i = 0; i < 16; i++ ) { v[i] = floor( texelFetch( tSrc, min( b + ivec2( i & 3, i >> 2 ), m ), uLod ).r * 255. + .5 ); lo = min( lo, v[i] ); hi = max( hi, v[i] ); }
+  uvec2 r = uvec2( uint( hi ) | uint( lo ) << 8, 0u ); if ( hi == lo ) return r; for ( int i = 0; i < 16; i++ ) { int k = int( ( hi - v[i] ) / ( hi - lo ) * 7. + .5 ), at = 16 + i * 3; uint x = uint( k == 0 ? 0 : k == 7 ? 1 : k + 1 ); if ( at < 32 ) { r.x |= x << at; if ( at > 29 ) r.y |= x >> ( 32 - at ); } else r.y |= x << ( at - 32 ); } return r; }
+void main() { int n = 2 * ( int( gl_FragCoord.y ) * ( ( uGrid.x + 1 ) / 2 ) + int( gl_FragCoord.x ) ), all = uGrid.x * uGrid.y; o = uvec4( block( n ), n + 1 < all ? block( n + 1 ) : uvec2( 0u ) ); }`;
+
 type GL = WebGL2RenderingContext; type Pack = 'bc7' | 'none';
-interface Kit { r: THREE.WebGLRenderer; gl: GL; pack: Pack; format: [number, number]; arrange: WebGLProgram; encode: WebGLProgram; vao: WebGLVertexArrayObject; fbo: WebGLFramebuffer; blocks: WebGLTexture; bw: number; bh: number; pbo: WebGLBuffer; room: number; scratch: Map<string, WebGLTexture>; idle: ReturnType<typeof setTimeout> | undefined }
-let kit: Kit | null = null; const SHAPES: Shape[] = ['plain', 'flip', 'panels', 'panels-down', 'pages'];
+interface Kit { r: THREE.WebGLRenderer; gl: GL; pack: Pack; format: [number, number]; /** one channel; 0 = not available */ single: number; arrange: WebGLProgram; encode: WebGLProgram; mask: WebGLProgram | null; vao: WebGLVertexArrayObject; fbo: WebGLFramebuffer; blocks: WebGLTexture; bw: number; bh: number; pbo: WebGLBuffer; room: number; scratch: Map<string, WebGLTexture>; idle: ReturnType<typeof setTimeout> | undefined }
+let kit: Kit | null = null; const SHAPES: Shape[] = ['plain', 'flip', 'panels', 'panels-down', 'page'];
 const program = (gl: GL, fs: string) => { const p = gl.createProgram()!; for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, fs]] as const) { const h = gl.createShader(t)!; gl.shaderSource(h, s); gl.compileShader(h); gl.attachShader(p, h); gl.deleteShader(h); } gl.linkProgram(p); return p; };
 function setup(r: THREE.WebGLRenderer): Kit {
-  if (kit?.r === r) return kit; const gl = r.getContext() as GL, b = gl.getExtension('EXT_texture_compression_bptc'), off = typeof location !== 'undefined' && /[?&]rawtex\b/.test(location.search), pack: Pack = off ? 'none' : b ? 'bc7' : 'none';
-  kit = { r, gl, pack, format: b ? [b.COMPRESSED_RGBA_BPTC_UNORM_EXT, b.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] : [gl.RGBA8, gl.SRGB8_ALPHA8], arrange: program(gl, ARRANGE), encode: program(gl, BC7), vao: gl.createVertexArray()!, fbo: gl.createFramebuffer()!, blocks: null as never, bw: 0, bh: 0, pbo: gl.createBuffer()!, room: 0, scratch: new Map(), idle: undefined }; return kit;
+  if (kit?.r === r) return kit; const gl = r.getContext() as GL, b = gl.getExtension('EXT_texture_compression_bptc'), c = gl.getExtension('EXT_texture_compression_rgtc'), off = typeof location !== 'undefined' && /[?&]rawtex\b/.test(location.search), pack: Pack = off ? 'none' : b ? 'bc7' : 'none';
+  kit = { r, gl, pack, format: b ? [b.COMPRESSED_RGBA_BPTC_UNORM_EXT, b.COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT] : [gl.RGBA8, gl.SRGB8_ALPHA8], single: c && !off ? c.COMPRESSED_RED_RGTC1_EXT : 0, mask: null, arrange: program(gl, ARRANGE), encode: program(gl, BC7), vao: gl.createVertexArray()!, fbo: gl.createFramebuffer()!, blocks: null as never, bw: 0, bh: 0, pbo: gl.createBuffer()!, room: 0, scratch: new Map(), idle: undefined }; return kit;
 }
 /** A picture under construction. `put` each layer once, in any order; `texture` can be handed to materials at once. */
 export interface Squeezed { texture: THREE.Texture; put(layer: number, image: Picture, shape?: Shape): void; bytes: number; dispose(): void }
 const levels = (w: number, h: number) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 /** `layers` 0: a single picture instead of an array. */
 export function squeeze(r: THREE.WebGLRenderer, w: number, h: number, layers: number, look: Look = {}): Squeezed {
-  const k = setup(r), { gl } = k, T = layers ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, packed = k.pack !== 'none' && !look.raw && w % 4 === 0 && h % 4 === 0, n = levels(w, h), t = gl.createTexture()!, f = packed ? k.format[look.srgb ? 1 : 0] : look.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+  const k = setup(r), { gl } = k, T = layers ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, packed = (look.mask ? k.single > 0 : k.pack !== 'none') && !look.raw && w % 4 === 0 && h % 4 === 0, n = levels(w, h), t = gl.createTexture()!, f = look.mask ? (packed ? k.single : gl.R8) : packed ? k.format[look.srgb ? 1 : 0] : look.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(T, t); if (layers) gl.texStorage3D(T, n, f, w, h, layers); else gl.texStorage2D(T, n, f, w, h);
   const wrap = look.repeat === false ? gl.CLAMP_TO_EDGE : gl.REPEAT; gl.texParameteri(T, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(T, gl.TEXTURE_WRAP_T, wrap); gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const e = gl.getExtension('EXT_texture_filter_anisotropic'), an = Math.min(look.aniso ?? 1, r.capabilities.getMaxAnisotropy()); if (e && an > 1) gl.texParameterf(T, e.TEXTURE_MAX_ANISOTROPY_EXT, an); gl.bindTexture(T, null); r.resetState();
-  const x = new THREE.ExternalTexture(t) as THREE.Texture; x.name = look.name ?? ''; if (look.srgb) x.colorSpace = THREE.SRGBColorSpace; let bytes = 0; for (let l = 0; l < n; l++) bytes += packed ? Math.ceil(Math.max(1, w >> l) / 4) * Math.ceil(Math.max(1, h >> l) / 4) * 16 : Math.max(1, w >> l) * Math.max(1, h >> l) * 4;
+  const x = new THREE.ExternalTexture(t) as THREE.Texture; x.name = look.name ?? ''; if (look.srgb) x.colorSpace = THREE.SRGBColorSpace; let bytes = 0; for (let l = 0; l < n; l++) bytes += packed ? Math.ceil(Math.max(1, w >> l) / 4) * Math.ceil(Math.max(1, h >> l) / 4) * (look.mask ? 8 : 16) : Math.max(1, w >> l) * Math.max(1, h >> l) * (look.mask ? 1 : 4);
   return { texture: x, bytes: bytes * Math.max(1, layers), put: (layer, image, shape = 'plain') => put(k, { T, t, w, h, n, layer, layers, packed, look }, image, shape), dispose: () => gl.deleteTexture(t) };
 }
 interface Goal { T: number; t: WebGLTexture; w: number; h: number; n: number; layer: number; layers: number; packed: boolean; look: Look }
@@ -103,10 +110,10 @@ function put(k: Kit, g: Goal, image: Picture, shape: Shape) {
   for (const [p, v] of [[gl.UNPACK_FLIP_Y_WEBGL, 0], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0], [gl.UNPACK_ALIGNMENT, 4], [gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE], [gl.UNPACK_ROW_LENGTH, 0], [gl.UNPACK_SKIP_PIXELS, 0], [gl.UNPACK_SKIP_ROWS, 0], [gl.UNPACK_IMAGE_HEIGHT, 0], [gl.UNPACK_SKIP_IMAGES, 0]]) gl.pixelStorei(p, v);
   for (const c of [gl.BLEND, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.RASTERIZER_DISCARD]) gl.disable(c); gl.colorMask(true, true, true, true); gl.bindVertexArray(k.vao);
   const send = () => { if ('data' in image) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, image.data); else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, image); };
-  const pw = shape.startsWith('panels') ? sw / 2 : sw, ph = shape.startsWith('panels') ? sh / 2 : shape === 'pages' ? sh / 3 : sh, skip = Math.round(Math.log2(pw / g.w)); if (skip < 0 || pw >> skip !== g.w || ph >> skip !== g.h) throw new Error(`${g.look.name}: ${sw}x${sh} does not fit ${g.w}x${g.h}`);
+  const pw = shape.startsWith('panels') ? sw / 2 : sw, ph = shape.startsWith('panels') ? sh / 2 : shape === 'page' ? sh / 3 : sh, skip = Math.round(Math.log2(pw / g.w)); if (skip < 0 || pw >> skip !== g.w || ph >> skip !== g.h) throw new Error(`${g.look.name}: ${sw}x${sh} does not fit ${g.w}x${g.h}`);
   let from: WebGLTexture; if (shape === 'plain') { from = scratch(k, 'mips', pw, ph, srgb, true); send(); } else {
     const raw = scratch(k, 'raw', sw, sh, srgb, false); send(); from = scratch(k, 'mips', pw, ph, srgb, true); gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from, 0); gl.viewport(0, 0, pw, ph);
-    gl.useProgram(k.arrange); gl.uniform1i(gl.getUniformLocation(k.arrange, 'uShape'), SHAPES.indexOf(shape)); gl.bindTexture(gl.TEXTURE_2D, raw); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, from);
+    gl.useProgram(k.arrange); gl.uniform1i(gl.getUniformLocation(k.arrange, 'uShape'), SHAPES.indexOf(shape)); gl.uniform1i(gl.getUniformLocation(k.arrange, 'uPage'), g.layer); gl.bindTexture(gl.TEXTURE_2D, raw); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindTexture(gl.TEXTURE_2D, from);
   }
   gl.generateMipmap(gl.TEXTURE_2D);
   if (g.packed) encode(k, g, from, skip); else {
@@ -115,14 +122,24 @@ function put(k: Kit, g: Goal, image: Picture, shape: Shape) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null); r.resetState(); k.idle = setTimeout(() => tidy(k), 4000);
 }
 function encode(k: Kit, g: Goal, from: WebGLTexture, skip: number) {
-  const { gl } = k, bw = Math.ceil(g.w / 4), bh = Math.ceil(g.h / 4), P = k.encode; if (k.bw < bw || k.bh < bh) { if (k.blocks) gl.deleteTexture(k.blocks); k.bw = Math.max(k.bw, bw); k.bh = Math.max(k.bh, bh); k.blocks = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, k.blocks); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, k.bw, k.bh); }
+  const { gl } = k, bw = Math.ceil(g.w / 4), bh = Math.ceil(g.h / 4), one = !!g.look.mask, P = one ? (k.mask ??= program(gl, BC4)) : k.encode; if (k.bw < bw || k.bh < bh) { if (k.blocks) gl.deleteTexture(k.blocks); k.bw = Math.max(k.bw, bw); k.bh = Math.max(k.bh, bh); k.blocks = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, k.blocks); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, k.bw, k.bh); }
   gl.bindFramebuffer(gl.FRAMEBUFFER, k.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, k.blocks, 0); gl.useProgram(P); const at = (n: string) => gl.getUniformLocation(P, n); gl.uniform1i(at('uSrgb'), +!!g.look.srgb); gl.uniform1i(at('uOpaque'), +!!g.look.opaque); gl.bindTexture(gl.TEXTURE_2D, from);
   const need = bw * bh * 16; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, k.pbo); if (k.room < need) { gl.bufferData(gl.PIXEL_PACK_BUFFER, need, gl.STREAM_COPY); k.room = need; } gl.pixelStorei(gl.PACK_ALIGNMENT, 4); gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
-  const f = k.format[g.look.srgb ? 1 : 0]; for (let l = 0; l < g.n; l++) {
-    const w = Math.max(1, g.w >> l), h = Math.max(1, g.h >> l), x = Math.ceil(w / 4), y = Math.ceil(h / 4); gl.uniform1i(at('uLod'), l + skip); gl.viewport(0, 0, x, y); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, k.pbo); gl.readPixels(0, 0, x, y, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, k.pbo); gl.bindTexture(g.T, g.t); if (g.layers) gl.compressedTexSubImage3D(g.T, l, 0, 0, g.layer, w, h, 1, f, x * y * 16, 0); else gl.compressedTexSubImage2D(g.T, l, 0, 0, w, h, f, x * y * 16, 0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); if (g.T !== gl.TEXTURE_2D) gl.bindTexture(g.T, null); gl.bindTexture(gl.TEXTURE_2D, from);
+  const f = one ? k.single : k.format[g.look.srgb ? 1 : 0]; for (let l = 0; l < g.n; l++) {
+    const w = Math.max(1, g.w >> l), h = Math.max(1, g.h >> l), x = Math.ceil(w / 4), y = Math.ceil(h / 4), size = x * y * (one ? 8 : 16), vx = one ? Math.ceil(x / 2) : x, vy = one && x === 1 ? Math.ceil(y / 2) : y; gl.uniform1i(at('uLod'), l + skip); if (one) gl.uniform2i(at('uGrid'), x, y); gl.viewport(0, 0, vx, vy); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, k.pbo); gl.readPixels(0, 0, vx, vy, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, k.pbo); gl.bindTexture(g.T, g.t); if (g.layers) gl.compressedTexSubImage3D(g.T, l, 0, 0, g.layer, w, h, 1, f, size, 0); else gl.compressedTexSubImage2D(g.T, l, 0, 0, w, h, f, size, 0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); if (g.T !== gl.TEXTURE_2D) gl.bindTexture(g.T, null); gl.bindTexture(gl.TEXTURE_2D, from);
   }
 }
+/** Safari's bitmaps lose the colour under transparent pixels, which turns the edges of leaves dark, and cost as much time again as the picture itself. There an <img> is better: it is decoded once, during the upload. */
+const viaElement = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
+/** Loads a picture for `put`. Pass it to `release` afterwards. */
+export async function picture(url: string): Promise<ImageBitmap | HTMLImageElement> {
+  const r = await fetch(url); if (!r.ok || r.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${url}: ${r.status}`); const b = await r.blob(); if (!viaElement) return createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const u = URL.createObjectURL(b), i = new Image(); await new Promise<void>((ok, no) => { i.onload = () => ok(); i.onerror = () => no(new Error(`${url}: not a picture`)); i.src = u; }); return i;
+}
+export function release(p: ImageBitmap | HTMLImageElement) { if ('close' in p) p.close(); else { const u = p.src; p.removeAttribute('src'); URL.revokeObjectURL(u); } }
+/** One picture as a texture of its own. `smaller` halves it that many times. */
+export async function squeezed(r: THREE.WebGLRenderer, url: string, look: Look = {}, shape: Shape = 'plain', smaller = 0): Promise<THREE.Texture> { const p = await picture(url), h = shape.startsWith('panels') ? 1 : 0, q = squeeze(r, p.width >> h >> smaller, p.height >> h >> smaller, 0, { name: url, ...look }); q.put(0, p, shape); release(p); return q.texture; }
 /** Gives back the work space when nothing has been packed for a while. */
 function tidy(k: Kit) { const { gl } = k; for (const t of k.scratch.values()) gl.deleteTexture(t); k.scratch.clear(); if (k.blocks) gl.deleteTexture(k.blocks); k.blocks = null as never; k.bw = k.bh = 0; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, k.pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, 16, gl.STREAM_COPY); k.room = 16; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }
 export const packing = (r: THREE.WebGLRenderer) => setup(r).pack;
