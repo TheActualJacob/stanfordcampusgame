@@ -180,9 +180,9 @@ export class RoadDriver {
     } else if (out < 1.6) { this.walled = 0; if (this.skew < 0.45) return; }
     if (trail || out > 3) {
       // people and cars where there is no lane: wait a moment, then creep past, and back off when nose to nose
-      const gap = bodyGap(this.ctx, v, sp + 4);
+      const { gap, side } = bodyGap(this.ctx, v, sp + 4, this.pilot.curve);
       if (gap < (this.blocked > 2.5 ? 0.8 : 1e9)) stopAt(gap, 'blocked');
-      if (gap < 0.8 && this.blocked > 4 && sp < 0.3 && this.pilot.reversing <= 0 && this.backOut(1.2)) this.blocked = 0;
+      if (gap < 0.8 && this.blocked > 4 && sp < 0.3 && this.pilot.reversing <= 0 && this.backOut(1.4, -side)) this.blocked = 0;
     }
     if (this.pilot.reversing > 0) return;
     const gap = wallGap(this.ctx, this.v, (sp * sp) / (2 * this.style.brake) + sp * 0.5 + 3);
@@ -198,13 +198,13 @@ export class RoadDriver {
     this.search = WayOut.begin(this.ctx, this.v);
     if (this.search) this.searched = this.ctx.now;
   }
-  /** Reverse for a moment with the wheels turned so that the nose swings towards the path. False if there is no room. */
-  backOut(seconds: number): boolean {
+  /** Reverse for a moment with the wheels turned so that the nose swings towards the path, or to `side` (positive right). False if there is no room. */
+  backOut(seconds: number, side = 0): boolean {
     const v = this.v;
     if (!this.rearClear() || wallGap(this.ctx, v, 2.5, true) < 1.2) return false;
     if (this.trail) { spot.x = this.trail[0].x; spot.z = this.trail[0].z; } else this.path.sample(this.s + 5, this.hint, this.nudge, spot);
     const a = this.trail || this.skew > 1.2 || Math.abs(this.lateral) > 2 ? wrap(Math.atan2(spot.z - v.pos.z, spot.x - v.pos.x) - v.heading) : wrap(spot.h - v.heading);
-    this.pilot.back(seconds, Math.abs(a) < 0.15 ? 0 : -Math.sign(a) * clamp(Math.abs(a) * 1.5, 0.3, 1));
+    this.pilot.back(seconds, side ? -Math.sign(side) : Math.abs(a) < 0.15 ? 0 : -Math.sign(a) * clamp(Math.abs(a) * 1.5, 0.3, 1));
     return true;
   }
   /** Stuck for longer than makes sense: stop queueing politely and get past whatever it is. */

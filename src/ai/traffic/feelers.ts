@@ -20,14 +20,15 @@ export function wallGap(ctx: Ctx, v: Vehicle, reach: number, behind = false): nu
 }
 const from = { x: 0, y: 0, z: 0 }, dir = { x: 1, y: 0, z: 0 };
 
-/** Free distance from the front bumper to anybody or anything on wheels straight ahead, up to `reach`. For driving where there is no lane to watch. */
-export function bodyGap(ctx: Ctx, v: Vehicle, reach: number): number {
+const ahead = { gap: Infinity, side: 0 };
+/** Free distance from the front bumper to anybody or anything on wheels ahead, up to `reach`, along the arc of curvature `bend` being steered. For driving where there is no lane to watch. The answer is shared: read it at once. `side` is where it is, positive to the right. */
+export function bodyGap(ctx: Ctx, v: Vehicle, reach: number, bend: number): Readonly<typeof ahead> {
   const c = Math.cos(v.heading), s = Math.sin(v.heading), hl = v.spec.size[0] / 2, hw = v.spec.size[2] / 2, mid = hl + reach / 2;
-  let best = Infinity;
+  ahead.gap = Infinity; ahead.side = 0;
   for (const o of ctx.obstacles.near(v.pos.x + c * mid, v.pos.z + s * mid, mid + 2, v.pos)) {
     if (o.vehicle === v) continue;
-    const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * c + rz * s, k = Math.abs(o.cos * c + o.sin * s), n = Math.abs(o.cos * s - o.sin * c), gap = along - o.hl * k - o.hw * n - hl;
-    if (along > 0 && gap < reach && Math.abs(rz * c - rx * s) < hw + o.hl * n + o.hw * k + 0.4) best = Math.min(best, Math.max(0, gap));
+    const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * c + rz * s, side = rz * c - rx * s, k = Math.abs(o.cos * c + o.sin * s), n = Math.abs(o.cos * s - o.sin * c), gap = along - o.hl * k - o.hw * n - hl;
+    if (along > 0 && gap < ahead.gap && gap < reach && Math.abs(side - (bend * along * along) / 2) < hw + o.hl * n + o.hw * k + 0.25) { ahead.gap = Math.max(0, gap); ahead.side = side; }
   }
-  return best;
+  return ahead;
 }
