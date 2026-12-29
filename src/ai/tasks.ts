@@ -98,7 +98,7 @@ export class Tasks {
       if (t.c.remote || (t.think -= dt) > 0) continue;
       t.think = 0.1;
       if (t.c.dead || t.c.vehicle) { this.walks.delete(t.c); t.w.stop(); continue; }
-      if (t.c.down) { t.since = ctx.now; continue; }
+      if (t.c.down || ctx.evading(t.c)) { t.since = ctx.now; continue; }
       t.w.update(0.1, t.speed);
       if (t.w.arrived || Math.hypot(t.dest.x - t.c.pos.x, t.dest.z - t.c.pos.z) < 0.9) { this.walks.delete(t.c); t.w.stop(); t.c.move(0, 0); t.onArrive?.(); continue; }
       if (t.w.done > t.best + 1 || t.w.waiting) { if (t.w.done > t.best + 1) t.best = t.w.done; t.since = ctx.now; }

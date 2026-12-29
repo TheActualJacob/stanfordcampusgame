@@ -39,6 +39,8 @@ export class RoadDriver {
   idle = 0;
   /** Set by the owner: come to a stop here and stay. */
   halt = false;
+  /** Stop with the middle of the vehicle at this arc length (a bus stop) until told otherwise. */
+  dwell: number | null = null;
   lost = false;
   /** Seconds left of making room at the kerb for somebody in a hurry. */
   pullOver = 0;
@@ -66,7 +68,7 @@ export class RoadDriver {
     this.path.latAccel = this.style.latAccel;
     this.path.reset(d, s, lane);
     this.path.grow(60);
-    this.s = 0; this.hint = 1; this.lost = false; this.offTrack = 0; this.blocked = 0; this.idle = 0; this.nudge = this.nudgeTo = 0;
+    this.s = 0; this.hint = 1; this.lost = false; this.dwell = null; this.offTrack = 0; this.blocked = 0; this.idle = 0; this.nudge = this.nudgeTo = 0;
     const p = this.path.project(this.v.pos.x, this.v.pos.z, 1, at);
     this.s = p.s; this.hint = p.i;
   }
@@ -86,6 +88,16 @@ export class RoadDriver {
     let best = 0, bd = 1e9;
     for (let k = 0; k < n; k++) { const q = Math.abs(g.offset(d, k, this.mode) - lat); if (q < bd) { bd = q; best = k; } }
     return best;
+  }
+  /** Arc length at which the path ahead passes within `reach` of a point on its right-hand side, or null. */
+  passes(x: number, z: number, reach: number): number | null {
+    const p = this.path;
+    let best = reach, at: number | null = null;
+    for (let i = this.hint + 1; i < p.n; i++) {
+      const dx = x - p.x[i], dz = z - p.z[i], d = Math.hypot(dx, dz), ux = p.x[i] - p.x[i - 1], uz = p.z[i] - p.z[i - 1];
+      if (d < best && dz * ux - dx * uz > 0) { best = d; at = p.s[i]; }
+    }
+    return at;
   }
   /** The path a few metres further on. */
   ahead(m: number) { this.path.sample(this.s + m, this.hint, 0, spot); return spot; }
@@ -151,6 +163,7 @@ export class RoadDriver {
     }
     if (st.lawful) this.merge(front, dt, stopAt);
     this.gates(sp, front, dt, stopAt);
+    if (this.dwell !== null) { if (this.s > this.dwell + 6) this.dwell = null; else stopAt(Math.max(0, this.dwell - this.s), 'told'); }
     if (this.halt) { a = Math.min(a, sp > 0.2 ? -3.5 : 0); this.holdup = 'told'; }
     this.accel = clamp(a, -9, st.accel);
 
@@ -192,6 +205,8 @@ export class RoadDriver {
     this.backOut(1.9);
     if (++this.walled > 1 && out > 3) this.detour();
   }
+  /** Leave the path for a moment to get out of somebody's way. */
+  swerve(to: Spot) { this.trail = [to]; this.hopBy = this.ctx.now + 1.3; }
   private detour() {
     this.walled = 0;
     if (this.mode !== 'car' || this.search || this.ctx.now - this.searched < 8) return;

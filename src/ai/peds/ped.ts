@@ -1,6 +1,7 @@
-import type { Character, CharacterAction } from '../../core/types';
+import type { Character, CharacterAction, Vehicle } from '../../core/types';
 import { PEDS } from '../config';
 import type { Ctx } from '../context';
+import { act } from '../contract';
 import { wrap } from '../geom';
 import { FOOT_MASK, steer, Walker } from './walker';
 
@@ -17,6 +18,8 @@ export class Ped {
   think = 0;
   /** Set while this person is talking to someone; both share the fate of the chat. */
   partner: Ped | null = null;
+  /** Set for members of a group: decides where to walk instead of us. */
+  lead: ((dt: number) => void) | null = null;
   private until = 0; private from = { x: 0, z: 0 }; private dir = { x: 1, z: 0 }; private action: CharacterAction | null = null; private onCall: (() => void) | null = null; private nextIdle: number; private wasDown = false; private nextWhim = 0;
 
   constructor(readonly ctx: Ctx, readonly c: Character) {
@@ -59,15 +62,17 @@ export class Ped {
     other.settle('talk', seconds, Math.atan2(this.c.pos.z - other.c.pos.z, this.c.pos.x - other.c.pos.x));
     this.partner = other; other.partner = this;
   }
-  /** Leap out of the way of something moving along (vx, vz). `side` is the way to jump: +1 to the right of the motion. */
-  dive(vx: number, vz: number, side: number) {
-    if (this.state === 'dive' || !this.free) return;
-    const l = Math.hypot(vx, vz) || 1;
-    this.dir = { x: (-vz / l) * side + (vx / l) * 0.15, z: (vx / l) * side + (vz / l) * 0.15 };
-    this.from = { x: this.c.pos.x - vx, z: this.c.pos.z - vz };
-    this.set('dive', PEDS.diveTime * this.ctx.jitter(0.75, 1.1), 'scared');
-    this.c.face(null);
-    this.c.move(this.dir.x * 6, this.dir.z * 6);
+  /** Jumping out of the way of a vehicle: Evade does the moving, we only look the part. */
+  startled(v: Vehicle, how: 'step' | 'dive', seconds: number) {
+    this.from = { x: v.pos.x, z: v.pos.z };
+    this.set('dive', seconds + 0.3, this.c.dodge ? null : how === 'dive' ? act('dive') : 'scared');
+  }
+  /** It has passed. A step aside is soon forgotten; people who had to dive have something to say. */
+  shaken(v: Vehicle, how: 'step' | 'dive') {
+    if (this.state !== 'dive' || !this.free) return;
+    const { x, z } = v.pos;
+    if (how === 'dive' ? this.nerve > 0.35 : this.ctx.rnd() < 0.35) this.complain(x, z, how === 'dive' ? 2.6 : 1.5);
+    else if (how === 'dive') this.watch2(); else this.resume();
   }
   flee(x: number, z: number, seconds: number) {
     if (!this.free) return;
@@ -85,7 +90,7 @@ export class Ped {
   }
   complain(x: number, z: number, seconds = 3) {
     if (!this.free) return;
-    this.set('complain', seconds, this.ctx.rnd() < 0.6 ? 'yell' : 'point');
+    this.set('complain', seconds, this.ctx.rnd() < 0.6 ? act('annoyed') : this.ctx.rnd() < 0.5 ? 'point' : act('shrug'));
     this.c.face(Math.atan2(z - this.c.pos.z, x - this.c.pos.x));
   }
   /** Phone campus safety; `done` runs only if nobody interrupts. */
@@ -109,19 +114,16 @@ export class Ped {
   update(dt: number) {
     const { ctx, c } = this, now = ctx.now;
     if (c.dead || c.vehicle) return;
-    if (c.down) { this.wasDown = true; if (this.state === 'call') this.set('watch', 1); return; }
+    if (c.down) { this.wasDown = true; if (this.state === 'call' || this.state === 'dive') this.set('watch', 1); return; }
     if (this.wasDown) { // picking themselves up
       this.wasDown = false;
-      const f = ctx.focus, near = Math.hypot(f.x - c.pos.x, f.z - c.pos.z) < 12;
-      if (near && this.nerve > 0.55) this.complain(f.x, f.z, 3.5); else this.flee(f.x, f.z, ctx.jitter(4, 8));
+      const f = ctx.focus;
+      this.complain(f.x, f.z, 3.2); // dusted off, unharmed and annoyed
       return;
     }
     switch (this.state) {
       case 'walk': this.walk(dt); return;
-      case 'dive':
-        if (now > this.until) { if (this.nerve > 0.45) this.complain(this.from.x, this.from.z, 2.5); else this.flee(this.from.x, this.from.z, 3.5); }
-        else this.c.move(this.dir.x * 5.5, this.dir.z * 5.5);
-        return;
+      case 'dive': if (now > this.until) this.resume(); return; // normally ended by `shaken`
       case 'flee': this.run(dt); return;
       case 'call':
         if (now > this.until) { const f = this.onCall; this.onCall = null; f?.(); this.watch2(); }
@@ -132,10 +134,11 @@ export class Ped {
     }
   }
   private watch2() { this.state = 'idle'; this.watch(this.from.x, this.from.z, this.ctx.jitter(2, 5)); }
-  private resume() { this.c.stopAction(); this.action = null; this.c.face(null); this.nextIdle = this.ctx.now + this.ctx.jitter(25, 90); if (!this.rejoin()) this.set('idle', 20); }
+  private resume() { this.c.stopAction(); this.action = null; this.c.face(null); this.nextIdle = this.ctx.now + this.ctx.jitter(25, 90); if (this.lead) this.set('walk', 1e9); else if (!this.rejoin()) this.set('idle', 20); }
 
   private walk(dt: number) {
     const { ctx, walker: w } = this;
+    if (this.lead) { this.lead(dt); return; }
     w.update(dt, this.pace);
     if (w.arrived) { this.rejoin(); return; }
     if (ctx.now > this.nextIdle && !w.waiting && this.pace < 2) {

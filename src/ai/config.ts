@@ -47,10 +47,49 @@ export const PEDS = {
   thinkNear: 0.1,
   thinkFar: 0.28,
   nearRange: 55,
-  /** A car faster than this heading at a ped makes them dive. */
-  diveSpeed: 4.5,
-  diveTime: 1.15,
 } as const;
+
+/** Getting out of the way of vehicles. */
+export const EVADE = {
+  /** Seconds before contact at which people move: for reckless drivers, and for ones who will stop anyway. */
+  lead: 1.55,
+  leadLawful: 0.55,
+  /** For the case that a turning car straightens up. */
+  leadAlt: 1.05,
+  /** Riders of two-wheelers swerve first, and hop off when there is less time than this. */
+  hopOff: 1.15,
+  /** Hopping aside, m/s. */
+  step: 3.6,
+  /** A dive without help from the characters system: speed and distances. */
+  dive: 6.4,
+  /** What `Character.dodge` does: metres and seconds. */
+  own: { step: [1.05, 0.45], dive: [2.25, 0.6] },
+  /** Room a person needs, and how much more per second of looking ahead. */
+  body: 0.42,
+  doubt: 0.3,
+} as const;
+
+/** What people think of the player (0 to 100, kept by the economy). */
+export const GOODWILL = {
+  step: 0.3, dive: 1.5, touch: 6, crossing: 1.5,
+  /** Above this, bystanders start to look the other way; at 100 this share of them does. */
+  liked: 55, forgiving: 0.8,
+} as const;
+
+/** Hiding in plain sight: how much is left of the officers' sight. */
+export const HIDING = {
+  bench: 0.12, shuttle: 0.1, tour: 0.2, crowd: 0.4, outfit: 0.3,
+  /** Out of sight for this long before it works, and ruined for this long after being spotted. */
+  unseen: 1.5, spoilt: 8,
+  /** Nobody hides in a crowd by running through it. */
+  stroll: 2.6,
+  crowdRadius: 5.5, crowdSize: 5,
+  /** The search runs cold faster meanwhile. */
+  calm: 1.4,
+} as const;
+export const TOURS = { max: 1, size: 7, every: 40, pace: 1.15, talk: [10, 18] as const, join: 4 } as const;
+/** Shuttles at their stops, seconds. */
+export const SHUTTLE = { dwell: 8, dwellForPlayer: 14, reach: 7 } as const;
 
 /** Heat added per crime at scale 1. Star thresholds are in WANTED.stars. */
 export const CRIME_HEAT = {
@@ -78,7 +117,7 @@ export const WANTED = {
   heatDecay: 0.6,
   /** Seconds of being held to be busted, by star. */
   bustSeconds: [0, 3.4, 3.1, 2.8, 2.5, 2.2],
-  bustReach: 2.3,
+  bustReach: 2.8,
   /** A vehicle slower than this can be approached and opened. */
   bustVehicleSpeed: 2.2,
 } as const;
@@ -104,5 +143,9 @@ export const POLICE = {
   /** Share of the vehicle's top speed a pursuing driver will use, by star. */
   pace: [0, 0.8, 0.85, 0.8, 0.88, 0.95],
   maxPursuitSpeed: 38,
-  tackleStars: 3,
+  /** After being hit by a gadget: how long, and at what share of their pace. */
+  gadgetSeconds: 4,
+  gadgetPace: 0.4,
+  /** Room they leave when driving next to somebody. */
+  berth: 1.1,
 } as const;
