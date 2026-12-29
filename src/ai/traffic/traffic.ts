@@ -1,11 +1,13 @@
 import type { Character, Vehicle } from '../../core/types';
 import { Cls } from '../../core/mapdata';
-import { HARMLESS, TRAFFIC } from '../config';
+import { CLASSES, HARMLESS, TRAFFIC } from '../config';
 import type { Ctx } from '../context';
 import { clamp, settled } from '../geom';
 import { maskOf, type Mode } from '../road/graph';
+import type { RouteSource } from '../road/path';
 import { TrafficCar } from './car';
 import { RoadDriver } from './driver';
+import { Classes, groupSize } from './classes';
 import { Stops } from './stops';
 
 const PER_METRE: Record<number, number> = {
@@ -13,6 +15,8 @@ const PER_METRE: Record<number, number> = {
   [Cls.Residential]: TRAFFIC.perMetre.residential, [Cls.Service]: TRAFFIC.perMetre.service, [Cls.ParkingAisle]: TRAFFIC.perMetre.aisle,
 };
 const BIKES = ['bicycle', 'bicycle', 'bicycle', 'ebike', 'scooter', 'scooter', 'skateboard'];
+/** What people take to class. */
+const TO_CLASS = ['bicycle', 'bicycle', 'bicycle', 'bicycle', 'bicycle', 'bicycle', 'bicycle', 'ebike', 'ebike', 'scooter', 'skateboard'];
 
 /** Keeps the roads around the player alive: how many vehicles, where they appear, when they leave. */
 export class Traffic {
@@ -25,9 +29,12 @@ export class Traffic {
   private foreign = new WeakSet<Vehicle>();
 
   private stops: Stops;
+  /** The stream of bicycles between classes. */
+  readonly classes: Classes;
 
   constructor(readonly ctx: Ctx) {
     this.stops = new Stops(ctx);
+    this.classes = new Classes(ctx);
     const ev = ctx.g.events;
     ev.on('vehicleEnter', e => { const c = this.cars.get(e.vehicle); if (c && e.seat === 0 && e.char !== c.person) this.forget(e.vehicle, true); });
     ev.on('vehicleRemove', v => { this.strays.delete(v); const c = this.cars.get(v); if (c) { c.dispose(); this.cars.delete(v); if (c.person && !c.person.vehicle) this.release(c.person); } });
@@ -44,6 +51,7 @@ export class Traffic {
   private onDamage(v: Vehicle, amount: number, by: unknown) {
     const c = this.cars.get(v);
     if (!c || amount < 0.004) return;
+    if (c.mode === 'bike' && amount < 0.05 && this.cars.get(by as Vehicle)?.mode === 'bike') return; // two cyclists brushed against each other
     const p = this.ctx.g.player, src = by as { pos?: { x: number; z: number } } | undefined, mine = by && (by === p.vehicle || by === p.char);
     c.bumped(amount * 60, src?.pos ? { x: src.pos.x, z: src.pos.z } : null, !!mine && this.ctx.g.wanted.stars >= 2);
   }
@@ -85,6 +93,15 @@ export class Traffic {
     const busy = 1 - 0.09 * ctx.g.wanted.stars, q = ctx.budget * ctx.g.ai.density.traffic * busy;
     this.target.car = Math.round(Math.min(TRAFFIC.maxCars, cars * tod) * q);
     this.target.bike = Math.round(Math.min(TRAFFIC.maxBikes, bikes * people * 1.3) * q);
+    this.classes.update();
+    const rush = this.classes.rush;
+    ctx.riding = 0;
+    if (rush > 0) { // the riders take the place of others, so the totals stay as they are
+      const all = this.target.car + this.target.bike, most = (TRAFFIC.maxCars + TRAFFIC.maxBikes) * q;
+      this.target.bike = Math.max(this.target.bike, Math.round(CLASSES.riders * rush * q));
+      this.target.car = Math.max(Math.min(this.target.car, CLASSES.cars), Math.min(this.target.car, Math.round(Math.max(all, most) - this.target.bike)));
+      ctx.riding = Math.round(CLASSES.walkers * rush * q);
+    }
   }
   /** Vehicles of a kind near the player, whoever owns them. */
   private population(mode: Mode): number {
@@ -96,6 +113,7 @@ export class Traffic {
 
   update(dt: number) {
     const { ctx } = this, { g } = ctx, f = ctx.focus;
+    this.classes.tick();
     const think = 1 / TRAFFIC.thinkHz;
     for (const c of this.cars.values()) {
       if (c.v.remote) { c.dispose(); this.cars.delete(c.v); this.foreign.add(c.v); continue; }
@@ -119,7 +137,7 @@ export class Traffic {
         this.fill = Math.max(0, this.fill - 1);
         const mode: Mode = this.population('car') < this.target.car ? 'car' : this.population('bike') < this.target.bike ? 'bike' : 'car';
         if (this.population(mode) >= this.target[mode]) { this.fill = 0; break; }
-        this.spawn(mode, this.fill > 0);
+        if (mode === 'bike' && this.classes.rush > 0 && ctx.rnd() < 0.85) this.group(this.fill > 0); else this.spawn(mode, this.fill > 0);
       }
     }
   }
@@ -153,8 +171,32 @@ export class Traffic {
     if (bike || r < TRAFFIC.driverIn) this.seat(c);
     return true;
   }
-  private attach(v: Vehicle, mode: Mode, d: number, s: number, lane: number): TrafficCar {
-    const c = new TrafficCar(this.ctx, v, mode);
+  /** A few riders on their way to class, or home, together. */
+  private group(arriving: boolean): boolean {
+    const { ctx } = this, { g, graph } = ctx, f = ctx.focus;
+    let close = 0;
+    for (const c of this.cars.values()) if (c.mode === 'bike' && Math.hypot(c.v.pos.x - f.x, c.v.pos.z - f.z) < 60) close += c.driver.idle > 1.5 ? 2.5 : 1; // nobody joins a queue
+    const at = close < CLASSES.close ? this.classes.start(arriving) : null;
+    if (!at || at.r < (arriving ? 25 : TRAFFIC.bikeSpawnMin) || at.r > TRAFFIC.keepBike - 12) return false;
+    const n = groupSize(ctx), pace = ctx.jitter(CLASSES.pace[0], CLASSES.pace[1]), right = ctx.jitter(CLASSES.spread[0], CLASSES.spread[1]);
+    let s = at.s, came = 0;
+    for (let i = 0; i < n && s > 0.5; i++, s -= ctx.jitter(1.6, 4.2)) {
+      const p = graph.point(at.d, s, graph.offset(at.d, 0, 'bike'), { x: 0, z: 0 }), y = roadY(ctx, at.d, s, p.x, p.z), spec = ctx.rnd.pick(TO_CLASS);
+      if (!g.vehicles.specs[spec] || !ctx.obstacles.clear(p.x, p.z, 2.2) || (!arriving && ctx.visible(p.x, y, p.z, TRAFFIC.visibleRange))) break;
+      if (g.net.active && [...g.net.players.values()].some(q => q.char && Math.hypot(q.char.pos.x - p.x, q.char.pos.z - p.z) < 40)) break;
+      const h = graph.heading(at.d, s), v = g.vehicles.spawn(spec, { x: p.x, y, z: p.z }, h, { role: 'traffic' }), c = this.attach(v, 'bike', at.d, s, 0, this.classes.route(at.way), clamp(right + ctx.jitter(-0.55, 0.55), CLASSES.spread[0], CLASSES.spread[1]));
+      c.calm.pace = pace * (1 + ctx.jitter(-CLASSES.differ, CLASSES.differ)); c.calm.cap = Math.min(8, 5.6 * c.calm.pace);
+      const v0 = Math.min(c.driver.path.v[0] || 4, 4) * 0.8 * Math.min(1, pace);
+      v.vel.set(Math.cos(h) * v0, 0, Math.sin(h) * v0); v.speed = v0;
+      v.body.setLinvel({ x: v.vel.x, y: 0, z: v.vel.z }, true);
+      this.seat(c);
+      came++;
+    }
+    return came > 0;
+  }
+  private attach(v: Vehicle, mode: Mode, d: number, s: number, lane: number, route?: RouteSource, aside = 0): TrafficCar {
+    const c = new TrafficCar(this.ctx, v, mode, route);
+    c.driver.path.aside = aside;
     v.data.ai = 'traffic';
     c.driver.start(d, s, lane);
     this.cars.set(v, c);
@@ -180,13 +222,13 @@ export class Traffic {
   /** Remove what is far away, broken or hopelessly stuck, but never while someone could be watching. */
   private retire() {
     const { ctx } = this, { g } = ctx, over = this.population('car') - this.target.car - 4;
-    let extra = over;
+    let extra = over, bikes = this.population('bike') - this.target.bike - 2;
     for (const c of this.cars.values()) {
       const v = c.v, d = ctx.playerDistance(v.pos.x, v.pos.z), keep = c.mode === 'car' ? TRAFFIC.keep : TRAFFIC.keepBike;
       let drop = d > keep || !g.map.inWorld(v.pos.x, v.pos.z, 30);
       if (!drop && d > 45) {
-        const bad = c.mood === 'gone' || v.wrecked || (c.driver.idle > TRAFFIC.blockedRetire && c.driver.holdup !== 'light') || c.driver.idle > 75 || (d > 150 && extra > 0);
-        if (bad && !ctx.visible(v.pos.x, v.pos.y, v.pos.z, 260)) { drop = true; extra--; }
+        const bad = c.mood === 'gone' || v.wrecked || (c.driver.idle > TRAFFIC.blockedRetire && c.driver.holdup !== 'light') || c.driver.idle > 75 || (c.mode === 'car' ? d > 150 && extra > 0 : d > 60 && bikes > 0);
+        if (bad && !ctx.visible(v.pos.x, v.pos.y, v.pos.z, 260)) { drop = true; if (c.mode === 'car') extra--; else bikes--; }
       }
       if (drop) this.remove(v);
       else if (c.mood === 'gone' && !v.wrecked) this.forget(v);

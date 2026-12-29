@@ -55,6 +55,7 @@ export class People {
     }
     const zone = ctx.zones.at(f.x, f.z), busy = ctx.zones.people(zone);
     this.target = Math.round(Math.min(PEDS.max, len * PEDS.perMetre * busy * (zone === 'downtown' ? 3 : 1.6)) * Math.min(1, busy + 0.25) * ctx.budget * g.ai.density.peds);
+    if (ctx.riding) this.target = Math.max(Math.min(this.target, 30), this.target - ctx.riding); // some of them ride
     if (!this.allSpots) this.allSpots = collectSpots(ctx);
     this.spots = this.allSpots.filter(s => Math.hypot(s.x - f.x, s.z - f.z) < R);
   }

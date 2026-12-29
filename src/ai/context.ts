@@ -102,6 +102,8 @@ export class Ctx {
   }
   /** Set by the crowd: is somebody jumping out of the way right now? Whoever directs them has to wait. */
   evading: (c: Character) => boolean = () => false;
+  /** People on foot who make room for the stream of bicycles between classes. */
+  riding = 0;
   /** 0 to 100; 50 while nobody keeps count. */
   get liked(): number { return this.g.economy?.goodwill ?? 50; }
   goodwill(amount: number, reason: string) { this.g.economy?.addGoodwill?.(amount, reason); }

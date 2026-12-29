@@ -32,6 +32,13 @@ export class LanePath {
   private legStart: { s: number; d: number }[] = [];
   private tmp = { x: 0, z: 0 };
 
+  /** Cyclists do not all ride on the same line: metres further to the right on paths of their own, as far as there is room. */
+  aside = 0;
+  /** Metres to the right of the centreline for a lane of directed edge d. */
+  offset(d: number, k: number): number {
+    const o = this.graph.offset(d, k, this.mode), e = this.graph.edge(d);
+    return this.aside && e.cls >= Cls.Cycleway ? clamp(o + this.aside, 0.4, Math.max(o, e.w / 2 - 0.6)) : o;
+  }
   constructor(private graph: RoadGraph, private junctions: Junctions, readonly mode: Mode, private route: RouteSource) {}
 
   /** Start on directed edge d at arc length s. `endS` limits the last edge of a finite route. */
@@ -95,9 +102,9 @@ export class LanePath {
     }
     const eb = g.edge(B.d), turn = wrap(g.headStart[B.d] - g.headEnd[A.d]), aTurn = Math.abs(turn);
     const kind = aTurn < 0.6 ? 0 : turn > 0 ? 1 : -1, nA = g.lanes(A.d), nB = g.lanes(B.d);
-    const laneOut = this.mode === 'car' ? this.pickLane(A, nA) : 0, offA = g.offset(A.d, laneOut, this.mode);
+    const laneOut = this.mode === 'car' ? this.pickLane(A, nA) : 0, offA = this.offset(A.d, laneOut);
     B.lane = kind < 0 ? Math.min(laneOut, nB - 1) : kind > 0 ? clamp(nB - nA + laneOut, 0, nB - 1) : this.nearestLane(A, offA, B, nB);
-    const offB = g.offset(B.d, B.lane, this.mode);
+    const offB = this.offset(B.d, B.lane);
 
     // how far before and after the node the curve starts and ends
     const roomA = Math.max(0, ea.len - this.s0), roomB = eb.len;
@@ -130,11 +137,11 @@ export class LanePath {
 
   private limit(d: number): number {
     const e = this.graph.edge(d);
-    if (this.mode === 'bike') return e.cls === Cls.Crossing || e.cls === Cls.Pedestrian ? 3 : 6.2;
+    if (this.mode === 'bike') return e.cls === Cls.Crossing ? 3 : e.cls === Cls.Pedestrian ? (e.w >= 5 ? 4.3 : 3) : 6.2; // the malls are wide
     return e.cls === Cls.ParkingAisle ? 4 : Math.max(4, e.speed || 7);
   }
   private body(A: Leg, from: number, to: number, laneOut: number, lim: number) {
-    const g = this.graph, a0 = g.offset(A.d, A.lane, this.mode), a1 = g.offset(A.d, laneOut, this.mode), e = g.edge(A.d), rev = (A.d & 1) === 1, first = this.n;
+    const g = this.graph, a0 = this.offset(A.d, A.lane), a1 = this.offset(A.d, laneOut), e = g.edge(A.d), rev = (A.d & 1) === 1, first = this.n;
     const span = Math.max(4, Math.min(to - from, 14 + Math.abs(a1 - a0) * 8)), at = (s: number) => { const o = a0 === a1 ? a0 : a0 + (a1 - a0) * smooth((s - from) / span); g.point(A.d, s, o, this.tmp); this.push(this.tmp.x, this.tmp.z, lim); };
     if (!this.n) at(from);
     // original vertices plus filler so no gap exceeds 5 m
