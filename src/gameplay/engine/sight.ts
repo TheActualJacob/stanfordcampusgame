@@ -39,6 +39,8 @@ export class Sight {
       for (let i = i0; i < i1; i++) { const u = (i + 0.5) / n, q = Math.hypot(a.x + dx * u - p.x, a.z + dz * u - p.z) / p.r, w = (a.y + dy * u - mid) / hh; if (q * q + (p.dense > 1 ? 0 : w * w) < 1 && Math.abs(w) < 1) through += (L / n) * p.dense; } if (through > 4) return 1;
     } return 1 - Math.exp(-through);
   }
+  /** No trunk, hedge or shrub within r of a point on the ground. Says yes as long as the plants are not loaded. */
+  free(p: XZ, r: number): boolean { for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) for (const q of this.cells.get(this.key(p.x + i * r, p.z + j * r)) ?? []) if (Math.hypot(q.x - p.x, q.z - p.z) < r + (q.trunk || q.r * 0.8)) return false; return true; }
   /** Does a trunk or a post stand right behind this head, as if it grew out of it? */
   private grows(q: THREE.Vector3, head: THREE.Vector3): boolean {
     const f = new THREE.Vector3().subVectors(head, q).setY(0), d = f.length(); f.divideScalar(d); const end = V.copy(head).addScaledVector(f, 32).clone(); for (const p of this.along(head, end)) if (p.trunk) { const t = (p.x - head.x) * f.x + (p.z - head.z) * f.z; if (t > 0.5 && t < 32 && Math.abs((p.x - head.x) * f.z - (p.z - head.z) * f.x) < p.trunk + 0.2 * (1 + t / d)) return true; }

@@ -11,7 +11,7 @@ export const act1 = (P: Places): ScriptDef[] => [
         const a = P.foot('wilbur'), dot = m.person('dot', CAST.dot, { x: a.x + Math.cos(a.heading) * 2.4, z: a.z + Math.sin(a.heading) * 2.4, heading: a.heading + Math.PI });
         await m.meet(dot, [
           ['Dot', 'You are moving in with one box and it says "misc". You are exactly who I am looking for.'], ['you', 'Is this a club?'], ['Dot', 'It is a company. The clubs have more money.'],
-          ['Dot', 'Farm Run. We carry food to people who cannot stand up. It is a real market. I have a slide.'], ['Dot', 'Dinner is going cold at Stern and my last courier graduated, which I took personally.'], ['you', 'What does it pay?'], ['Dot', 'There is the spirit. Take the bike.'],
+          ['Dot', 'Farm Run. We carry food to people who cannot stand up. It is a real market. I have a slide.'], ['Dot', 'Dinner is going cold at Stern and my last courier graduated, which I took personally.'], ['you', 'What does it pay?'], ['Dot', 'There is the spirit. Take my bike. Mine. When you have nine hundred dollars you can have one of your own, with a battery.'],
         ], 'wilbur');
         const by = m.around(m.me, 1, 3.5, 6.5, 'bike')[0], bike = m.car('bike', 'bicycle', { ...by, heading: headingTo(by, m.kerb) }, { color: 0x8c1515 }); await m.enter(bike, 'Get on the bike');
       }),

@@ -9,6 +9,7 @@ import type { State } from '../state';
 import type { Litter } from './litter';
 import type { Load } from './load';
 import { Driver, Walker, type Dest, type DriveOpts } from './driver';
+import type { Goals } from '../economy/goal';
 import type { Footing } from '../footing';
 import { BIKES } from '../tracker';
 import { MARKS } from './marks';
@@ -17,9 +18,9 @@ import { GOOD, type Sight, type Take } from './sight';
 import { dropThing, makeThing, type ThingKind } from './things';
 
 /** What scripts need from the rest of the gameplay system. */
-export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Seconds for which the title of a mission is still on screen. */ titleT: number; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Seconds for which the title of a mission is still on screen. */ titleT: number; /** What the player is saving for; every shop tells it what was bought. */ goals?: Goals; /** The front door of a home, by its id. */ front?(id: string): XZ | null; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
 export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
-export interface Person { name: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
+export interface Person { name: string; /** This outfit and face, if it exists. */ look?: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
 /** A small object in the world, see things.ts. */
 export interface Prop { readonly kind: ThingKind; readonly object: THREE.Group; readonly pos: THREE.Vector3; put(p: XZ, o?: { up?: number; heading?: number; lie?: boolean }): void; /** Into somebody's hands; null puts it down again at their feet. */ hold(c: Character | null): void; remove(): void }
 export type Target = XZ | Vehicle | Character | (() => XZ);
@@ -29,7 +30,7 @@ export const posOf = (t: Target): XZ => (typeof t === 'function' ? t() : 'pos' i
 /** Reading time in ms. */ export const readMs = (s: string) => Math.max(1500, Math.min(7000, 800 + s.length * 52));
 
 export function pickLook(g: Game, who: Person): string {
-  const all = g.characters.looks; if (!all.length) return 'look0';
+  const all = g.characters.looks; if (!all.length) return 'look0'; if (who.look && all.some(l => l.id === who.look)) return who.look;
   for (const t of who.tags ?? ['student']) { const q = all.filter(l => l.tags.includes(t)); if (q.length) return q[hash(who.seed ?? who.name) % q.length].id; }
   const civ = all.filter(l => !l.tags.includes('cop')); return (civ.length ? civ : all)[hash(who.seed ?? who.name) % (civ.length || all.length)].id;
 }

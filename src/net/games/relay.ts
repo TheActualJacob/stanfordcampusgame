@@ -8,7 +8,7 @@ import { driving, type Kit, type Play } from './kit';
 import { lineUp, makeTeams, set, smallerTeam, type Referee, type Rules } from './rules';
 import { TEAM } from './stage';
 
-export const RELAY = { ready: 6, time: 600, /** the other team may finish within this time */ rest: 45, leg: [220, 520], hand: 7, place: 14, finish: 12 };
+export const RELAY = { ready: 10, time: 600, /** the other team may finish within this time */ rest: 45, leg: [220, 520], hand: 7, place: 14, finish: 12 };
 /** One kind per leg; five or six riders in a team get five or six legs. */
 export const RIDES = [{ spec: 'bicycle', by: 'by bike' }, { spec: 'golfcart', by: 'by golf cart' }, { spec: 'scooter', by: 'by scooter' }, { spec: 'motorcycle', by: 'by motorcycle' }, { spec: 'ebike', by: 'by e-bike' }, { spec: 'utility', by: 'by utility cart' }] as const;
 /** Streets and campus paths, no steps. */ const STREETS = MASK.bike;
@@ -56,7 +56,7 @@ export const relayRules: Rules = {
   setup(r, g, by) { const p = r.at(by); if (!p) return false; const turn = Math.random() * 6; if (!route(r.c.g.map, p, 4, turn)) return false; g.x = p.x; g.z = p.z; g.goal = turn; return true; }, // the number of legs depends on how many come
   start(r, g) {
     const n = Object.keys(g.players).length; if (n > 3) makeTeams(r, g); else for (const id in g.players) g.players[id].team = 0; const want = Math.max(4, Math.min(6, Math.ceil(n / 2))); for (const k of [want, 5, 4]) if (!g.points.length) g.points = route(r.c.g.map, { x: g.x, z: g.z }, k, g.goal) ?? []; const legs = g.points.length - 1; g.goal = 0; if (!g.points.length) return r.finish(g, 'No route from here');
-    for (const t of n > 3 ? [0, 1] : [0]) { const riders = lineUp(r, g).filter(id => g.players[id].team === t); for (let i = 0; i < legs; i++) g.players[riders[i % riders.length]].step |= 1 << i; g.items.push({ team: t, x: g.points[0][0], z: g.points[0][1], by: riders[0], home: false, since: r.now }); } r.phase(g, 'ready', RELAY.ready + 3);
+    for (const t of n > 3 ? [0, 1] : [0]) { const riders = lineUp(r, g).filter(id => g.players[id].team === t); for (let i = 0; i < legs; i++) g.players[riders[i % riders.length]].step |= 1 << i; g.items.push({ team: t, x: g.points[0][0], z: g.points[0][1], by: riders[0], home: false, since: r.now }); } r.phase(g, 'ready', RELAY.ready);
   },
   timeout(r, g) { if (g.phase === 'ready') { g.startAt = r.now; r.phase(g, 'play', RELAY.time); } else if (g.goal) decided(r, g); else r.finish(g, 'Too late'); },
   act(r, g, from, a) {
