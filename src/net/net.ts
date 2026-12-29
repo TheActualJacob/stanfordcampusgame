@@ -1,7 +1,9 @@
 /** The NetApi: hosting, joining, leaving, and what stays the same whether or not a game is running. */
 import type { Game, NetApi, NetPlayer, System } from '../core/types';
-import './api';
+import type { PartyKind } from './api';
 import { makePlayerId, makeRoomCode, parseRoomCode, shareLink } from './code';
+import { RULES } from './games/index';
+import { PARTY } from './games/model';
 import { People } from './people';
 import { Running } from './running';
 import { SharedClock } from './timeline';
@@ -9,6 +11,7 @@ import { pickTransport } from './transport/index';
 import type { Transport } from './transport/types';
 import { cleanName } from './wire';
 
+const ICONS: Record<PartyKind, string> = { ball: 'target', flag: 'flag', hide: 'mask', freeze: 'hourglass', relay: 'bag', bingo: 'camera' };
 /** The phone app: one button that leads to the games, or to the multiplayer screen while nobody is there to play with. */
 function playApp(g: Game, root: HTMLElement, open: () => void) {
   const online = g.net.active, text = document.createElement('p'), button = document.createElement('button'); text.style.margin = '4px 0 14px'; button.type = 'button'; button.style.cssText = 'width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--cardinal);color:var(--cream);font:650 16px/1.2 var(--sans)';
@@ -75,7 +78,9 @@ export function createNet(g: Game, o: NetOptions = {}): System & { running(): Ru
       if (typeof document !== 'undefined') { timer = setInterval(background, 500); document.addEventListener('visibilitychange', visible); addEventListener('pagehide', leaving); }
       const code = g.params.get('join'), announce = (p: Promise<unknown>, done: string) => void p.then(() => g.ui.notify(done), e => g.ui.notify(text(e), { title: 'Multiplayer' }));
       if (code) announce(api.join(code), 'You joined the game.'); else if (g.params.has('host')) announce(api.host(), 'Your game is open.');
-      g.ui.phoneApp({ id: 'net-play', name: 'Play together', icon: 'flag', render: root => playApp(g, root, () => { if (run && api.active) run.gamesApi.menu?.(); else g.ui.open?.('multiplayer'); }) });
+      // The ui has a page for party games that lists what others offer. Running games it finds in `g.net.games` by itself.
+      const list = PARTY.map(k => ({ id: k, name: RULES[k].title, desc: RULES[k].about, icon: ICONS[k], min: 2, max: 12, state: 'idle' as const })), offer = { games: list, start: (id: string) => api.chat('/' + id), join: (id: string) => api.games?.join(id), leave: (id: string) => api.games?.quit(id) }, none = { ...offer, games: [] };
+      const feed = (g.ui as { feed?(id: 'party', read: () => unknown): () => void }).feed; if (feed) feed('party', () => (run?.games.party ? none : offer)); else g.ui.phoneApp({ id: 'net-play', name: 'Play together', icon: 'flag', render: root => playApp(g, root, () => { if (run && api.active) run.gamesApi.menu?.(); else g.ui.open?.('multiplayer'); }) });
       g.events.on('playerJoin', e => g.ui.notify(`${e.name} joined.`)); g.events.on('playerLeave', e => g.ui.notify(`${e.name} left.`));
     },
     fixed(dt) { run?.fixed(dt); },
