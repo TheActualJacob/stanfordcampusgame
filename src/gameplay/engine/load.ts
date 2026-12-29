@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { FIXED_DT, G as GROUP, groups } from '../../core/physics';
 import { rng } from '../../core/rng';
 import type { Game, Vehicle } from '../../core/types';
+import { hasKit, KIT_FX } from '../economy/kit';
 import { dropThing, makeThing, type ThingKind } from './things';
 
 /** Collision bit nobody else uses. Pieces touch the tray, each other and the ground. */ const CARGO = 256;
@@ -85,7 +86,7 @@ export class Load {
   }
   /** Static friction: as long as the tray is not pushed too hard, what has hardly moved has not moved. */
   private hold(bt: RAPIER.Vector, br: RAPIER.Rotation) {
-    const f = W.copy(this.felt).applyQuaternion(QI), firm = f.y > 3 && Math.hypot(f.x, f.z) < f.y * this.kind.friction * GRIP; if (firm) Q.set(br.x, br.y, br.z, br.w); const lv = this.bed.linvel(), av = this.bed.angvel();
+    const f = W.copy(this.felt).applyQuaternion(QI), firm = f.y > 3 && Math.hypot(f.x, f.z) < f.y * this.kind.friction * GRIP * (hasKit(this.g, 'straps') ? KIT_FX.grip : 1); if (firm) Q.set(br.x, br.y, br.z, br.w); const lv = this.bed.linvel(), av = this.bed.angvel();
     // All or nothing: holding one piece while its neighbour moves would push them into each other.
     if (firm && this.items.every(i => i.lost || (i.local.distanceToSquared(i.rest) < 1e-6 && i.turn.angleTo(i.restQ) < 0.008))) { for (const i of this.items) if (!i.lost) { i.local.copy(i.rest); i.turn.copy(i.restQ); const r = V.copy(i.rest).applyQuaternion(Q); i.body.setTranslation({ x: r.x + bt.x, y: r.y + bt.y, z: r.z + bt.z }, true); i.body.setLinvel({ x: lv.x + av.y * r.z - av.z * r.y, y: lv.y + av.z * r.x - av.x * r.z, z: lv.z + av.x * r.y - av.y * r.x }, true); i.body.setRotation(QT.copy(Q).multiply(i.restQ), true); i.body.setAngvel(av, true); } }
     else for (const i of this.items) { i.rest.copy(i.local); i.restQ.copy(i.turn); }

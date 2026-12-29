@@ -27,7 +27,7 @@ export function packMap(map: MapData): SlimMap {
   for (const l of map.lines) if (l.kind === 'stream') for (let k = 0; k < l.pts.length; k += 2) { const n = Math.max(0, k - 2), x0 = Math.min(l.pts[k], l.pts[n]), x1 = Math.max(l.pts[k], l.pts[n]), z0 = Math.min(l.pts[k + 1], l.pts[n + 1]), z1 = Math.max(l.pts[k + 1], l.pts[n + 1]); for (const b of map.buildingGrid.query(x0, z0, x1, z1)) if (!b.part) beside.add(b); }
   const xz = (a: { x: number; z: number }[]) => { const o = new Float64Array(a.length * 2); a.forEach((p, k) => { o[k * 2] = p.x; o[k * 2 + 1] = p.z; }); return o; }, near = [...beside], props = map.props.filter(spotsOf);
   return {
-    heights: map.heights.slice(), minH: map.minH, maxH: map.maxH, nodes: { xz: xz(map.nodes), control: Uint8Array.from(map.nodes, n => n.control) },
+    heights: map.heights /* the array itself: postMessage copies it */, minH: map.minH, maxH: map.maxH, nodes: { xz: xz(map.nodes), control: Uint8Array.from(map.nodes, n => n.control) },
     edges: { pts: runs(E.map(e => e.pts)), cum: runs(E.map(e => e.cum)).v, y: runs(E.map(e => e.y ?? [])), i, w: Float64Array.from(E, e => e.w), tags },
     areas: { kind: Int16Array.from(map.areas, a => word(a.kind)), name: Int16Array.from(map.areas, a => word(a.name)), sport: Int16Array.from(map.areas, a => word(a.sport)), surface: Int16Array.from(map.areas, a => word(a.surface)), rings: runs(map.areas.flatMap(a => a.rings)), count: Uint16Array.from(map.areas, a => a.rings.length) },
     lines: { kind: Int16Array.from(map.lines, l => word(l.kind)), h: Float64Array.from(map.lines, l => l.h ?? NaN), tunnel: Uint8Array.from(map.lines, l => (l.tunnel ? 1 : 0)), pts: runs(map.lines.map(l => l.pts)) },

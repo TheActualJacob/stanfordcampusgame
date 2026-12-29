@@ -41,8 +41,8 @@ export class CampusLife {
   /** What is on at this hour. Rain wins. */
   at(hour: number, rain: boolean, day = this.day): LifeEvent | null { return EVENTS.find(e => (rain ? !!e.rain : !e.rain && hour >= e.from && hour < e.to && (e.odd === undefined || e.odd === day % 2))) ?? null; }
   update(dt: number) {
-    this.m?.update(dt); if ((this.t += dt) < 0.5) return; this.t = 0; const { env, player, ui } = this.kit.g; if (this.last >= 0 && env.tod < this.last - 12) this.day++; this.last = env.tod;
-    const e = this.at(env.tod, env.weather === 'rain'); if (e !== this.now) { this.stop(); this.now = e; if (e) { this.kit.state.touch(); const key = e.id + this.day; if (this.kit.state.d.done.s01 && this.told !== key && dist(player.pos, this.spot(e)) < 900) { this.told = key; ui.notify(e.news, { icon: 'activity', title: e.name }); } } } if (!e) return;
+    this.m?.update(dt); if ((this.t += dt) < 0.5) return; this.t = 0; const { env, player } = this.kit.g; if (this.last >= 0 && env.tod < this.last - 12) this.day++; this.last = env.tod;
+    const e = this.at(env.tod, env.weather === 'rain'); if (e !== this.now) { this.stop(); this.now = e; if (e) { this.kit.state.touch(); const key = e.id + this.day; if (this.kit.state.d.done.s01 && this.told !== key && dist(player.pos, this.spot(e)) < 900) { this.told = key; this.kit.mail.post(e.news, { icon: 'activity', title: e.name }); } } } if (!e) return;
     const d = dist(player.pos, this.spot(e)); if (!this.m && d < LIFE.near) this.begin(e); else if (this.m && d > LIFE.gone) this.stop();
   }
   private begin(e: LifeEvent) {

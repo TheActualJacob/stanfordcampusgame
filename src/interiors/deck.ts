@@ -16,7 +16,7 @@ export const toWorld = (u: number, v: number): [number, number] => { const c = M
 /** Where the lift lets people out, facing the hills and the evening. */
 export const ARRIVE = (() => { const [x, z] = toWorld(-2.55, 0); return { x, y: FLOOR, z, heading: Math.PI + TURN }; })();
 /** Telescopes: arch (0 east, 2 south, 4 west, 6 north; the turrets stand before the others) and place along it. */
-const SCOPES: [number, number][] = [[4, -1.12], [4, 1.12], [6, -.75], [2, .75], [0, -.75]], SPRING = 3.75 + .03, BAR = .024;
+export const SCOPES: [number, number][] = [[4, -1.12], [4, 1.12], [6, -.75], [2, .75], [0, -.75]]; const SPRING = 3.75 + .03, BAR = .024;
 
 export class Deck {
   private root = new THREE.Group(); private built = false; private off: (() => void)[] = []; private view: { k: number; q: number; yaw: number; pitch: number; zoom: number; left: number; home: number } | null = null; private glass: HTMLElement | null = null; private label: HTMLElement | null = null; private clock: HTMLElement | null = null; private wait = 0; private near = 0;
@@ -76,7 +76,7 @@ export class Deck {
   private aim() { const v = this.view!, a = v.k * OCT, [x, z] = toWorld(Math.cos(a) * 6.95 - Math.sin(a) * v.q, Math.sin(a) * 6.95 + Math.cos(a) * v.q), pos = new THREE.Vector3(x, FLOOR + 1.62, z), c = Math.cos(v.pitch); this.g.player.camera.shot({ pos, look: pos.clone().add(new THREE.Vector3(Math.cos(v.yaw) * c, Math.sin(v.pitch), Math.sin(v.yaw) * c)), fov: v.zoom }); }
   private overlay(on: boolean) {
     if (typeof document === 'undefined') return; if (!on) { this.glass?.remove(); this.glass = null; return; } const el = (css: string, text = '') => { const d = document.createElement('div'); d.style.cssText = css; d.textContent = text; return d; };
-    this.glass = el('position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 46.5vh,rgba(8,8,10,.55) 47.4vh,#060607 49.5vh)'); this.label = el('position:absolute;left:50%;bottom:7vh;transform:translateX(-50%);color:#f3ead8;font:600 18px/1.3 "Source Sans 3 Variable",system-ui,sans-serif;text-align:center;text-shadow:0 1px 6px #000'); this.clock = el('position:absolute;left:50%;top:6vh;transform:translateX(-50%);color:#cdbf9e;font:600 14px/1 "Source Sans 3 Variable",system-ui,sans-serif;letter-spacing:.02em'); this.glass.append(this.label, this.clock); document.body.append(this.glass);
+    this.glass = el('position:fixed;inset:0;pointer-events:none;z-index:4;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 46.5vh,rgba(8,8,10,.55) 47.4vh,#060607 49.5vh)'); this.label = el('position:absolute;left:50%;bottom:7vh;transform:translateX(-50%);color:#f3ead8;font:600 18px/1.3 "Source Sans 3 Variable",system-ui,sans-serif;text-align:center;padding:6px 14px;border-radius:6px;text-shadow:0 1px 6px #000'); this.clock = el('position:absolute;left:50%;top:6vh;transform:translateX(-50%);padding:8px 14px;border-radius:6px;background:rgba(20,16,14,.78);white-space:nowrap;color:#f3ead8;font:600 14px/1 "Source Sans 3 Variable",system-ui,sans-serif;letter-spacing:.02em'); this.glass.append(this.label, this.clock); document.body.append(this.glass);
   }
   private name = ''; private check = 0;
   update(dt: number) {

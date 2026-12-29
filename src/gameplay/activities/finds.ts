@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { MASK, pointInRing, type Area } from '../../core/mapdata';
 import { hash, rng } from '../../core/rng';
+import { hasKit, KIT_FX } from '../economy/kit';
 import { money } from '../economy/model';
 import type { Kit } from '../engine/scene';
 import type { MissionEngine } from '../engine/missions';
@@ -43,7 +44,7 @@ export class Finds {
   readonly acorns: Acorn[]; readonly photos: PhotoSpot[]; readonly fountains: Fountain[]; private t = 0; private dips = new Set<(f: Fountain) => void>(); private inside: Fountain | null = null; private lens = new THREE.Vector3(); private subject: PhotoSpot | null = null; private camOff: (() => void) | null = null;
   constructor(private kit: Kit, private engine: MissionEngine, private sites: Sites) {
     this.acorns = acorns(kit); this.photos = PHOTO.map(([id, name, r]) => ({ id, name, at: kit.places.raw(id), r })); this.fountains = fountains(kit); const found = kit.state.found('acorn');
-    for (const a of this.acorns) if (!found.includes(a.id)) sites.add({ id: 'acorn:' + a.id, at: a, r: 0, label: () => null, use() {}, show: p => this.model(p), enabled: () => !kit.state.found('acorn').includes(a.id) });
+    for (const a of this.acorns) if (!found.includes(a.id)) sites.add({ id: 'acorn:' + a.id, at: a, r: 0, label: () => null, use() {}, show: p => this.model(p), blip: { icon: 'activity', label: 'Golden acorn', color: '#e0a83a' }, get blipWithin() { return hasKit(kit.g, 'map') ? KIT_FX.acorns : -1; }, enabled: () => !kit.state.found('acorn').includes(a.id) });
     for (const p of this.photos) sites.add({ id: 'photo:' + p.id, at: p.at, spot: () => p.at, r: 0, label: () => null, use() {}, blip: { icon: 'camera', label: `Photo: ${p.name}` }, blipWithin: 450, enabled: () => !kit.state.found('photo').includes(p.id) });
   }
   start() { this.camOff ??= this.kit.g.interact.add({ pos: this.lens, r: 6, when: 'any', priority: 0, label: () => (this.subject ? `Photograph ${this.subject.name}` : null), use: () => { if (this.subject) this.snap(this.subject); } }); }
@@ -60,7 +61,7 @@ export class Finds {
     for (const a of this.acorns) if (Math.abs(a.x - me.x) < 4 && Math.abs(a.z - me.z) < 4 && dist(a, me) < (v ? 3 : 1.7) && Math.abs(g.map.height(a.x, a.z) - me.y) < 4 && !found.includes(a.id)) { this.take('acorn', a.id, this.acorns.length, ACORN_CASH, 'Golden acorn', a.hint); g.fx.burst('stars', new THREE.Vector3(a.x, me.y + 1, a.z)); this.sites.refresh(); const ms = ACORN_MILESTONES[found.length]; if (ms) { g.economy.add(ms[0], 'Acorn hoard'); g.ui.big(`${found.length} acorns`, `${ms[1]} · ${money(ms[0])}`, 'pass'); } }
     if (!v) { const f = this.fountains.find(q => dipped(q, me)) ?? null; if (f && f !== this.inside) { g.fx.burst('splash', new THREE.Vector3(me.x, me.y + 0.3, me.z)); g.audio.play('splash'); g.economy.stat('dips', 1); for (const cb of this.dips) cb(f); if (this.take('fountain', f.id, this.fountains.length, FOUNTAIN_CASH, 'Fountain hopped', f.name) && state.found('fountain').length === this.fountains.length) { g.economy.add(FOUNTAIN_ALL, 'Every fountain'); g.ui.big('Every fountain', `Permanently damp · ${money(FOUNTAIN_ALL)}`, 'pass'); } } this.inside = f; } else this.inside = null;
     this.lens.copy(me); this.lens.y += 5.8; // just inside its radius, so anything else to press nearby wins
-    const shots = state.found('photo'), yaw = g.player.camera.yaw; this.subject = this.engine.run?.def.kind === 'story' ? null : this.photos.find(p => { if (shots.includes(p.id)) return false; const d = dist(p.at, me); return d < p.r && Math.abs(angDiff(yaw, headingTo(me, p.at))) < 0.5; }) ?? null;
+    const shots = state.found('photo'), yaw = g.player.camera.yaw; this.subject = this.engine.run?.def.kind === 'story' || g.interiors.current || this.kit.mail.party ? null : this.photos.find(p => { if (shots.includes(p.id)) return false; const d = dist(p.at, me); return d < p.r && Math.abs(angDiff(yaw, headingTo(me, p.at))) < 0.5; }) ?? null;
   }
   dispose() { this.camOff?.(); this.camOff = null; }
 }

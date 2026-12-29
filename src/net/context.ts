@@ -20,6 +20,7 @@ export class Context {
 
   veiled(id: string) { for (const f of this.veils) if (f(id)) return true; return false; }
   /** Our player does not want to see this one. */ unseen: (id: string) => boolean = () => false;
+  /** The colour of somebody's team, for name tags and map arrows, or null. */ teamColor: (id: string) => string | null = () => null;
   /** Show changes of `veils` right away. */ refresh: () => void = () => {};
 
   get me(): Character | null { return this.g.player.char ?? null; }

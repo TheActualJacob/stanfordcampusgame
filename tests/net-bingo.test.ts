@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'; import type { SystemFactory } from '../src/
 
 /** A few landmarks and the camera's own list of subjects, without its lens. */
 const camera: SystemFactory = g => { g.landmarks.places = [{ id: 'oval', name: 'The Oval', x: 22, z: -283 }, { id: 'hoover', name: 'The tower', x: 130, z: 60 }, { id: 'gallery', name: 'The gallery', x: 180, z: -160 }, { id: 'dish', name: 'The Dish', x: -1800, z: 1900 }, { id: 'church', name: 'The church', x: -67, z: 65 }]; const list = new Subjects(g); g.gadgets.photo = { add: s => list.add(s), list: () => list.list(), last: null }; return { id: 'camera' }; };
-const start = async (p: Party, who = p.peers) => { await begin(p, 'bingo', who); await p.run(.5); };
+const start = async (p: Party, who = p.peers) => { await begin(p, 'bingo', who); await p.run(12, () => p.peers.every(q => game(q)?.phase === 'play')); await p.run(.5); };
 /** A photo of these cells. */
 const snap = (q: Peer, cells: number[], score = 60) => q.g.events.emit('photo', { score, subjects: cells.map(i => { const c = game(q)!.cells[i]; return { kind: c.kind, id: c.id, name: c.label, score }; }), pos: q.g.player.pos.clone() });
 

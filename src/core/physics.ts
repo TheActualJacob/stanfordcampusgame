@@ -35,7 +35,8 @@ export class Physics {
   addTrimesh(verts: Float32Array, indices: Uint32Array, tag: Tag = { kind: 'static' }, member: number = G.STATIC): RAPIER.Collider { return this.tag(this.world.createCollider(RAPIER.ColliderDesc.trimesh(verts, indices).setFriction(.9).setCollisionGroups(groups(member))), tag); }
   addBox(center: THREE.Vector3Like, half: THREE.Vector3Like, rotY = 0, tag: Tag = { kind: 'static' }): RAPIER.Collider { return this.tag(this.world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z).setRotation({ x: 0, y: Math.sin(rotY / 2), z: 0, w: Math.cos(rotY / 2) }).setCollisionGroups(groups(G.STATIC))), tag); }
   step() {
-    this.world.step(this.queue);
+    // World.step() without its last part, which goes through every collider and body in script to find new soft bodies. We have none.
+    const w = this.world; w.physicsPipeline.step(w.gravity, w.integrationParameters, w.islands, w.broadPhase, w.narrowPhase, w.bodies, w.colliders, w.softBodies, w.impulseJoints, w.multibodyJoints, w.ccdSolver, this.queue);
     this.queue.drainContactForceEvents(e => { const a = e.collider1(), b = e.collider2(), f = e.maxForceMagnitude(); for (const cb of this.onContactForce) cb(this.tags.get(a), this.tags.get(b), f, a, b); });
     this.queue.drainCollisionEvents((a, b, s) => { for (const cb of this.onSensor) cb(this.tags.get(a), this.tags.get(b), s, a, b); });
   }

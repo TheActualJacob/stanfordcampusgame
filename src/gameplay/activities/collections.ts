@@ -1,6 +1,7 @@
 /** Everything there is to own, wear, drive and earn, as sets for the phone (`ui.feed('collections')`) and for the shelf at home. Stickers and room decorations are earned by doing things. */
 import { MEDALS } from '../engine/missions';
 import type { Kit } from '../engine/scene';
+import { REGULARS } from '../story/regulars';
 import type { Finds } from './finds';
 
 interface Earned { id: string; name: string; hint: string; /** how far, and how far it has to go */ need: [stat: string, n: number] | ((k: Kit) => boolean) }
@@ -26,7 +27,7 @@ export class Collections {
   constructor(private kit: Kit, finds: Finds) {
     const { g, state } = kit, fresh = (l: Earned[]): Item[] => l.map(e => ({ id: e.id, name: e.name, hint: e.hint, got: false }));
     this.sets = [
-      { id: 'stickers', name: 'Stickers', icon: 'star', items: fresh(STICKERS) }, { id: 'room', name: 'Room', icon: 'home', items: fresh(ROOM) }, { id: 'outfits', name: 'Outfits', icon: 'shirt', items: [] },
+      { id: 'stickers', name: 'Stickers', icon: 'star', items: fresh(STICKERS) }, { id: 'room', name: 'Room', icon: 'home', items: fresh(ROOM) }, { id: 'people', name: 'From people', icon: 'person', items: REGULARS.map(p => ({ id: p.id, name: p.gift.name, hint: p.gift.hint, got: false })) }, { id: 'outfits', name: 'Outfits', icon: 'shirt', items: [] },
       { id: 'driven', name: 'Driven', icon: 'vehicle', items: Object.values(g.vehicles.specs).filter(s => s.cls !== 'police' && s.cls !== 'fire').map(s => ({ id: s.id, name: s.name, got: false, hint: s.price ? 'Sit in the driver’s seat once' : undefined })) },
       { id: 'acorns', name: 'Golden acorns', icon: 'trophy', items: finds.acorns.map((a, i) => ({ id: a.id, name: `Acorn ${i + 1}`, got: false, hint: `Near ${a.hint}` })) }, { id: 'fountains', name: 'Fountains', icon: 'drop', items: finds.fountains.map(f => ({ id: f.id, name: f.name, got: false })) }, { id: 'medals', name: 'Gold medals', icon: 'trophy', items: [] },
     ]; g.events.on('vehicleEnter', e => { const l = state.found('driven'); if (e.char === g.player.char && e.seat === 0 && !l.includes(e.vehicle.spec.id)) { l.push(e.vehicle.spec.id); state.touch(); this.t = 9; } });
@@ -37,8 +38,8 @@ export class Collections {
   private earned(e: Earned) { return typeof e.need === 'function' ? e.need(this.kit) : this.kit.g.economy.stat(e.need[0]) >= e.need[1]; }
   /** Looks everything over, and announces what is new. */
   refresh() {
-    const { g, state } = this.kit, d = state.d, first = this.first; this.first = false; for (const q of this.set('outfits').items) { const l = g.characters.looks.find(x => x.id === q.id); q.got = !l?.price || d.owned.includes('look:' + q.id); } for (const [id, list] of [['driven', 'driven'], ['acorns', 'acorn'], ['fountains', 'fountain']] as const) for (const q of this.set(id).items) q.got = state.found(list).includes(q.id); for (const q of this.set('medals').items) q.got = (d.done[q.id]?.medal ?? 0) >= 3;
-    for (const [id, defs, what] of [['stickers', STICKERS, 'New sticker'], ['room', ROOM, 'New for your room']] as const) { const have = state.found(id), items = this.set(id).items; for (const [i, e] of defs.entries()) { if (!have.includes(e.id) && this.earned(e)) { have.push(e.id); state.touch(); g.events.emit('collect', { kind: id, id: e.id, count: have.length, total: defs.length }); if (!first) g.ui.notify(e.name, { icon: id === 'room' ? 'home' : 'star', title: `${what}, ${have.length} of ${defs.length}` }); } items[i].got = have.includes(e.id); } }
+    const { g, state } = this.kit, d = state.d, first = this.first; this.first = false; for (const q of this.set('outfits').items) { const l = g.characters.looks.find(x => x.id === q.id); q.got = !l?.price || d.owned.includes('look:' + q.id); } for (const [id, list] of [['driven', 'driven'], ['acorns', 'acorn'], ['fountains', 'fountain']] as const) for (const q of this.set(id).items) q.got = state.found(list).includes(q.id); for (const q of this.set('medals').items) q.got = (d.done[q.id]?.medal ?? 0) >= 3; for (const q of this.set('people').items) q.got = d.owned.includes('gift:' + q.id);
+    for (const [id, defs, what] of [['stickers', STICKERS, 'New sticker'], ['room', ROOM, 'New for your room']] as const) { const have = state.found(id), items = this.set(id).items; for (const [i, e] of defs.entries()) { if (!have.includes(e.id) && this.earned(e)) { have.push(e.id); state.touch(); g.events.emit('collect', { kind: id, id: e.id, count: have.length, total: defs.length }); if (!first) this.kit.mail.post(e.name, { icon: id === 'room' ? 'home' : 'star', title: `${what}, ${have.length} of ${defs.length}` }); } items[i].got = have.includes(e.id); } }
   }
   update(dt: number) { if ((this.t += dt) > 2.5) { this.t = 0; this.refresh(); } }
   /** The shelf at home. */

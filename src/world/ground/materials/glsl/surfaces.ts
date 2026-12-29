@@ -12,13 +12,18 @@ vec3 gLand(vec4 sp, vec3 v, float slope, vec4 nB, vec4 nC) {
   return vec3(lawn, litter, smoothstep(.5, .72, sp.g * .55 + slope * 2.2 + (nB.b - .5) * .5 + (nC.g - .5) * .45 + .12));
 }
 /** Far away the aerial photo itself, freed of its haze; beyond the map summer hills with oaks to the south-west, marsh and salt ponds on the bay side. */
-void gDistance(inout GMat m, vec2 p, vec2 w, vec4 nA, float slope) {
+void gDistance(inout GMat m, vec2 p, vec2 w, vec4 nA, float slope, float woods) { // woods: share of forest from gen/far.ts, below 0 inside the map
   float far_ = smoothstep(240., 950., gDist + (nA.r - .5) * 120.);
   if (far_ > .004) { vec3 aer = max((texture(gAerial, w).rgb - vec3(.03, .043, .055)) * vec3(1.04, 1.02, .92), vec3(.012)); aer *= mix(vec3(1.), vec3(1.06, 1., .82), smoothstep(.0, .1, aer.r - aer.g * .95)); m.c = mix(m.c, aer, far_ * .92); m.r = mix(m.r, 1., far_); m.n *= 1. - far_; }
   float off = max(max(-w.x, w.x - 1.), max(-w.y, w.y - 1.)) * G_SIZE, town = smoothstep(500., 100., ((p.y - p.x) - (G_X0.y - G_X0.x)) * .7071) * smoothstep(3600., 2400., off), apron = max(smoothstep(-60., 90., off + (nA.g - .5) * 90.), town * smoothstep(-2., 9., off + (nA.g - .5) * 6.));
-  if (apron > .001) { vec2 q = p - (G_X0 + G_SIZE * .5); float bay = smoothstep(-600., 1200., (q.x - q.y) * .7071 - 2000.), oak = smoothstep(.5, .72, texture(gNoise, p / 1450.).r * .55 + texture(gNoise, p / 310.).b * .45 + slope * .5), n = texture(gNoise, p / 2300.).g; vec3 hill = mix(vec3(.27, .205, .105) * mix(.8, 1.15, n), vec3(.045, .058, .028), oak), marsh = mix(vec3(.14, .15, .09), vec3(.2, .18, .15), smoothstep(.45, .6, n)); vec3 c = mix(hill, marsh, bay);
+  if (apron > .001) { vec2 q = p - (G_X0 + G_SIZE * .5); float bay = smoothstep(-600., 1200., (q.x - q.y) * .7071 - 2000.), n = texture(gNoise, p / 2300.).g, tuft = gNz(p, 420.).b * .5 + gNz(p, 97.).b * .3 + gNz(p, 31.).g * .2, oak = smoothstep(.2, .88, max(woods, .16) + (tuft - .5) * mix(1.1, .5, smoothstep(.6, 1., woods)));
+    vec3 at_ = max((textureLod(gAerial, clamp(w, vec2(.006), vec2(.994)), 6.5).rgb - vec3(.03, .043, .055)) * vec3(1.04, 1.02, .92), vec3(.012)) * vec3(1.06, 1., .82); // the colour of the last hills inside the map goes on outside
+    vec3 dry_ = mix(clamp(at_, vec3(.12, .1, .05), vec3(.3, .24, .14)), vec3(.3, .19, .035), smoothstep(100., 1500., off)) /* warmer than the ground is: the air in between adds blue */ * mix(.86, 1.12, n) * mix(.9, 1.1, tuft), hill = mix(dry_, mix(vec3(.044, .06, .026), vec3(.054, .088, .01), smoothstep(400., 3000., off)) * mix(.65, 1.35, gNz(p, 61.).r) * mix(.85, 1.15, n), oak), marsh = mix(vec3(.14, .15, .09), vec3(.2, .18, .15), smoothstep(.45, .6, n)); vec3 c = mix(hill, marsh, bay);
     // the town goes on for some kilometres: crowns with roofs between them, single ones near, their average far away (gen/far.ts lifts the ground to the tree tops)
-    if (town > .01) { vec2 g = gTurn(p, .663) / vec2(23., 31.), id = floor(g), f = abs(fract(g) - .5); float e = clamp(gFoot / 23., .02, .6), k = gHash(id), roof = step(k, .46) * mix((1. - smoothstep(.29 - e, .29 + e, f.x)) * (1. - smoothstep(.27 - e, .27 + e, f.y)), .31, smoothstep(.2, .6, e)) * smoothstep(70., 130., off); vec4 lf = gNz(p, 7.3); vec3 crown = vec3(.042, .062, .024) * mix(.6, 1.5, gNz(p, 21.).b) * mix(.8, 1.2, n) * mix(1., .35 + 1.3 * lf.b * mix(.6, 1.3, gNz(p, 2.1).g), smoothstep(600., 150., gDist)), top_ = mix(vec3(.27, .26, .25), vec3(.23, .125, .085), step(.72, gHash(id + 7.))) * mix(.7, 1.2, gHash(id + 3.)); c = mix(c, mix(crown, top_, roof), town); }
+    if (town > .01) { vec2 g = gTurn(p, .663) / vec2(23., 31.), id = floor(g), f = abs(fract(g) - .5); float e = clamp(gFoot / 23., .02, .6), k = gHash(id), roof = step(k, .46) * mix((1. - smoothstep(.29 - e, .29 + e, f.x)) * (1. - smoothstep(.27 - e, .27 + e, f.y)), .31, smoothstep(.2, .6, e)) * smoothstep(70., 130., off); vec4 lf = gNz(p, 7.3); vec3 crown = vec3(.042, .062, .024) * mix(.6, 1.5, gNz(p, 21.).b) * mix(.8, 1.2, n) * mix(1., .35 + 1.3 * lf.b * mix(.6, 1.3, gNz(p, 2.1).g), smoothstep(600., 150., gDist)), top_ = mix(vec3(.27, .26, .25), vec3(.23, .125, .085), step(.72, gHash(id + 7.))) * mix(.7, 1.2, gHash(id + 3.)); vec3 far_ = mix(crown, top_, roof);
+      // the first half kilometre has real trees and houses standing on it (vegetation/outside.ts, buildings/outskirts.ts): yards, and streets on the same grid
+      if (off < 800.) { vec2 s = abs(fract(gTurn(p, .663) / vec2(190., 84.)) - .5) * vec2(190., 84.); float r = min(s.x, s.y), f2 = max(gFoot, .05), nY = gNz(p, 37.).r * .6 + gNz(p, 7.3).b * .4; vec3 yard = mix(vec3(.082, .12, .04), vec3(.25, .2, .11), smoothstep(.45, .62, nY)) * mix(.8, 1.2, gNz(p, 2.1).g); yard = mix(yard, vec3(.29, .28, .26), smoothstep(6.6 + f2, 6.6 - f2, r)); yard = mix(yard, vec3(.105), smoothstep(4.4 + f2, 4.4 - f2, r)); far_ = mix(yard, far_, smoothstep(430., 760., off)); }
+      c = mix(c, far_, town); }
     m.c = mix(m.c, c, apron); }
 }
 `;
@@ -26,10 +31,10 @@ void gDistance(inout GMat m, vec2 p, vec2 w, vec4 nA, float slope) {
 export const TERRAIN = /* glsl */`
   vec2 p = vG.xz, w = (p - G_X0) / G_SIZE; vec4 nA = vGA, nB = texture(gNoise, gUvB(p)), nC = texture(gNoise, gUvC(p, nB)), sp = texture(gSplat, w); vec3 mac = vGMac;
   float slope = 1. - vGN.y, near_ = smoothstep(260., 90., gDist), yard = smoothstep(.8, .98, vColor.b) * step(.5, vColor.r), bed = 0.; vec3 lay = gLand(sp, vColor.rgb, slope, nB, nC); float lawn = lay.x, litter = lay.y, bare = lay.z;
-  vec4 wide = gCoverAt(p, 2.4);
-  if (wide.g < .995 || wide.a > .004) { // something else lies near: soften the border, wear it down, mulch along walls
+  vec4 wide = gCoverAt(p, 2.4); float in_ = gCoverIn(p);
+  if (wide.g < .995 * in_ || wide.a > .004) { // something else lies near: soften the border, wear it down, mulch along walls
     vec4 cov = gCoverAt(p, 1.); lawn = max(lawn, near_ * smoothstep(.45, .85, wide.r * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9)); bed = smoothstep(.1, .3, cov.a + (nC.b - .5) * .12) * near_ * mix(.35, 1., yard); ao *= 1. - .35 * smoothstep(.75, 1., cov.a);
-    float edge = near_ * smoothstep(.0, .4, (1. - cov.r - cov.g) * 1.6 + (nC.g - .5) * .8 + (gNz(p, .61).b - .5) * .6 - .1) * step(cov.a, .02) * gCoverRect.w; bare = max(bare, edge * .95);
+    float edge = near_ * in_ * smoothstep(.0, .4, (in_ - cov.r - cov.g) * 1.6 + (nC.g - .5) * .8 + (gNz(p, .61).b - .5) * .6 - .1) * step(cov.a, .02) * gCoverRect.w; bare = max(bare, edge * .95);
   }
   float wL = lawn * (1. - bed) * (1. - bare * .6), wT = litter * (1. - wL) * (1. - bed), wB = bare * (1. - wL) * (1. - wT * .7) * (1. - bed), wD = max(0., 1. - wL - wT - wB - bed); vec4 W = max(vec4(wL, wT, wB, wD) - .07, 0.); // what hardly shows is not read
   GMat m = GMat(vec3(0.), vec2(0.), 0., 0.); float sum = 1e-4; vec3 dry = gDryTone(mac, nA, nB) / gSlotA[S_dry].rgb;
@@ -38,7 +43,7 @@ export const TERRAIN = /* glsl */`
   if (W.y > 0.) { GMat t = gTex(S_litter, p, gDx, gDy); t.c *= mix(.8, 1.25, nB.g) * mix(vec3(1.), dry, .4); gAdd(m, sum, t, W.y); }
   if (W.z > 0.) { GMat t = gTex(S_dirt, p, gDx, gDy); t.c *= mix(vec3(1.), mac / vec3(.27, .21, .125), .4) * mix(.82, 1.15, nA.g); gAdd(m, sum, t, W.z); }
   if (bed > .05) { GMat t = gTex(S_mulch, p, gDx, gDy); t.c *= mix(.8, 1.2, nB.r); gAdd(m, sum, t, bed); }
-  m.c /= sum; m.n /= sum; m.h /= sum; m.r /= sum; m.c *= mix(1., mix(.86, 1.12, nA.b), smoothstep(40., 300., gDist)); gDistance(m, p, w, nA, slope);
+  m.c /= sum; m.n /= sum; m.h /= sum; m.r /= sum; m.c *= mix(1., mix(.86, 1.12, nA.b), smoothstep(40., 300., gDist)); gDistance(m, p, w, nA, slope, -1.);
   gWetten(m, spec, p, .8, bare - 1.15);`;
 
 export const LAWN = /* glsl */`
@@ -46,10 +51,10 @@ export const LAWN = /* glsl */`
   float golf = step(vColor.b, .75), near_ = smoothstep(200., 90., gDist), worn = 0., bed = 0., apron = smoothstep(.985, .97, vGN.y) * step(-.05, vGUp) * step(vGUp, .15) * (1. - golf);
   // golf outlines hold fairway and dry rough alike; the photo knows which is which
   float rough_ = golf * smoothstep(.6, .4, sp.r + (nC.b - .5) * .25 + (nB.g - .5) * .2); rough_ = max(rough_, apron * (1. - smoothstep(.36, .68, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22))); float lush = smoothstep(.6, .9, sp.r); rough_ = max(rough_, smoothstep(.72, .9, nB.r * .55 + nC.g * .5 + sp.g * .12) * (1. - golf) * .55 * (1. - .8 * lush)); rough_ = max(rough_, (1. - smoothstep(.2, .44, sp.r)) * (1. - golf)); soft = apron * .75; // sprinklers leave few dry patches, and where none run a verge is as dry as what lies beside it
-  vec4 wide = gCoverAt(p, 2.4);
-  if (near_ > .01 && (wide.r < .995 || wide.a > .004)) { // near the rim: a strip of worn soil and dead grass, mulch along walls
-    vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * gCoverRect.w * (1. - golf) * (1. - .55 * lush); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));
-    worn = rim * smoothstep(.05, .35, (.96 - covE) * 1.5 + (nC.g - .5) * .8 + (fine - .5) * .7 - .3); rough_ = max(rough_, rim * smoothstep(.0, .5, (1. - covE) * 1.8 + (nC.r - .5) * .9 + (fine - .5) * .4 - .1) * .8); bed = near_ * smoothstep(.2, .42, by + (nC.b - .5) * .1); ao *= 1. - .35 * smoothstep(.75, 1., by);
+  vec4 wide = gCoverAt(p, 2.4); float in_ = gCoverIn(p);
+  if (near_ > .01 && (wide.r < .995 * in_ || wide.a > .004)) { // near the rim: a strip of worn soil and dead grass, mulch along walls
+    vec4 cov = gCoverAt(p, 1.); float covE = cov.r + cov.g, fine = gNz(p, .61).b, by = cov.a, rim = near_ * in_ * (1. - golf) * (1. - .55 * lush); rough_ = max(rough_, near_ * (1. - smoothstep(.3, .6, sp.r)) * smoothstep(.45, .85, wide.g * 1.5 + (nC.b * .6 + nC.g * .4 - .5) * .9));
+    worn = rim * smoothstep(.05, .35, (in_ * .96 - covE) * 1.5 + (nC.g - .5) * .8 + (fine - .5) * .7 - .3); rough_ = max(rough_, rim * smoothstep(.0, .5, (in_ - covE) * 1.8 + (nC.r - .5) * .9 + (fine - .5) * .4 - .1) * .8); bed = near_ * smoothstep(.2, .42, by + (nC.b - .5) * .1); ao *= 1. - .35 * smoothstep(.75, 1., by);
   }
   GMat m = GMat(vec3(0.), vec2(0.), 0., 0.); float sum = 1e-4, wL = (1. - rough_) * (1. - worn) * (1. - bed); vec3 W = max(vec3(wL, rough_ * (1. - bed), worn * (1. - bed)) - .06, 0.);
   if (W.x > 0.) { GMat t = gTex(S_lawn, p, gDx, gDy); vec2 q = gTurn(p, ${AXIS}); float stripe = smoothstep(-.25, .25, sin(q.x * 3.1416 / 2.2)) - .5; t.c *= gLawnTone(mac, nA, nB, mix(vec3(1.), tint * 1.5, golf)) / gSlotA[S_lawn].rgb * (1. + stripe * .09 * smoothstep(1.4, .3, gFoot)); gAdd(m, sum, t, W.x); }
@@ -62,9 +67,9 @@ export const LAWN = /* glsl */`
 export const DISTANT = /* glsl */`
   vec2 p = vG.xz, w = (p - G_X0) / G_SIZE; vec4 nA = texture(gNoise, p / 173.), nB = texture(gNoise, gUvB(p)); GMat m = GMat(vec3(.2), vec2(0.), .5, .95);
   #ifdef USE_COLOR_ALPHA
-    int layer = int(vColor.a * 255. + .5); vec3 v = vColor.rgb;
+    int layer = int(vColor.a * 255. + .5); vec3 v = vColor.rgb; float woods_ = -1.;
   #else
-    int layer = L_terrain; vec3 v = vec3(.886, .81, .588);
+    int layer = L_terrain; vec3 v = vec3(.886, .81, .588); float woods_ = vGUv.x;
   #endif
   vec3 tint = gLin(v);
   if (layer == L_terrain || layer == L_lawn) {
@@ -72,7 +77,7 @@ export const DISTANT = /* glsl */`
     if (layer == L_lawn) { float golf = step(v.b, .75); m.c = mix(gLawnTone(mac, nA, nB, mix(vec3(1.), tint * 1.5, golf)), dry, golf * smoothstep(.6, .4, sp.r + (nB.g - .5) * .2)); }
     else {
       vec3 lay = gLand(sp, v, slope, nB, vec4(.5)); float wT = lay.y * (1. - lay.x), wB = lay.z * (1. - lay.x) * (1. - wT * .7);
-      m.c = mix(mix(mix(dry, gSlotA[S_dirt].rgb * mix(vec3(1.), mac / vec3(.27, .21, .125), .4), wB), gSlotA[S_litter].rgb * mix(.8, 1.25, nB.g), wT), gLawnTone(mac, nA, nB, vec3(1.)), lay.x * (1. - lay.z * .6)) * mix(.86, 1.12, nA.b); gDistance(m, p, w, nA, slope);
+      m.c = mix(mix(mix(dry, gSlotA[S_dirt].rgb * mix(vec3(1.), mac / vec3(.27, .21, .125), .4), wB), gSlotA[S_litter].rgb * mix(.8, 1.25, nB.g), wT), gLawnTone(mac, nA, nB, vec3(1.)), lay.x * (1. - lay.z * .6)) * mix(.86, 1.12, nA.b); gDistance(m, p, w, nA, slope, woods_);
     }
   }
   else if (layer == L_asphalt) { m.c = gSlotA[S_asphalt].rgb * mix(vec3(.66, .67, .7), vec3(1.28, 1.25, 1.19), (.25 + .75 * nA.r) * .7 + nB.r * .3) * mix(vec3(1.), tint, step(tint.g, .97)) * .93; m.r = .9; }

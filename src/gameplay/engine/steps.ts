@@ -112,9 +112,9 @@ export class Steps extends Scene {
    * Somebody who ordered. They wait beside the spot, look your way, wave when you come close and catch the bag, so that a delivery is made to a person.
    * `at` is where the player stops, `stand` where they are if not on the nearest free ground.
    */
-  customer(at: XZ, name: string, stand?: XZ): Customer {
+  customer(at: XZ, name: string, stand?: XZ, look?: string): Customer {
     const key = `door:${name}:${Math.round(at.x)},${Math.round(at.z)}`, p = stand ?? this.around(at, 1, 2.6, 6.2, key)[0]; let c: Character | null = null, waved = false, done = false;
-    const stop = this.every(() => { const d = dist(this.me, p); if (!c) { if (d > 150) return; c = this.person(key, { name, seed: key }, { ...p, heading: headingTo(p, at) }); } if (d < 60) c.face(headingTo(c.pos, this.me)); if (d < 38 && !waved) { waved = true; c.play('wave', { hold: true }); } });
+    const stop = this.every(() => { const d = dist(this.me, p); if (!c) { if (d > 150) return; c = this.person(key, { name, seed: key, look }, { ...p, heading: headingTo(p, at) }); } if (d < 60) c.face(headingTo(c.pos, this.me)); if (d < 38 && !waved) { waved = true; c.play('wave', { hold: true }); } });
     const end = (act: CharacterAction) => { if (done) return; done = true; stop(); if (!c) return; const who = c; who.stopAction(); void (async () => { await this.wait(act === 'annoyed' ? 0.1 : 1.4); if (!who.action || who.action === 'carry') who.play(act); await this.wait(2.6); who.face(null); this.dismiss(key); })().catch(() => {}); };
     return { leave: () => end('annoyed'), take: () => {
       if (done) return; if (c) { const who = c, bag = this.prop('bag', this.me), o = bag.object, a = this.v3(this.me, this.ride ? 1.5 : 1.2), u = new THREE.Vector3(); let t = 0; const fly = this.every(dt => { t = Math.min(1, t + dt / 0.45); u.set(who.pos.x, who.pos.y + 1.1, who.pos.z); o.position.lerpVectors(a, u, t); o.position.y += Math.sin(t * Math.PI) * 0.9; o.rotation.x = t * 4; if (t >= 1) { fly(); bag.hold(who); this.g.audio.play('pickup', { pos: who.pos, volume: 0.6 }); } }); if (!this.ride) this.g.player.char.play('throw'); }

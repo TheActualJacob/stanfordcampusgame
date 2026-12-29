@@ -51,7 +51,9 @@ export class RoomLight {
   leave() { this.on = false; this.mode = 'world'; const s = this.sun?.shadow; if (s && this.saved) { delete s.plan; if (s.plan !== this.saved.plan) s.plan = this.saved.plan; s.tune[0].r = this.saved.r; this.saved = null; s.invalidate?.(); } this.face = -1; }
   dispose() { this.leave(); if (this.before) { this.g.scene.onBeforeRender = this.before; this.g.scene.onAfterRender = this.after; } this.cube?.dispose(); this.map?.dispose(); this.pmrem?.dispose(); }
 
-  private get want() { const n = this.g.env.night; return Math.max(this.plan.day ?? 0, this.lampsOn === null ? Math.min(1, n * 1.4) : this.lampsOn ? 1 : 0); }
+  /** Are the lamps on: the switch, or what the hour makes of it. The brightness follows slowly. */
+  get lit() { return this.lampsOn ?? this.level > .5; }
+  private get want() { const n = this.g.env.night; return this.lampsOn === null ? Math.max(this.plan.day ?? 0, Math.min(1, n * 1.4)) : this.lampsOn ? 1 : 0; }
   /** Every frame, before drawing. */
   tick(dt: number) {
     if (!this.on) return; const { env } = this.g, P = this.plan, R = ROOM, k = 1 - Math.exp(-dt * .4), c = CLOUD[env.weather], gain = P.gain ?? 1; this.soft.sun += (c[0] - this.soft.sun) * (dt ? k : 1); this.soft.sky += (c[1] - this.soft.sky) * (dt ? k : 1); daylight(env.tod, 'clear', this.day); this.day.sun *= this.soft.sun; const s = this.day.sky, l = (s[0] * .2 + s[1] * .7 + s[2] * .1) * this.soft.sky; this.level += (this.want - this.level) * (dt ? 1 - Math.exp(-dt * 7) : 1);

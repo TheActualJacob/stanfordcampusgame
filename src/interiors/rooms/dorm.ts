@@ -111,7 +111,7 @@ function build(): Plan {
       { id: 'window', deed: 'window', label: 'Look out of the window', at: [.4, 1.4, 3.1], r: .85, shot: { pos: [.62, 1.62, 2.35], look: [-6, 1.0, 1.5], fov: 55 } },
       { id: 'clothes', deed: 'wear', label: 'Change clothes', at: [4.72, 1, Z - .6], r: 1.05 },
       { id: 'shelf', deed: 'look', label: 'Look at the shelf', at: [SX, 1.2, .35], r: .95, shot: { pos: [SX, 1.42, 1.55], look: [SX, 1.12, 0], fov: 52 } },
-      { id: 'photos', deed: 'photos', label: 'Look at the photos', at: [1.3, 1.6, Z - .5], r: 1, shot: { pos: [1.12, 2.02, 3.55], look: [1.2, 2.18, Z], fov: 58 } },
+      { id: 'photos', deed: 'photos', label: 'Look at the photos', at: [1.3, 1.6, Z - .5], r: 1, shot: { pos: [1.6, 2.0, 3.55], look: [1.58, 2.24, Z], fov: 48 } },
       { id: 'light', deed: 'lamp', label: 'Lights', at: [X - .1, 1.15, 1.05], r: .8 },
     ],
     state: (o: Own) => ({ ...Object.fromEntries([...SILL.keys()].map(i => ['plant' + i, o.goodwill >= [0, 30, 45, 60, 75][i]])), ...Object.fromEntries(RAIL.map((_, i) => ['look' + i, i < 3 + o.looks.length])), ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['acorn' + i, o.acorns > i * 5])), ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['trophy' + i, o.medals > i])), ...Object.fromEntries(KEEP.map((_, i) => ['keep' + i, o.missions.length > i * 2])), ...Object.fromEntries(ST.map((_, i) => ['sticker' + i, o.fountains + o.medals > i])), ...Object.fromEntries(SHOTS.map((_, i) => ['photo' + i, i < 2 || o.photos > i - 2])) }),

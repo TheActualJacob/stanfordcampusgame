@@ -37,7 +37,7 @@ const factory: SystemFactory = (g: Game): System => {
   const warmed = new Set<string>(), shape = new Map<string | null, THREE.BufferGeometry>();
   /** Hands the materials of the near models to the shader gate. The far model has the same parts, except for the paints that near models fold into one. */
   const hand = (st: State, b: Builder) => {
-    const give = (k: string, geo: THREE.BufferGeometry) => { warmed.add(k); const l = look(g, k), m = mesh(geo, l.mat, st); m.receiveShadow = l.receive; m.castShadow = l.cast; (g as any).shaders?.warm(m); };
+    const give = (k: string, geo: THREE.BufferGeometry) => { warmed.add(k); const l = look(g, k), m = mesh(geo, l.mat, st); m.receiveShadow = l.receive; m.castShadow = l.cast; (g as any).shaders?.warm(m, undefined, true); };
     for (const k of b.bufs.keys()) { const l = look(g, k); if (!shape.has(l.data)) shape.set(l.data, b.geometry(k, [st.x, 0, st.z], l.data)); if (!warmed.has(k) && !folds(k)) give(k, shape.get(l.data)!); }
     for (const k of NEAR_ONLY) { const t = shape.get(look(g, k).data); if (t && !warmed.has(k)) give(k, t); }
   };

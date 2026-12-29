@@ -50,6 +50,8 @@ In `place.ts`: `VIEWS` are lines of sight to landmarks that no crown may enter. 
 
 `COURT` is the inner court of the Main Quad. No tree is read out of the photo there; the eight round beds get at least four trees each and planned low planting. `WALKS` lists doorways that must stay clear, with crowns counted (now: the front of the Art Gallery). Add a line there for other doors.
 
+`DOORS` in `place.ts` keeps plants out of the camera's way in front of every door in `src/interiors/doors.ts`; after moving or adding a door, run `node tools/bake/veg.mjs`. Trees past the border (`outside.ts`, about 12,000) are made when the page loads and are not in `veg.bin`; the cell grid therefore starts at `X0`, `Z0`, not at the corner of the world.
+
 ## Tuning
 
 - `window.__veg.look`: x light through leaves, y leaf sheen, z crown darkening (0 = flat), w alpha cut of far cards.

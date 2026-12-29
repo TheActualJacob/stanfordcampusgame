@@ -89,6 +89,7 @@ Time runs unevenly: sunrise 4 minutes (5:18 to 7:24), day 25, golden hour and su
 | haze | `light.ts` `E.rayleigh`, `E.haze` | |
 | weather moods | `weather.ts` `MOODS` | |
 | contrast, saturation, vignette, special looks | `post.ts` `PLAIN`, `LOOKS` | |
+| shade at night | `index.ts` `tune.fillNight` (extra sky light), `tune.moonShade` (moonlight that gets through trees) | .5, .2 |
 | lift of bright parts at midday | `index.ts` `tune.pop` | .95 |
 | "Written up", "Wiped out" looks | `post.ts` `LOOKS.busted`, `LOOKS.wasted`: `milk` is the pale veil, `glow` the bloom | |
 | pixels per tier | `quality.ts` `mp`, `out`, `minScale` | high 3.2 / 6 / .87 |

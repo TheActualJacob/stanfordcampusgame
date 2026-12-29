@@ -10,7 +10,7 @@ interface Pane { target: THREE.WebGLRenderTarget; mat: THREE.ShaderMaterial; mes
 export class Views {
   private pool: Pane[] = []; private used = 0; private at = { sun: 1, sky: [1, 1, 1] }; tod = -1;
   constructor(private g: Game) {}
-  /** Materials and pictures stay for the next room: a new program or texture would cost a hitch. */
+  /** Materials stay for the next room: a new program would cost a hitch. */
   private take(): Pane { const [W, H] = SIZE[this.g.settings.quality] ?? SIZE.high; return (this.pool[this.used++] ??= { target: new THREE.WebGLRenderTarget(W, H, { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type, /* half the bytes of half float, and nobody needs alpha outside */ generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mat: paneMaterial(), mesh: null, n: [0, 0, 1], mid: new THREE.Vector3(), at: { sun: 1, sky: [1, 1, 1] } }); }
   /** One textured sheet per side of the house that has windows. */
   build(plan: Plan, root: THREE.Object3D, origin: THREE.Vector3) {
@@ -41,6 +41,6 @@ export class Views {
   live(light: { world(draw: () => void): void }) { const c = this.g.camera, e = c.matrixWorld.elements; if (!this.plan?.view || this.g.time.frame % 3) return; let best: Pane | null = null, k = .35; for (let i = 0; i < this.used; i++) { const p = this.pool[i], d = e[8] * p.n[0] + e[9] * p.n[1] + e[10] * p.n[2]; if (d > k) { k = d; best = p; } } if (!best) return; const tod = this.tod; this.stamp(); if (this.used > 1) this.tod = tod; this.queue.unshift(best); this.next = 0; this.shootNext(light); }
   /** Follows the hour between pictures: the colours of the outside are scaled by how much the daylight changed. */
   tick() { const now = daylight(this.g.env.tod, this.g.env.weather), up = (d: { sun: number; sky: number[] }) => d.sun * .5, k = TUNE.view + (TUNE.viewNight - TUNE.view) * this.g.env.night; for (let i = 0; i < this.used; i++) { const u = this.pool[i].mat.uniforms.uGain.value as THREE.Vector3, was = this.pool[i].at; for (let q = 0; q < 3; q++) u.setComponent(q, k * (now.sky[q] + up(now) * [.3, .26, .2][q] + .01) / (was.sky[q] + up(was) * [.3, .26, .2][q] + .01)); } }
-  close() { for (let i = 0; i < this.used; i++) { const p = this.pool[i]; p.mesh?.geometry.dispose(); p.mesh?.removeFromParent(); p.mesh = null; } this.used = 0; this.queue = []; this.plan = null; }
+  close() { for (let i = 0; i < this.used; i++) { const p = this.pool[i]; p.mesh?.geometry.dispose(); p.mesh?.removeFromParent(); p.mesh = null; p.target.dispose(); /* up to 14 MB each; three makes it again for the next room */ } this.used = 0; this.queue = []; this.plan = null; }
   dispose() { this.close(); for (const p of this.pool) { p.target.dispose(); p.mat.dispose(); } this.pool = []; }
 }

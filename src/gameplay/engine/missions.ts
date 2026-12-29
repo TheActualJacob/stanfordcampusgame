@@ -24,14 +24,14 @@ export class MissionEngine implements MissionsApi {
   list(): MissionInfo[] { return [...this.defs.values()].filter(d => !d.unlisted).map(d => this.info(d)); }
   /** Story counts for 70 percent of the total, everything else for 30. */
   get progress(): number { const all = [...this.defs.values()].filter(d => !d.unlisted), s = all.filter(d => d.kind === 'story'), o = all.filter(d => d.kind !== 'story'), f = (l: ScriptDef[]) => (l.length ? l.filter(d => this.done(d.id)).length / l.length : 0); return f(s) * 0.7 + f(o) * 0.3; }
-  start(id: string): void { const d = this.defs.get(id); if (!d) return; if (this.run || this.busy || this.hold) { this.g.ui.notify('Finish what you are doing first', { icon: 'mission' }); return; } if (!this.unlocked(d)) { this.g.ui.notify('Not available yet', { icon: 'mission' }); return; } this.launch(d, null); }
+  start(id: string): void { const d = this.defs.get(id); if (!d) return; if (this.kit.mail.party) { this.g.ui.notify('Your friends are waiting. Finish the game first', { icon: 'mission' }); return; } if (this.run || this.busy || this.hold) { this.g.ui.notify('Finish what you are doing first', { icon: 'mission' }); return; } if (!this.unlocked(d)) { this.g.ui.notify('Not available yet', { icon: 'mission' }); return; } this.launch(d, null); }
   abort(reason = 'Cancelled'): void { const r = this.run; if (!r) return; this.offer = 0; r.m.halt(new Halt('abort', reason)); }
 
   // ── queries ──
   done(id: string) { return !!this.kit.state.d.done[id]; }
   unlocked(d: ScriptDef) { return (d.needs ?? []).every(n => this.done(n)) && (d.when?.() ?? true); }
   /** The object is stable per script, so lists do not churn. */
-  info(d: ScriptDef): MissionInfo { const p = d.at(), r = this.kit.state.d.done[d.id]; let i = this.infoCache.get(d.id); if (!i) this.infoCache.set(d.id, (i = { id: d.id, name: d.name, giver: d.giver, kind: d.kind, done: false, available: false, pos: { x: 0, z: 0 }, text: CALLS[d.id] })); i.done = !!r; i.available = this.unlocked(d); i.best = r?.best; i.pos.x = p.x; i.pos.z = p.z; return i; }
+  info(d: ScriptDef): MissionInfo { const p = d.at(), r = this.kit.state.d.done[d.id]; let i = this.infoCache.get(d.id); if (!i) this.infoCache.set(d.id, (i = { id: d.id, name: d.name, giver: d.giver, kind: d.kind, done: false, available: false, pos: { x: 0, z: 0 }, text: CALLS[d.id] })); if (d.moves) { i.name = d.name; i.giver = d.giver; i.text = d.blurb; } i.done = !!r && !d.moves; i.available = this.unlocked(d); i.best = r?.best; i.pos.x = p.x; i.pos.z = p.z; return i; }
 
   // ── running ──
   /** Restart the last failed script from its checkpoint (or from the top). */

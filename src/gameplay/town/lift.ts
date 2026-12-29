@@ -32,6 +32,6 @@ export class Lift {
   /** Said once, the first time a mission ends far from the next one. */
   offer() {
     const { g } = this.kit, n = this.next; if (!n || g.economy.stats.lifts || g.economy.stats.liftTold || dist(n.at(), g.player.pos) < LIFT.far) return;
-    g.economy.stat('liftTold', 1); g.ui.notify(`This is Lorraine, with the shuttle. I go past there anyway. It is $${LIFT.fare}, under Farm Run on your phone`, { icon: 'bus', title: 'Lorraine' });
+    g.economy.stat('liftTold', 1); this.kit.mail.post(`This is Lorraine, with the shuttle. I go past there anyway. It is $${LIFT.fare}, under Farm Run on your phone`, { icon: 'bus', title: 'Lorraine' });
   }
 }
