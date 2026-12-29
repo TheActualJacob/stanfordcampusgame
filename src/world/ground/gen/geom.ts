@@ -34,6 +34,16 @@ export function smooth(p: Pts, maxDev: number, keep?: Set<number>): Pts {
 }
 
 /** Miter vectors (unit offset to the right) per polyline point; the miter is limited so tight bends stay sane. */
+/** Drops points that lie within `tol` of the simplified line (Douglas-Peucker). */
+export function simplify(p: Pts, tol: number): Pts {
+  const n = p.length / 2; if (n < 3) return p; const keep = new Uint8Array(n), todo = [0, n - 1]; keep[0] = keep[n - 1] = 1;
+  while (todo.length) {
+    const b = todo.pop()!, a = todo.pop()!, dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], l = Math.hypot(dx, dz); let far = tol, at = -1;
+    for (let i = a + 1; i < b; i++) { const ex = p[i * 2] - p[a * 2], ez = p[i * 2 + 1] - p[a * 2 + 1], d = l < 0.01 ? Math.hypot(ex, ez) : Math.abs(ex * dz - ez * dx) / l; if (d > far) { far = d; at = i; } }
+    if (at > 0) { keep[at] = 1; todo.push(a, at, at, b); }
+  }
+  const o: Pts = []; for (let i = 0; i < n; i++) if (keep[i]) o.push(p[i * 2], p[i * 2 + 1]); return o;
+}
 /** Same line with no piece longer than `step`. */
 export function densify(p: Pts, step: number): Pts {
   const o: Pts = [p[0], p[1]];

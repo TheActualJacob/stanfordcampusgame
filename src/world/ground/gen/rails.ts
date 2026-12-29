@@ -16,7 +16,9 @@ function tracks(net: Net, map: MapData): Track[] {
     if (l.kind !== 'rail') continue; const p = densify(dedupe(l.pts, 0.1), STEP), m = miters(p), cum = cumLen(p), n = p.length / 2, y = new Float64Array(n), crossing = new Uint8Array(n), box: Track['box'] = [1e9, 1e9, -1e9, -1e9];
     for (let i = 0; i < n; i++) {
       const x = p[i * 2], z = p[i * 2 + 1]; box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], z); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], z); let g = -1e9; for (const d of [-BED_TOP, 0, BED_TOP]) g = Math.max(g, map.height(x + m[i * 2] * d, z + m[i * 2 + 1] * d)); y[i] = g;
-      for (const d of [-BED_FOOT, 0, BED_FOOT]) if (onAnyWay(net, x + m[i * 2] * d, z + m[i * 2 + 1] * d, 0.6)) crossing[i] = 1;
+      // a path only counts when it runs over the rails: platforms lie right beside the bed
+      for (const d of [-BED_FOOT, 0, BED_FOOT]) if (onAnyWay(net, x + m[i * 2] * d, z + m[i * 2 + 1] * d, 0.6, undefined, 'drive')) crossing[i] = 1;
+      for (const d of [-0.8, 0, 0.8]) if (onAnyWay(net, x + m[i * 2] * d, z + m[i * 2 + 1] * d, 0.1, undefined, 'path')) crossing[i] = 1;
     }
     t.push({ p, m, cum, y, crossing, box });
   }
@@ -36,9 +38,11 @@ export function railParts(net: Net, map: MapData, b: Builder, detail: boolean): 
       }
       b.quad(L.gravel, at(j, -BED_TOP, bed(j)), at(i, -BED_TOP, bed(i)), at(i, BED_TOP, bed(i)), at(j, BED_TOP, bed(j)), [0, 1, 0], WHITE, detail);
       for (const s of [-1, 1]) b.quad(L.gravel, at(j, s * BED_TOP, bed(j)), at(i, s * BED_TOP, bed(i)), ground(i, s * BED_FOOT, -0.1), ground(j, s * BED_FOOT, -0.1), [0, 1, 0], WHITE, detail);
-      for (const s of [-1, 1]) b.beam(L.metal, at(j, s * GAUGE, bed(j) + 0.05), at(i, s * GAUGE, bed(i) + 0.05), RAIL_W, RAIL_H);
-      if (!detail) continue; const l = t.cum[i] - t.cum[j], ux = (t.p[i * 2] - t.p[j * 2]) / l, uz = (t.p[i * 2 + 1] - t.p[j * 2 + 1]) / l;
-      for (let k = Math.ceil(t.cum[j] / SLEEPER_EVERY); k * SLEEPER_EVERY < t.cum[i]; k++) { const f = (k * SLEEPER_EVERY - t.cum[j]) / l, y = bed(j) + (bed(i) - bed(j)) * f; b.box(L.concrete, t.p[j * 2] + ux * l * f, t.p[j * 2 + 1] + uz * l * f, ux, uz, 0.12, 1.28, y - 0.04, y + 0.08, TINT.dark, false, false); }
+      if (!detail) { for (const s of [-1, 1]) { const y = 0.02 + RAIL_H, u = s * GAUGE; b.quad(L.metal, at(j, u - RAIL_W, bed(j) + y), at(i, u - RAIL_W, bed(i) + y), at(i, u + RAIL_W, bed(i) + y), at(j, u + RAIL_W, bed(j) + y), [0, 1, 0]); } continue; }
+      for (const s of [-1, 1]) b.beam(L.metal, at(j, s * GAUGE, bed(j) + 0.02), at(i, s * GAUGE, bed(i) + 0.02), RAIL_W, RAIL_H);
+      // sleepers lie almost flush in the ballast, so a top face is enough
+      const l = t.cum[i] - t.cum[j], ux = (t.p[i * 2] - t.p[j * 2]) / l, uz = (t.p[i * 2 + 1] - t.p[j * 2 + 1]) / l;
+      for (let k = Math.ceil(t.cum[j] / SLEEPER_EVERY); k * SLEEPER_EVERY < t.cum[i]; k++) { const f = (k * SLEEPER_EVERY - t.cum[j]) / l, x = t.p[j * 2] + ux * l * f, z = t.p[j * 2 + 1] + uz * l * f, y = bed(j) + (bed(i) - bed(j)) * f + 0.025, v = (e: number, w: number): P3 => [x + ux * e - uz * w, y, z + uz * e + ux * w]; b.quad(L.concrete, v(-0.12, -1.28), v(0.12, -1.28), v(0.12, 1.28), v(-0.12, 1.28), [0, 1, 0], TINT.dark); }
     }
   }
 }
