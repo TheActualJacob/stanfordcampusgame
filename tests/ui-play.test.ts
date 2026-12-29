@@ -1,0 +1,56 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs'; import path from 'node:path'; import { describe, expect, it } from 'vitest';
+import { headless, loadMap } from './harness'; import ui from '../src/ui/index'; import { LiveFeeds } from '../src/ui/api'; import { Album } from '../src/ui/logic/album'; import { AREA_NAMES, areaName, SteadyName } from '../src/ui/logic/areas'; import { Bindings, SLOTS } from '../src/ui/logic/bindings';
+import { golfTotals, partyFromNet, toPar } from '../src/ui/logic/play'; import { readUi } from '../src/ui/logic/settings'; import { say, statName } from '../src/ui/logic/words'; import { QUIET_PLACES } from '../src/core/quiet';
+
+describe('areas', () => {
+  const m = loadMap(), at = (r: RegExp) => { const p = m.poi(r) ?? m.buildings.map(b => ({ name: b.name ?? '', x: b.cx, z: b.cz })).find(b => r.test(b.name))!; return areaName(m, p.x, p.z); };
+  it('names well-known places by area', () => { expect([at(/^Hoover Tower/), at(/^Main Quad$/), at(/^Cantor Arts Center/), at(/^Gates Computer/), at(/^The Claw/), at(/^Bing Concert Hall/), at(/^Stanford Stadium/), at(/^Tresidder Memorial Union/), at(/^Vaden Health Center/), at(/^Red Barn/)]).toEqual(['Hoover Tower', 'Main Quad', 'Museum Way', 'Engineering Quad', 'White Plaza', 'Concert Hall', 'The Stadium', 'Tresidder', 'East Campus', 'The Red Barn']);
+    const e = m.edges.filter(q => q.name === 'University Avenue').map(q => m.along(q, q.len / 2)).find(p => p.z < -1900 && p.z > -2300)!; expect(areaName(m, e.x, e.z)).toBe('Downtown Palo Alto'); expect(areaName(m, 21, -283)).toBe('The Oval'); expect(areaName(m, 1307, 191)).toBe('Escondido Village'); expect(areaName(m, -200, 2400)).toBe('The Foothills'); expect(areaName(m, -650, -790)).toBe('Medical Center'); expect(areaName(m, -1541, 406)).toBe('Golf Course'); });
+  it('quiet places keep their own names', () => { for (const q of QUIET_PLACES) expect(areaName(m, q.x, q.z)).toBe(q.name); });
+  it('every point has a name, and never the university itself', () => { const seen = new Set<string>(); for (let x = -3000; x <= 2650; x += 90) for (let z = -2800; z <= 2750; z += 90) seen.add(areaName(m, x, z)); expect(seen.has('')).toBe(false); for (const n of seen) expect(n).not.toMatch(/university|stanford (?!mausoleum|hills)/i); for (const n of AREA_NAMES) expect([n, seen.has(n)]).toEqual([n, true]); expect(areaName(m, 1e5, 0)).toBe(''); });
+  it('is cheap', () => { const t = performance.now(); for (let i = 0; i < 2000; i++) areaName(m, (i * 37) % 2000, (i * 91) % 2000); expect((performance.now() - t) / 2000).toBeLessThan(.2); });
+  it('does not flicker on a border', () => { const s = new SteadyName(); expect(s.see('A')).toBe('A'); expect([s.see('B'), s.see('A'), s.see('B'), s.see('B')]).toEqual(['A', 'A', 'A', 'B']); });
+});
+
+describe('words', () => {
+  it('replaces whole old labels only', () => { expect([say('Busted'), say('WASTED'), say('Fists'), say('Glitter bomb'), say('Lockdown'), say('Mission passed'), say('Health inspectors on site')]).toEqual(['Written up', 'Wiped out', 'Hands', 'Glitter popper', 'Parking freeze', 'Mission passed', 'Health inspectors on site']); });
+  it('never lists people who were knocked over', () => { for (const k of ['knockdowns', 'pedsHit', 'hitPed', 'punches', 'copsRammed', 'assaults', 'peopleDown']) expect([k, statName(k)]).toEqual([k, null]); expect([statName('carsStolen'), statName('nearMisses'), statName('driftPoints')]).toEqual(['Vehicles borrowed', 'Close calls with traffic', 'Drift points']); });
+  it('no excluded word is left in what the UI writes', () => {
+    const root = path.resolve(__dirname, '../src/ui'), files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = path.join(d, f); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : []; }), bad = /\b(guns?|weapons?|bombs?|ammo|kill\w*|attack\w*|shoot\w*|punch\w*|fists?|busted|wasted|arrest\w*|detained|knocked|dead|death|blood|wanted|stars?|health)\b/i, out: string[] = [];
+    for (const f of files(root)) { if (/words\.ts$|icons\.ts$|blips\.ts$/.test(f)) continue; for (const line of readFileSync(f, 'utf8').split('\n')) { if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue; // text a player can see: JSX text, and strings with a capital letter or a space in them
+      const code = line.replace(/\/\*.*?\*\//g, ''); for (const [, a, b, c] of code.matchAll(/'((?:[^'\\]|\\.)*)'|`([^`]*)`|>([A-Z][^<>{}]*)</g)) { const t = (a ?? b ?? c ?? '').replace(/\$\{[^}]*\}/g, ''); if ((/^[A-Z][a-z]/.test(t) || / /.test(t)) && !/[{}();=]|^[a-z.-]+( [a-z.-]+)*$/.test(t) && bad.test(t)) out.push(`${path.basename(f)}: ${t}`); } } }
+    expect(out).toEqual([]);
+  });
+});
+
+describe('key bindings', () => {
+  it('moves a job to a free key and silences the old one', () => { const b = new Bindings(); expect(b.changed).toBe(false); expect(b.meaning('KeyE')).toBe('KeyE'); expect(b.set('KeyE', 'KeyG')).toBeNull(); expect([b.meaning('KeyG'), b.meaning('KeyE'), b.meaning('KeyF'), b.meaning('Digit3')]).toEqual(['KeyE', null, 'KeyF', 'Digit3']); });
+  it('swaps when the key is taken, and swaps back', () => { const b = new Bindings(); expect(b.set('Space', 'KeyF')?.code).toBe('KeyF'); expect([b.meaning('KeyF'), b.meaning('Space')]).toEqual(['Space', 'KeyF']); b.set('Space', 'Space'); expect(b.changed).toBe(false); });
+  it('works for the mouse, and for either Shift', () => { const b = new Bindings(); b.set('KeyE', 'Mouse3'); expect(b.meaning('Mouse3')).toBe('KeyE'); b.set('ShiftLeft', 'KeyX'); expect([b.meaning('ShiftRight'), b.meaning('ShiftLeft'), b.meaning('KeyX')]).toEqual([null, null, 'ShiftLeft']); expect(new Bindings().meaning('ShiftRight')).toBe('ShiftRight'); });
+  it('refuses keys the menus need', () => { const b = new Bindings(); for (const k of ['Escape', 'Enter', 'ArrowUp', 'Digit1', 'F5', 'MetaLeft']) b.set('KeyE', k); expect(b.changed).toBe(false); });
+  it('any sequence leaves one key per job', () => { const b = new Bindings(), keys = [...SLOTS.map(s => s.code), 'KeyG', 'KeyZ', 'KeyX', 'Mouse3']; let r = 7; const rnd = (n: number) => (r = (r * 1103515245 + 12345) & 0x7fffffff) % n; for (let i = 0; i < 3000; i++) { b.set(SLOTS[rnd(SLOTS.length)].code, keys[rnd(keys.length)]); expect(new Set(SLOTS.map(s => b.key(s.code))).size).toBe(SLOTS.length); for (const s of SLOTS) if (b.meaning(b.key(s.code)) !== s.code) throw new Error(s.code); } });
+  it('loads its own save and rejects nonsense', () => { const a = new Bindings(); a.set('KeyM', 'KeyN'); a.set('Space', 'KeyF'); const b = new Bindings(); b.load(JSON.parse(JSON.stringify(a.save()))); expect(b.save()).toEqual(a.save()); for (const v of [null, 5, 'x', { KeyE: 'KeyF' }, { KeyE: 'Escape' }, { nope: 'KeyG' }, { KeyE: 4 }]) { b.load(v); expect([v, b.changed]).toEqual([v, false]); } });
+  it('shows printed letters on other layouts', () => { const b = new Bindings(); expect([b.name('KeyQ'), b.name('Mouse0'), b.name('BracketLeft'), b.name('Numpad4')]).toEqual(['Q', 'Left click', '[', 'Num 4']); b.layout = new Map([['KeyQ', 'a']]); expect(b.name('KeyQ')).toBe('A'); });
+});
+
+const store = () => { const d: Record<string, unknown> = {}; return { d, get: <T,>(k: string, v: T) => (d[k] as T) ?? v, set: (k: string, v: unknown) => { d[k] = JSON.parse(JSON.stringify(v)); } }; };
+describe('album', () => {
+  const owl = (score: number) => ({ subjects: [{ id: 'owl', name: 'Great horned owl', score }] });
+  it('keeps the best photo of each subject and reports new ones', () => { const a = new Album(store()); const p = a.add(owl(60), 7); expect(p.fresh).toEqual(['Great horned owl']); expect(a.add(owl(40), 8).fresh).toEqual([]); expect(a.best.owl).toEqual({ name: 'Great horned owl', score: 60, shot: p.id }); const q = a.add(owl(90), 9); expect(a.best.owl.shot).toBe(q.id); expect(a.missing([{ id: 'owl' }, { id: 'deer' }])).toEqual([{ id: 'deer' }]); });
+  it('drops the oldest photos, never a best one', () => { const a = new Album(store()), first = a.add(owl(99), 1).id, gone: number[] = []; for (let i = 0; i < 80; i++) gone.push(...a.add({ subjects: [] }, 2).dropped); expect(gone).not.toContain(first); expect(a.shots.some(s => s.id === first)).toBe(true); expect(a.shots.length).toBe(61); expect(gone.length).toBe(20); });
+  it('survives a reload and a damaged save', () => { const s = store(), a = new Album(s); a.add(owl(50), 3); const b = new Album(s); expect(b.best).toEqual(a.best); expect(b.add(owl(1), 1).id).toBe(2); for (const bad of [5, 'x', { shots: 3, best: 4 }, { shots: [null, { id: 'q' }], best: { a: null } }]) { const t = store(); t.d['ui.album'] = bad; expect(new Album(t).shots).toEqual([]); } });
+});
+
+describe('play feeds', () => {
+  it('a reader that throws is switched off, not the UI', () => { const f = new LiveFeeds(), err = console.error; let n = 0; console.error = () => { n++; }; f.add('flow', () => { throw new Error('x'); }); expect([f.get('flow'), f.get('flow'), n]).toEqual([null, null, 1]); console.error = err; const off = f.add('flow', () => ({ score: 5 })); expect(f.get('flow')?.score).toBe(5); off(); expect(f.get('flow')).toBeNull(); });
+  it('golf totals compare with par over the holes played', () => { const c = { course: 'x', hole: 2, holes: [{ par: 3 }, { par: 4 }, { par: 3 }], players: [{ name: 'a', throws: [2, 4, null] }, { name: 'b', throws: [] }] }; expect(golfTotals(c)).toEqual({ par: 10, players: [{ throws: 6, diff: -1, played: 2 }, { throws: 0, diff: 0, played: 0 }] }); expect([toPar(-1), toPar(0), toPar(3)]).toEqual(['-1', 'even', '+3']); });
+  it('lists the session games net already has', () => { const said: string[] = [], n = { active: true, selfId: 'me', chat: (t: string) => said.push(t), games: { all: new Map([['a', { id: 'a', kind: 'tag', title: 'Golden bike', state: 'running', players: { me: {}, you: {} } }], ['b', { id: 'b', kind: 'race', title: '', state: 'done', players: {} }]]), join() {}, quit() {} } }; const p = partyFromNet(n, id => id.toUpperCase()); expect(p.games.map(g => [g.id, g.state, g.joined ?? null])).toEqual([['a', 'running', true], ['/tag', 'idle', null], ['/race', 'idle', null]]); expect(p.games[0].players).toEqual(['ME', 'YOU']); p.start('/tag'); expect(said).toEqual(['/tag']); expect(partyFromNet({ ...n, games: undefined }, String).games).toEqual([]); });
+});
+
+describe('the installed system', () => {
+  it('works without any of the new parts, and shows them once they exist', async () => {
+    const h = await headless([ui]), { g } = h; let immune = 0, cleared = 0; h.run(1); g.wanted = { ...g.wanted, stars: 3, immune: () => { immune++; }, clear: () => { cleared++; g.wanted.stars = 0; } } as typeof g.wanted; h.run(1); expect([immune, cleared]).toEqual([0, 0]);
+    (g.settings as Record<string, unknown>).calm = true; g.events.emit('settings', { key: 'calm' }); h.run(1); expect(immune).toBeGreaterThan(1); expect(cleared).toBe(1); expect(readUi(g.settings).calm).toBe(true);
+    const off = g.ui.feed!('cargo', () => ({ name: 'Wedding cake', condition: .5 })); h.run(1); off(); h.run(1); g.events.emit('photo', { score: 70, subjects: [{ kind: 'bird', id: 'owl', name: 'Owl', score: 70 }], pos: g.player.pos }); expect((g.save.get('ui.album', null) as { best: Record<string, unknown> } | null)?.best.owl).toBeTruthy();
+  });
+});

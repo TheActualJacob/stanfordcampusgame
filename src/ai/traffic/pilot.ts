@@ -31,6 +31,8 @@ export class Pilot {
 
   constructor(readonly v: Vehicle) { this.lastHeading = v.heading; this.ref = v.speed; }
 
+  /** Curvature of the arc we are steering, 1/m, positive to the right. */
+  get curve() { return this.steer * table(this.v)[bucket(Math.abs(this.v.speed))]; }
   /** Aim at a world point. */
   aim(tx: number, tz: number, dt: number) {
     const v = this.v, dx = tx - v.pos.x, dz = tz - v.pos.z, ld = Math.max(1.5, Math.hypot(dx, dz)), a = wrap(Math.atan2(dz, dx) - v.heading);

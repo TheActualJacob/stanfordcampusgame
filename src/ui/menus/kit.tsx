@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { iconDef } from '../icons';
 import type { NavKey } from '../nav';
 import { useEnv } from './host';
@@ -9,7 +9,7 @@ export function Icon({ n, cls = '' }: { n: string; cls?: string }) { const [m, d
 /** Handles navigation keys sent to this element or anything inside it. Return true to consume. */
 export function useNav<T extends HTMLElement>(fn: (k: NavKey) => boolean | void) {
   const ref = useRef<T>(null), cb = useRef(fn); cb.current = fn;
-  useEffect(() => { const e = ref.current!, h = (ev: Event) => { if (cb.current((ev as CustomEvent<NavKey>).detail)) { ev.preventDefault(); ev.stopPropagation(); } }; e.addEventListener('uinav', h); return () => e.removeEventListener('uinav', h); }, []);
+  useLayoutEffect(() => { const e = ref.current!, h = (ev: Event) => { if (cb.current((ev as CustomEvent<NavKey>).detail)) { ev.preventDefault(); ev.stopPropagation(); } }; e.addEventListener('uinav', h); return () => e.removeEventListener('uinav', h); }, []);
   return ref;
 }
 

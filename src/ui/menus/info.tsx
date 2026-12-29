@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks';
-import { BINDS, MOVE_KEYS } from '../logic/keys';
+import { BINDS, glyph, MOVE_KEYS } from '../logic/keys';
 import { useEnv } from './host';
-import { Page, stepTab, Tabs, useNav } from './kit';
+import { Icon, Page, stepTab, Tabs, useNav } from './kit';
 
-const TABS = [{ id: 'foot', name: 'On foot' }, { id: 'vehicle', name: 'Driving' }, { id: 'both', name: 'Anywhere' }, { id: 'touch', name: 'Touch' }] as const;
+const TABS = [{ id: 'foot', name: 'On foot' }, { id: 'vehicle', name: 'Driving' }, { id: 'both', name: 'Anywhere' }, { id: 'touch', name: 'Touch' }, { id: 'screen', name: 'On screen' }] as const;
 type Tab = (typeof TABS)[number]['id'];
-const TOUCH: [string, string][] = [['Left side of the screen', 'Drag to walk or steer. Push right to the edge to sprint.'], ['Right side of the screen', 'Drag to look around.'], ['Buttons, bottom right', 'They change with what you are doing: jump and throw on foot, pedals and handbrake in a vehicle.'], ['A red prompt', 'Tap it to talk, order or open.'], ['Subtitles', 'Tap to skip a line.'], ['Map', 'Drag to move, pinch to zoom, tap to set a destination.']];
+const TOUCH: [string, string][] = [['Left side of the screen', 'Drag to walk or steer. Push right to the edge to sprint.'], ['Right side of the screen', 'Drag to look around.'], ['Buttons, bottom right', 'They change with what you are doing: jump, wave and throw on foot, pedals and handbrake in a vehicle.'], ['A red prompt', 'Tap it to talk, order or open.'], ['Subtitles', 'Tap to skip a line.'], ['Map', 'Drag to move, pinch to zoom, tap to set a destination.']];
+
+const SCREEN: [string, string, string][] = [['Cool', 'map', 'The left edge of the radar. When it runs out you sit down for a minute, then carry on.'], ['Stamina', 'run', 'The right edge of the radar. Sprinting uses it, walking brings it back.'], ['Trouble', 'clipboard', 'Up to five clipboards. Campus safety wants a word. Slip out of sight, or talk to them.'], ['Goodwill', 'sun', 'How much campus likes you, up to 100. Better tips, more help, fewer complaints.'], ['Flow', 'flow', 'Points for clean, quick driving. A bump, or someone jumping out of your way, ends the run.'], ['Refills', 'balloon', 'The number beside your gadget. Shops sell more.']];
 
 export function Controls() {
   const { g } = useEnv(), [tab, setTab] = useState<Tab>(g.input.device === 'touch' ? 'touch' : g.player.vehicle ? 'vehicle' : 'foot');
@@ -13,10 +15,11 @@ export function Controls() {
   const mv = tab === 'foot' || tab === 'vehicle' ? MOVE_KEYS[tab] : null, rows = BINDS.filter(b => b.where === tab);
   return <div ref={ref} class="fill"><Page title="Controls"><Tabs<Tab> list={[...TABS]} value={tab} onChange={setTab} />
     {tab === 'touch' ? <dl class="touchhelp">{TOUCH.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
+      : tab === 'screen' ? <dl class="touchhelp">{SCREEN.map(([a, n, b]) => <div key={a}><dt><Icon n={n} />{a}</dt><dd>{b}</dd></div>)}</dl>
       : <table class="keys-table"><thead><tr><th scope="col">Action</th><th scope="col">Keyboard and mouse</th><th scope="col">Gamepad</th></tr></thead><tbody>
-        {mv && <tr><td>{mv.label}</td><td>{mv.key.split(' ').map(k => <kbd class="cap" key={k}>{k}</kbd>)}</td><td>{mv.pad}</td></tr>}
+        {mv && <tr><td>{mv.label}</td><td>{mv.key.split(' ').map(k => <kbd class="cap" key={k}>{glyph(k, 'kbm')}</kbd>)}</td><td>{mv.pad}</td></tr>}
         {tab !== 'both' && <tr><td>Look around</td><td>Mouse</td><td>Right stick</td></tr>}
-        {rows.map(b => <tr key={b.action}><td>{b.label}</td><td><kbd class="cap">{b.key}</kbd></td><td>{b.pad || <span class="muted">Not mapped</span>}</td></tr>)}
+        {rows.map(b => <tr key={b.action}><td>{b.label}</td><td><kbd class="cap">{b.key === 'Esc' ? b.key : glyph(b.key, 'kbm')}</kbd></td><td>{b.pad || <span class="muted">Not mapped</span>}</td></tr>)}
       </tbody></table>}
   </Page></div>;
 }

@@ -1,0 +1,110 @@
+[
+ {
+  "name": "withered_grass",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/withered_grass"
+ },
+ {
+  "name": "Grass004",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=Grass004"
+ },
+ {
+  "name": "dry_ground_rocks",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/dry_ground_rocks"
+ },
+ {
+  "name": "forest_leaves_03",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/forest_leaves_03"
+ },
+ {
+  "name": "WoodChips003",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=WoodChips003"
+ },
+ {
+  "name": "gravel_floor",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/gravel_floor"
+ },
+ {
+  "name": "Ground080",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=Ground080"
+ },
+ {
+  "name": "Asphalt015",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=Asphalt015"
+ },
+ {
+  "name": "asphalt_04",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/asphalt_04"
+ },
+ {
+  "name": "concrete_pavement_02",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/concrete_pavement_02"
+ },
+ {
+  "name": "herringbone_brick",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/herringbone_brick"
+ },
+ {
+  "name": "rubberized_track",
+  "author": "Poly Haven",
+  "license": "CC0-1.0",
+  "url": "https://polyhaven.com/a/rubberized_track"
+ },
+ {
+  "name": "LeafSet016",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=LeafSet016"
+ },
+ {
+  "name": "LeafSet024",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=LeafSet024"
+ },
+ {
+  "name": "Foliage002",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=Foliage002"
+ },
+ {
+  "name": "Foliage003",
+  "author": "ambientCG (Lennart Demes)",
+  "license": "CC0-1.0",
+  "url": "https://ambientcg.com/view?id=Foliage003"
+ },
+ {
+  "name": "NAIP aerial imagery",
+  "author": "USDA / USGS National Map",
+  "license": "Public domain",
+  "url": "https://imagery.nationalmap.gov"
+ },
+ {
+  "name": "OpenStreetMap (area masks used while baking the splat map)",
+  "author": "OpenStreetMap contributors",
+  "license": "ODbL-1.0",
+  "url": "https://www.openstreetmap.org/copyright"
+ }
+]

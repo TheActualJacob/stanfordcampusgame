@@ -5,7 +5,8 @@ import type { UiCore } from '../core';
 import { drawArrow, drawBlip, safeColour } from '../hud/radar';
 import { CATEGORIES, colourOf, PALETTES, type BlipRec, type Category } from '../logic/blips';
 import { distance } from '../logic/format';
-import { poiIcon, searchPlaces, zoneName } from '../logic/places';
+import { areaName } from '../logic/areas';
+import { poiIcon, searchPlaces } from '../logic/places';
 import type { RouteTracker } from '../logic/route';
 import { useEnv } from '../menus/host';
 import { Btn, Icon, useNav } from '../menus/kit';
@@ -35,7 +36,7 @@ class MapView {
     this.raf = requestAnimationFrame(this.frame); const dt = Math.min(.05, (now - this.last) / 1000); this.last = now; const { nav, core } = this, p = nav.pad;
     if (document.activeElement === this.cv) { const s = 620 * this.unit * dt, kx = (nav.keys.has('KeyD') || nav.keys.has('ArrowRight') ? 1 : 0) - (nav.keys.has('KeyA') || nav.keys.has('ArrowLeft') ? 1 : 0), ky = (nav.keys.has('KeyS') || nav.keys.has('ArrowDown') ? 1 : 0) - (nav.keys.has('KeyW') || nav.keys.has('ArrowUp') ? 1 : 0), mx = kx + p.lx, my = ky + p.ly; if (mx || my) { this.cursor = true; this.pan(-mx * s, -my * s); } const zoom = (nav.keys.has('Equal') || nav.keys.has('NumpadAdd') ? 1 : 0) - (nav.keys.has('Minus') || nav.keys.has('NumpadSubtract') ? 1 : 0) + p.rt - p.lt; if (zoom) this.zoomTo(this.tk * Math.exp(zoom * 1.9 * dt), this.w / 2, this.h / 2); }
     if (this.w < 2) return;
-    const e = core.calm ? 1 : 1 - Math.exp(-16 * dt), mv = Math.abs(this.tx - this.x) * this.tk + Math.abs(this.tz - this.z) * this.tk + Math.abs(Math.log(this.tk / this.k)) * 200; if (mv > .2) { this.k *= Math.exp(Math.log(this.tk / this.k) * e); this.x += (this.tx - this.x) * e; this.z += (this.tz - this.z) * e; this.dirty = true; } else if (mv) { this.x = this.tx; this.z = this.tz; this.k = this.tk; this.dirty = true; }
+    const e = core.still ? 1 : 1 - Math.exp(-16 * dt), mv = Math.abs(this.tx - this.x) * this.tk + Math.abs(this.tz - this.z) * this.tk + Math.abs(Math.log(this.tk / this.k)) * 200; if (mv > .2) { this.k *= Math.exp(Math.log(this.tk / this.k) * e); this.x += (this.tx - this.x) * e; this.z += (this.tz - this.z) * e; this.dirty = true; } else if (mv) { this.x = this.tx; this.z = this.tz; this.k = this.tk; this.dirty = true; }
     this.tiles.work(this.dirty ? 5 : 10); if ((this.pulse += dt) > .25) { this.pulse = 0; const P = this.g.player.pos, s = `${P.x.toFixed(1)},${P.z.toFixed(1)},${core.blips.version},${core.wayRoute.version},${core.jobRoute.version},${this.g.net.players.size}`; if (s !== this.seen || this.g.net.active) { this.seen = s; this.dirty = true; this.changed(); } }
     const v = this.tiles.version; if (v !== this.tv) { this.tv = v; this.dirty = true; } if (this.dirty) { this.dirty = false; this.draw(); }
   }
@@ -93,7 +94,7 @@ export function FullMap({ focus }: { focus?: { x: number; z: number } }) {
   const w = core.waypoint, r = core.wayRoute, metric = g.settings.metric, d = g.input.device, zv = (f: number) => view.current!.zoomTo(view.current!.tk * f, view.current!.w / 2, view.current!.h / 2);
   return <div ref={ref} class={`mapscreen ${side ? 'open' : ''}`} data-stick="">
     <canvas ref={cv} data-first="" tabIndex={0} aria-label="Map. Arrow keys move, plus and minus zoom, Enter sets a destination, X opens the legend." />
-    <header><button type="button" class="round" aria-label="Close map" onClick={close}><Icon n="left" /></button><div class="where"><strong>{core.zone || zoneName(g.map, g.player.pos.x, g.player.pos.z) || 'Campus'}</strong>{core.street && <span>{core.street}</span>}</div></header>
+    <header><button type="button" class="round" aria-label="Close map" onClick={close}><Icon n="left" /></button><div class="where"><strong>{core.zone || areaName(g.map, g.player.pos.x, g.player.pos.z) || 'Campus'}</strong>{core.street && <span>{core.street}</span>}</div></header>
     <div class="mapbtns"><button type="button" class="round" aria-label="Legend and search" aria-expanded={side} onClick={() => setSide(!side)}><Icon n="layers" /></button><button type="button" class="round" aria-label="Go to where I am" onClick={() => view.current!.goto(g.player.pos.x, g.player.pos.z)}><Icon n="target" /></button><button type="button" class="round" aria-label="Zoom in" onClick={() => zv(1.6)}><Icon n="plus" /></button><button type="button" class="round" aria-label="Zoom out" onClick={() => zv(1 / 1.6)}><Icon n="minus" /></button></div>
     {side && <aside class="legend panel"><div class="searchbox"><Icon n="search" /><input class="field" type="search" value={q} maxLength={40} aria-label="Find a place" placeholder="Find a place" autocomplete="off" onInput={e => setQ((e.currentTarget as HTMLInputElement).value)} /></div>
       {q.trim().length > 1 ? <ul class="found">{found.map(p => <li key={p.name + p.x}><Btn kind="row" icon={poiIcon(p) ?? 'pin'} right={distance(Math.hypot(p.x - g.player.pos.x, p.z - g.player.pos.z), metric)} onClick={() => { view.current!.goto(p.x, p.z, 1.4); go(p.x, p.z); setSel({ name: p.name, x: p.x, z: p.z }); if (innerWidth < 820) setSide(false); }}>{p.name}</Btn></li>)}{!found.length && <li class="empty">No place by that name on this map.</li>}</ul>

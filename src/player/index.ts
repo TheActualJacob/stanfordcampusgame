@@ -5,8 +5,8 @@ import './contract';
 import { Aiming } from './aim';
 import { Board } from './board';
 import { Drive } from './drive';
-import { clamp, wrap } from './math';
-import { Melee } from './melee';
+import { clamp } from './math';
+import { Gestures } from './gestures';
 import { Prompts } from './prompts';
 import { Rig, type Shot } from './rig';
 import { Spawn } from './spawn';
@@ -14,14 +14,14 @@ import { Walk } from './walk';
 
 const HOME = { x: -62, z: -330, heading: 1.57 }, EMOTES = ['wave', 'cheer', 'clap', 'dance', 'laugh', 'point'] as const;
 const factory: SystemFactory = g => {
-  const locks = new Set<string>(), prompts = new Prompts(g), rig = new Rig(g), walk = new Walk(g), melee = new Melee(g), board = new Board(g), drive = new Drive(g), spawn = new Spawn(g), aiming = new Aiming(g), dev = g.params.has('cam') || g.params.has('fly'), off: (() => void)[] = [];
-  let char = null as unknown as Character, crouch = false, crouchAt = 0, square = 0, aim = false, emote = 0, wasIn = false;
+  const locks = new Set<string>(), prompts = new Prompts(g), rig = new Rig(g), walk = new Walk(g), hands = new Gestures(g), board = new Board(g), drive = new Drive(g), spawn = new Spawn(g), aiming = new Aiming(g), dev = g.params.has('cam') || g.params.has('fly'), off: (() => void)[] = [];
+  let char = null as unknown as Character, crouch = false, crouchAt = 0, square = 0, aim = false, emote = 0, wasIn = false; const reach = new THREE.Vector3(); let able: ReturnType<Gestures['offer']> = null;
   const camera = { get mode(): CameraMode { if (dev) return 'free'; if (rig.shot) return 'fixed'; const v = rig.view; return v === 'first' || v === 'hood' ? 'first' : v === 'cinematic' ? 'cinematic' : 'follow'; }, set mode(m: CameraMode) { const car = !!char?.vehicle; if (m === 'first') car ? (rig.car = 'hood') : (rig.foot = 'first'); else if (m === 'cinematic') rig.car = 'cinematic'; else if (m === 'follow') car ? (rig.car = 'near') : (rig.foot = 'near'); }, get yaw() { return rig.yaw; }, set yaw(v: number) { rig.yaw = v; }, get pitch() { return rig.pitch; }, set pitch(v: number) { rig.pitch = v; }, shot(s: Shot | null) { rig.setShot(s); } };
   const api: PlayerApi = {
     get char() { return char; }, set char(c) { char = c; }, pos: g.focus, get vehicle() { return char?.vehicle ?? null; }, lock(k) { locks.add(k); }, unlock(k) { locks.delete(k); }, get locked() { return locks.size > 0; }, camera, aim: aiming.aim, get view() { return rig.view; }, get crouched() { return walk.crouched; }, get climbing() { return !!walk.climb.active; }, square(s = .5) { square = Math.max(square, s); }, kick(p, y) { rig.kick(p, y); },
     respawn(at) { const p = at ?? HOME; char.health = 100; char.stamina = 1; char.dead = char.down = false; char.stopAction(); void api.teleport(p.x, p.z, p.heading); g.events.emit('respawn', { x: p.x, z: p.z }); }, teleport: (x, z, h) => spawn.teleport(char, x, z, h),
   };
-  g.player = api; g.interact = prompts; spawn.moved = h => { walk.reset(h); rig.snap(h); };
+  g.player = api; g.interact = prompts; prompts.add({ pos: reach, r: 4, priority: -1, label: () => able?.label ?? null, use: () => able?.use() }); /* what empty hands can do gives way to everything else */ spawn.moved = h => { walk.reset(h); rig.snap(h); };
   walk.landed = v => { rig.land(v); if (v > 4) { g.fx.shake(clamp((v - 3) * .035, 0, .5)); g.input.rumble(clamp(v / 14, 0, 1), .3, 90 + v * 10); } if (v > 5) g.fx.burst('dust', char.pos, { count: Math.min(6, v * .5), scale: .4 }); };
 
   return {
@@ -33,19 +33,20 @@ const factory: SystemFactory = g => {
     update(dt) {
       if (!char) return; const c = char, i = g.input, playing = g.state === 'playing', on = playing && !api.locked && !dev && !c.dead, v = c.vehicle;
       // look: also while locked by nothing but a wait, never in the dev camera
-      if (!dev && playing && !i.blocked) { const a = aiming.assist(rig.yaw, rig.pitch, i.lookX, i.lookY, dt); rig.look(a.dx, a.dy, c, aim, dt); } else rig.look(0, 0, c, false, dt);
+      if (!dev && playing && !i.blocked) { rig.look(i.lookX, i.lookY, c, aim, dt); } else rig.look(0, 0, c, false, dt);
       if (on && i.pressed('camera')) rig.cycle(!!v);
       if (wasIn !== !!v) { wasIn = !!v; if (!v) { walk.reset(c.heading); walk.speed = Math.min(2, Math.hypot(c.vel.x, c.vel.z)); } crouch = false; }
-      const used = prompts.update(playing && !dev && !c.dead && !c.down && !board.busy && !rig.shot, on && !i.blocked); if (used) drive.hush();
-      board.update(c, rig.yaw, on && !used, dt); const cur = g.gadgets.current, armed = !!cur && cur !== 'fists';
+      const cur = g.gadgets.current, load = g.gadgets.carrying ?? null, armed = (!!cur && cur !== 'fists') || !!load; able = hands.offer(c, rig.yaw, on && (!armed || !!load) && !aim && !board.busy && !walk.climb.active); if (able) reach.copy(able.pos);
+      let used = prompts.update(playing && !dev && !c.dead && !c.down && !board.busy && !rig.shot, on && !i.blocked); if (!used && on && load && !prompts.current && i.pressed('interact')) { g.gadgets.putDown?.(); used = true; } if (used) drive.hush();
+      board.update(c, rig.yaw, on && !used, dt);
       if (v) { aim = false; if (c.vehicle && !board.busy) drive.update(c, c.vehicle, on, board.stopping, dt); }
       else if (!board.busy && !spawn.waiting) {
         aim = on && armed && i.down('aim') && !c.down && !c.swimming && !walk.climb.active; if (i.pressed('crouch') && on) { crouch = !crouch; crouchAt = g.time.now; } else if (crouch && !i.down('crouch') && crouchAt && g.time.now - crouchAt > .3) { crouch = false; } if (crouch && !i.down('crouch')) crouchAt = 0; // tap to stay down, hold to stay down while held
         if (on && (i.pressed('jump') || (i.down('sprint') && Math.hypot(i.moveX, i.moveY) > .3 && !aim))) crouch = false;
-        if (on && !armed && i.pressed('attack')) { const face = Math.hypot(i.moveX, i.moveY) > .2 ? wrap(rig.yaw + Math.atan2(i.moveX, i.moveY)) : rig.yaw; if (melee.swing(c, face)) square = 0; }
-        square -= dt; const step = melee.update(c, dt), swing = melee.busy; const fp = rig.view === 'first'; walk.facing = swing || square > 0 || fp; walk.update(c, { x: on ? i.moveX : 0, y: on ? i.moveY : 0, yaw: rig.yaw, sprint: on && i.down('sprint') && !swing, crouch, jump: on && i.pressed('jump'), aiming: aim, on }, dt);
-        if (swing) { c.face(melee.h); if (!walk.climb.active) { const s = step || Math.min(walk.speed, 1.2); c.move(Math.cos(step ? melee.h : walk.dir) * s, Math.sin(step ? melee.h : walk.dir) * s); } } else if ((square > 0 || fp) && !aim) c.face(rig.yaw);
-        const pose = aim || square > 0 || (fp && armed && on && !swing && !c.swimming && !walk.climb.active); /* first person: whatever is carried stays in view */ if (pose && c.action !== 'aim' && !c.action) c.play('aim', { hold: true }); else if (!pose && c.action === 'aim') c.stopAction(); c.aimPitch = pose ? clamp(rig.pitch, -1, 1) : 0; if (on && i.pressed('emote')) { c.play(EMOTES[emote++ % EMOTES.length]); }
+        if (on && !armed && !used && i.pressed('attack')) { if (able) able.use(); else if (hands.wave(c, rig.yaw) && Math.hypot(i.moveX, i.moveY) < .2) square = .8; }
+        square -= dt; const step = hands.update(c, dt), swing = hands.busy; const fp = rig.view === 'first'; walk.facing = swing || square > 0 || fp; walk.update(c, { x: on ? i.moveX : 0, y: on ? i.moveY : 0, yaw: rig.yaw, sprint: on && i.down('sprint') && !swing, crouch, jump: on && i.pressed('jump'), aiming: aim, on }, dt);
+        if (swing) { c.face(hands.h); if (!walk.climb.active) { const s = step || Math.min(walk.speed, 1.2); c.move(Math.cos(step ? hands.h : walk.dir) * s, Math.sin(step ? hands.h : walk.dir) * s); } } else if ((square > 0 || fp) && !aim) c.face(rig.yaw);
+        const both = !!load?.big && !c.swimming && !walk.climb.active, pose = !both && armed && (aim || square > 0 || (fp && on && !swing && !c.swimming && !walk.climb.active)); /* first person: whatever is carried stays in view */ if (both && !c.action) { c.play('carry', { hold: true }); if (c.action !== 'carry') c.play('aim', { hold: true }); } else if (pose && !c.action) c.play('aim', { hold: true }); else if ((!pose && !both && c.action === 'aim') || (!both && c.action === 'carry')) c.stopAction(); c.aimPitch = pose ? clamp(rig.pitch, -1, 1) : 0; if (on && i.pressed('emote') && !load) c.play(EMOTES[emote++ % EMOTES.length]); else if ((c.action === 'cheer' || c.action === 'dance' || c.action === 'clap') && (walk.speed > 1.8 || c.down)) c.stopAction();
         c.lookAt(aim ? aiming.aim.point : null);
       } else walk.speed = 0;
       if (!dev) { g.focus.copy(c.vehicle ? c.vehicle.pos : c.pos); spawn.update(c, dt); }

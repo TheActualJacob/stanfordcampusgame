@@ -5,7 +5,7 @@ export const CATEGORIES: { id: Category; name: string }[] = [
   { id: 'job', name: 'Jobs' }, { id: 'delivery', name: 'Deliveries' }, { id: 'race', name: 'Races' }, { id: 'activity', name: 'Activities' }, { id: 'shop', name: 'Shops' }, { id: 'home', name: 'Homes' }, { id: 'vehicle', name: 'Vehicles' }, { id: 'people', name: 'Players' }, { id: 'place', name: 'Places' },
 ];
 const RULES: [RegExp, Category][] = [
-  [/target|objective|waypoint|marker|checkpoint|goal|destination/, 'target'], [/police|cop|safety|officer/, 'police'], [/race|trial|lap/, 'race'], [/deliver|box|package|parcel|order|food_order/, 'delivery'],
+  [/^(enemy|guard)$/, 'police'], [/^(gate|finish|racer)$/, 'race'], [/^(drop|pickup)$/, 'delivery'], [/^venture$/, 'home'], [/target|objective|waypoint|marker|checkpoint|goal|destination/, 'target'], [/police|cop|safety|officer/, 'police'], [/race|trial|lap/, 'race'], [/deliver|box|package|parcel|order|food_order/, 'delivery'],
   [/shop|store|dealer|cloth|shirt|snack|cafe|coffee|food|mechanic|wrench|spray|paint|bag|gadget/, 'shop'], [/home|house|dorm|safehouse|bed/, 'home'], [/^player|friend|people|person/, 'people'],
   [/stunt|drift|photo|camera|fountain|collect|activity|challenge|golf|taxi|trophy|jump|fun|tag/, 'activity'], [/mission|job|story|side|star|contact|giver|phone/, 'job'], [/car|vehicle|garage|bike|bus|truck|cart/, 'vehicle'],
 ];
@@ -15,7 +15,7 @@ export type ColourMode = 'standard' | 'redgreen' | 'blueyellow';
 type Pal = Record<Category, string>;
 /** The two safe palettes differ in lightness as well as hue; shapes (see `shapeOf`) carry the same information again. */
 export const PALETTES: Record<ColourMode, Pal> = {
-  standard: { target: '#e8505f', job: '#f0b843', race: '#f08a4b', delivery: '#a3c76d', activity: '#dda0cf', shop: '#8fc3e6', home: '#f7f1e3', vehicle: '#d2c295', people: '#7fd6c2', police: '#5b8dff', place: '#c9bda6' },
+  standard: { target: '#e8505f', job: '#f0b843', race: '#f08a4b', delivery: '#a3c76d', activity: '#dda0cf', shop: '#8fc3e6', home: '#f7f1e3', vehicle: '#d2c295', people: '#7fd6c2', police: '#a9b8d8', place: '#c9bda6' },
   redgreen: { target: '#ffe45e', job: '#e69f00', race: '#d55e00', delivery: '#7cc8f5', activity: '#d79bc4', shop: '#9ad0f5', home: '#ffffff', vehicle: '#efe6cf', people: '#1e86c4', police: '#2f7fe0', place: '#968d7e' },
   blueyellow: { target: '#ff5a5a', job: '#ff7d6e', race: '#ff8066', delivery: '#5fd6d0', activity: '#ffb3d4', shop: '#6fd9d3', home: '#ffffff', vehicle: '#f2ecec', people: '#17857d', police: '#c0306a', place: '#948b8b' },
 };
