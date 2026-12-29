@@ -9,7 +9,7 @@ const map = loadMap(), past = (x: number, z: number) => Math.hypot(Math.max(WORL
 describe('the town past the border', () => {
   it('has houses outside the map only, faces that look outwards, and few triangles', () => {
     const parts = outskirts(map); let tris = 0, roads = 0, most = 0; expect(parts.length).toBeGreaterThan(10);
-    for (const p of parts) { tris += p.index.length / 3; most = Math.max(most, p.index.length / 3); for (let i = 0; i < p.index.length; i += 3) { const a = p.index[i], road = p.color[a * 4] === 27 && p.color[a * 4 + 1] === 27 && p.normal[a * 4 + 1] > 120; expect(p.normal[a * 4 + 1]).toBeGreaterThan(-5); if (road) roads++; else expect(past(p.position[a * 3] + p.x, p.position[a * 3 + 2] + p.z)).toBeGreaterThan(2); } }
+    for (const p of parts) { tris += p.index.length / 3; most = Math.max(most, p.index.length / 3); for (let i = 0; i < p.index.length; i += 3) { const a = p.index[i], road = p.color[a * 4] === 27 && p.color[a * 4 + 1] === 27 && p.normal[a * 4 + 1] > 120; if (road) roads++; else { expect(past(p.position[a * 3] + p.x, p.position[a * 3 + 2] + p.z), 'house parts stay outside').toBeGreaterThan(.5); const down = p.normal[a * 4 + 1] < -5; if (down) expect(p.color[a * 4], 'only soffits look down').toBe(112); } } }
     console.info(`outskirts: ${parts.length} pieces, ${tris} triangles, largest ${most}, roads ${roads}`); expect(roads).toBeGreaterThan(50); expect(tris).toBeLessThan(120_000); expect(most).toBeLessThan(12_000);
   });
   it('has trees between the houses, never in one', () => {

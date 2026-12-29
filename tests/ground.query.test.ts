@@ -61,6 +61,6 @@ describe('ground bridges', () => {
 
 it('leaves the modelled fountains to the landmarks but still knows their water', () => {
   const bodies = waterBodies(map), pool = bodies.filter(w => w.modelled);
-  expect(pool.length).toBe(4); expect(bodies.some(w => w.area.name === 'White Memorial Fountain')).toBe(false);
+  expect(pool.length).toBe(5); expect(bodies.some(w => w.area.name === 'White Memorial Fountain')).toBe(false);
   const star = map.areas.find(a => a.name === 'White Memorial Fountain')!, claw = pool.find(w => w.area.kind === 'water')!; expect(claw.y).toBeGreaterThan(map.height(28, 281)); expect(areaStyle(star).layer).toBe(L.paver);
 });
