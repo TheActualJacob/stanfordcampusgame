@@ -68,11 +68,11 @@ export class Recipes {
   /** A shaken bottle, or a radiator that has had enough: a splash, a little steam and confetti, then a white fountain that dies away (`stream`, driven by index.ts). Nothing burns. */
   private geyser(x: number, y: number, z: number, s: number, k: number, r: number, g: number, b: number, stream: boolean, push: number) {
     const f = this.floor, q = Math.sqrt(s), W = .9; if (stream) { // a tight white column that opens at the top and rains down
-      for (let i = 0; i < 5; i++) { const a = R() * 6.283, e = R() * R() * 1.25 * q, h = rr(.55, 1.04) * 10.5 * q * push; this.drop(x + sym(.04), y + rr(0, .25), z + sym(.04), Math.cos(a) * e, h, Math.sin(a) * e, rr(1.3, 2.5), rr(.05, .11) * q, rr(.1, .2) * q, i < 2 ? 1 : i < 4 ? 3 : 2, i ? W : r, i ? W : g, i ? .9 : b, rr(.75, 1), i < 2 ? .4 : .15, .07, .28); }
+      for (let i = 0; i < 5; i++) { const a = R() * 6.283, e = R() * R() * 1.25 * q, h = rr(.55, 1.04) * 10.5 * q * push; this.drop(x + sym(.04), y + rr(0, .25), z + sym(.04), Math.cos(a) * e, h, Math.sin(a) * e, rr(1.3, 2.5), rr(.06, .13) * q, rr(.12, .23) * q, i < 2 ? 1 : i < 4 ? 3 : 2, i ? W : r, i ? W : g, i ? .9 : b, rr(.75, 1), i < 2 ? .4 : .15, .07, .28); }
       if (R() < .5) this.puff(x + sym(.04), y + .1, z + sym(.04), sym(.35), rr(.5, .95) * 9.5 * q * push, sym(.35), rr(.45, .8), .1 * q, rr(.3, .55) * q, W, W, .9, rr(.35, .55), 2, SPOUT); if (R() < .2) this.puff(x, y + rr(1, 3) * push * q, z, sym(.5), rr(.3, 1), sym(.5), rr(.9, 1.7), .3 * q, rr(1, 1.7) * q, .86, .89, .91, rr(.08, .14), 2, MIST); return; }
     for (let i = 0; i < 60 * k; i++) { const a = R() * 6.283, e = rr(.5, 3.6) * q, u = i % 5 === 0; this.drop(x + sym(.1), y + .1, z + sym(.1), Math.cos(a) * e, rr(2.5, 9) * q, Math.sin(a) * e, rr(1, 2.2), rr(.04, .12) * q, rr(.08, .2) * q, i % 3 ? 3 : 2, u ? r : W, u ? g : W, u ? b : .9, rr(.75, 1), .15, .06); }
     for (let i = 0; i < 7 * k; i++) this.puff(x + sym(.2 * s), y + rr(0, .4), z + sym(.2 * s), sym(1.1), rr(1.5, 5) * q, sym(1.1), rr(.5, .9), .15 * s, rr(.6, 1.1) * q, W, W, .9, rr(.25, .4), 2, SPOUT);
-    for (let i = 0; i < 10 * k; i++) { const a = i / (10 * k) * 6.283 + sym(.2), e = rr(2, 4) * q; this.puff(x + Math.cos(a) * .3, f + .1, z + Math.sin(a) * .3, Math.cos(a) * e, rr(.1, .5), Math.sin(a) * e, rr(.5, 1), .2 * s, rr(.7, 1.2) * q, .84, .87, .89, rr(.1, .18), 2, RING); }
+    for (let i = 0; i < 10 * k; i++) { const a = i / (10 * k) * 6.283 + sym(.2), e = rr(2, 4) * q; this.puff(x + Math.cos(a) * .3, f + .1, z + Math.sin(a) * .3, Math.cos(a) * e, rr(.1, .5), Math.sin(a) * e, rr(.5, 1), .2 * s, rr(.6, 1) * q, .84, .87, .89, rr(.05, .1), 2, RING); }
     this.emit('confetti', D.set(x, y + .4, z), null, 46, .95 * q, undefined, false);
   }
 }

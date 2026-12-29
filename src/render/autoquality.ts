@@ -33,7 +33,7 @@ const KEEP = 21, UP = 15;
 /** Where to go after a frame at tier `now` took `ms`. */
 export function settle(now: Quality, ms: number, mp: number, cap: Quality, fell?: Quality): Quality {
   const at = (q: Quality) => ms * cost(q, mp) / cost(now, mp); if (ms > KEEP) { let q = now; while (rank(q) > 0 && at(q) > KEEP - 2) q = ORDER[rank(q) - 1]; return q; }
-  const next = ORDER[Math.min(rank(now) + 1, rank(cap))]; return rank(next) > rank(now) && at(next) < (fell === next ? UP - 3 : UP) ? next : now;
+  const next = ORDER[Math.min(rank(now) + 1, rank(cap))]; return rank(next) > rank(now) && at(next) < (fell === next ? UP - 1 : UP) ? next : now;
 }
 /** One step down when play stays slow with every saving already in use and drawing alone takes most of a frame. */
 export const relief = (now: Quality, ms: number): Quality => (ms > 16 ? ORDER[Math.max(0, rank(now) - 1)] : now);
@@ -42,7 +42,8 @@ export function start(saved: { quality?: Quality; graphics?: Graphics } | undefi
   const q = saved?.quality, r = saved?.graphics; if (param) return { tier: param as Quality, cap: 'ultra', auto: false };
   // Saves from before this existed hold "high" for everybody, so only another value proves a choice. With a record, any value we did not write does.
   if (q && (r?.chosen || (r ? q !== r.tier && q !== r.prev : q !== 'high'))) return { tier: q, cap: 'ultra', auto: false };
-  const g = guess(m); return r && r.gpu === m.gpu ? { tier: least(r.tier, g.cap), cap: g.cap, auto: true } : { ...g, auto: true };
+  // A known machine needs no test drawing.
+  if (r && r.gpu === m.gpu) { const cap = readGpu(m.gpu, m.touch)?.cap ?? 'high'; return { tier: least(r.tier, cap), cap, auto: true }; } return { ...guess(m), auto: true };
 }
 
 export function gpuName(r: THREE.WebGLRenderer): string { try { const gl = r.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''); } catch { return ''; } }

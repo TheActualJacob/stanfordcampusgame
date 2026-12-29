@@ -40,7 +40,7 @@ const factory: SystemFactory = g => {
     remove(c) { const p = c as Person; if (!people.delete(p)) return; if (byNet.get(p.netId) === p) byNet.delete(p.netId); if (p.trip) boarding.cancel(p); if (p.vehicle && p.vehicle.occupants[p.seat] === p) p.vehicle.occupants[p.seat] = null; g.events.emit('characterRemove', p); p.dispose(); if (p.slot >= 0) free.push(p.slot); p.slot = -1; },
     byNetId: id => { const p = byNet.get(id); if (p?.netId === id) return p; for (const q of people) if (q.netId === id) { byNet.set(id, q); return q; } return undefined; },
     nearest(pos, r, f) { let best: Character | null = null, d = r * r; for (const c of people) { const e = c.pos.distanceToSquared(pos); if (e < d && (!f || f(c))) { d = e; best = c; } } return best; },
-    board: (c, v, seat, o) => boarding.board(c as Person, v, seat, o), alight: (c, o) => boarding.alight(c as Person, o),
+    board: (c, v, seat, o) => boarding.board(c as Person, v, seat, o), alight: (c, o) => boarding.alight(c as Person, o), quit: c => boarding.quit(c as Person), reach: (c, v, seat) => { const w = boarding.plan(c as Person, v, seat); return w && { side: w.side, seconds: boarding.live ? w.cost : 0 }; },
     preview: look => crowd ? preview(crowd, () => bank, look) : new THREE.Group(),
   };
   g.characters = api;

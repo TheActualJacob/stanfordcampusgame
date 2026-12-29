@@ -10,8 +10,8 @@ export type Kind = 'v' | 'c';
 /** Character state plus "sits in a vehicle", in which case position and velocity are not sent. */
 export interface CharState extends CharacterNetState { seated: boolean }
 
-/** Order is part of the protocol: append only. */
-const ACTIONS: CharacterAction[] = ['punch', 'kick', 'throw', 'aim', 'shoot', 'wave', 'talk', 'phone', 'cheer', 'dance', 'sit', 'scared', 'point', 'pickup', 'handsup', 'drink', 'yell', 'enterCar', 'exitCar', 'clap', 'laugh', 'idleLook',
+/** Order is part of the protocol: append only, up to 64. A number that is not in the list reads as no action. */
+export const ACTIONS: CharacterAction[] = ['punch', 'kick', 'throw', 'aim', 'shoot', 'wave', 'talk', 'phone', 'cheer', 'dance', 'sit', 'scared', 'point', 'pickup', 'handsup', 'drink', 'yell', 'enterCar', 'exitCar', 'clap', 'laugh', 'idleLook',
   'dive', 'tumble', 'highfive', 'annoyed', 'photo', 'study', 'carry', 'glide', 'kite', 'bow', 'shrug'];
 const ROLES: VehicleRole[] = ['player', 'traffic', 'parked', 'police', 'mission', 'remote'];
 const KINDS: CharacterKind[] = ['player', 'ped', 'cop', 'npc', 'remote'];

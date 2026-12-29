@@ -36,7 +36,7 @@ const factory: SystemFactory = g => {
   };
   g.vehicles = api;
 
-  const swing = (v: Vehicle, seat: number) => { if (v.speed > 2) return; v.setDoor?.(seat, 1); doors.push({ v: v as VehicleImpl, seat, t: DOOR_SECONDS }); };
+  const swing = (v: Vehicle, seat: number) => { if (v.speed > 2 || g.time.now - (v as VehicleImpl).doorAt < 1.5) return; /* somebody climbed in or out and has worked the door already */ v.setDoor?.(seat, 1); doors.push({ v: v as VehicleImpl, seat, t: DOOR_SECONDS }); };
   g.events.on('vehicleEnter', e => { if (e.vehicle.alarm) { e.vehicle.alarm = 0; e.vehicle.controls.horn = false; } if (e.char.kind === 'player') e.vehicle.locked = false; swing(e.vehicle, e.seat); }); g.events.on('vehicleExit', e => swing(e.vehicle, e.seat));
 
   return {

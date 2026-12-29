@@ -47,6 +47,8 @@ export class Kit {
   refresh() { this.c.refresh(); }
   /** An "E: ..." line that goes wherever our player goes. */
   prompt(label: () => string | null, use: () => void, priority = 3) { const pos = new THREE.Vector3().copy(this.g.player.pos); this.followers.push(pos); this.undo.push(this.g.interact.add({ pos, r: 6, when: 'foot', priority, label: () => (this.me ? label() : null), use })); }
+  /** Let the referee see the ball. */ setBall(b: Games['ball']) { this.engine.ball = b; }
+  /** Binary messages of this game from other players. */ onPacket: (from: string, m: Uint8Array) => void = () => {};
   private undo: (() => void)[] = []; private followers: THREE.Vector3[] = [];
   frame() { for (const p of this.followers) p.copy(this.g.player.pos); }
 

@@ -7,6 +7,7 @@ import type { Kit } from '../engine/scene';
 import type { MissionEngine } from '../engine/missions';
 import type { Mission } from '../engine/pursuit';
 import { stage, type ScriptDef } from '../engine/types';
+import { playful } from '../peace';
 import { angDiff, dist, headingTo, type PlaceId, type XZ } from '../places';
 import type { Sites } from '../sites';
 
@@ -20,14 +21,14 @@ export function acorns(kit: Kit): Acorn[] {
   for (const p of m.props) if (/^(bench|artwork|memorial|flagpole|telephone|bicycle_repair_station)$/.test(p.kind)) pool.push({ x: p.x, z: p.z, name: '', w: 1 });
   const list = pool.filter(p => m.inWorld(p.x, p.z, 80)).map(p => ({ ...p, k: p.w * r() + (Math.hypot(p.x + 50, p.z - 50) > 1300 ? 0.55 : 0) })).sort((a, b) => a.k - b.k), out: Acorn[] = [];
   for (const gap of [170, 120, 80]) for (const p of list) {
-    if (out.length >= ACORNS) return out; if (out.some(q => dist(q, p) < gap)) continue;
+    if (out.length >= ACORNS) return out; if (out.some(q => dist(q, p) < gap) || !playful(m, p)) continue;
     const s = P.nearFoot(p.x, p.z), a = headingTo(s, p), d = Math.min(3.5, dist(s, p)), at = { x: s.x + Math.cos(a) * d, z: s.z + Math.sin(a) * d }; if (dist(s, p) > 45 || !P.open(at.x, at.z, 0.8) || Math.abs(m.height(at.x, at.z) - m.height(s.x, s.z)) > 1.2) continue; const near = p.name || m.nearestEdge(at.x, at.z, MASK.street, 200)?.edge.name || 'a quiet path'; out.push({ ...at, id: 'a' + (hash(`${p.x},${p.z}`) % 1e6), hint: near });
   }
   return out;
 }
 
 export interface PhotoSpot { id: string; name: string; at: XZ; r: number }
-const PHOTO: [PlaceId, string, number][] = [['hoover', 'Hoover Tower', 130], ['quad', 'Main Quad', 90], ['claw', 'The Claw', 45], ['hell', 'The Gates of Hell', 40], ['stadium', 'The stadium', 150], ['cantor', 'The Cantor', 80], ['mausoleum', 'The mausoleum', 60], ['redBarn', 'The Red Barn', 70], ['bing', 'Bing Concert Hall', 90], ['memhall', 'Memorial Hall', 80], ['caltrain', 'The train station', 90], ['cactus', 'The cactus garden', 55], ['hanna', 'The house with no right angles', 70], ['knoll', 'The Knoll', 80]];
+const PHOTO: [PlaceId, string, number][] = [['hoover', 'Hoover Tower', 130], ['quad', 'Main Quad', 90], ['claw', 'The Claw', 45], ['hell', 'The Gates of Hell', 40], ['stadium', 'The stadium', 150], ['cantor', 'The Cantor', 80], ['arboretum', 'The arboretum', 80], ['redBarn', 'The Red Barn', 70], ['bing', 'Bing Concert Hall', 90], ['memhall', 'Memorial Hall', 80], ['caltrain', 'The train station', 90], ['cactus', 'The cactus garden', 55], ['hanna', 'The house with no right angles', 70], ['knoll', 'The Knoll', 80]];
 export const PHOTO_CASH = 60, PHOTO_ALL = 2000, FOUNTAIN_CASH = 50, FOUNTAIN_ALL = 1500;
 
 export interface Fountain { id: string; name: string; at: XZ; ring: Float32Array; edge: XZ }

@@ -13,23 +13,27 @@ import { farTerrain } from './gen/far';
 import { Grass } from './grass';
 import { createLooks, type GroundLooks } from './materials';
 import { mergeDry } from './merge';
+import { packMap, type SlimMap } from './gen/slim';
 import { GroundPool } from './pool';
 import { SurfaceIndex } from './query';
 
 /** Streaming radii in metres: full detail (with colliders) and coarse surfaces. While radius + margin stays below 256 the near set is never more than 3×3 chunks. */
-export const NEAR: Record<Quality, number> = { low: 120, medium: 165, high: 225, ultra: 340 };
+export const NEAR: Record<Quality, number> = { low: 120, medium: 165, high: 200, ultra: 340 };
 export const NEAR_MARGIN = 30;
 const MID: Record<Quality, number> = { low: 500, medium: 750, high: 1000, ultra: 1400 };
 /** Everything within this distance of the start point is loaded before the game begins. */
 const START_RADIUS = 90;
 
+/** Nothing reads a chunk's arrays once the GPU has them. */
+function release(this: THREE.BufferAttribute) { (this as { array: unknown }).array = new (this.array.constructor as Uint8ArrayConstructor)(0); }
+
 interface Loaded { group: THREE.Group | null; colliders: import('@dimforge/rapier3d-compat').Collider[] }
 
 const factory: SystemFactory = g => {
   const headless = typeof document === 'undefined', q = g.settings.quality ?? 'high';
-  let source: GroundSource | null = null;
+  let source: GroundSource | null = null, slim: SlimMap | null = null;
   // decks go back to the map so that traffic following edge.y stays on them
-  const local = () => { if (!source) { source = makeSource(g.map); writeDecks(g.map, source.net); } return source; };
+  const local = () => { if (!source) { if (!headless) slim = packMap(g.map); source = makeSource(g.map); writeDecks(g.map, source.net); } return source; };
   let surfaces: SurfaceIndex | null = null; const index = () => (surfaces ??= new SurfaceIndex(g.map, local().net));
   let looks: GroundLooks | null = null, grass: Grass | null = null, pool: GroundPool | null = null, far: { mesh: THREE.Mesh; full: Uint32Array; per: number } | null = null;
   const root = new THREE.Group(); root.name = 'ground';
@@ -37,7 +41,7 @@ const factory: SystemFactory = g => {
   function build(c: ChunkGeometry): THREE.Group | null {
     if (headless || !looks) return null; const group = new THREE.Group(); group.position.set(c.x0, 0, c.z0); group.userData.curbs = c.curbs;
     const coarse = c.lod === 1; for (const m of coarse ? mergeDry(c.meshes) : c.meshes) {
-      const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(m.normal, 4, true)); if (m.uv.length) b.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); b.setAttribute('color', new THREE.BufferAttribute(m.color, 4, true)); b.setIndex(new THREE.BufferAttribute(m.index, 1));
+      const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(m.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(m.normal, 4, true)); if (m.uv.length) b.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2)); b.setAttribute('color', new THREE.BufferAttribute(m.color, 4, true)); b.setIndex(new THREE.BufferAttribute(m.index, 1)); b.computeBoundingSphere(); for (const a of [...Object.values(b.attributes), b.index!] as THREE.BufferAttribute[]) a.onUpload(release);
       const mesh = new THREE.Mesh(b, coarse && m.layer !== 'water' ? looks.distant : looks.materials[m.layer]); mesh.renderOrder = coarse ? 2 : 1; /* after the opaque world, so that ground behind trees and walls is not shaded */ mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; mesh.name = m.layer;
       // under the grass; the flag keeps N8AO from drawing it a second time
       if (m.layer === 'paint' || m.layer === 'water') { mesh.renderOrder = -2; mesh.userData.treatAsOpaque = true; }
@@ -73,7 +77,7 @@ const factory: SystemFactory = g => {
     id: 'ground',
     async init() {
       local();
-      pool = new GroundPool(headless ? '' : new URL(g.assets.url('world/'), location.href).href, local); near = new ChunkStreamer<Loaded>({ radius: NEAR[q], margin: NEAR_MARGIN, concurrency: pool.width, load: headless ? c => finish(pool!.generate(c, 0) as ChunkGeometry, c) : loader(0), unload });
+      pool = new GroundPool(() => slim!, local); slim = null; near = new ChunkStreamer<Loaded>({ radius: NEAR[q], margin: NEAR_MARGIN, concurrency: pool.width, load: headless ? c => finish(pool!.generate(c, 0) as ChunkGeometry, c) : loader(0), unload });
       if (!headless) {
         looks = await createLooks(g, local().net); grass = new Grass(g, looks); g.scene.add(root, grass.group); const f = farTerrain(g.map), b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(f.position, 3)); b.setAttribute('normal', new THREE.BufferAttribute(f.normal, 3)); b.setAttribute('uv', new THREE.BufferAttribute(f.uv, 2)); b.setIndex(new THREE.BufferAttribute(f.index.slice(), 1));
         const mesh = new THREE.Mesh(b, looks.distant); mesh.name = 'far'; mesh.renderOrder = 3; mesh.frustumCulled = false; mesh.receiveShadow = false; root.add(mesh); far = { mesh, full: f.index, per: f.perChunk }; mid = new ChunkStreamer<Loaded>({ radius: MID[q], margin: 96, concurrency: pool.width, load: loader(1), unload });

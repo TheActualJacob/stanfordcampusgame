@@ -69,7 +69,7 @@ vec2 gRipple(vec2 p) {
 }
 /** Dark, glossy when wet; mirrors where it stands. */
 void gWetten(inout GMat m, inout float spec, vec2 p, float porous, float low) {
-  if (uWet < .01) return; float pud = gPuddle(p, low), w = uWet * smoothstep(-.2, .3, vGN.y); m.c *= mix(1., mix(.72, .5, porous), w); m.r = mix(m.r, mix(.42, .3, m.h), w * .85); m.n *= 1. - .35 * w;
+  if (uWet < .01) return; float pud = gPuddle(p, low), w = uWet * smoothstep(-.2, .3, vGN.y); m.c *= mix(1., mix(.72, .5, porous), w); m.r = mix(m.r, mix(mix(.42, .3, m.h), .74, clamp(-low * 1.2, 0., 1.)), w * .85); // soil and grass drink the water and stay dull m.n *= 1. - .35 * w;
   m.c *= 1. - .35 * pud; m.r = mix(m.r, mix(.05, .34, smoothstep(12., 80., gDist)), pud); m.n = mix(m.n, gRipple(p), pud);
 }
 void gBegin() { gDx = dFdx(vG.xz); gDy = dFdy(vG.xz); gFoot = max(length(gDx), length(gDy)); gDist = distance(vG, cameraPosition);

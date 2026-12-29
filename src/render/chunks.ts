@@ -93,6 +93,18 @@ ${ENV_GLSL}
 		}
 `;
 
+/**
+ * three runs the full light model for every point and spot light on every lit pixel of every material, even at intensity 0: six dark street lamps cost 3 ms a
+ * frame by day. This skips a light that adds nothing at this pixel, so the picture is identical. If the text of the chunk ever changes, it is left alone.
+ */
+export function skipDarkLights(C: Record<string, string> = THREE.ShaderChunk as any): boolean {
+  const key = 'lights_fragment_begin', call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );'; let ok = true; if (C[key].includes('/* dark lamps */')) return true;
+  for (const k of ['point', 'spot']) {
+    const s = C[key], open = `${k}Light = ${k}Lights[ i ];`, a = s.indexOf(open), b = s.indexOf(call, a); if (a < 0 || b < 0 || s.indexOf('#pragma unroll_loop_end', a) < b) { console.warn(`[env] ${k} light loop changed: dark lights are not skipped`); ok = false; continue; }
+    C[key] = s.slice(0, a) + open + ` /* dark lamps */ if ( ${k}Light.color.r + ${k}Light.color.g + ${k}Light.color.b > 0. ) {` + s.slice(a + open.length, b) + 'if ( directLight.visible ) ' + call + ' }' + s.slice(b + call.length);
+  }
+  return ok;
+}
 let done = false;
 /** Call once, before any material compiles. */
 export function patchChunks(o: { taps: number; search: boolean }) {
@@ -102,6 +114,7 @@ export function patchChunks(o: { taps: number; search: boolean }) {
   const key = 'shadowmap_pars_fragment', src = C[key], a = src.indexOf('float getSunShadow('), b = a < 0 ? -1 : src.indexOf('#endif', src.indexOf('return shadow;', a));
   if (a < 0 || b < 0) console.error('[env] getSunShadow not found; cascades disabled'); else C[key] = src.slice(0, a) + '#if defined( SHADOWMAP_TYPE_PCF )\n' + SHADOW(o.taps, o.search) + '\n#else\nfloat getSunShadow( sampler2D shadowMap, SunLightShadow s, int i ) { return 1.; }\n#endif\n' + src.slice(b);
   swap(key, '#define SUN_LIGHT_CASCADES 2', '#define SUN_LIGHT_CASCADES 3');
+  skipDarkLights();
   // ── fog
   C.fog_pars_vertex = `#ifdef USE_FOG\n\tvarying float vFogDepth;\n\tvarying vec3 vFogRel;\n#endif\n`;
   C.fog_vertex = `#ifdef USE_FOG\n\tvFogDepth = - mvPosition.z;\n\tvFogRel = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;\n#endif\n`;

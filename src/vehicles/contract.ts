@@ -61,6 +61,7 @@ declare module '../core/types' {
     /** How far a crash is throwing the people inside about right now: metres in vehicle space (+x = forward), for seated poses and cameras. Swings back within a second. */ sway?: { x: number; y: number; z: number };
     /** Set an upgrade level 0..3 ('engine' | 'brakes' | 'tyres' | 'armour'). Writing `upgraded` directly works too. */ upgrade?(kind: string, level: number): void;
     /** Open (1) or close (0) the door of a seat; animated by the model. */ setDoor?(seat: number, open: number): void;
+    /** Two-wheelers and boards: pick it up off the ground. Seen as a swing upright over a third of a second. */ standUp?(): void;
   }
 }
 export type { Vehicle };

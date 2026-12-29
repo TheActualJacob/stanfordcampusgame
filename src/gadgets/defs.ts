@@ -1,10 +1,11 @@
 /** The catalogue: what the wheel, the shop and the hands show, and how each thing flies. Prices in dollars, speeds in m/s. */
 import type { GadgetDef } from '../core/types';
 export interface Flight { /** key in models.thrown */ model: string; speed: number; gravity: number; drag: number; radius: number; bounce: number; life: number; fuse?: number; thrust?: number; top?: number }
-export interface Gadget extends GadgetDef { /** seconds between uses */ gap: number; /** 'throw' leaves the hand after a wind-up, 'launch' at once, 'spray' while held, 'toot' makes a noise, 'line' pulls the player */ use: 'throw' | 'launch' | 'spray' | 'toot' | 'line' | 'hands'; flight?: Flight; /** camera kick, radians */ kick?: number; starter?: number }
+export interface Gadget extends GadgetDef { /** seconds between uses */ gap: number; /** 'throw' leaves the hand after a wind-up, 'launch' at once, 'spray' while held, 'toot' makes a noise, 'line' pulls the player, 'lens' is the camera */ use: 'throw' | 'launch' | 'spray' | 'toot' | 'line' | 'hands' | 'lens'; flight?: Flight; /** camera kick, radians */ kick?: number; starter?: number }
 /** Toys, all of them (docs/PLAY.md, rule 4). `ammo...` are the shared field names; players read "refills". */
 export const GADGETS: Gadget[] = [
   { id: 'fists', name: 'Hands', icon: 'hand', desc: 'Wave, high-five, knock, pick things up', price: 0, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: 0, use: 'hands', starter: 0 },
+  { id: 'camera', name: 'Camera', icon: 'camera', desc: 'Hold aim to look through it, then wait for the light', price: 0, ammoPrice: 0, ammoPack: 0, maxAmmo: 0, gap: .6, use: 'lens', starter: 0 },
   { id: 'balloon', name: 'Water balloons', icon: 'balloon', desc: 'Everybody could do with cooling down', price: 60, ammoPrice: 25, ammoPack: 10, maxAmmo: 40, gap: .42, use: 'throw', starter: 10, flight: { model: 'balloon', speed: 18, gravity: 9.8, drag: .08, radius: .09, bounce: 0, life: 6 } },
   { id: 'tshirt-cannon', name: 'T-shirt cannon', icon: 'shirt', desc: 'One size fits all. Delivery included', price: 450, ammoPrice: 40, ammoPack: 12, maxAmmo: 48, gap: .62, use: 'launch', kick: .03, flight: { model: 'shirt', speed: 27, gravity: 9.8, drag: .35, radius: .11, bounce: 0, life: 5 } },
   { id: 'foam', name: 'Foam sprayer', icon: 'foam', desc: 'Slippery fun. Also puts out small fires', price: 300, ammoPrice: 30, ammoPack: 150, maxAmmo: 450, gap: .05, use: 'spray' },
@@ -21,5 +22,7 @@ export const REACT = {
   fizzRadius: 6, glitterRadius: 5.5, /** seconds of foam before the feet go */ foamSlip: .7, hornRange: 15, hornCone: .62,
   /** velocity change of a 1500 kg car in m/s */ car: { balloon: .05, shirt: .2, ball: .03, fizz: 1.3, glitter: .15 }, peelSpin: 1.5,
 };
+/** The camera. Degrees at 1x, seconds to raise it, to focus, and between photos; zoom per wheel step and per button. `least`: marks below which a subject does not count. */
+export const FINDER = { fov: 46, raise: .16, focus: .4, gap: .6, max: 10, wheel: 1.22, step: 1.6, least: 22 };
 /** Carrying and throwing by hand: metres, kg, m/s. `light`: part of the speed left for the heaviest thing. `lob`: upward share of an easy throw. */
 export const CARRY = { reach: 1.25, heavy: 14, speed: 15, light: .6, lob: .3, bin: 1.5, catchR: 1.25 };

@@ -6,19 +6,9 @@ const WARM = new THREE.Color(1, .72, .42), PALE = new THREE.Color(1, .86, .68), 
 export function lampAt(k: string, x: number, y: number, z: number, h: number, seed: number): LampAt | null { const l = KIND.get(k)?.lamp; if (!l) return null; return { x: x + Math.cos(h) * l.x, y: y + l.y, z: z + Math.sin(h) * l.x, r: l.r, power: l.power, warm: l.warm < 0 ? -1 : seed, on: true, cd: l.power * Math.max(6, Math.min(90, l.y * l.y * 1.05)) }; }
 const colour = (w: number, out: THREE.Color) => (w < 0 ? out.copy(BLUE) : out.copy(WARM).lerp(PALE, (Math.sin(w * 91.3) * .5 + .5)));
 
-/**
- * three runs the full light model for every point light on every lit pixel of every material, even at intensity 0: six dark street lamps cost 3 ms a
- * frame by day. This skips a lamp that adds nothing at this pixel, so the picture is identical. It touches a shared shader chunk because the pooled
- * lamps are the only point lights in the game. If the text of the chunk ever changes, it is left alone.
- */
-export function skipDarkLights(C: Record<string, string> = THREE.ShaderChunk as any): boolean {
-  const key = 'lights_fragment_begin', s = C[key], open = 'pointLight = pointLights[ i ];', call = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );', a = s.indexOf(open), b = s.indexOf(call, a);
-  if (s.includes('/* dark lamps */')) return true; if (a < 0 || b < 0 || s.indexOf('#pragma unroll_loop_end', a) < b) { console.warn('[props] light loop changed: dark lamps are not skipped'); return false; }
-  C[key] = s.slice(0, a) + open + ' /* dark lamps */ if ( pointLight.color.r + pointLight.color.g + pointLight.color.b > 0. ) {' + s.slice(a + open.length, b) + 'if ( directLight.visible ) ' + call + ' }' + s.slice(b + call.length); return true;
-}
 export class Lights {
   private pool: { l: THREE.PointLight; at: LampAt | null; k: number }[] = []; private t = 0; group = new THREE.Group(); poolMat: THREE.MeshBasicMaterial | null = null; private far: THREE.Points | null = null;
-  constructor(private g: Game, n: number) { if (n) skipDarkLights(); for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffffff, 0, 20, 2); l.position.set(0, -500, 0); l.castShadow = false; this.group.add(l); this.pool.push({ l, at: null, k: 0 }); } this.group.name = 'props.lights'; g.scene.add(this.group); }
+  constructor(private g: Game, n: number) { for (let i = 0; i < n; i++) { const l = new THREE.PointLight(0xffffff, 0, 20, 2); l.position.set(0, -500, 0); l.castShadow = false; this.group.add(l); this.pool.push({ l, at: null, k: 0 }); } this.group.name = 'props.lights'; g.scene.add(this.group); }
   /** Light on the ground: multiplies what is already there, so it keeps the ground's own colour and detail. Mind `.rgb`: vColor is a vec4 in three r187. */
   material() {
     if (this.poolMat) return this.poolMat; const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, fog: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false }), e = this.g.env.uniforms, near = this.pool.length ? '.35' : '1.'; // close by, a real lamp takes over; on low there is none

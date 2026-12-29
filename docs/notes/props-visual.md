@@ -32,6 +32,8 @@ Street furniture, signs, signals, fences, bikes, cafe terraces, poles and wires,
 - Damping grows with time, otherwise a round bin rolls down the street for minutes.
 - Lamp output is set for equal light on the ground whatever the height (`cd` in `lights.ts`).
 
+- `batch.ts` adds its draws after three's own (empty) draw call and needs our program to be bound. `src/core/shaders.ts` leaves that call out while a shader is still being built, so `draw()` checks the program first.
+
 ## Tuning
 
 `index.ts`: `REACH` (streaming radius), `DETAIL` (detail distance), `LIGHTS` (real lights: low 0, medium 2, high 4, ultra 6). `kinds.ts`: `lod0`, `lod1`, `far` in metres for quality high. `physics.ts`: `REACH` 95 m, `MAX` 70 flying bodies.
@@ -49,6 +51,10 @@ Street furniture, signs, signals, fences, bikes, cafe terraces, poles and wires,
 
 - Shaders compile at low, medium, high and ultra at 21 and 23 o'clock, clear and rain, in Chrome; in WebKit (`tools/webkit/wk.swift`) at high by night and medium by day. All materials are named `props.*`. In three r187 `vColor` is a `vec4`: `vec4( vColor * x, 1. )` does not compile.
 - `tests/props.layout.test.ts`, `props.physics.test.ts`, `props.lights.test.ts`.
+
+## Measured
+
+`tools/perf.mjs`, Palm Drive, 28 December, other programs running. With props minus without: high 3.1 ms before the change. After it, high and low differ by less than two identical runs do (high 19 to 28 ms, low 7.6 to 10.5 ms), so no figure can be given; medium 0.5 ms, with a spread of 0.4 ms. Repeat on a quiet machine before relying on the 1 ms at high.
 
 ## Gaps
 

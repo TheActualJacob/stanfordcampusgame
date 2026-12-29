@@ -13,7 +13,7 @@ const smooth = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** Seconds ahead: a third of a second in town, half at speed. */ const look = (v: number) => .35 + .17 * smooth((v - 8) / 14);
 const LOOK_AIR = .85, WIDTH = .32, WIDTH_DOWN = .6, SPARE = .12, HARD = 45, GENTLE = 2.4, NUDGE = .8, /** m/s per step while there is room */ JERK = 2;
 /** Somebody on the move because of a vehicle. */
-interface Aside { v: VehicleImpl; dx: number; dz: number; speed: number; /** seconds since */ t: number; /** jumped by themselves */ jumped: boolean; gap: number; walking: boolean; /** the vehicle keeps below this until they are clear, m/s */ most: number }
+interface Aside { v: VehicleImpl; dx: number; dz: number; speed: number; /** seconds since */ t: number; /** jumped by themselves */ jumped: boolean; gap: number; walking: boolean; /** the vehicle keeps below this closing speed until they are clear, m/s */ most: number; /** and below this speed for a moment in any case */ top: number; /** already slowed in this step */ eased: boolean }
 const dir = new THREE.Vector3();
 
 export class People {
@@ -45,7 +45,7 @@ export class People {
       const side = pushed ? Math.sign(-a!.dx * sh + a!.dz * ch) || 1 : this.freeSide(c, Math.abs(zp) > .12 ? Math.sign(zp) : z >= 0 ? 1 : -1, ch, sh), going = side * (pw - w - r * x);
       const moved = pushed || this.aside(v, c, side, closing, gx < .35, ch, sh); if (v.remote || v.removed) return; const aim = this.moving.get(c), need = hz + SPARE + (c.down || aim && !aim.walking && !aim.jumped ? WIDTH_DOWN : wide) - side * z; // rolling takes more room than standing
       const speed = aim && aim.v === v && aim.t < .2 ? Math.max(aim.speed, going) : going; // then believe only what is measured
-      let most = need <= 0 ? closing : speed > 1 ? Math.max(0, gx) / (need / speed) : Math.sqrt(2 * HARD * Math.max(0, gx - .04)); if (aim && aim.v === v && need > 0) most = Math.min(most, aim.most); if (gx > 1.5) most = Math.max(most, closing - JERK);
+      let most = need <= 0 ? closing : speed > 1 ? Math.max(0, gx) / (need / speed) : Math.sqrt(2 * HARD * Math.max(0, gx - .04)); if (aim && aim.v === v && need > 0) most = Math.min(most, aim.most); if (gx > 1.5) most = Math.max(most, closing - (aim?.v === v && aim.eased ? 0 : JERK));
       if (most >= closing) return; const next = Math.max(0, s * pu + most); if (next >= own) return; const du = s * (next - own); v.giveWay(now.x + ch * du, now.z + sh * du, 1); return;
     }
     // beside it: only when the vehicle itself slides or swings that way
@@ -64,7 +64,7 @@ export class People {
   /** Get somebody moving sideways. True if they are on their way. */
   private aside(v: VehicleImpl, c: Character, side: number, closing: number, touching: boolean, ch: number, sh: number): boolean {
     const g = this.g, now = g.time.now; if (c.remote || c.dead || c.down || now - (this.last.get(c) ?? -9) < .9) return false; this.last.set(c, now);
-    const speed = ASIDE.min + (ASIDE.max - ASIDE.min) * smooth((closing - 3) / 12), a: Aside = { v, dx: -sh * side, dz: ch * side, speed, t: 0, jumped: false, gap: 9, walking: closing < GENTLE, most: closing * NUDGE }; dir.set(a.dx, 0, a.dz);
+    const speed = ASIDE.min + (ASIDE.max - ASIDE.min) * smooth((closing - 3) / 12), a: Aside = { v, dx: -sh * side, dz: ch * side, speed, t: 0, jumped: false, gap: 9, walking: closing < GENTLE, most: closing * NUDGE, top: Math.hypot(v.vel.x, v.vel.z) * NUDGE, eased: false }; dir.set(a.dx, 0, a.dz);
     if (touching && closing >= GENTLE) { g.events.emit('impact', { a: v.tag, b: { kind: 'character', ref: c }, pos: new THREE.Vector3(c.pos.x, c.pos.y + .9, c.pos.z), strength: closing }); if (!g.characters.all.has(c) || v.removed) return false; } // a listener may have cleared either of them away
     if (!touching || a.walking) a.jumped = c.dodge?.(dir.clone(), closing > 6 ? 'dive' : 'step') ?? false;
     if (!a.jumped && !a.walking) { c.knock(new THREE.Vector3(a.dx * speed, 0, a.dz * speed), ROLL); }
@@ -73,7 +73,8 @@ export class People {
   }
   /** Keep them going until they are clear of the vehicle, then let go. */
   private follow(c: Character, a: Aside, dt: number) {
-    a.t += dt; const gap = a.v.removed ? 9 : a.v.distanceTo(c.pos.x, c.pos.z) - WIDTH; a.gap = Math.min(a.gap, Math.max(0, gap)); const x = c.pos.x - a.v.pos.x, z = c.pos.z - a.v.pos.z, off = Math.abs(x * a.dx + z * a.dz) - a.v.spec.size[2] / 2 - (a.walking || a.jumped ? WIDTH : WIDTH_DOWN), done = c.vehicle || c.dead || a.v.removed || a.t > 1.1 || off > SPARE + .1;
+    a.t += dt; a.eased = false; if (a.t < .35 && !a.walking && !a.v.remote && !a.v.removed) { const l = a.v.body.linvel(), sp = Math.hypot(l.x, l.z), k = Math.max(a.top, sp - JERK) / sp; if (k < 1) { a.v.giveWay(l.x * k, l.z * k); a.eased = true; } } // slows down even if they are gone in a flash
+    const gap = a.v.removed ? 9 : a.v.distanceTo(c.pos.x, c.pos.z) - WIDTH; a.gap = Math.min(a.gap, Math.max(0, gap)); const x = c.pos.x - a.v.pos.x, z = c.pos.z - a.v.pos.z, off = Math.abs(x * a.dx + z * a.dz) - a.v.spec.size[2] / 2 - (a.walking || a.jumped ? WIDTH : WIDTH_DOWN), done = c.vehicle || c.dead || a.v.removed || a.t > 1.1 || off > SPARE + .1;
     if (!done) { if (!a.jumped) c.move(a.dx * a.speed, a.dz * a.speed); return; }
     if (a.t > .1 && !a.jumped && !c.vehicle && a.speed) { a.speed = 0; c.move(0, 0); } if (a.t < 1.1 && !c.vehicle && !c.dead && !a.v.removed) return; // wait until it has passed to know how close it was
     this.moving.delete(c); if (a.jumped) this.g.events.emit('dodged', { char: c, vehicle: a.v, gap: a.gap });

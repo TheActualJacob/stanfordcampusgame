@@ -7,6 +7,8 @@ Materials, curbs and gutters, grass and litter, water surfaces. Geometry is desc
 | Part | File |
 |---|---|
 | Builds one MeshStandardMaterial per slot from a GLSL body | `src/world/ground/materials/index.ts` |
+| Cheaper lighting: haze and cloud shadow per vertex, no mirror lookup on dull ground, diffuse light only for soil, grass and blades | `materials/lean.ts` |
+| One mesh and one material for all dry surfaces of a distant chunk | `merge.ts`, `DISTANT` in `glsl/surfaces.ts` |
 | Tile size, colour, bump and roughness of each texture | `materials/slots.ts` |
 | Loading; a file that fails becomes a plain colour, with a warning in the console | `materials/textures.ts` |
 | Maps that follow the camera (below) | `materials/fields.ts` |
@@ -34,7 +36,19 @@ The painter reports road edges that have something raised behind them. `buildCur
 
 Red paint stands at mapped hydrants (4.6 m), mapped bus stops (9 m) and about a third of street corners; yellow in front of about a third of shops and offices.
 
+### What a pixel costs
+
+At eye height nine tenths of the ground on screen are nearer than 50 m, so a cheap distant shader alone saves little. What helped:
+
+- Broad noise and the aerial colour are read per vertex (`vGA`, `vGMac`); each remaining noise is one bent read (`gUvB`, `gUvC`) instead of two.
+- Two copies of a texture are read only where one gives way to the next (`gTex`).
+- Borders, walls and curbs are looked up only where a blurred read of the cover map says that something is near, and layers with a share below 7 % are not read at all.
+- A blade first asks whether its kind can grow at its place at all (`may` in `kinds.ts`); most candidates end there.
+- Anisotropic filtering is the dearest single number (`ANISO` in `textures.ts`): 8 instead of 4 costs about 2 ms at `high`.
+
 ## Tuning
+
+- Cost against looks, per quality: `NEAR` in `index.ts` (radius of detailed chunks), `DETAIL` in `materials/index.ts` (range of normal maps, texture copies), `ANISO` in `materials/textures.ts`, `DENSITY` and `REACH` in `grass/index.ts`.
 
 - Colours: `slots.ts` (linear albedo). Dry and green tones: `gDryTone`, `gLawnTone` in `common.ts`; ground and blades share them.
 - Grass: `density`, `half` (metres at which density halves) and `reach` per kind in `kinds.ts`; `DENSITY` and `REACH` per quality in `grass/index.ts`. `low` draws only lawn and field blades.
@@ -49,4 +63,6 @@ Red paint stands at mapped hydrants (4.6 m), mapped bus stops (9 m) and about a 
 - `userData.treatAsOpaque` on blades, paint and water keeps N8AO from drawing them a second time.
 - Blade normals stay within about 10° of vertical. More tilt turns half of them black in low sun.
 - `gFoot` is the true pixel size and drives line antialiasing; `gDx`/`gDy` carry the texture bias of the upscaler (`uEnv[12].z`).
+- Textures are uploaded and their unpacked pictures freed at once, and chunk geometry gives up its arrays after upload (`release` in `index.ts`). Code that wants to read ground triangles must use the colliders or `map.height`.
+- Main Quad: the landmarks pave the inner court. `gen/court.ts` lays plain paving under it and keeps paths and grass out, except in the eight round beds.
 - `public/world/ground.webp` is the far ground colour (`gAerial`). There is no second aerial photo.

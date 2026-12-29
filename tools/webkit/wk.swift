@@ -4,7 +4,7 @@
 import AppKit
 import WebKit
 // usage: wk <url> <seconds> [snapshot.png]   Loads a page in WebKit (Safari's engine) and prints the memory of its web process over time.
-class H: NSObject, WKNavigationDelegate, WKScriptMessageHandler { func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) { print("page:", String("\(m.body)".prefix(220))); fflush(stdout) }
+class H: NSObject, WKNavigationDelegate, WKScriptMessageHandler { func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) { print("page:", String("\(m.body)".prefix(1200))); fflush(stdout) }
   func webViewWebContentProcessDidTerminate(_ w: WKWebView) { print("WEB PROCESS CRASHED"); fflush(stdout); exit(2) } }
 func sh(_ c: String) -> String { let p = Process(), o = Pipe(); p.launchPath = "/bin/zsh"; p.arguments = ["-c", c]; p.standardOutput = o; p.standardError = FileHandle.nullDevice; p.launch(); let d = o.fileHandleForReading.readDataToEndOfFile(); p.waitUntilExit(); return String(data: d, encoding: .utf8) ?? "" }
 let a = CommandLine.arguments, app = NSApplication.shared; app.setActivationPolicy(.accessory)

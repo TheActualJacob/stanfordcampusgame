@@ -16,7 +16,7 @@ export class Crimes {
     ev.on('vehicleEnter', e => {
       if (e.char !== g.player.char || e.seat !== 0 || e.vehicle.role === 'mission') return;
       const from = e.vehicle.data.ai as string | undefined;
-      if (this.isUnit(e.vehicle)) wanted.report('stealCar', e.vehicle.pos, 1.6); else if (from === 'traffic') wanted.report('stealCar', e.vehicle.pos); else if (from === 'parked') wanted.report('stealCar', e.vehicle.pos, 0.8);
+      if (this.isUnit(e.vehicle)) wanted.report('stealCar', e.vehicle.pos, 1.6); else if (from === 'traffic') wanted.report('stealCar', e.vehicle.pos); else if (from === 'parked' && !/scooter|ebike|skateboard/.test(e.vehicle.spec.cls)) wanted.report('stealCar', e.vehicle.pos, e.vehicle.spec.cls === 'bicycle' ? 0.4 : 0.8); // shared scooters, e-bikes and boards are there to be ridden
       if (from) e.vehicle.data.ai = 'stolen';
     });
     ev.on('impact', e => {

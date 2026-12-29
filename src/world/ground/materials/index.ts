@@ -28,24 +28,30 @@ const LAND = `uniform sampler2D gSplat; uniform sampler2D gAerial;\n${body.LAND_
 /** Out to how many metres surfaces have normal maps, and how many texture copies hide the tiling. */
 const DETAIL = { low: [0, 1], medium: [13, 2], high: [20, 2], ultra: [40, 2] } as const;
 
+/** Surfaces without any gloss while they are dry. */
+const DULL = new Set<string>(['terrain', 'lawn', 'turf', 'soil', 'sand', 'gravel', 'distant']);
+
+/** Share of the sky a vertex sees, baked for places under a lid: in the alpha of the vertex colour, except where that holds something else. */
+const SKY: Partial<Record<Layer | 'distant', string>> = { curb: 'vColor.b', water: '1.', distant: '1.' };
+
 function surface(layer: Layer | 'distant', [fine, taps]: readonly [number, number], uniforms: Uniforms, o: Options): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: true, ...o.params }); m.name = `ground:${layer}`; m.defines = { ...m.defines, G_TAPS: taps, G_FINE: Math.max(fine, 0.001).toFixed(3) };
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vG; varying vec3 vGN; varying vec2 vGUv; varying float vGUp; varying vec4 vGA; uniform sampler2D gNoise; uniform highp sampler2D gHeight;${o.macro ? ' varying vec3 vGMac; uniform sampler2D gMacro;' : ''}\n${HEIGHT_GLSL}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vec4 gw = modelMatrix * vec4(position, 1.); vG = gw.xyz; vGN = normal; vGUv = uv; vGUp = gw.y - gGroundY(gw.xz); vGA = vec4(textureLod(gNoise, vG.xz / 173., 2.).rgb, textureLod(gNoise, vG.xz / 67., 4.).g);${o.macro ? ` vGMac = textureLod(gMacro, (vG.xz - vec2(${WORLD.x0.toFixed(1)}, ${WORLD.z0.toFixed(1)})) / ${WORLD.size.toFixed(1)}, 0.).rgb;` : ''}`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${o.pars ?? ''}\n vec3 gN = vec3(0., 1., 0.); float gRough = 1., gAO = 1., gMetal = 0.;`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${o.pars ?? ''}\n vec3 gN = vec3(0., 1., 0.); float gRough = 1., gAO = 1., gSky = 1., gMetal = 0.;`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', /* glsl */`{
         gBegin(); float wall = step(vGN.y, .5) * step(-.5, vGN.y), ao = 1., alpha = 1., spec = 1., metal = 0., soft = 0.; vec3 bump = vec3(0.);
         ${o.glsl}
-        diffuseColor.rgb = clamp(m.c, vec3(.004), vec3(.85)); diffuseColor.a = alpha; gRough = clamp(m.r, .03, 1.); gAO = ao; gMetal = metal;
+        diffuseColor.rgb = clamp(m.c, vec3(.004), vec3(.85)); diffuseColor.a = alpha; gRough = clamp(m.r, .03, 1.); gAO = ao; gSky = ${SKY[layer] ?? 'vColor.a'}; gMetal = metal;
         gN = normalize(mix(normalize(vGN), vec3(0., 1., 0.), soft)); gN = normalize(gN + vec3(m.n.x, 0., m.n.y) * step(.5, gN.y) * smoothstep(400., 60., gDist) + bump); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix) * gN);')
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO; reflectedLight.directDiffuse *= mix(1., gAO, .4);');
-    if (layer !== 'water') lean(shader, true);
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= gAO * gSky; reflectedLight.indirectSpecular *= gAO * gSky; reflectedLight.directDiffuse *= mix(1., gAO, .4);');
+    if (layer !== 'water') lean(shader, { matte: DULL.has(layer) ? 'rough' : 'never' });
   };
   m.customProgramCacheKey = () => `ground:${layer}:${taps}:${fine}`;
   return m;

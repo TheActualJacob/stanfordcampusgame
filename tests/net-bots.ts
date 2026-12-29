@@ -25,9 +25,9 @@ export async function begin(p: Party, kind: PartyKind, who: Peer[] = p.peers, by
   by.g.net.games!.open(kind, { countdown: 30 }); await p.run(1); for (const q of p.peers) { expect(game(q)?.kind, q.name).toBe(kind); expect(game(q)!.state).toBe('lobby'); }
   for (const q of who) if (q !== by) q.g.net.games!.join(game(q)!.id); await p.run(1); expect(Object.keys(game(p.peers[0])!.players).sort()).toEqual(who.map(id).sort()); by.g.net.games!.go(game(by)!.id); await p.run(6, () => who.every(q => game(q)?.state === 'running')); await p.run(1);
 }
-/** Everybody has the same picture of the game, and nobody simulates anything twice. */
-export function agree(p: Party) {
-  const [a, ...rest] = p.peers.map(q => { const g = game(q); return g && { ...snapshot(g), rev: 0 }; }); for (const g of rest) expect(g).toEqual(a); expect(problems(p)).toEqual([]); expect(p.peers.flatMap(q => q.t.errors)).toEqual([]);
+/** Everybody has the same picture of the game, and nobody simulates anything twice. A change may be under way for a moment. */
+export async function agree(p: Party) {
+  const all = () => p.peers.map(q => { const g = game(q); return JSON.stringify(g && { ...snapshot(g), rev: 0 }); }); await p.run(1, () => new Set(all()).size === 1 && !problems(p).length); const [a, ...rest] = all(); for (const g of rest) expect(JSON.parse(g ?? 'null')).toEqual(JSON.parse(a ?? 'null')); expect(problems(p)).toEqual([]); expect(p.peers.flatMap(q => q.t.errors)).toEqual([]);
 }
 /** After a game nothing of it may stay behind. */
 export function clean(p: Party) { for (const q of p.peers) { expect(q.g.player.locked, q.name).toBe(false); expect(q.g.scene.children.some(o => o.name === 'net-game'), q.name).toBe(false); expect([...q.g.vehicles.all].filter(v => v.netId.startsWith('pg:')).length, q.name).toBe(0); expect(q.g.player.char.object.visible, q.name).toBe(true); } }

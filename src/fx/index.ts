@@ -32,7 +32,7 @@ const factory: SystemFactory = g => {
 
   const api: FxApi = {
     get trauma() { return trauma; },
-    burst(kind, pos, o = {}) { if (!ok(pos)) return; const d = far(pos); if (d > (RANGE[kind] ?? 110)) return; const n = o.count ?? COUNT[kind]; recipes.emit(kind, pos, o.dir ?? null, d > 70 && kind !== 'explosion' ? n * .5 : n, Math.min(4, o.scale ?? 1), o.color, false); if (kind === 'explosion') { api.shake(Math.min(.4, .3 * (o.scale ?? 1)), pos); const e = api.emitter(kind, pos, { rate: 46, scale: Math.min(2, o.scale ?? 1), color: o.color }) as Emitter; e.until = g.time.now + 1.7; } },
+    burst(kind, pos, o = {}) { if (!ok(pos)) return; const d = far(pos); if (d > (RANGE[kind] ?? 110)) return; const n = o.count ?? COUNT[kind]; recipes.emit(kind, pos, o.dir ?? null, d > 70 && kind !== 'explosion' ? n * .5 : n, Math.min(4, o.scale ?? 1), o.color, false); if (kind === 'explosion') { api.shake(Math.min(.4, .3 * (o.scale ?? 1)), pos); const e = api.emitter(kind, pos, { rate: 64, scale: Math.min(2, o.scale ?? 1), color: o.color }) as Emitter; e.until = g.time.now + 1.7; } },
     emitter(kind, pos, o = {}) {
       const e: Emitter = { kind, pos: pos.clone(), dir: o.dir?.clone() ?? new THREE.Vector3(), rate: o.rate ?? RATE[kind] ?? 10, scale: o.scale ?? 1, color: o.color, acc: Math.random(), last: pos.clone(), aimed: !!o.dir, glow: null, dead: false, until: Infinity, born: g.time.now, shy: false, look: 0, stop() { this.dead = true; if (this.glow) { this.glow.held = false; this.glow.t = 0; this.glow.life = .4; this.glow = null; } } };
       if (kind === 'water' && !o.dir) e.dir.set(0, 9, 0); if (kind === 'fire') e.glow = glows.hold(pos, 0xff7424, 8 * e.scale, .42); emitters.push(e); return e;
@@ -48,6 +48,8 @@ const factory: SystemFactory = g => {
 
   return {
     id: 'fx',
+    /** Hidden until used, so their programs are built behind the loading screen instead of at the first skid or splash. */
+    init() { (g as { shaders?: { warm(o: THREE.Object3D): void } }).shaders?.warm(group); },
     start() { g.events.on('vehicleRemove', v => sticky.shed(v.object)); },
     update(dt) {
       uNow.value = g.time.now; recipes.density = DENSITY[g.settings.quality] ?? 1; trauma = Math.max(0, trauma - dt * 1.35); const w = g.env.uniforms.uWind.value; uBlow.value.set(w.x, 0, w.z).multiplyScalar(1.1); const l = uBlow.value.length(); if (l > 5) uBlow.value.multiplyScalar(5 / l); if (dt <= 0) return; ambient.update(dt);

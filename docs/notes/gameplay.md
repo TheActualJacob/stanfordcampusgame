@@ -13,7 +13,13 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Daily jobs | `activities/daily.ts` | Three a day, picked from the date, so everybody gets the same ones |
 | Town | `town/` | Five homes and three ventures (`economy/property.ts`), mechanic, spray shop, clothes, gadgets, food, garage and valet |
 | Money | `economy/` | Pay formulas, fees, income, save-safe wallet |
-| Busted and wasted | `respawn.ts` | Fee, then the safety office or the health centre |
+| Written up (`busted`) | `caught.ts`, `activities/service.ts` | Pay the fine, talk your way out (timing game), or a minute of community service. Emits `caught` |
+| Wiped out (`wasted`) | `respawn.ts` | A sit-down and a smoothie at the nearest calm place |
+| Places left alone | `peace.ts` | `isQuiet` plus memorials, cemeteries, places of worship, small children |
+| Goodwill | `economy/goodwill.ts` | 0 to 100 on `g.economy.goodwill`. Anybody may call `addGoodwill(amount, reason)` |
+| Flow | `activities/flow.ts` | Score for clean driving. Stand still for 3 s to bank it; a crash or a scared person ends it |
+| Fragile cargo | `engine/load.ts`, `activities/fragile.ts` | Rigid bodies on a tray that follows the vehicle. Job "Handle with care" with five loads |
+| Small objects | `engine/things.ts` | About fifty simple models for scripts: `m.prop(kind, at)` |
 | Co-op | `coop.ts` | Shared races and a small crew bonus on finished jobs |
 | Phone | `phone.ts` | Jobs and missions (start, stop, retry, replay), today's challenges and progress, garage valet |
 
@@ -21,7 +27,7 @@ A new game opens with mission 1. A saved game starts at the last home.
 
 ## How it was tested
 
-- `tests/gameplay.*`: every mission and side job is run to a pass, and to a fail for each reason its script can fail. Each is also cancelled, busted and knocked out half way, and must leave nothing behind (vehicles, people, blips, locks).
+- `tests/gameplay.*`: every mission and side job is run to a pass, and to a fail for each reason its script can fail. Each is also cancelled, written up and wiped out half way, and must leave nothing behind (vehicles, people, blips, locks).
 - Most of those runs use a bot that jumps from step to step. `tests/gameplay.driver.ts` is a second bot that never teleports: it only uses pedals, steering and buttons. `gameplay.driven.test.ts` runs a few missions with it. It turns back after a wrong turn and honks at couriers. It does not look out for traffic.
 - `GP_NOISE=80 npx vitest run tests/gameplay.driven.test.ts -t noisy` drives s07 80 times with up to 5% random steering. None fail; before the bot learned to turn back it was 32 of 80. In the same test without traffic, s03, s08, s10, s12, s13 and the lake trial never failed either, and s11 failed 7 of 48 ("They boxed you in").
 - `GP_AI=1 npx vitest run tests/gameplay.act1` puts the real `src/ai` traffic into the test world.
@@ -46,6 +52,10 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 | Stunt goals | `STUNT_GOALS` in `activities/stunts.ts` | 600, 1,500, 3,000 |
 | Acorns, photos, fountains | top of `activities/finds.ts` | |
 | Co-op race lobby, crew bonus | `COOP` in `coop.ts` | 45 s, 15% up to $60 |
+| What behaviour is worth, and what liking buys | `GOODWILL` in `economy/goodwill.ts` | Tips x0.5 to x1.5, waves from 70, free coffee a day from 75 |
+| Flow points, multiplier, pay | `FLOW` in `activities/flow.ts` | $1 per 12 points, at most $400 a run |
+| Loads: friction, rims, pieces; when soup spills | `LOADS`, `SPILL` in `engine/load.ts` | |
+| Talking your way out | `TALK` in `caught.ts` | Two of three; harder with each recent try |
 | Mission clocks | `m.clock(...)` in the scripts | `m.allow(stops, pace, slack)` works it out from the real route |
 
 `simulateCurve` in `economy/model.ts` estimates how money grows. Half the time spent on side work gives: story done after about 7 hours, everything bought after about 14.2 hours, $226,000 earned in total. It assumes one story mission every half hour. This is a model, not a playtest.
@@ -61,7 +71,13 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - Races drop parts of a route that go up a street and straight back down, so nobody meets the field head-on.
 - In the ice cream escort (s07) Dot slows down once the player is 100 m behind, and more past 150 m. The mission fails after 25 s beyond 300 m. Before this the truck never waited and the limit was 14 s beyond 240 m, so one corner missed by 9 s failed 5 of 21 runs, and the countdown could not be beaten from further back. Now none of 21 fail, and the mistake costs ice cream instead. Driving off for good still fails.
 - When couriers hunt the player (s11, s12), one of them close by counts half towards being boxed in, so it takes 8 s instead of 4, and a hint says to back out.
-- Bumping a mission opponent (courier, thief, hunter, rival racer) is part of the job, so campus safety ignores the player for 1.5 s after touching one. Hitting anybody else still counts. Gadget hits on opponents still count: the crime is reported before gameplay hears of the hit. `src/ai/police/crimes.ts` could skip characters with `data.mission`.
+- **Contact never pays** (docs/PLAY.md). Chases are won by staying close, the escort by honking. Bumping, gadgets and knocked-over riders do nothing for the player, and chased cars do not break. Touching a mission opponent still brings no trouble for 1.5 s, so an accident cannot end a mission.
+- Trouble no longer raises delivery pay, and people who jump aside do not count as near misses here. The AI still sends `nearMiss` for them (`src/ai/peds/people.ts`); it should not.
+- **Goodwill for other systems.** The AI can let witnesses look away when `g.economy.goodwill` is high, and let shortcuts open. Gameplay does neither: witnesses and gates are not its own. People wave or shake their heads at the player on foot (`wave`, `annoyed`).
+- Cargo uses collision bit 256, which nobody else uses. It touches its tray, the ground and buildings, never a vehicle, so it cannot disturb the driving. The tray is a rack behind a rider, the bed of a cart or pickup, or the roof.
+- One jump alone no longer pays; it counts towards flow.
+- Talking works while a mission runs: its clock stands still, and it goes on if the story is good. Fine and service end the mission, with the usual retry.
+- `src/core/quiet.ts` covers three places. Gameplay also stays away from memorial stones, cemeteries, places of worship and the contemplative garden near Lagunita. The other systems may want the same list: it is `playful()` in `peace.ts`.
 - Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.
 - `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
 - Conversations are always filmed from one side, so nobody swaps places on screen. Back skips a scene.
@@ -74,7 +90,7 @@ No changes to `src/core`, `package.json`, `index.html` or `src/style.css`. No ne
 Things this relies on from others:
 
 - Events: `airtime`, `drift`, `nearMiss`, `impact`, `gadgetHit`, `knocked`, `ko`, `busted`, `wasted`. Stunt scoring earns nothing until the vehicles system sends the first three.
-- Prop kind `barrier`, screen grades `busted` and `wasted`.
+- Prop kind `barrier`, screen grades `busted` and `wasted` (internal names only).
 - Sounds: `notify`, `checkpoint`, `countdown`, `go`, `deliver`, `pickup`, `order`, `door`, `camera`, `gate`, `bells`, `purchase`, `collect`, `splash`, `missionPassed`, `missionFailed`. The audio branch has them.
 - Blip icons: mission, job, race, delivery, activity, objective, vehicle, target, friend, enemy, guard, racer, gate, finish, search, camera, bus, person, pickup, drop, home, venture, bike, mechanic, clothes, gadget, food, fountain. In the ui branch, `enemy`, `guard`, `gate`, `finish`, `drop` and `venture` have no rule and land under "Places"; colours still show.
 - Notice icons: cash, note, stunt, daily, acorn, photo, save, sleep, paint, upgrade, map.

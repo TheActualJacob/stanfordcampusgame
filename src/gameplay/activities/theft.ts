@@ -1,4 +1,5 @@
 /** Bike recovery: somebody has taken somebody's bike. Catch them, then bring it back to its owner. */
+import { GOODWILL } from '../economy/goodwill';
 import { rng } from '../../core/rng';
 import type { Kit } from '../engine/scene';
 import type { Mission } from '../engine/pursuit';
@@ -23,7 +24,7 @@ export function bikeRecovery(kit: Kit): ScriptDef {
         await m.ext(m.g.characters.alight(thief, { instant: true })); m.walk(thief, P.road(s.route[0]), { run: true }); m.dismiss('thief'); m.banter([['Bike thief', 'It was unlocked in spirit!']]);
       }),
       stage('Return', async (m: Mission) => {
-        const { s, n } = pick(), at = P.road(s.from), bike = m.car('loot', s.spec, m.kerb); m.vital(bike, 'It is not a bike any more'); m.clock(m.allow([at], 4.5, 150), 'The owner bought a new one'); await m.enter(bike, 'Get on the recovered bike'); const f = P.nearFoot(at.x + 4, at.z + 4); m.person('owner', { name: s.owner, seed: s.owner + n }, f); await m.goTo(at, `Take it back to the ${s.owner.toLowerCase()}`, { by: bike, r: 9, stop: true }); m.g.economy.stat('bikesRecovered', 1); const o = m.people.get('owner'); o?.play('cheer'); await m.talk([[s.owner, s.thanks]]); m.data.result = { title: 'Bike recovered', reward: 180 + Math.min(420, n * 35), medal: m.time < 200 ? 3 : m.time < 320 ? 2 : 1 };
+        const { s, n } = pick(), at = P.road(s.from), bike = m.car('loot', s.spec, m.kerb); m.vital(bike, 'It is not a bike any more'); m.clock(m.allow([at], 4.5, 150), 'The owner bought a new one'); await m.enter(bike, 'Get on the recovered bike'); const f = P.nearFoot(at.x + 4, at.z + 4); m.person('owner', { name: s.owner, seed: s.owner + n }, f); await m.goTo(at, `Take it back to the ${s.owner.toLowerCase()}`, { by: bike, r: 9, stop: true }); m.g.economy.stat('bikesRecovered', 1); m.g.economy.addGoodwill?.(GOODWILL.returned, 'You brought it back'); const o = m.people.get('owner'); o?.play('cheer'); await m.talk([[s.owner, s.thanks]]); m.data.result = { title: 'Bike recovered', reward: 180 + Math.min(420, n * 35), medal: m.time < 200 ? 3 : m.time < 320 ? 2 : 1 };
       }),
     ],
   };
