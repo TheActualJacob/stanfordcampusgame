@@ -33,7 +33,7 @@ Details other systems may rely on:
 ## Nobody gets hurt (docs/PLAY.md)
 
 - Everybody on foot who would be touched by a vehicle within 1.55 s picks a spot that is clear of every moving vehicle, whether a turning one keeps turning or straightens up, with no wall, bench or person in between, and off the road if possible. With time they hop aside with `move()`. Within 0.95 s of contact they may dive instead with `Character.dodge(dir, 'dive')`, or with `move()` while `dodge` is missing. The plan counts on the whole movement: a dive leaps 2.2 m and rolls on to 3.3 m, a step goes 1.45 m (`EVADE.own`). If the characters system changes that, change it here too. This covers pedestrians, officers and mission characters, not players or remote characters. Law-abiding traffic stops by itself, so people react to it only at 0.55 s.
-- `gadgetFired` alarms people and drivers nearby, except for discs, frisbees, kites and cameras (`ctx.harmless`).
+- `gadgetFired` alarms people and drivers nearby, except for discs, frisbees, kites and cameras (`HARMLESS`).
 - `dodged` is emitted once per person when it is over, with the vehicle and the smallest gap. People never count as near misses.
 - Riders on bicycles, scooters and motorcycles swerve first, and hop off below 1.15 s if they land clear.
 - If a vehicle reaches somebody anyway, they are pushed sideways with `knock()` before the vehicles system sees a hit: no damage, up again within two seconds, and the vehicle keeps 70 % of its speed (`slowBy` if it exists).

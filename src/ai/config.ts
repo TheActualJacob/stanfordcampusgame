@@ -49,6 +49,9 @@ export const PEDS = {
   nearRange: 55,
 } as const;
 
+/** Gadgets nobody minds being thrown, flown or pointed at them. */
+export const HARMLESS = /disc|frisbee|kite|camera|photo/i;
+
 /** Getting out of the way of vehicles. */
 export const EVADE = {
   /** Seconds before contact at which people move: for reckless drivers, and for ones who will stop anyway. */
