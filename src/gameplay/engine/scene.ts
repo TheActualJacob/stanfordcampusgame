@@ -11,6 +11,7 @@ import type { Load } from './load';
 import { Driver, Walker, type Dest, type DriveOpts } from './driver';
 import type { Goals } from '../economy/goal';
 import type { Mail } from '../mail';
+import type { Voice } from '../voice';
 import type { Footing } from '../footing';
 import { BIKES } from '../tracker';
 import { MARKS } from './marks';
@@ -19,7 +20,7 @@ import { GOOD, type Sight, type Take } from './sight';
 import { dropThing, makeThing, type ThingKind } from './things';
 
 /** What scripts need from the rest of the gameplay system. */
-export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Seconds for which the title of a mission is still on screen. */ titleT: number; /** Messages nobody asked for; they wait while friends play a party game. */ mail: Mail; /** What the player is saving for; every shop tells it what was bought. */ goals?: Goals; /** The front door of a home, by its id. */ front?(id: string): XZ | null; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Buttons a running script is waiting for. Shops and homes stay quiet next to them. */ asks: Set<Ask>; /** Fragile cargo on the move, stepped with the physics. */ loads: Set<Load>; /** What a camera can see. */ sight: Sight; /** Jumps count from the ground only. */ footing: Footing; /** Seconds for which the title of a mission is still on screen. */ titleT: number; /** Messages nobody asked for; they wait while friends play a party game. */ mail: Mail; /** What has just been said, so that nobody repeats themselves. */ voice: Voice; /** What the player is saving for; every shop tells it what was bought. */ goals?: Goals; /** The front door of a home, by its id. */ front?(id: string): XZ | null; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
 export interface Ask { pos: THREE.Vector3; r: number; label: string | (() => string | null) }
 export interface Person { name: string; /** This outfit and face, if it exists. */ look?: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
 /** A small object in the world, see things.ts. */
@@ -123,19 +124,19 @@ export class Scene extends Script {
   get you() { return this.g.settings.name?.trim() || 'You'; }
   private skipped() { const i = this.g.input; return this.skipping || (i.pressed('ui_ok') && (this.inScene || i.device !== 'pad')); }
   async say(who: string, text: string, quiet = false): Promise<void> {
-    if (this.skipping) return this.check(); const ms = readMs(text); let t = 0, ui = false; if (!quiet) this.hint = { kind: 'say', who, text };
+    if (this.skipping) return this.check(); if (quiet && this.kit.voice.heard(who, text)) return; this.kit.voice.note(who, text); const ms = readMs(text); let t = 0, ui = false; if (!quiet) this.hint = { kind: 'say', who, text };
     const c = [...this.people.values()].find(p => p.name === who); if (c && !c.down && !c.vehicle) c.play('talk'); else if (who === 'you' && this.inScene && !this.g.player.vehicle) this.g.player.char.play('talk');
     // The UI may finish a line early (its own skip). An instant answer means it does not report timing, so time it here.
     const n = ++this.lineId; void this.g.ui.subtitle(who === 'you' ? this.you : who, text, ms).then(() => { this.readId = Math.max(this.readId, n); if (t > 0.25) ui = true; }, () => {});
     await this.until(dt => { t += dt; return ui || t * 1000 > ms || (t > 0.12 && this.skipped()); });
   }
   /** Lines in order. A later talk() or banter() cuts an unfinished one off. */
-  async talk(lines: readonly Line[], quiet = false): Promise<void> { const id = ++this.talkId; for (const [w, s] of lines) { if (id !== this.talkId) return; await this.say(w, s, quiet); } }
+  async talk(lines: readonly Line[], quiet = false): Promise<void> { const id = ++this.talkId; for (const [w, s] of quiet ? this.kit.voice.fresh(lines) : this.kit.voice.rest(lines)) { if (id !== this.talkId) return; await this.say(w, s, quiet); } }
   /** Talk in the background while the player gets on with it. */
   banter(lines: readonly Line[]) { void this.talk(lines, true).catch(() => {}); }
 
   /** Small talk for a long drive: one exchange every so often, never on top of another, never in a scene. Ends with the stage. */
-  chatter(parts: readonly (readonly Line[])[], every = 38) { let t = 0, i = 0; this.every(dt => { if (i >= parts.length || this.inScene) return; t += dt; if (t < every || this.unread) return; t = 0; this.banter(parts[i++]); }); }
+  chatter(parts: readonly (readonly Line[])[], every = 38) { let t = 0, i = 0; this.every(dt => { while (i < parts.length && !this.kit.voice.fresh(parts[i]).length) i++; if (i >= parts.length || this.inScene) return; t += dt; if (t < every || this.unread) return; t = 0; this.banter(parts[i++]); }); }
 
   /** Cutscene: letterbox, no HUD, no control, no crimes. Back/Backspace skips to the end. */
   async cutscene(play: () => Promise<void>): Promise<void> {
@@ -191,7 +192,8 @@ export class Scene extends Script {
     if (!other.vehicle) other.face(h + Math.PI); if (!this.g.player.vehicle) this.g.player.char.face(h);
   }
   /** Conversation cutscene with one person. `mark` says where to stand, for scenes that should look their best. */
-  async meet(other: Character, lines: readonly Line[], mark?: PlaceId) {
+  async meet(other: Character, all: readonly Line[], mark?: PlaceId) {
+    const lines = this.kit.voice.rest(all); if (!lines.length) return; /* a retry within three minutes: everybody still knows */
     await this.cutscene(async () => { this.takes = null; await this.standStill(this.g.player.char); await this.standStill(other); this.compose(other, mark); this.gather(other, lines); await this.establish(other); let lean: 1 | -1 = 1; this.frame(other, lean); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (lean = -lean as 1 | -1)); await this.say(l[0], l[1]); } }); this.takes = null; this.g.player.char?.face(null); other.face(null);
   }
   async choose(prompt: string, options: string[], key?: string): Promise<number> { const was = this.hint, mine: typeof was = { kind: 'choose', prompt, options }; this.hint = mine; let i = await this.ext(this.g.ui.choice(prompt, options)); if (!(i >= 0 && i < options.length)) i = 0; if (key) { this.kit.state.d.choices[key] = i; this.kit.state.touch(); } if (this.hint === mine) this.hint = was; return i; }

@@ -12,7 +12,7 @@ import type { Garage } from './garage';
 
 export class Homes {
   constructor(private kit: Kit, private engine: MissionEngine, private garage: Garage, sites: Sites) {
-    for (const p of PROPERTIES) sites.add({ id: 'prop:' + p.id, at: kit.places.raw(p.place), spot: () => this.door(p), r: 3.4, priority: 2, label: () => { if (!this.owns(p)) return `${p.name}: for sale, ${money(p.price)}`; const inside = doorLabel(kit.g, 'prop:' + p.id); return inside !== undefined ? inside : p.kind === 'home' ? `${p.name}: sleep, save, garage` : `${p.name}: check the books`; }, use: () => (this.owns(p) ? through(kit.g, 'prop:' + p.id, () => this.open(p)) : this.open(p)), blip: { icon: p.kind === 'home' ? 'home' : 'venture', label: p.name } });
+    for (const p of PROPERTIES) sites.add({ id: 'prop:' + p.id, at: kit.places.raw(p.place), spot: () => this.door(p), r: 3.4, priority: 2, label: () => { if (!this.owns(p)) return this.engine.run || this.engine.hold ? null : `${p.name}: for sale, ${money(p.price)}`; const inside = doorLabel(kit.g, 'prop:' + p.id); return inside !== undefined ? inside : p.kind === 'home' ? `${p.name}: sleep, save, garage` : `${p.name}: check the books`; }, use: () => (this.owns(p) ? through(kit.g, 'prop:' + p.id, () => this.open(p)) : this.open(p)), blip: { icon: p.kind === 'home' ? 'home' : 'venture', label: p.name } });
   }
   /** At the kerb of every home: drive up and put the vehicle away, without getting out first. */
   kerbs(sites: Sites) {
