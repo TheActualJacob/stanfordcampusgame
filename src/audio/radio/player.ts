@@ -53,7 +53,7 @@ export class Radio {
   /** Where the sound comes from: cabin speakers, a car nearby with its doors shut, or a phone. */
   private place(l: Live) {
     const { hp, lp, gain, pan } = this.chain!, now = l.ctx.currentTime, w = this.tuner.where, go = (p: AudioParam, v: number, tc = .08) => p.setTargetAtTime(v, now, tc);
-    if (w === 'outside') { const c = this.tuner.car!, p = c.object.position, L = this.st.listener, h = hear(L, p.x, p.y + .6, p.z, 3.5, OUTSIDE_RANGE, this.st.occluder.of(c, p.x, p.y, p.z, Math.hypot(p.x - L.x, p.z - L.z)), this.heard), fade = Math.min(1, (OUTSIDE_SECONDS - this.left) / 6); go(hp.frequency, 40); go(lp.frequency, Math.min(520, h.cutoff)); go(gain.gain, h.gain * .8 * Math.max(0, fade)); go(pan.pan, h.pan); }
+    if (w === 'outside') { const c = this.tuner.car!, p = c.object.position, L = this.st.listener, h = hear(L, p.x, p.y + .6, p.z, 3.5, OUTSIDE_RANGE, this.st.occluder.of(c, p.x, p.y, p.z, Math.hypot(p.x - L.x, p.z - L.z)), this.heard), fade = Math.min(1, (OUTSIDE_SECONDS - this.left) / 6); go(hp.frequency, 40); go(lp.frequency, Math.min(520, h.cutoff)); go(gain.gain, h.gain * .65 * Math.max(0, fade)); go(pan.pan, h.pan); }
     else if (w === 'phone') { go(hp.frequency, 340); go(lp.frequency, 6500); go(gain.gain, .5); go(pan.pan, 0); } else if (w === 'car') { go(hp.frequency, 38); go(lp.frequency, 15000); go(gain.gain, .82); go(pan.pan, 0); } else if (w === 'menu') { go(hp.frequency, 30); go(lp.frequency, 18000); go(gain.gain, .6, .8); go(pan.pan, 0); }
   }
   /** Presenter lines as subtitles, and spoken if the player turned that on. Missions keep the subtitle line to themselves. */

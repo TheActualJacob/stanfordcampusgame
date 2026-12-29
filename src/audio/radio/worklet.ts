@@ -8,10 +8,11 @@ export type RadioMessage = { t: 'kit'; name: string; data: Float32Array[] } | { 
 class RadioProcessor extends AudioWorkletProcessor {
   private deck = new Deck(sampleRate); private kits = new Map<string, Float32Array[]>(); private queue: { song: CompiledSong; at: number }[] = []; private alive = true;
   private noise = new Noise(77); private band = new Svf(); private hiss = 0; private hissTo = 0; private level = 0; private levelTo = 1; private sweep = 0; private whistle = 0; private slow = tauCoef(.09, sampleRate); private fast = tauCoef(.02, sampleRate); private wantStatic = false;
-  constructor() {
-    super(); this.port.onmessage = e => { const m = e.data as RadioMessage;
+  constructor(o?: AudioWorkletNodeOptions) {
+    super(); const take = (m: RadioMessage) => {
       if (m.t === 'kit') this.kits.set(m.name, m.data); else if (m.t === 'song') { this.queue = this.queue.filter(q => Math.abs(q.at - m.at) > .5 && q.at < m.at); this.queue.push(m); }
       else if (m.t === 'tune') { this.queue.length = 0; this.hissTo = 1; this.levelTo = 0; this.sweep = 0; this.wantStatic = true; } else if (m.t === 'off') { this.queue.length = 0; this.levelTo = 0; this.hissTo = 0; this.wantStatic = false; } else if (m.t === 'end') this.alive = false; };
+    for (const m of o?.processorOptions?.setup ?? []) take(m); this.port.onmessage = e => take(e.data);
   }
   process(_in: Float32Array[][], out: Float32Array[][]) {
     const L = out[0][0], R = out[0][1] ?? L, n = L.length, q = this.queue[0], now = currentTime;

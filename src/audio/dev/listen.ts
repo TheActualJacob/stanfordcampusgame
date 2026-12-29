@@ -1,0 +1,28 @@
+/** Listening room: hear any song section, engine or sound outside the game. Open /src/audio/dev/listen.html on the dev server. */
+import { Mixer } from '../engine/mixer';
+import { produce } from '../radio/produce';
+import { STATIONS } from '../radio/stations';
+import { renderKit } from '../radio/synth/kits';
+import radioUrl from '../radio/worklet.ts?worker&url';
+import { SOUNDS, SOUND_IDS, rateOf } from '../sfx/catalogue';
+import { P, PARAMS } from '../vehicles/dsp';
+import { PROFILES } from '../vehicles/profiles';
+import vehicleUrl from '../vehicles/worklet.ts?worker&url';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T, say = (s: string) => { $('now').textContent = s; };
+const button = (text: string, f: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.textContent = text; b.onclick = () => f(b); return b; };
+interface Room { ctx: AudioContext; mix: Mixer; radio: AudioWorkletNode; cars: AudioWorkletNode }
+let room: Promise<Room> | null = null, engine: string | null = null; const kits = new Set<string>(), loops = new Map<string, AudioBufferSourceNode>();
+const open = () => (room ??= (async () => { const ctx = new AudioContext(); await ctx.resume(); await ctx.audioWorklet.addModule(radioUrl); await ctx.audioWorklet.addModule(vehicleUrl); const mix = new Mixer(ctx); mix.setVolumes({ master: .9, sfx: 1, music: 1, voice: 1 }); mix.setScene({ world: 1, music: 1, musicCut: 20000 }); const radio = new AudioWorkletNode(ctx, 'farmrun-radio', { numberOfInputs: 0, outputChannelCount: [2] }), cars = new AudioWorkletNode(ctx, 'farmrun-vehicles', { numberOfInputs: 0, outputChannelCount: [1] }); radio.connect(mix.in.music); cars.connect(mix.in.sfx); return { ctx, mix, radio, cars }; })());
+
+async function song(id: string, bar: number, bed = false) {
+  const { ctx, radio } = await open(), s = STATIONS.find(q => q.id === id)!, seed = Number($<HTMLInputElement>('seed').value) || 1, plan = s.composer.plan(seed), c = produce({ kind: 'song', station: id, seed, bed: bed ? 20 : undefined }); if (!kits.has(c.kit)) { kits.add(c.kit); radio.port.postMessage({ t: 'kit', name: c.kit, data: renderKit(c.kit, ctx.sampleRate) }); }
+  radio.port.postMessage({ t: 'tune' }); radio.port.postMessage({ t: 'song', song: c, at: ctx.currentTime + .3 - (bar * plan.beatsPerBar * 60) / plan.bpm }); say(bed ? `${s.name}: music under the presenter` : `${s.name}: ${plan.title}, ${plan.artist}. ${plan.bpm} bpm, ${plan.mode}, ${Math.round(plan.seconds)} seconds`);
+}
+function stations() { const at = $('stations'); at.textContent = ''; const seed = Number($<HTMLInputElement>('seed').value) || 1; for (const s of STATIONS) { const d = document.createElement('div'), head = document.createElement('div'), row = document.createElement('div'), b = document.createElement('b'), small = document.createElement('small'); d.className = 'st'; row.className = 'row'; b.textContent = s.name; small.textContent = s.tagline; head.append(b, small); let bar = 0; for (const q of s.composer.plan(seed).sections) { const from = bar; row.append(button(q.name, () => void song(s.id, from))); bar += q.bars; } row.append(button('talk bed', () => void song(s.id, 0, true))); d.append(head, row); at.append(d); } }
+async function cars() { const { cars } = await open(), d = new Float32Array(PARAMS), v = (k: string) => Number($<HTMLInputElement>(k).value); d[P.On] = engine ? 1 : 0; d[P.Rpm] = v('rpm'); d[P.Load] = v('load'); d[P.Speed] = v('speed'); d[P.Slip] = v('slip'); d[P.Paved] = 1; d[P.Pitch] = 1; d[P.Wind] = 1; cars.port.postMessage({ t: 'params', data: d }); }
+for (const k of Object.keys(PROFILES)) $('engines').append(button(k, b => void (async () => { const on = engine !== k; engine = on ? k : null; for (const q of $('engines').children) q.setAttribute('aria-pressed', String(q === b && on)); (await open()).cars.port.postMessage({ t: 'assign', slot: 0, profile: engine, seed: 3 }); await cars(); say(on ? `Engine: ${k}` : 'Engine off'); })()));
+for (const k of ['rpm', 'load', 'speed', 'slip']) $(k).oninput = () => void cars();
+async function sound(id: string, b: HTMLButtonElement) { const { ctx, mix } = await open(), old = loops.get(id), def = SOUNDS[id]; if (old) { old.stop(); loops.delete(id); b.setAttribute('aria-pressed', 'false'); return; } const sr = rateOf(id), d = def.recipe(sr, Math.floor(Math.random() * (def.variants ?? 1))), buf = new AudioBuffer({ length: d.length, numberOfChannels: 1, sampleRate: sr }); buf.copyToChannel(d as Float32Array<ArrayBuffer>, 0); const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = !!def.loop; g.gain.value = def.volume ?? 1; s.connect(g).connect(mix.in[def.bus ?? 'sfx']); s.start(); if (def.loop) { loops.set(id, s); b.setAttribute('aria-pressed', 'true'); } say(`Sound: ${id}`); }
+const groups = new Map<string, string[]>(); for (const id of SOUND_IDS) { const k = id.split('.')[0]; groups.set(k, [...(groups.get(k) ?? []), id]); } for (const [, ids] of [...groups].sort((a, b) => b[1].length - a[1].length)) { const row = document.createElement('div'); row.className = 'row'; row.style.marginBottom = '8px'; for (const id of ids) row.append(button(id, b => void sound(id, b))); $('sounds').append(row); }
+$('seed').onchange = stations; $('stop').onclick = () => void (async () => { const r = await open(); r.radio.port.postMessage({ t: 'off' }); engine = null; await cars(); for (const s of loops.values()) s.stop(); loops.clear(); document.querySelectorAll('[aria-pressed=true]').forEach(b => b.setAttribute('aria-pressed', 'false')); say('Stopped.'); })(); stations();

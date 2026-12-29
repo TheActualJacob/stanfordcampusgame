@@ -21,7 +21,7 @@ interface DeferredLoop { id: string; o: PlayOptions; handle: Handle | null; dead
 export class Stage {
   live: Live | null = null; readonly listener = makeListener(); readonly occluder: Occluder; readonly probe: PlaceProbe; readonly jobs: JobRunner | null; readonly bank: Bank | null; readonly ducker = new Ducker();
   private owner: ContextOwner; private deferred: DeferredLoop[] = []; private onLive: ((l: Live) => void)[] = []; private unknown = new Set<string>(); private cam = new THREE.Vector3(); private last = new THREE.Vector3(); private seen = false;
-  /** Number of play() calls accepted since boot, by resolved id (tests, debug). */ readonly played = new Map<string, number>();
+  private lately = new Map<string, number>(); /** Number of play() calls accepted since boot, by resolved id (tests, debug). */ readonly played = new Map<string, number>();
   constructor(readonly g: Game) {
     this.occluder = new Occluder(g, this.listener); this.probe = new PlaceProbe(g);
     this.jobs = audioSupported() ? new JobRunner(typeof Worker === 'undefined' ? null : () => new Worker(new URL('./bank.worker.ts', import.meta.url), { type: 'module' })) : null; this.bank = this.jobs ? new Bank(this.jobs) : null;
@@ -38,6 +38,8 @@ export class Stage {
   unlock() { this.owner.unlock(); }
   play(id: string, o: PlayOptions = {}): Handle {
     const r = resolveSound(id); if (!r) { if (!this.unknown.has(String(id))) { this.unknown.add(String(id)); console.debug('[audio] unknown sound id', id); } return SILENT; }
+    // An event and a direct call often announce the same thing (mission passed, purchase): play it once.
+    if (!o.pos && !(o.loop ?? soundDef(r).loop)) { const t = this.clock(), gap = r.startsWith('ui.') ? .03 : r.startsWith('sting.') ? .8 : r.startsWith('bell.') ? 0 : .2; if (t - (this.lately.get(r) ?? -9) < gap) return SILENT; this.lately.set(r, t); }
     this.played.set(r, (this.played.get(r) ?? 0) + 1); if (this.live) return this.live.voices.play(r, o);
     if (!(o.loop ?? soundDef(r).loop)) return SILENT;
     const d: DeferredLoop = { id: r, o: { ...o }, handle: null, dead: false }; if (audioSupported()) this.deferred.push(d);
