@@ -1,6 +1,6 @@
 import type { Character, Vehicle } from '../../core/types';
 import { Cls } from '../../core/mapdata';
-import { HARMLESS, TRAFFIC } from '../config';
+import { TRAFFIC } from '../config';
 import type { Ctx } from '../context';
 import { clamp, settled } from '../geom';
 import { maskOf, type Mode } from '../road/graph';
@@ -34,7 +34,7 @@ export class Traffic {
     ev.on('vehicleSpawn', v => { if (v.remote) this.foreign.add(v); });
     ev.on('vehicleDamage', e => this.onDamage(e.vehicle, e.amount, e.by));
     ev.on('vehicleWrecked', e => { for (const c of this.cars.values()) if (c.v !== e.vehicle && Math.hypot(c.v.pos.x - e.vehicle.pos.x, c.v.pos.z - e.vehicle.pos.z) < 25) c.panic(9); });
-    ev.on('gadgetFired', e => { if (!HARMLESS.test(e.id)) for (const c of this.cars.values()) if (Math.hypot(c.v.pos.x - e.from.x, c.v.pos.z - e.from.z) < 14 && ctx.rnd() < 0.35) c.panic(7); });
+    ev.on('gadgetFired', e => { if (!ctx.harmless(e.id)) for (const c of this.cars.values()) if (Math.hypot(c.v.pos.x - e.from.x, c.v.pos.z - e.from.z) < 14 && ctx.rnd() < 0.35) c.panic(7); });
     ev.on('gadgetHit', e => { const v = e.target?.kind === 'vehicle' ? e.target.ref : e.target; const c = v && this.cars.get(v); if (c) c.panic(10); });
   }
   /** Called with characters that no longer belong to a car, so they become ordinary pedestrians. */
