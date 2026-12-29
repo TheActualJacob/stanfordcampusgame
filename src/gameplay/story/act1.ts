@@ -2,6 +2,7 @@
 import { stage, type ScriptDef } from '../engine/types';
 import { headingTo, type Places } from '../places';
 import { CAST } from './cast';
+import { behind, depot, onFoot, tour } from './research';
 import { HOME, yard, type Way } from './yard';
 
 export const act1 = (P: Places): ScriptDef[] => [
@@ -90,21 +91,13 @@ export const act1 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's05', act: 1, name: 'Market research', giver: 'Juno', kind: 'story', needs: ['s03'], reward: 1000, gold: 290, blurb: 'Tripp leaves the business school in a van every day at the same time. Nobody there owns a van.', at: () => P.foot('gsb'),
+    id: 's05', act: 1, name: 'Market research', giver: 'Juno', kind: 'story', needs: ['s03'], reward: 1000, gold: 330, blurb: 'Tripp leaves the business school in a van every day at the same time. Nobody there owns a van.', at: () => P.foot('gsb'),
     stages: [
       stage('The plan', async m => {
         const h = P.foot('gsb'), juno = m.person('juno', CAST.juno, { x: h.x + 1.5, z: h.z }); await m.meet(juno, [['Juno', 'Hastily has forty couriers and no kitchen. I dislike a number that does not go anywhere.'], ['Juno', 'Every day Tripp drives a company van west and comes back without the van. That is him getting in. Follow the van.'], ['Juno', 'Not close. He checks his mirrors, mostly for himself, but still.']]);
         await m.enter(m.car('ride', 'compact', P.road('gsb')), "Take Juno's car");
       }),
-      stage('Tail', async m => {
-        const ride = m.car('ride', 'compact', m.kerb), g = P.road('gsb'), van = m.car('van', 'van', m.ahead(P.road('warehouse'), 60), { color: 0x111111 }), tripp = m.person('tripp', CAST.tripp, P.foot('gsb')); m.vital(ride, "Juno's car broke down, again"); m.vital(van, 'He is not going anywhere in that. Neither is the plan'); await m.seat(tripp, van, 0);
-        await m.tail(van, { route: [P.road('warehouse')], speed: 14.5, near: 15, far: 150, text: 'Follow the van. Not too close', spotted: 'Tripp noticed you. He waved', lost: 'You lost the van', lines: [['Tripp', '(on speaker) No, the couriers are not employees. They are a feeling we have about the pavement.'], ['Juno', 'He has the windows down. He wants to be overheard. That is free research.'], ['Tripp', '(on speaker) Once the curb contract is signed, every path on campus is a Hastily path. Bikes, carts, feet. Especially feet.'], ['Juno', 'Write that down. Actually, do not. Drive.']] });
-      }),
-      stage('Evidence', async m => {
-        const w = P.road('warehouse'), a = (d: number, s: number) => P.nearRoad(w.x + Math.cos(w.heading + s) * d, w.z + Math.sin(w.heading + s) * d), carts = [a(18, 0.3), a(30, 0.8), a(42, 0)].map((s, i) => m.car('ev' + i, i === 1 ? 'scooter' : 'utility', s, { locked: true, color: 0x111111 })); m.dismiss('tripp');
-        m.banter([['Juno', 'That is not a warehouse. That is a fleet. Photograph it.']]); await m.photo(carts[0], 'Photograph the hidden fleet (3 left)'); await m.photo(carts[1], 'Photograph the hidden fleet (2 left)'); await m.photo(carts[2], 'Photograph the hidden fleet (1 left)');
-        await m.talk([['Juno', 'Toll gates. They are building toll gates for footpaths.'], ['Dot', 'You cannot charge people to walk.'], ['Juno', 'You can if you own the word "walk". They have filed for it.']]);
-      }),
+      stage('Behind the van', behind), stage('The tour', tour), stage('On foot', onFoot), stage('Evidence', depot),
     ],
   },
 ];

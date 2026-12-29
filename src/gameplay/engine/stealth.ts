@@ -23,19 +23,21 @@ class Guard {
   private next() { const l = this.d.rounds[this.round]; if (++this.i >= l.length) { this.i = 0; this.round = Math.floor(this.r() * this.d.rounds.length); } this.to(this.d.rounds[this.round][this.i % this.d.rounds[this.round].length], 'walk'); }
   /** Something made a noise there. */ hear(p: XZ) { if (this.mode === 'go' || this.mode === 'search') return; this.to(p, 'go', true); }
   meet(p: XZ) { if (this.mode === 'walk' || this.mode === 'pause') this.to(p, 'meet'); }
+  /** Stand here and be busy with somebody for a while. */ stay(p: XZ, heading: number, seconds: number) { this.walk?.stop(); this.c.stopAction(); this.c.teleport(this.m.v3(p), heading); this.c.face(heading); this.rest('talk', seconds); this.guest = true; }
+  private guest = false;
   /** Turn to where something moved, for a moment. */ glance(p: XZ) { if (this.mode === 'go' || this.mode === 'search') return; this.rest('pause', 2.2); this.face = headingTo(this.c.pos, p); this.c.face(this.face); }
   get busy() { return this.mode === 'talk' || this.mode === 'search' || this.mode === 'go'; }
   update(dt: number, other: Guard | null) {
-    this.t -= dt; const { c } = this; if (this.mode === 'pause' || this.mode === 'search') c.face(this.face + Math.sin(this.t * (this.mode === 'search' ? 1.9 : 1.2)) * (this.mode === 'search' ? 1.5 : 0.8)); if (this.mode === 'talk' && other) c.face(headingTo(c.pos, other.c.pos));
-    if (this.t > 0) return; if (this.mode === 'search') void this.m.g.ui.subtitle(this.d.who.name, NOTHING[Math.floor(this.r() * NOTHING.length)], 2200); this.next();
+    this.t -= dt; const { c } = this; if (this.mode === 'talk' && this.guest) c.face(this.face); if (this.mode === 'pause' || this.mode === 'search') c.face(this.face + Math.sin(this.t * (this.mode === 'search' ? 1.9 : 1.2)) * (this.mode === 'search' ? 1.5 : 0.8)); if (this.mode === 'talk' && other && !this.guest) c.face(headingTo(c.pos, other.c.pos));
+    if (this.t > 0) return; this.guest = false; if (this.mode === 'search') void this.m.g.ui.subtitle(this.d.who.name, NOTHING[Math.floor(this.r() * NOTHING.length)], 2200); this.next();
   }
 }
 
 export class Watch {
   /** 0..1 */ value = 0; readonly guards: Guard[]; private bar; private stops: (() => void)[] = []; private r = rng('watch'); private chat = 0; private topic = 0; private huh = 0; private extra = 0; private over = false; /** how suspicious you look: 1, less in disguise */ scale = 1;
-  constructor(private m: Mission, private o: { label?: string; guards?: GuardDef[]; /** where they meet, and what they say there */ talk?: { at: XZ; lines: Line[][]; every?: number }; onFull(): void; /** the reason, when the script fails for it */ reason?: string }) {
+  constructor(private m: Mission, private o: { label?: string; guards?: GuardDef[]; /** where they meet, and what they say there */ talk?: { at: XZ; lines: Line[][]; every?: number }; onFull(): void; /** the reason, when the script fails for it */ reason?: string; /** who notices */ ref?: unknown }) {
     this.bar = m.meter('eyes', o.label ?? 'Noticed'); this.guards = (o.guards ?? []).map(d => new Guard(m, d, this.r)); for (const g of this.guards) this.stops.push(m.blip(g.c, { icon: 'guard', color: '#8fb8d4', edge: false })); this.chat = (o.talk?.every ?? 26) * 0.6; this.scale = m.calm ? 0.55 : 1;
-    const tick = (dt: number) => this.update(dt); this.stops.push(o.reason ? m.guard('spotted', o.reason, dt => { tick(dt); return this.value >= 1; }, this) : m.every(tick));
+    const tick = (dt: number) => this.update(dt); this.stops.push(o.reason ? m.guard('spotted', o.reason, dt => { tick(dt); return this.value >= 1; }, o.ref ?? this) : m.every(tick));
     this.stops.push(m.on('gadgetFired', e => { if (e.by === m.g.player.char) this.noise(e.from, /horn/.test(e.id) ? 45 : 9); }), m.on('gadgetHit', e => { if (e.pos) this.noise(e.pos, 20); }), m.on('propHit', e => { if (dist(e.pos, m.me) < 25) this.noise(e.pos, 14); }));
   }
   /** Can somebody at `from`, looking along `heading`, see the player? */

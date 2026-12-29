@@ -10,7 +10,7 @@ import { angDiff, dist, headingTo, type XZ } from '../places';
 import { Polyline } from '../routes';
 
 export type Dest = XZ | (() => XZ);
-export interface DriveOpts { speed?: number; aggressive?: boolean; /** arrival radius */ r?: number; onArrive?(): void; /** keep rolling at the end instead of braking */ roll?: boolean }
+export interface DriveOpts { speed?: number; aggressive?: boolean; /** arrival radius */ r?: number; onArrive?(): void; /** keep rolling at the end instead of braking */ roll?: boolean; /** follow exactly this line, for a turn in the middle of the road that traffic would never make */ line?: Polyline }
 const at = (d: Dest): XZ => (typeof d === 'function' ? d() : d);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const TAKEOVER = 2.5, HOP = 7;
@@ -19,7 +19,7 @@ export class Driver {
   arrived = false; stopped = false; /** True while the built-in follower is steering. */ manual = false;
   private ai: { stop(): void } | null = null; private line: Polyline | null = null; private s = 0; private lineEnd: XZ = { x: 0, z: 0 };
   private still = 0; private last: XZ; private clock = 0; private replan = 0;
-  constructor(private g: Game, readonly v: Vehicle, private dest: Dest, private o: DriveOpts = {}) { this.last = { x: v.pos.x, z: v.pos.z }; this.ask(); }
+  constructor(private g: Game, readonly v: Vehicle, private dest: Dest, private o: DriveOpts = {}) { this.last = { x: v.pos.x, z: v.pos.z }; if (o.line) this.manual = true; else this.ask(); }
   get speed() { return this.o.speed ?? 13; }
   /** New target and/or speed without a stop in between. */
   go(dest: Dest, o: DriveOpts = {}) { this.dest = dest; this.o = { ...this.o, ...o }; this.arrived = false; this.line = null; this.replan = 0; if (!this.manual) this.ask(); }
@@ -35,7 +35,7 @@ export class Driver {
     else if (this.manual && this.still > HOP) { this.still = 0; this.hop(dist(this.g.player.pos, v.pos) > 60 ? 30 : 10); }
     if (this.manual) this.follow(dt, to);
   }
-  private plan(to: XZ) { const p = this.g.map.findPath(this.v.pos, to, MASK.drive, { oneway: false }), end = to; const pts = p ? [this.v.pos.x, this.v.pos.z, ...p.pts, end.x, end.z] : [this.v.pos.x, this.v.pos.z, end.x, end.z]; this.line = new Polyline(pts); this.s = 0; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; }
+  private plan(to: XZ) { if (this.o.line) { const at = this.o.line.project(this.v.pos.x, this.v.pos.z, 0, this.o.line.len); this.line = this.o.line; this.s = at.s; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; return; } const p = this.g.map.findPath(this.v.pos, to, MASK.drive, { oneway: false }), end = to; const pts = p ? [this.v.pos.x, this.v.pos.z, ...p.pts, end.x, end.z] : [this.v.pos.x, this.v.pos.z, end.x, end.z]; this.line = new Polyline(pts); this.s = 0; this.lineEnd = { x: to.x, z: to.z }; this.replan = 1.5; }
   private follow(dt: number, to: XZ) {
     const v = this.v; this.replan -= dt; if (!this.line || (this.replan <= 0 && dist(this.lineEnd, to) > 20)) this.plan(to);
     const L = this.line!, q = L.project(v.pos.x, v.pos.z, this.s - 6, this.s + 45); this.s = Math.max(this.s, q.s); if (q.dist > 35 && this.replan <= 0) return this.plan(to);
