@@ -44,16 +44,16 @@ export class Regulars {
   }
   /** Where somebody is at this hour: at one of their places, or at home. */
   whereabouts(r: Regular, h = this.kit.g.env.tod): { at: XZ; haunt: Haunt | null } { const q = this.count(r.id) ? r.haunts.find(e => within(h, e.hours)) ?? null : null; return { at: this.spot(r.id, q?.at ?? r.home), haunt: q }; }
-  meet(id: string, quiet = false) { const r = byId(id); if (!r || this.known(id)) return; this.d.known.push(id); this.kit.state.touch(); if (!quiet) this.kit.g.ui.notify(r.what, { icon: 'person', title: `You know about ${r.name} now` }); }
+  meet(id: string, quiet = false) { const r = byId(id); if (!r || this.known(id)) return; this.d.known.push(id); this.kit.state.touch(); if (!quiet) this.kit.mail.post(r.what, { icon: 'person', title: `You know about ${r.name} now` }); }
 
   // ── somebody writes ──
   get now(): { r: Regular; b: Beat; k: number } | null { const r = this.d.next ? byId(this.d.next) : undefined, k = r ? this.count(r.id) : 0; return r && r.beats[k] ? { r, b: r.beats[k], k } : null; }
   /** Who writes next: the one who has waited longest, of those who are awake. */
   private pick(): Regular | null { const h = this.kit.g.env.tod, l = REGULARS.filter(r => this.known(r.id) && !this.finished(r) && (!r.beats[this.count(r.id)].hours || within(h, r.beats[this.count(r.id)].hours!))); return l.sort((a, b) => (this.d.turn[a.id] ?? 0) - (this.d.turn[b.id] ?? 0))[0] ?? null; }
-  private write() { const r = this.pick(); if (!r) { this.wait = 30; return; } this.d.next = r.id; this.d.turn[r.id] = Math.max(0, ...Object.values(this.d.turn)) + 1; this.kit.state.touch(); this.kit.g.ui.notify(r.beats[this.count(r.id)].ask, { icon: 'chat', title: r.name }); }
+  private write() { const r = this.pick(); if (!r) { this.wait = 30; return; } this.d.next = r.id; this.d.turn[r.id] = Math.max(0, ...Object.values(this.d.turn)) + 1; this.kit.state.touch(); this.kit.mail.post(r.beats[this.count(r.id)].ask, { icon: 'chat', title: r.name }); }
 
   update(dt: number) {
-    this.scene.update(dt); this.sky(); if ((this.t += dt) < 0.5) return; const step = this.t; this.t = 0; const { g, state } = this.kit, free = !this.engine.run && !this.engine.hold && !g.wanted.stars && !g.player.locked && this.kit.titleT <= 0;
+    this.scene.update(dt); this.sky(); if ((this.t += dt) < 0.5) return; const step = this.t; this.t = 0; const { g, state } = this.kit, free = !this.engine.run && !this.engine.hold && !this.kit.mail.party && !g.wanted.stars && !g.player.locked && this.kit.titleT <= 0;
     for (const r of REGULARS) if (r.from && state.d.done[r.from] && !this.known(r.id)) this.meet(r.id, true);
     if (free && this.d.known.length && !this.now && (this.wait -= step) <= 0) { this.write(); this.wait = CALLING.again; }
     this.around();
@@ -71,12 +71,12 @@ export class Regulars {
       const day = `${(g.env as { day?: number }).day ?? 0}.${Math.floor(g.env.tod / 8)}`, first = this.d.greeted[r.id] !== day, mood = this.mood(r.id), pool = [...(haunt ? [haunt.line] : []), ...(mood && !k ? [r[mood]] : []), ...r.small]; const line = pool[k++ % pool.length]; c.face(headingTo(c.pos, g.player.pos)); c.play(first && k === 1 ? 'wave' : 'talk'); void g.ui.subtitle(r.name, line, 1400 + line.length * 48);
       if (first) { this.d.greeted[r.id] = day; this.kit.state.touch(); g.economy.addGoodwill?.(1, `You stopped to say hello`); g.economy.stat('hellos', 1); }
     };
-    offs.push(g.interact.add({ pos: p, r: 2.8, priority: 0, label: () => (this.engine.run || g.player.vehicle ? null : `Say hello to ${r.name}`), use: say }));
+    offs.push(g.interact.add({ pos: p, r: 2.8, priority: 0, label: () => (this.engine.run || this.kit.mail.party || g.player.vehicle ? null : `Say hello to ${r.name}`), use: say }));
     if (r.id === 'mabel' && this.finished(r) && haunt?.at === 'claw') offs.push(this.stand(m, at));
     return () => { for (const f of offs) f(); m.dropPerson(r.id); if (two) m.dropPerson(r.id + '2'); };
   }
   /** Mabel's stand, once it is open: one free cup of something cold, for as long as she is there. */
-  private stand(m: Mission, at: XZ): () => void { const { g } = this.kit, q = { x: at.x + 1.7, z: at.z + 0.4 }, props = [m.prop('table', q), m.prop('cup', q, { up: 0.8, tint: 0xf2e27a }), m.prop('board', { x: at.x + 2.9, z: at.z + 0.4 }, { text: 'Lemonade, a nickel' })], off = g.interact.add({ pos: m.v3(q, 0.5), r: 2.2, priority: 1, label: () => (g.player.vehicle ? null : 'A cup of lemonade'), use: () => { const c = g.player.char; c.play('drink'); c.health = Math.min(100, c.health + 20); c.stamina = 1; g.audio.play('pickup', { volume: 0.5 }); void g.ui.subtitle('Mabel', 'It is a nickel. I have never once asked for it.', 3000); } }); return () => { off(); for (const p of props) p.remove(); }; }
+  private stand(m: Mission, at: XZ): () => void { const { g } = this.kit, q = { x: at.x + 1.7, z: at.z + 0.4 }, props = [m.prop('table', q), m.prop('cup', q, { up: 0.8, tint: 0xf2e27a }), m.prop('board', { x: at.x + 2.9, z: at.z + 0.4 }, { text: 'Lemonade, a nickel' })], off = g.interact.add({ pos: m.v3(q, 0.5), r: 2.2, priority: 1, label: () => (g.player.vehicle || this.kit.mail.party ? null : 'A cup of lemonade'), use: () => { const c = g.player.char; c.play('drink'); c.health = Math.min(100, c.health + 20); c.stamina = 1; g.audio.play('pickup', { volume: 0.5 }); void g.ui.subtitle('Mabel', 'It is a nickel. I have never once asked for it.', 3000); } }); return () => { off(); for (const p of props) p.remove(); }; }
 
   // ── the delivery ──
   /** During a shift: an order from somebody you know, if somebody is due. */

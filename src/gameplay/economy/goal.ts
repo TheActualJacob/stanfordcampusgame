@@ -41,7 +41,7 @@ export class Goals {
   /** Called by every shop. */
   bought(id: string) {
     const { g } = this.kit; if (id !== this.d.goal) return; const first = !g.economy.stat('goalsReached'), v = id.startsWith('veh:'); g.economy.stat('goalsReached', 1); this.d.goal = null; this.kit.state.commit(); g.fx.burst('confetti', g.player.pos.clone().setY(g.player.pos.y + 1.4), { count: 50 });
-    g.ui.big(first ? 'Yours' : 'Done', first && v ? 'Nobody can ask for it back' : 'It was worth the wait', 'pass'); if (first) g.ui.notify(v ? 'You bought your own. So you are staying, then. I will take the poster down' : 'You bought something nice. Good. I was worried you were sensible', { icon: 'chat', title: 'Dot' }); this.ask = GOAL.next;
+    g.ui.big(first ? 'Yours' : 'Done', first && v ? 'Nobody can ask for it back' : 'It was worth the wait', 'pass'); if (first) this.kit.mail.post(v ? 'You bought your own. So you are staying, then. I will take the poster down' : 'You bought something nice. Good. I was worried you were sensible', { icon: 'chat', title: 'Dot' }); this.ask = GOAL.next;
   }
   /** The next question, once the player is free. Leaving it open is an answer too. */
   private async next() { const l = this.suggest(); if (!l.length) return; const i = await this.kit.g.ui.choice('What are you saving for next?', [...l.map(q => `${q.name}, ${money(q.price)}`), 'Nothing. I like money']); if (l[i]) this.set(l[i].id); }
@@ -49,9 +49,9 @@ export class Goals {
   private bar(on: boolean) { const { g } = this.kit, q = this.now; if (!on || !q) { if (this.up) g.ui.stat('gp:goal', null); this.up = false; return; } this.up = true; const c = g.economy.cash; g.ui.stat('gp:goal', { label: q.name, value: c >= q.price ? 'You can afford it' : `${money(c)} of ${money(q.price)}`, bar: this.share }); }
 
   update(dt: number) {
-    const { g } = this.kit, free = !this.engine.run && !this.engine.hold && !g.interiors.current && !g.wanted.stars; this.t = Math.max(0, this.t - dt); const q = this.now; if (this.d.goal && !q) { this.d.goal = null; this.kit.state.touch(); }
-    if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.bar(!!q && (free ? this.t > 0 || g.economy.stat('goalsReached') < GOAL.always : this.t > 0 && !g.player.locked)); }
-    if (free && q && g.economy.cash >= q.price && this.told !== q.id) { this.told = q.id; g.audio.play('collect'); g.ui.notify(`${q.name}: you can afford it. It is at ${q.shop}, and the way is in your phone`, { icon: q.icon, title: 'You made it' }); }
+    const { g } = this.kit, free = !this.engine.run && !this.engine.hold && !this.kit.mail.party && !g.interiors.current && !g.wanted.stars; this.t = Math.max(0, this.t - dt); const q = this.now; if (this.d.goal && !q) { this.d.goal = null; this.kit.state.touch(); }
+    if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.bar(!!q && !this.kit.mail.party && (free ? this.t > 0 || g.economy.stat('goalsReached') < GOAL.always : this.t > 0 && !g.player.locked)); }
+    if (free && q && g.economy.cash >= q.price && this.told !== q.id) { this.told = q.id; g.audio.play('collect'); this.kit.mail.post(`${q.name}: you can afford it. It is at ${q.shop}, and the way is in your phone`, { icon: q.icon, title: 'You made it' }); }
     if (this.ask > 0 && free && !g.player.locked && (this.ask -= dt) <= 0) void this.next();
   }
 }

@@ -24,7 +24,7 @@ export class MissionEngine implements MissionsApi {
   list(): MissionInfo[] { return [...this.defs.values()].filter(d => !d.unlisted).map(d => this.info(d)); }
   /** Story counts for 70 percent of the total, everything else for 30. */
   get progress(): number { const all = [...this.defs.values()].filter(d => !d.unlisted), s = all.filter(d => d.kind === 'story'), o = all.filter(d => d.kind !== 'story'), f = (l: ScriptDef[]) => (l.length ? l.filter(d => this.done(d.id)).length / l.length : 0); return f(s) * 0.7 + f(o) * 0.3; }
-  start(id: string): void { const d = this.defs.get(id); if (!d) return; if (this.run || this.busy || this.hold) { this.g.ui.notify('Finish what you are doing first', { icon: 'mission' }); return; } if (!this.unlocked(d)) { this.g.ui.notify('Not available yet', { icon: 'mission' }); return; } this.launch(d, null); }
+  start(id: string): void { const d = this.defs.get(id); if (!d) return; if (this.kit.mail.party) { this.g.ui.notify('Your friends are waiting. Finish the game first', { icon: 'mission' }); return; } if (this.run || this.busy || this.hold) { this.g.ui.notify('Finish what you are doing first', { icon: 'mission' }); return; } if (!this.unlocked(d)) { this.g.ui.notify('Not available yet', { icon: 'mission' }); return; } this.launch(d, null); }
   abort(reason = 'Cancelled'): void { const r = this.run; if (!r) return; this.offer = 0; r.m.halt(new Halt('abort', reason)); }
 
   // ── queries ──
