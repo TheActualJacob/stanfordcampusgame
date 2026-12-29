@@ -64,5 +64,6 @@ Use instancing, LODs, impostors for distance, meshopt-compressed GLB, WebP textu
 - Do not run git commands that change state, do not commit, do not restart the dev server on :5199, do not add npm dependencies.
 - `tools/shot.mjs` (real GPU here, 3 browsers at a time shared by everyone) and `tools/hero.sh <outdir> [query] [names]` for the 11 fixed review views. Save to `shots/<system>/`. Close-ups matter as much as hero views. Limit systems with `sys=` for speed.
 - Frame times measured now are noisy because many agents share the GPU: use draw calls and triangles.
+- Tests: while you work, run only the test files of your own system, one run at a time. Run the whole suite at most once, at the very end. The Mac is shared, and overload makes everybody's tests time out.
 - **The loop:** build, screenshot, look at it as a harsh art director, list the three worst things, fix them, repeat. Compare with what the real place looks like. Test at tod 8, 13, 17, 19.5 and 23, and in rain. Do not stop at "works"; stop when another round would not visibly improve it.
 - Finish with `npm run typecheck`, the tests that touch your system, and `docs/notes/<system>-visual.md` (what exists, tuning, gaps).
