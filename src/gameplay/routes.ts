@@ -25,8 +25,9 @@ export function buildCourse(map: MapData, stops: XZ[], o: { loop?: boolean; gap?
   const line = new Polyline(pts), n = Math.max(2, Math.round(line.len / (o.gap ?? 170))), step = line.len / n, gates: Course['gates'] = [];
   for (let i = 1; i <= n; i++) {
     let s = Math.min(line.len, i * step);
-    if (i < n) for (const d of [0, 14, -14, 28, -28]) { const h0 = line.at(s + d - 8).heading, h1 = line.at(s + d + 8).heading; if (Math.abs(angDiff(h0, h1)) < 0.35) { s += d; break; } }
-    gates.push(line.at(s));
+    if (i < n) for (const d of [0, 14, -14, 28, -28, 45, -45]) { const q = line.at(s + d); if (map.buildingAt(q.x, q.z)) continue; const h0 = line.at(s + d - 8).heading, h1 = line.at(s + d + 8).heading; if (Math.abs(angDiff(h0, h1)) < 0.35) { s += d; break; } }
+    // Out-and-back spurs can put two gates side by side; one is enough.
+    const p = line.at(s), last = gates[gates.length - 1]; if (last && dist(last, p) < 40) { if (i < n) continue; gates.pop(); } gates.push(p);
   }
   const a = line.at(2), nm = stops[0] as Partial<Spot>; return { line, len: line.len, gates, start: { ...a, name: nm.name ?? '' } };
 }

@@ -1,7 +1,7 @@
 /** Persistent progress. One JSON blob under the `gameplay` save key, validated on load so an old or damaged save never breaks a session. */
 import type { Game } from '../core/types';
 
-export interface StoredVehicle { uid: string; spec: string; color: number; health: number; upgrades: Record<string, number>; home: string }
+export interface StoredVehicle { uid: string; spec: string; color: number; health: number; upgrades: Record<string, number>; home: string; /** bought rather than taken; only bought vehicles have resale value */ paid: boolean }
 export interface ScriptRecord { n: number; best?: number; medal?: number }
 export interface DailyState { date: string; progress: number[]; claimed: boolean[]; streak: number; last: string }
 export interface SaveData {
@@ -30,7 +30,7 @@ export function parseSave(raw: unknown): SaveData {
   d.owned = [...new Set([...d.owned, ...strs(r.owned)])];
   d.stats = nums(r.stats); d.choices = nums(r.choices);
   for (const [k, q] of Object.entries(rec(r.done))) { const e = rec(q); d.done[k] = { n: num(e.n, 1, 0) }; if (typeof e.best === 'number') d.done[k].best = num(e.best, 0); if (typeof e.medal === 'number') d.done[k].medal = num(e.medal, 1, 0, 3); }
-  if (Array.isArray(r.garage)) d.garage = r.garage.map(rec).filter(q => typeof q.spec === 'string').slice(0, 60).map((q, i) => ({ uid: str(q.uid, 'v' + i), spec: q.spec as string, color: num(q.color, 0xffffff, 0, 0xffffff), health: num(q.health, 1, 0, 1), upgrades: nums(q.upgrades), home: str(q.home, START_HOME) }));
+  if (Array.isArray(r.garage)) d.garage = r.garage.map(rec).filter(q => typeof q.spec === 'string').slice(0, 60).map((q, i) => ({ uid: str(q.uid, 'v' + i), spec: q.spec as string, color: num(q.color, 0xffffff, 0, 0xffffff), health: num(q.health, 1, 0, 1), upgrades: nums(q.upgrades), home: str(q.home, START_HOME), paid: q.paid === true }));
   for (const [k, q] of Object.entries(rec(r.found))) d.found[k] = strs(q);
   const y = rec(r.daily); d.daily = { date: str(y.date, ''), progress: Array.isArray(y.progress) ? y.progress.map(q => num(q, 0, 0)) : [], claimed: Array.isArray(y.claimed) ? y.claimed.map(Boolean) : [], streak: num(y.streak, 0, 0), last: str(y.last, '') };
   d.home = str(r.home, d.home); if (!d.owned.includes('home:' + d.home)) d.home = START_HOME;

@@ -39,6 +39,9 @@ export const bustedFee = (cash: number, stars: number) => Math.round(clamp(cash 
 export const repairCost = (price: number, health: number) => Math.round(clamp(20 + (1 - clamp(health, 0, 1)) * Math.max(120, price * 0.05), 0, 2500));
 export const resaleValue = (price: number, health: number, upgradeSpend = 0) => Math.round((price * TUNE.resale + upgradeSpend * 0.3) * (0.5 + 0.5 * clamp(health, 0, 1)));
 
+/** What a vehicle without papers fetches, so stealing cars is transport and never a career. */
+export const scrapValue = (price: number, health: number) => Math.round(Math.min(220, 40 + price * 0.01) * (0.4 + 0.6 * clamp(health, 0, 1)));
+
 export const UPGRADES = [
   { id: 'engine', name: 'Engine', desc: ['A tune by someone who owns a laptop', 'Forced induction and forced optimism', 'Illegal in nine counties'] },
   { id: 'brakes', name: 'Brakes', desc: ['Pads that contain pad', 'Vented discs', 'Stops before you decide to'] },

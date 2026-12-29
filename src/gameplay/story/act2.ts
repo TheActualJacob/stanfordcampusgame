@@ -7,7 +7,7 @@ import { CAST } from './cast';
 
 export const act2 = (P: Places): ScriptDef[] => [
   {
-    id: 's06', act: 2, name: 'Blitzscaling', giver: 'Dot', kind: 'story', needs: ['s04', 's05'], reward: 1200, gold: 330, blurb: 'Stern Dining will sign with whoever delivers fastest. They have decided this with a flag.', at: () => P.foot('hq'),
+    id: 's06', act: 2, name: 'Blitzscaling', giver: 'Dot', kind: 'story', needs: ['s04', 's05'], reward: 1800, gold: 330, blurb: 'Stern Dining will sign with whoever delivers fastest. They have decided this with a flag.', at: () => P.foot('hq'),
     stages: [
       stage('Terms', async m => {
         const h = P.foot('hq'), dot = m.person('dot', CAST.dot, { x: h.x + 1.5, z: h.z }); await m.meet(dot, [['Dot', 'Stern wants one delivery partner. Us or Hastily. The kitchen manager does not read proposals.'], ['Dot', 'So it is a race. In golf carts. She has a flag and everything.'], ['you', 'That is not how procurement works.'], ['Dot', 'It is the fairest procurement this place has ever done.']]); await m.enter(m.car('cart', 'golfcart', P.road('hq')), 'Get in the cart');
@@ -21,7 +21,7 @@ export const act2 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's07', act: 2, name: 'Perishable', giver: 'Dot', kind: 'story', needs: ['s06'], reward: 1500, gold: 330, blurb: 'Two hundred litres of ice cream cross campus. Hastily would prefer soup.', at: () => P.foot('hq'),
+    id: 's07', act: 2, name: 'Perishable', giver: 'Dot', kind: 'story', needs: ['s06'], reward: 2500, gold: 330, blurb: 'Two hundred litres of ice cream cross campus. Hastily would prefer soup.', at: () => P.foot('hq'),
     stages: [
       stage('Cold chain', async m => {
         const h = P.foot('hq'), dot = m.person('dot', CAST.dot, { x: h.x + 1.5, z: h.z }); await m.meet(dot, [['Dot', 'Stadium order. Ice cream for the whole band. Two hundred litres. If it arrives.'], ['Juno', 'Hastily couriers have been asking which way the truck goes. They were not subtle. One of them had a hairdryer.'], ['Dot', 'I drive the truck. You drive interference. Get near them and honk. They are growth people, they frighten easily.']]);
@@ -36,7 +36,7 @@ export const act2 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's08', act: 2, name: 'Office hours', giver: 'Juno', kind: 'story', needs: ['s06'], reward: 1800, gold: 430, blurb: 'Professor Quill holds a veto over every path on campus. Nobody has ever seen Professor Quill.', at: () => P.foot('tresidder'),
+    id: 's08', act: 2, name: 'Office hours', giver: 'Juno', kind: 'story', needs: ['s06'], reward: 3500, gold: 430, blurb: 'Professor Quill holds a veto over every path on campus. Nobody has ever seen Professor Quill.', at: () => P.foot('tresidder'),
     stages: [
       stage('The veto', async m => {
         const h = P.foot('tresidder'), juno = m.person('juno', CAST.juno, { x: h.x + 1.5, z: h.z }); await m.meet(juno, [['Juno', 'I read the founding grant. All of it. There is a professor with a veto over rights of way. The Quill Chair.'], ['you', 'So we ask Professor Quill to say no.'], ['Juno', 'Nobody has seen Quill in thirty-one years. Nine thousand students have passed the class. Attendance is not recorded, because of who would record it.'], ['Juno', 'The office moves. The door only ever has a note on it, saying where the office is now. This was the last one.'], ['Juno', 'Hastily has a research team on it. They have a whiteboard. Hurry.']]);
@@ -56,7 +56,7 @@ export const act2 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's09', act: 2, name: 'Quorum', giver: 'Lorraine', kind: 'story', needs: ['s07'], reward: 2200, gold: 330, blurb: 'The curb contract goes to a vote. The voters are at three bus stops and not known for their punctuality.', at: () => P.foot('oval'),
+    id: 's09', act: 2, name: 'Quorum', giver: 'Lorraine', kind: 'story', needs: ['s07'], reward: 4500, gold: 330, blurb: 'The curb contract goes to a vote. The voters are at three bus stops and not known for their punctuality.', at: () => P.foot('oval'),
     stages: [
       stage('The timetable', async m => {
         const h = P.foot('oval'), l = m.person('lorraine', CAST.lorraine, { x: h.x + 1.5, z: h.z }); await m.meet(l, [['Lorraine', 'You are the soup one. I run the shuttles. I have run them for twenty-six years and I have been thanked twice.'], ['Lorraine', 'The student senate votes on the curb contract tonight. They need nine people in the room. They have a chair and a plant.'], ['Lorraine', 'Drive my shuttle, fetch the senators, and do not throw them about. They are delicate. They have opinions about their spines.']]);
@@ -74,7 +74,7 @@ export const act2 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's10', act: 2, name: 'Toll free', giver: 'Moss', kind: 'story', needs: ['s08', 's09'], reward: 3000, gold: 380, blurb: 'Hastily has put toll gates on four footpaths. They are held up by four pins.', at: () => P.foot('claw'),
+    id: 's10', act: 2, name: 'Toll free', giver: 'Moss', kind: 'story', needs: ['s08', 's09'], reward: 6000, gold: 380, blurb: 'Hastily has put toll gates on four footpaths. They are held up by four pins.', at: () => P.foot('claw'),
     stages: [
       stage('Four pins', async m => {
         const h = P.foot('claw'), hired = m.kit.state.d.choices.moss === 1, who = m.person('moss', CAST.moss, { x: h.x + 1.5, z: h.z }); await m.meet(who, [['Moss', hired ? 'Morning, colleague. I have a payslip now. It is horrible.' : 'No hard feelings about the arrest. The sergeant makes good tea.'], ['Moss', 'Hastily put gates on the paths overnight. A pilot, they call it. A dollar forty to walk to the library.'], ['Moss', 'Each one hangs on a single pin. I know, because I have looked at everything on this campus and asked what holds it on.'], ['Moss', 'Pull a pin, an alarm goes. Pull four, a lot of alarms go. After that it is more of a running problem.']]);

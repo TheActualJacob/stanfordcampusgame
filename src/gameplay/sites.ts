@@ -17,6 +17,7 @@ export class Sites {
   remove(id: string) { const l = this.all.get(id); if (l) { this.off(l, true); this.all.delete(id); } }
   get(id: string) { return this.all.get(id)?.s; } ids() { return [...this.all.keys()]; }
   /** Exact standing point of a site. */ point(id: string): THREE.Vector3 | null { const l = this.all.get(id); return l ? this.locate(l) : null; }
+  /** Is another site's standing point within r of this one? */ crowded(p: XZ, r: number): boolean { for (const l of this.all.values()) if (dist(l.s.at, p) < 250 && dist(this.locate(l), p) < r) return true; return false; }
   refresh() { this.t = 1; }
   private locate(l: Live) { if (!l.pos) { const p = l.s.spot?.() ?? l.s.at, h = this.g.map.height(p.x, p.z); l.pos = new THREE.Vector3(p.x, h, p.z); } return l.pos; }
   private off(l: Live, blip: boolean) { l.prompt?.(); l.prompt = null; l.hide?.(); l.hide = null; if (blip) { l.blip?.remove(); l.blip = null; } }
