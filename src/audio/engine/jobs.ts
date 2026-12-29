@@ -1,17 +1,23 @@
 /** Everything expensive the audio system computes, as plain data in and out, so it runs in a worker, on the main thread or in Node. */
 import { SOUNDS } from '../sfx/catalogue';
+import { produce, type SongJob } from '../radio/produce';
+import type { CompiledSong } from '../radio/synth/deck';
+import { renderKit } from '../radio/synth/kits';
 import { impulse, type PlaceKind } from './impulse';
 
-export type Job = { kind: 'sound'; id: string; variant: number; sr: number } | { kind: 'impulse'; place: PlaceKind; sr: number };
-export type JobResult = Float32Array[];
+type BufferJob = { kind: 'sound'; id: string; variant: number; sr: number } | { kind: 'impulse'; place: PlaceKind; sr: number } | { kind: 'kit'; name: string; sr: number };
+export type Job = BufferJob | SongJob;
+export type JobResult = Float32Array[] | CompiledSong;
 
 export function runJob(j: Job): JobResult {
   switch (j.kind) {
     case 'sound': return [SOUNDS[j.id].recipe(j.sr, j.variant)];
     case 'impulse': return impulse(j.place, j.sr);
+    case 'kit': return renderKit(j.name, j.sr);
+    case 'song': return produce(j);
   }
 }
-export const transferables = (r: JobResult): Transferable[] => r.map(b => b.buffer as ArrayBuffer);
+export const transferables = (r: JobResult): Transferable[] => (Array.isArray(r) ? r : [r.events]).map(b => b.buffer as ArrayBuffer);
 
 interface Pending { job: Job; done(r: JobResult): void; fail(e: unknown): void; priority: number }
 /** Priority queue in front of one worker, with a main-thread fallback that works in small idle slices. */
@@ -26,7 +32,9 @@ export class JobRunner {
     } catch { this.broken = true; }
   }
   private giveUp() { this.broken = true; this.worker?.terminate(); this.worker = null; if (this.active) { this.queue.unshift(this.active); this.active = null; } this.pump(); }
-  run(job: Job, priority = 0): Promise<JobResult> { return new Promise((done, fail) => { this.queue.push({ job, done, fail, priority }); this.pump(); }); }
+  run(job: SongJob, priority?: number): Promise<CompiledSong>;
+  run(job: BufferJob, priority?: number): Promise<Float32Array[]>;
+  run(job: Job, priority = 0): Promise<any> { return new Promise((done, fail) => { this.queue.push({ job, done, fail, priority }); this.pump(); }); }
   /** Move a queued sound to the front (something wants to play it now). */
   bump(match: (j: Job) => boolean) { for (const q of this.queue) if (match(q.job)) q.priority = 100; }
   get pending() { return this.queue.length + (this.active ? 1 : 0); }

@@ -40,8 +40,8 @@ function write(p: Plan, isBed: boolean): Song {
   }
   if (!isBed) { const end = p.bars * 4, third = p.mode === 'major' ? 4 : 3; s.chord('rhythm', end, 5, [key + 52 - (key > 6 ? 12 : 0), key + 59 - (key > 6 ? 12 : 0), key + 64 - (key > 6 ? 12 : 0)].map(x => snap(x, [key, (key + third) % 12, (key + 7) % 12])), .9, .03); s.add('bass', end, 4, place(key, 36, 31, 43), .95); s.add('drums', end, 1, D.Kick, .95); crash(s, 'drums', end, .9); s.add('lead', end, 4, place((key + 7) % 12, low + 12, lo, hi), .8); }
   return { ...p, kit: 'boardwalk', space: SPACE, trim: 0, tracks: s.tracks([
-    { id: 'drums', patch: DRUMS, gain: .52, reverb: .05 }, { id: 'bass', patch: PATCH.pickBass, gain: 1.05, hp: 40, lp: 2600, drive: .2 }, { id: 'rhythm', patch: PATCH.strum, gain: .4, hp: 180, pan: .42, reverb: .14, drive: .3 }, { id: 'lead', patch: PATCH.twang, gain: .85, hp: 140, pan: -.12, reverb: .3, delay: .12, drive: .42, trem: [.12, 6.2] },
-    { id: 'organ', patch: PATCH.combo, gain: .14, hp: 260, pan: -.4, reverb: .12, chorus: .8 }, { id: 'organLead', patch: PATCH.combo, gain: .3, hp: 260, pan: .1, reverb: .16, chorus: .8 }]) };
+    { id: 'drums', patch: DRUMS, gain: .76, reverb: .05 }, { id: 'bass', patch: PATCH.pickBass, gain: .7, hp: 40, lp: 2600, drive: .2 }, { id: 'rhythm', patch: PATCH.strum, gain: .36, hp: 180, pan: .42, reverb: .14, drive: .3 }, { id: 'lead', patch: PATCH.twang, gain: .6, hp: 140, pan: -.12, reverb: .3, delay: .12, drive: .42, trem: [.12, 6.2] },
+    { id: 'organ', patch: PATCH.combo, gain: .16, hp: 260, pan: -.4, reverb: .12, chorus: .8 }, { id: 'organLead', patch: PATCH.combo, gain: .38, hp: 260, pan: .1, reverb: .16, chorus: .8 }]) };
 }
 function bed(seed: number, seconds: number): Song { const base = plan(seed), bpm = 152, bars = barsFor(seconds, bpm); return write({ ...base, title: 'Low Tide 1650', artist: '', bpm, sections: [{ name: 'a', bars, energy: .5, prog: (base.mode === 'major' ? SUN : DARK)[seed % 3] }], bars, tail: 1.8, seconds }, true); }
 export const lowtide: Composer = { plan, compose: p => write(p, false), bed };

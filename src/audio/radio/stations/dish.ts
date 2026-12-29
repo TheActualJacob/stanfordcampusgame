@@ -12,7 +12,7 @@ const PROGS = ['0:m9 | 0:m9 | 8:maj9 | 8:maj9 | 3:maj9 | 3:maj9 | 10:6 | 10:9sus
 interface Break { k: string; s: string; g: string; h: string }
 const BREAKS: Break[] = [{ k: 'X.........x.....', s: '....X.......X...', g: '.......o.o.....o', h: 'x.x.x.x.x.x.x.x.' }, { k: 'X.x.......x.....', s: '....X.......X...', g: '.......o..o..o..', h: 'x.xox.x.x.xox.x.' }, { k: 'X.....x...x.....', s: '....X.......X...', g: '.o.....o.o.....o', h: 'xox.xox.xox.xox.' }, { k: 'X..x......xx....', s: '....X.......X..x', g: '.......o.o......', h: 'x.x.x.x.x.x.x.x.' }];
 const TUNES = ['x-------....x---x-------------..', '........x---x-----x-----x-------', 'x-----x-----x-------....x-------', 'x---------x-x-------------......'] as const, PLUCKS = ['x..x..x...x..x..', 'x...x..x..x...x.', '..x..x..x..x..x.', 'x.....x..x....x.'] as const;
-const SPACE: Space = { decay: 3.2, damp: .4, echo: .75, feedback: .48, lowDb: 1, highDb: 1.5, drive: .12 };
+const SPACE: Space = { decay: 3.2, damp: .4, echo: .75, feedback: .48, lowDb: 1, highDb: 2.5, drive: .12 };
 
 const plan = (seed: number): Plan => makePlan(seed, { titles: TITLES, artists: ARTISTS, keys: [41, 43, 44, 45, 40, 42], mode: 'minor', bpm: [171, 175], tail: 4, sections: r => { const a = r.pick(PROGS), b = r.pick(PROGS.filter(x => x !== a)), l = r.chance(.5); return [{ name: 'intro', bars: 16, energy: .2, prog: a }, { name: 'build', bars: 8, energy: .45, prog: a }, { name: 'drop', bars: 32, energy: .9, prog: a }, { name: 'space', bars: 16, energy: .25, prog: b }, { name: 'build', bars: 8, energy: .5, prog: b }, { name: 'drop', bars: l ? 32 : 24, energy: 1, prog: b }, { name: 'outro', bars: 16, energy: .3, prog: a }]; } });
 
@@ -40,8 +40,8 @@ function write(p: Plan, isBed: boolean): Song {
   }
   if (!isBed && prev) s.chord('pad', p.bars * 4, 5, prev, .5);
   return { ...p, kit: 'orbit', space: SPACE, trim: 0, tracks: s.tracks([
-    { id: 'drums', patch: DRUMS, gain: .54, reverb: .05, drive: .3 }, { id: 'sub', patch: PATCH.deepSub, gain: .62, duck: .35 }, { id: 'reese', patch: PATCH.reese, gain: .22, duck: .35, hp: 90, auto: [{ target: 'lp', points: cut }] }, { id: 'pad', patch: PATCH.nebula, gain: .24, hp: 200, reverb: .5, duck: .3, chorus: .5, auto: [{ target: 'lp', points: padCut }] },
-    { id: 'keys', patch: PATCH.tines, gain: .3, hp: 260, reverb: .3, delay: .3, pan: -.2 }, { id: 'pluck', patch: PATCH.starPluck, gain: .22, hp: 350, reverb: .35, delay: .55, pan: .25 }, { id: 'lead', patch: PATCH.hushFlute, gain: .36, hp: 260, reverb: .5, delay: .4 }, { id: 'riser', patch: { m: 'sub', wave: 'sine', noise: .3, cut: 400, env: 4.4, fa: 4.6, fd: 9, fs: 1, a: 4.4, d: 9, s: 1, r: .08 }, gain: .1, hp: 300, reverb: .4 }]) };
+    { id: 'drums', patch: DRUMS, gain: .54, reverb: .05, drive: .3 }, { id: 'sub', patch: PATCH.deepSub, gain: .5, duck: .35 }, { id: 'reese', patch: PATCH.reese, gain: .22, duck: .35, hp: 90, auto: [{ target: 'lp', points: cut }] }, { id: 'pad', patch: PATCH.nebula, gain: .2, hp: 200, reverb: .5, duck: .3, chorus: .5, auto: [{ target: 'lp', points: padCut }] },
+    { id: 'keys', patch: PATCH.tines, gain: .3, hp: 260, reverb: .3, delay: .3, pan: -.2 }, { id: 'pluck', patch: PATCH.starPluck, gain: .48, hp: 350, reverb: .35, delay: .55, pan: .25 }, { id: 'lead', patch: PATCH.hushFlute, gain: .36, hp: 260, reverb: .5, delay: .4 }, { id: 'riser', patch: { m: 'sub', wave: 'sine', noise: .3, cut: 400, env: 4.4, fa: 4.6, fd: 9, fs: 1, a: 4.4, d: 9, s: 1, r: .08 }, gain: .1, hp: 300, reverb: .4 }]) };
 }
 /** Joins repeated chords so pads hold instead of re-striking. */
 function merge<T extends { at: number; beats: number; chord: { root: number; quality: string } }>(a: T[]): T[] { const o: T[] = []; for (const c of a) { const l = o[o.length - 1]; if (l && l.chord.root === c.chord.root && l.chord.quality === c.chord.quality && l.beats < 8) l.beats += c.beats; else o.push({ ...c }); } return o; }
