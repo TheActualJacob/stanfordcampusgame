@@ -2,7 +2,7 @@
  * Turns names on the real map into spots a player can actually stand or stop on: on a path or road in the main connected network,
  * outside every building, off bridges and tunnels. Everything is deterministic, so all clients agree.
  */
-import { MASK, type MapData, type RoadEdge } from '../core/mapdata';
+import { MASK, pointInRing, type MapData, type RoadEdge } from '../core/mapdata';
 
 export interface XZ { x: number; z: number }
 export interface Spot extends XZ { heading: number; name: string }
@@ -41,6 +41,11 @@ export class Places {
   /** Standing spot at a named place, facing it. */
   foot(id: PlaceId): Spot { return this.memo('f:' + id, () => { const r = this.raw(id), s = this.nearFoot(r.x, r.z); return { ...s, heading: headingTo(s, r), name: PLACES[id].name }; }); }
   /** Kerbside spot at a named place, pointing along the road. */
+  /** Just inside the rim of the fountain nearest to a place, on the side people come from. */
+  fountain(id: PlaceId): XZ {
+    const f = this.foot(id); let best: { x: number; z: number; ring: Float32Array } | null = null, bd = 60; for (const a of this.map.areas) { if (a.kind !== 'fountain') continue; const x = (a.bbox[0] + a.bbox[2]) / 2, z = (a.bbox[1] + a.bbox[3]) / 2, d = dist({ x, z }, f); if (d < bd) { bd = d; best = { x, z, ring: a.rings[0] }; } }
+    if (!best) return f; const h = headingTo(f, best); for (let d = 0; d < bd; d += 0.25) { const x = f.x + Math.cos(h) * d, z = f.z + Math.sin(h) * d; if (pointInRing(best.ring, x, z)) { const k = Math.min(bd, d + 0.9); return { x: f.x + Math.cos(h) * k, z: f.z + Math.sin(h) * k }; } } return best;
+  }
   road(id: PlaceId): Spot { return this.memo('r:' + id, () => { const r = this.raw(id); return { ...this.nearRoad(r.x, r.z), name: PLACES[id].name }; }); }
   private memo(k: string, f: () => Spot) { let s = this.cache.get(k); if (!s) this.cache.set(k, (s = f())); return s; }
 
