@@ -82,6 +82,18 @@ export const GOODWILL = {
   liked: 55, forgiving: 0.8,
 } as const;
 
+/** The stream of bicycles between classes. */
+export const CLASSES = {
+  /** Hours before whose end people set off: from 8:50 to 16:50. */ first: 8, last: 16,
+  /** Minutes past the hour when it begins to swell, and past the next hour when it has died down. */ from: 46, until: 11,
+  /** Riders near the player at the height of it. They take the place of cars and of people on foot, so the totals stay the same. */ riders: 32, /** cars that stay at the least */ cars: 8, /** people on foot who make room */ walkers: 18,
+  /** No new ones while this many are within 60 m of the player: a mall is 5 m wide. */ close: 13,
+  /** A way counts if it passes this close to the player, m. Dorms further out than `far` from the Quad do not take part. */ reach: 60, far: 950,
+  /** Most riders in a group. */ group: 4,
+  /** Pace of a group, times the usual speed, and how much its members differ. */ pace: [0.78, 1.45], differ: 0.06,
+  /** Metres riders keep to the right of the usual line where there is room. */ spread: [-0.45, 0.75],
+} as const;
+
 /** Hiding in plain sight: how much is left of the officers' sight. */
 export const HIDING = {
   bench: 0.12, shuttle: 0.1, tour: 0.2, crowd: 0.4, outfit: 0.3,
@@ -138,6 +150,15 @@ export const DISPATCH = [
   { bikes: 0, carts: 2, cruisers: 5, road: 2, every: 3.4 },
 ] as const;
 
+/**
+ * During a search, whoever sees the wanted car hurry past phones in which way it went. So a busy road is no way out, a quiet side street
+ * is. Another car, clothes, a hiding place, driving slowly and being liked all help.
+ */
+export const TIPS = { /** slower cars go unnoticed, m/s */ speed: 8, range: 40, /** seconds between two */ every: [2.6, 4.2], /** share of the search that starts over */ back: 0.3, /** road classes where somebody pays attention: up to Tertiary */ busiest: 4 } as const;
+
+/** At one and two stars, once they have seen the player drive a car: nobody catches a car on an e-bike. */
+export const DISPATCH_CAR = { 1: { bikes: 1, carts: 0, cruisers: 1, road: 0, every: 6 }, 2: { bikes: 1, carts: 0, cruisers: 2, road: 0, every: 5.5 } } as const;
+
 export const POLICE = {
   spawnMin: 75,
   spawnMax: 165,
@@ -148,7 +169,8 @@ export const POLICE = {
   runSpeed: [0, 5.0, 5.2, 5.5, 5.8, 6.0],
   /** Share of the vehicle's top speed a pursuing driver will use, by star. */
   pace: [0, 0.8, 0.85, 0.8, 0.88, 0.95],
-  maxPursuitSpeed: 38,
+  /** Fastest they go after somebody, by star, m/s: enough for a car in normal traffic at first, for anybody later. */
+  maxPursuitSpeed: [0, 18, 23, 38, 38, 38],
   /** After being hit by a gadget: how long, and at what share of their pace. */
   gadgetSeconds: 4,
   gadgetPace: 0.4,

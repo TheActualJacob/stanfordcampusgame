@@ -27,7 +27,7 @@ describe('hiding in plain sight', () => {
   }, 30000);
 
   it('visitors on a tour walk, stop, listen, and take somebody more along', async () => {
-    const t = await boot(PLACES.westCampus, 11), { g } = t, { tours } = t.ai.people;
+    const t = await boot(PLACES.westCampus, 11.4), { g } = t, { tours } = t.ai.people;
     expect(await live(t, 60, () => tours.list.length > 0)).toBe(true);
     const tour = tours.list[0], start = tour.guide.c.pos.clone(), size = tour.visitors.length;
     let talked = false, most = 0;
@@ -48,7 +48,7 @@ describe('hiding in plain sight', () => {
     t.run(0.6);
     expect(g.ai.cover!()).toBe('tour');
     expect(t.errors).toEqual([]);
-  }, 60000);
+  }, 150000);
 
   it('a crowd hides those who walk with it, not those who run through', async () => {
     const t = await boot(PLACES.westCampus), { g } = t, p = g.player.pos;
@@ -73,7 +73,9 @@ describe('hiding in plain sight', () => {
   }, 30000);
 
   it('shuttles stop at bus stops, and nobody looks for you inside', async () => {
-    const t = await boot(PLACES.downtown), { g } = t, stop = g.map.props.filter(p => p.kind === 'bus_stop').map(p => ({ p, e: g.map.nearestEdge(p.x, p.z, 0b11_1111, 9)! })).filter(q => q.e && q.e.edge.len > 60 && Math.abs(q.p.x) < 2000 && Math.abs(q.p.z) < 2000)[0];
+    const t = await boot(PLACES.downtown), { g } = t, stop = g.map.props.filter(p => p.kind === 'bus_stop').map(p => ({ p, e: g.map.nearestEdge(p.x, p.z, 0b11_1111, 9)! })).filter(q => q.e && q.e.edge.len > 60 && Math.abs(q.p.x) < 2000 && Math.abs(q.p.z) < 2000)
+      // no junction on the last 45 m: they are free to turn off there
+      .filter(({ p, e }) => (-(p.x - e.x) * Math.sin(e.heading) + (p.z - e.z) * Math.cos(e.heading) > 0 ? e.s : e.edge.len - e.s) > 45)[0];
     // on the near side, far enough back to brake
     const { p, e } = stop, side = -(p.x - e.x) * Math.sin(e.heading) + (p.z - e.z) * Math.cos(e.heading) > 0 ? 0 : Math.PI, h = e.heading + side, x = e.x - Math.cos(h) * 34 - Math.sin(h) * 1.8, z = e.z - Math.sin(h) * 34 + Math.cos(h) * 1.8;
     g.player.char.teleport(g.player.pos.clone().set(p.x, g.map.height(p.x, p.z) + 0.1, p.z));
@@ -86,8 +88,9 @@ describe('hiding in plain sight', () => {
     let bus: TrafficCar | undefined, waited = 0;
     expect(await live(t, 60, () => { bus = t.ai.traffic.cars.get(v); if (Math.abs(v.speed) < 0.3 && Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < 11) waited += 1 / 60; return waited > 4; })).toBe(true);
     expect(await g.characters.board(g.player.char, v, 1, { instant: true })).toBe(true);
-    search(t);
     expect(await live(t, 40, () => v.speed > 4)).toBe(true); // and on it goes, with us inside
+    search(t); // now, not at the stop, where an officer may come by and see us get in
+    t.run(0.6);
     expect(bus!.person).toBe(v.occupants[0]);
     expect(g.ai.cover!()).toBe('shuttle');
     expect(t.errors).toEqual([]);

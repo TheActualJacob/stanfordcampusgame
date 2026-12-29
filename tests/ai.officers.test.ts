@@ -17,13 +17,14 @@ describe('campus safety keeps its hands to itself', () => {
       t.ai.tasks.fixed(1 / 60);
       if (v.speed > 8 && g.wanted.stars < 3) g.wanted.set(3);
       if (t.log.busted) return true;
+      if (!g.wanted.stars) return false; // not yet
       frames++;
       for (const u of police(t)) before.set(u, { x: u.vel.x, z: u.vel.z });
       if (police(t).some(u => { const dx = u.pos.x - v.pos.x, dz = u.pos.z - v.pos.z; return Math.hypot(dx, dz) < 60 && dx * v.vel.x + dz * v.vel.z > 0; })) front++;
       if (police(t).some(u => Math.hypot(u.pos.x - v.pos.x, u.pos.z - v.pos.z) < 14)) close++;
       return false;
     });
-    expect(close / frames).toBeGreaterThan(0.15); // they do stay with us
+    expect(t.log.busted ? 1 : close / frames).toBeGreaterThan(0.15); // they do stay with us, or have already stopped us
     expect(front / frames).toBeGreaterThan(0.1); // and not only behind us
     expect(hits).toBe(0);
     expect(t.log.hurt?.some((e: any) => e.char === g.player.char) ?? false).toBe(false);

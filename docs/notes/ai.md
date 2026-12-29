@@ -9,6 +9,7 @@
 | Road network | `road/` | Lane-level graph over the baked map: lane offsets, legal turns, streets that lead nowhere or run through buildings removed, junction clusters with signal plans, A* router (about 0.2 ms a route) |
 | Driver | `traffic/driver.ts`, `traffic/pilot.ts` | One `RoadDriver` for traffic, cyclists, police and missions: car following (IDM), corner speeds, lights, stop signs, right of way, crossings, going round obstacles, backing out, pulling over for sirens |
 | Traffic | `traffic/traffic.ts`, `traffic/car.ts` | Population by road class and hour, spawning out of view, driver moods: honk, stop after a crash, get out and complain, come back, flee |
+| Between classes | `traffic/classes.ts` | The stream of bicycles at the change of classes |
 | Parked vehicles | `traffic/parking.ts` | Deterministic slots along wide residential streets, parking aisles, mapped stalls and bike racks |
 | People | `peds/` | Paths, crossings and lights, benches, cafes and plazas, chatting, phones, flee, watch, film, complain, phone campus safety, tour groups |
 | Getting out of the way | `peds/evade.ts` | Predicts every moving vehicle and moves people clear of all of them; pushes aside whoever is reached anyway |
@@ -30,6 +31,18 @@ Details other systems may rely on:
 - `driveTo` works on any vehicle, with or without an occupant. It parks and calls `onArrive` once. With a function as target it keeps following and calls `onArrive` each time it catches up. It never gives up: a car that gets nowhere backs out, passes what is in the way, and then plans around it. In a courtyard or behind a building it searches a grid for a road it can really reach (`traffic/offroad.ts`). Closed in on all sides, it stands still and looks again every 12 seconds, so a caller can notice and move it. A mission may still take the wheel at any time with `stop()`.
 - `walkTo` plans around a passage that turns out to be closed. After three failures without getting closer, the person stands still and the task ends without calling `onArrive`.
 - `clearArea` removes traffic, parked vehicles and pedestrians, and officers only when the player is not wanted. Set `g.ai.enabled = false` first if the area must stay empty.
+
+## Bicycles between classes
+
+From about ten to nine until ten to five, every full hour, riders stream between the dorms, the Quad, White Plaza, the engineering quad, Hewlett and Green Library. A day takes 48 minutes, so one change lasts about 50 seconds with its swell and its end.
+
+- The ways are worked out once with the router, one every four frames, about 200 in all. Only those that pass within 60 m of the player are used. Toward the evening more of them lead home.
+- Groups of one to four set off out of sight. Each group has its own pace (0.78 to 1.45 times the usual), and on malls each rider keeps a line of their own.
+- Up to 32 riders replace cars and people on foot, so the totals stay within `TRAFFIC.maxCars + maxBikes` and `PEDS.max`. No new ones come while 13 are within 60 m of the player. One who stands counts for more, so nobody joins a queue.
+- Riders pass slower ones after a look over the shoulder, keep an arm's length from whoever is beside them, keep right when somebody comes towards them, and weave round people on foot. Whoever stands in the way hears a bell and takes a step aside. The player only hears the bell.
+- Bicycles of ours do not push each other in the physics (solver group `0x100`, see `slim` in `traffic/car.ts`). Before, they hooked into one another in a crowd and never came free. They still collide with everything else, and the group is taken off when somebody else takes the bike.
+- There is no stream in the inner Quad, where cycling is not possible, nor downtown.
+- Fixed on the way: a rider who had fallen off and got on again stood there for ever.
 
 ## Footpaths through walls
 
@@ -71,6 +84,8 @@ It has to begin out of sight, being spotted spoils it for 8 seconds, and the sea
 - Heat needs a witness. An officer with a view counts at once. A bystander or driver with a view phones it in, which takes 2 to 3 seconds; anything that makes the caller jump stops the call. Hitting or ramming an officer always counts.
 - Crimes are detected here from events (`knocked`, `hurt`, `gadgetHit`, `vehicleEnter`, `impact`, `vehicleWrecked`, `propHit`) and from how the player drives. Other systems may still call `g.wanted.report()`; the same crime reported twice within a moment counts once. What friends (`kind` `remote`) do to each other is no crime.
 - Stars: 1 bike officers, 2 golf carts, 3 cruisers and a roadblock, 4 more cruisers, 5 the lot.
+- Once they have seen the player drive a car, one star brings a cruiser and a bike and two stars two cruisers and a bike (`DISPATCH_CAR`). They go after somebody at 18 m/s at most at one star, 23 at two, 38 from three on.
+- Driving straight on is no way out. During a search, drivers and passers-by who see the wanted car do more than 8 m/s on a busy road (up to tertiary) phone in which way it went (`TIPS`), and the player hears that. In residential streets nobody does, nor for a slow car, a different car or a player people like.
 - The chase is meant to be clever, not rough. Every other unit and officer does not follow but makes for a point ahead of the player and waits there, across the path or the lane. When they lose a moving car they hurry to where it should be by now, and new units appear around that spot, not around the last sighting. Units stuck or left behind are replaced by others from ahead. They use a megaphone, say when they lose the player, and grumble when they give up.
 - Officers know only what they have seen. Out of sight for 2 to 4.5 seconds turns the pursuit into a search around the last sighting, then the search goes cold after 11 to 40 seconds unseen. That clock runs at 40 % speed until an officer has actually looked at the last known position. Changing vehicle, colour or going on foot unseen cuts the range at which officers recognise the player to 30 %.
 - Going indoors (`g.interiors.current`) counts as hiding.
@@ -100,6 +115,9 @@ Headless in a cloud container, baseline systems unless noted.
 | People sent between random points around the Quad, Memorial Court, engineering quad, museum and Green Library, landmarks loaded | before: 58 of 70 arrived. Now: 181 of 182, and the last one started in a closed yard |
 | Check by walking: people sent along paths called open | 348 of 348 got through |
 | Looking along one path | median 0.35 ms, worst 9 ms |
+| Escondido Mall at the change of classes, merged with integration f8d584e | 24 to 28 riders pass within 25 m in 70 s, 5 or 6 in between. 6 to 28 % of them stand at any moment over nine seeds, 15 % on average, most of them near the crossing at (-84, 118) |
+| Stand-in drives straight on at 13 m/s, merged game | before: got away at one and two stars. Now at two stars somebody is within 25 m for 54 to 83 % of the time in four runs on El Camino, and nobody gets away. At one star it varies: 0 to 55 %, one of four got away |
+| Stand-in who keeps turning into side streets, about 12 m/s on average, merged game | one star: 3 of 8 got away, 3 still on the run after two minutes. Two stars: 2 of 8 got away. Three stars: caught in all 4. A person has more ways out: other cars, on foot, hiding |
 | Idle player caught | 11 to 36 s after the stars appear, over 16 runs |
 | Car driven straight at people at 30 mph, on pavements, crossings and in crowds | see `tests/ai.dodge-*.test.ts`: 0 contacts in 106 attempts with the baseline systems. With the finished characters, vehicles, player and social code merged locally: 1 in 226, a cyclist knocked off his bike |
 | The same with a driver who keeps steering at them until 4 to 8 m away | 1 contact in 75, measured with the baseline systems before the last improvements |
