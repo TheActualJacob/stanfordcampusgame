@@ -61,7 +61,7 @@ export function buildNet(map: MapData): Net {
   for (const c of chains) for (let i = 1; i < c.cum.length; i++) { const r = c.half + 0.6, p = c.pts, id = sc.length; sc.push(c.id); si.push(i); net.segGrid.add(id, Math.min(p[i * 2 - 2], p[i * 2]) - r, Math.min(p[i * 2 - 1], p[i * 2 + 1]) - r, Math.max(p[i * 2 - 2], p[i * 2]) + r, Math.max(p[i * 2 - 1], p[i * 2 + 1]) + r); }
   net.segChain = Int32Array.from(sc); net.segIndex = Int32Array.from(si);
   attachSidewalks(net);
-  buildRamps(net, arms);
+  buildRamps(map, net, arms);
   // lists that grew item by item hold room for half as many again
   for (const c of chains) { c.pts = c.pts.slice(); c.cum = c.cum.slice(); c.mit = c.mit.slice(); }
   const seen = new Set<Arm>(); for (const q of corners) { q.rim = q.rim.slice(); for (const a of [q.a, q.b]) if (!seen.has(a)) { seen.add(a); a.line = a.line.slice(); a.mit = a.mit.slice(); } }
@@ -230,22 +230,29 @@ function attachSidewalks(net: Net) {
   }
 }
 
-function buildRamps(net: Net, arms: Map<number, Arm[]>[]) {
+function buildRamps(map: MapData, net: Net, arms: Map<number, Arm[]>[]) {
   const add = (x: number, z: number, dx: number, dz: number, hw: number) => { const id = net.ramps.length, R = hw + RAMP_RUN + RAMP_DEPTH; net.ramps.push({ x, z, dx, dz, hw }); net.rampGrid.add(id, x - R, z - R, x + R, z + R); };
   const curbed = (c: Chain) => c.curb[0] || c.curb[1];
   for (const [n, drive] of arms[0]) {
     const streets = drive.filter(a => curbed(a.chain)), paths = arms[1].get(n) ?? [];
-    // a side road without curbs cuts through a sidewalk that is raised with the main street: the walk comes down to it on both sides
-    if (!streets.length) { if (drive.some(a => a.chain.cls < Cls.Driveway)) for (const a of paths) if (a.chain.attach?.some(v => v >= 0)) { const p = exitPoint(a.line, drive); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); } continue; }
+    if (!streets.length) continue; const on = streets.map(a => a.chain);
     // side roads without curbs of their own
-    for (const a of drive) { if (curbed(a.chain)) continue; let best: Arm | null = null, dot = 2; for (const s of streets) { const d = Math.abs(Math.cos(s.ang - a.ang)); if (d < dot) { dot = d; best = s; } } if (!best) continue; const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, Math.cos(best.ang), Math.sin(best.ang), Math.min(12, a.chain.half + (a.chain.cls === Cls.Driveway ? 0.5 : cornerRadius(a.chain, best.chain) * 0.7))); }
+    for (const a of drive) { if (curbed(a.chain)) continue; let best: Arm | null = null, dot = 2; for (const s of streets) { const d = Math.abs(Math.cos(s.ang - a.ang)); if (d < dot) { dot = d; best = s; } } if (!best) continue; const p = exitPoint(a.line, on); if (p) add(p.x, p.z, Math.cos(best.ang), Math.sin(best.ang), Math.min(12, a.chain.half + (a.chain.cls === Cls.Driveway ? 0.5 : cornerRadius(a.chain, best.chain) * 0.7))); }
     // paths and crossings that step off the curb here
-    for (const a of paths) { const p = exitPoint(a.line, streets); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); }
+    for (const a of paths) { const p = exitPoint(a.line, on); if (p) add(p.x, p.z, p.dx, p.dz, a.chain.half + 0.15); }
   }
+  rampsAtSideRoads(map, net, add);
+}
+/** Where a side road without curbs cuts through a sidewalk that is raised with the main street, the walk comes down to the road on both sides. Such places are no junctions: both ways simply pass. */
+function rampsAtSideRoads(map: MapData, net: Net, add: (x: number, z: number, dx: number, dz: number, hw: number) => void) {
+  for (const c of net.chains) { if (!c.attach?.some(v => v >= 0)) continue; for (const q of c.nodeS) {
+    const roads = map.nodes[q.n].edges.filter(i => map.edges[i].cls < Cls.Driveway).map(i => net.chains[net.chainOf[i]]).filter(r => r); if (!roads.length || roads.some(r => r.curb[0] || r.curb[1])) continue;
+    for (const line of [q.s < c.len - .1 && slice(c.pts, c.cum, q.s, Math.min(c.len, q.s + 9)), q.s > .1 && reverse(slice(c.pts, c.cum, Math.max(0, q.s - 9), q.s))]) { const p = line && exitPoint(line, roads); if (p) add(p.x, p.z, p.dx, p.dz, c.half + 0.15); }
+  } }
 }
 /** First point along a line leaving a junction that is outside every street, with the direction of the curb it crosses. */
-function exitPoint(line: Pts, streets: Arm[]): { x: number; z: number; dx: number; dz: number } | null {
-  const cum = cumLen(line), len = cum[cum.length - 1], out = (x: number, z: number) => { let m = 1e9, d: { dx: number; dz: number } = { dx: 1, dz: 0 }; for (const a of streets) { const c = a.chain, p = project(c.pts, c.cum, x, z), o = p.dist - c.half; if (o < m) { m = o; d = at(c.pts, c.cum, p.s); } } return { m, dx: d.dx, dz: d.dz }; };
+function exitPoint(line: Pts, streets: Chain[]): { x: number; z: number; dx: number; dz: number } | null {
+  const cum = cumLen(line), len = cum[cum.length - 1], out = (x: number, z: number) => { let m = 1e9, d: { dx: number; dz: number } = { dx: 1, dz: 0 }; for (const c of streets) { const p = project(c.pts, c.cum, x, z), o = p.dist - c.half; if (o < m) { m = o; d = at(c.pts, c.cum, p.s); } } return { m, dx: d.dx, dz: d.dz }; };
   for (let s = 0.5; ; s += 0.5) { const e = Math.min(s, len), q = at(line, cum, e), o = out(q.x, q.z); if (o.m >= 0) { const b = at(line, cum, Math.max(0, e - Math.min(0.5, o.m))); return { x: b.x, z: b.z, dx: o.dx, dz: o.dz }; } if (e >= len) return o.m > -0.6 ? { x: q.x, z: q.z, dx: o.dx, dz: o.dz } : null; if (s > 24) return null; }
 }
 /** Curb ramp factor at a point: 1 = full curb height, 0 = flush with the road. */

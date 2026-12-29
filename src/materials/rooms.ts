@@ -13,7 +13,7 @@ const int FR_SP[32] = int[32](14, 6, 4, 13,  0, 1, 4, 0,  0, 1, 3, 5,  1, 5, 12,
 const float FR_SZ[16] = float[16](1.5, 1.5, 1.6, 1.8, 1.2, 2., 1.8, 1.8, .8, 1.1, 1.3, 1.9, 1.3, 1., 1.6, 1.5);
 vec4 fr_pic(sampler2D t, int i, vec2 uv, float lod){ float e = .5 * exp2(lod) / 512.; return textureLod(t, (vec2(float(i & 3), float(3 - (i >> 2))) + clamp(uv, e, 1. - e)) * .25, lod); }
 /** Night lights. rnd = 0..255 per window, the same number at every level of detail (facade.ts windowRandom). */
-float fr_lit(float rnd, float kind){ float share = kind > 2.5 && kind < 3.5 ? .85 : kind > 4.5 && kind < 5.5 ? 1. : .38; return rnd / 255. < share * uNight ? 1. : 0.; }
+float fr_lit(float rnd, float kind){ float share = kind > 2.5 && kind < 3.5 ? .85 : kind > 4.5 && kind < 5.5 ? 1. : .47; return rnd / 255. < share * uNight ? 1. : 0.; }
 vec3 fr_glow(float rnd, float kind, int cls){ float cool = kind > 2.5 && kind < 3.5 ? .25 : cls < 2 ? .12 : .5; vec3 c = fract(rnd * .618) < cool ? vec3(.80, .91, 1.) : mix(vec3(1., .66, .34), vec3(1., .82, .58), fract(rnd * .377)); return c * (.6 + .6 * fract(rnd * .137)); }
 struct FrR { vec3 c; /** share of the direct light */ float sun; vec3 e; };
 /** p = metres in the cell, cell = bay and storey height, w = opening width, sill, head; vt and lt = view and sun direction along the wall, up, outwards. */

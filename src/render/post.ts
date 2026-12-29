@@ -109,7 +109,7 @@ export class Post {
   render(dt: number, now: number) {
     this.fit();
     const L = this.look ? LOOKS[this.look] ?? PLAIN : PLAIN, k = 1 - Math.exp(-dt * 5), c = this.cur, u = this.finish.mat.uniforms; for (const q of ['mono', 'vignette', 'speed', 'sat', 'fade', 'contrast', 'glow'] as const) c[q] += (L[q] - c[q]) * k; for (let i = 0; i < 4; i++) { c.tint[i] += (L.tint[i] - c.tint[i]) * k; c.milk[i] += (L.milk[i] - c.milk[i]) * k; }
-    u.uMono.value = c.mono; u.uVignette.value = c.vignette; u.uSpeed.value = c.speed; u.uSat.value = c.sat + .03 * this.mood; u.uFade.value = c.fade; u.uContrast.value = c.contrast; u.uLook.value.fromArray(c.tint); u.uPop.value = this.pop; u.uBloom.value = c.glow + .035 * this.mood; u.uMilk.value.fromArray(c.milk); if (c.milk[3] < .002) u.uMilk.value.w = 0; u.uTime.value = now; this.finish.dt = dt;
+    u.uMono.value = c.mono; u.uVignette.value = c.vignette; u.uSpeed.value = c.speed; u.uSat.value = c.sat + .03 * this.mood; u.uFade.value = c.fade; u.uContrast.value = c.contrast + .08 * this.mood; u.uLook.value.fromArray(c.tint); u.uPop.value = this.pop; u.uBloom.value = c.glow + .035 * this.mood; u.uMilk.value.fromArray(c.milk); if (c.milk[3] < .002) u.uMilk.value.w = 0; u.uTime.value = now; this.finish.dt = dt;
     u.uShutter.value = Math.min(1.2, .38 * (1 / 60) / Math.max(dt, .004)); this.taa.before(); this.taa.aim(this.movers); u.uRain.value = this.rain?.enabled ? 1 : 0; this.composer.render(dt); batchesDone(); this.taa.after();
   }
 }

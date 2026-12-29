@@ -28,7 +28,7 @@ function mausoleum(b: Builder, g: Game) {
   b.withSolid(() => {
     // stepped base, floor, walls
     b.box(F, X0 - .3, lo - .7, -H - .3, X1, hi + .26, H + .3, 'y'); b.box(S, X0, hi + .26, -H, X1, base, H, 'y');
-    for (const s of ['E', 'W', 'S', 'N'] as const) { const c = cella, [p, q] = s === 'E' ? [[c.x1, c.z1], [c.x1, c.z0]] : s === 'W' ? [[c.x0, c.z0], [c.x0, c.z1]] : s === 'S' ? [[c.x0, c.z1], [c.x1, c.z1]] : [[c.x1, c.z0], [c.x0, c.z0]]; const pl = wall(b, S, p as P2, q as P2, base, top, s === 'E' ? [{ x: 2.72, w: 1.5, y0: base + .012, y1: base + 2.75, d: .42, fill: 'door', leaf: 'bronze', trim: .26, trimMat: F, trimOut: .09 }] : []);
+    for (const s of ['E', 'W', 'S', 'N'] as const) { const c = cella, [p, q] = s === 'E' ? [[c.x1, c.z1], [c.x1, c.z0]] : s === 'W' ? [[c.x0, c.z0], [c.x0, c.z1]] : s === 'S' ? [[c.x0, c.z1], [c.x1, c.z1]] : [[c.x1, c.z0], [c.x0, c.z0]]; const pl = wall(b, S, p as P2, q as P2, base, top, s === 'E' ? [{ x: 2.72, w: 1.5, y0: base + .012, y1: base + 2.75, d: .42, fill: 'door', leaf: 'bronzepaint', trim: .26, trimMat: F, trimOut: .09 }] : []);
       if (!b.visual) continue; b.withSolid(() => { ledge(b, F, pl, 0, pl.len, base, [[.1, 0], [.1, .2], [.03, .27], [0, .29]]); if (s === 'E') { ledge(b, F, pl, 1.62, 3.82, base + 3.0, cornice(.2, .2)); b.slab(F, pl, 1.72, base + 3.34, 0, 3.72, base + 3.98, .07, 'n'); if (b.fine) b.slab(S, pl, 1.84, base + 3.44, .07, 3.6, base + 3.88, .078, 'n'); } }, false); }
     // steps between two pedestals
     const run = steps(b, F, 7.02, 1.85, hAt(b, g, 7.1, 0) - .02, base, Math.PI, 3.7, .33); void run; for (const s of [-1, 1]) { const z = s * 2.86; b.box(F, X1 - .02, lo - .7, z - 1.02, 7.5, base - .28, z + 1.02, 'yx'); b.box(F, X1 - .02, base - .28, z - 1.1, 7.6, base, z + 1.1, 'x'); b.box(F, 5.05, base, z - .52, 7.2, base + .14, z + .52, 'y'); b.blockBoxIf(5.1, base, z - .45, 7.1, base + 1, z + .45); }
@@ -39,9 +39,9 @@ function mausoleum(b: Builder, g: Game) {
     const rise = 1.42, e = H + .36, x0 = r.x0 - .5, x1 = r.x1 + .5; for (const s of [-1, 1]) { const p: V3[] = [[x0, eave, s * e], [x1, eave, s * e], [x1, eave + rise, 0], [x0, eave + rise, 0]]; b.face(F, s > 0 ? p : p.reverse()); if (b.fine) for (let i = 1; i < 9; i++) { const x = x0 + (x1 - x0) * i / 9; b.tube(F, [[x, eave + .02, s * e], [x, eave + rise + .02, 0]], .035, 4); } }
     for (const [a, c] of [[[r.x1, r.z1], [r.x1, r.z0]], [[r.x0, r.z0], [r.x0, r.z1]]] as [P2, P2][]) { const pl = wallPlane(a, c); pediment(b, F, pl, 0, pl.len, eave - .3, rise - .06, .52, { h: .3, tympanum: S, level: false }); }
   });
-  if (b.fine) { const pl = wallPlane([3.35 - .4, 2.72], [3.35 - .4, -2.72]); b.withSolid(() => { for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const c = 2.72 + s * .37, y = base + .22 + i * 1.32; b.slab('bronze', pl, c - .26, y, 0, c + .26, y + 1.12, .05, 'n'); b.slab('patina', pl, c - .2, y + .06, .05, c + .2, y + 1.06, .062, 'n'); } }, false); }
+  if (b.fine) { const pl = wallPlane([3.35 - .4, 2.72], [3.35 - .4, -2.72]); b.withSolid(() => { for (const s of [-1, 1]) for (let i = 0; i < 2; i++) { const c = 2.72 + s * .37, y = base + .22 + i * 1.32; b.slab('bronzepaint', pl, c - .26, y, 0, c + .26, y + 1.12, .05, 'n'); b.slab('metal', pl, c - .2, y + .06, .05, c + .2, y + 1.06, .062, 'n'); } }, false); }
   for (const s of [-1, 1]) carved(b, 'sphinx', sphinx, 6.05, base + .13, s * 2.86, 0, .03, .07, 1.02);
-  b.lamp(X1 + .6, base + 3.4, 0, 1.2); drapeQuad(b, g, 'gravel', [7.4, -5.4], [12.4, -5.4], [12.4, 5.4], [7.4, 5.4], .05);
+  b.lamp(X1 + .6, base + 3.4, 0, 1.2); drapeQuad(b, g, 'gravel', [7.4, -4.1], [12.6, -2.0], [12.6, 2.0], [7.4, 4.1], .05);
 }
 
 /** The figure kneels behind the altar and lies over it, one arm hanging down the front. x points to the front, y from the step it kneels on. */

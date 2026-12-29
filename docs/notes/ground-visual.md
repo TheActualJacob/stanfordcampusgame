@@ -71,6 +71,7 @@ Measured on Palm Drive (151,-760), ground and grass drawn alone in alternation w
 
 ## Things to know
 
+- Under the lid of an underpass the vertex alpha holds the share of the sky. Below about .5 the lookups by place (lanes, borders, curbs, puddles) are off, and `LAMPLIT` in `materials/index.ts` adds a little even light, because only the nearest four lamps are real. Raise it if the middle of the tunnel is too dark at night.
 - Standing blades are drawn as transparent objects without depth, far to near. Ambient occlusion cannot resolve something that thin and would turn it black.
 - `userData.treatAsOpaque` on blades, paint and water keeps N8AO from drawing them a second time.
 - Blade normals stay within about 10° of vertical. More tilt turns half of them black in low sun.

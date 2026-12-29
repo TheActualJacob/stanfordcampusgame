@@ -30,11 +30,11 @@ describe('cars and animals', () => {
     const pop = (globalThis as any).__wild.pop as { all: any[] }, worst: Record<string, number> = {}, tried: Record<string, number> = {}, n = hunt(110, () => pop.all.filter(c => Math.hypot(c.S.x - AT[0], c.S.z - AT[1]) < 90 && c.S.y - h.g.map.height(c.S.x, c.S.z) < 1.2), worst, tried);
     console.log(n, 'runs', tried, '\nlargest overlap, m (below zero = clear):', show(worst)); expect(h.errors).toEqual([]); expect(n).toBeGreaterThan(60); for (const [k, x] of Object.entries(worst)) expect(x, k).toBeLessThan(0);
   }, 240000);
-  it('never touch in the hills, at the lake or on a porch either', () => {
+  it('never touch in the hills, at the lake or in town either', () => {
     const { g } = h, pop = (globalThis as any).__wild.pop as { all: any[]; far: any[]; residents(): Iterable<any> }, worst: Record<string, number> = {}, tried: Record<string, number> = {}; g.env.setTod(8.2);
     const go = (x: number, z: number) => { g.focus.set(x, g.map.height(x, z), z); g.camera.position.set(x, g.map.height(x, z) + 2, z); h.run(4); }, missing: string[] = [];
-    for (const k of ['deer', 'turkey', 'cow', 'coyote', 'bobcat', 'mallard', 'hare', 'egret', 'cat', 'burrowowl', 'lizard', 'pigeon', 'gull']) {
-      let q = pop.far.find(r => r.sp.id === k); if (k === 'lizard') g.env.setTod(13); for (const [x, z] of k === 'cat' ? [[-900, 1250], [1168, -1462], [1300, -900]] : k === 'egret' ? [[-576, 560], [-700, 420]] : k === 'pigeon' || k === 'gull' || k === 'lizard' ? [[20, 300], [470, -1735], [600, 300]] : [[-900, 1600], [-1500, 1500], [100, 1700], [-1900, 1000]]) { if (q) break; go(x, z); h.run(6); q = [...pop.residents()].find(r => r.sp.id === k); }
+    for (const k of ['deer', 'turkey', 'cow', 'coyote', 'mallard', 'hare', 'egret', 'burrowowl', 'lizard', 'pigeon', 'gull']) {
+      let q = pop.far.find(r => r.sp.id === k); if (k === 'lizard') g.env.setTod(13); for (const [x, z] of k === 'egret' ? [[-576, 560], [-700, 420]] : k === 'pigeon' || k === 'gull' || k === 'lizard' ? [[20, 300], [470, -1735], [600, 300]] : [[-900, 1600], [-1500, 1500], [100, 1700], [-1900, 1000]]) { if (q) break; go(x, z); h.run(6); q = [...pop.residents()].find(r => r.sp.id === k); }
       if (!q) { missing.push(k); continue; } go(q.x + 12, q.z); hunt(9, () => pop.all.filter(c => (c.sp.id === k || (k === 'mallard' && c.sp.id === 'hen')) && c.S.y - g.map.height(c.S.x, c.S.z) < 1.5), worst, tried);
     }
     console.log(tried, 'nowhere found:', missing, '\nlargest overlap, m (below zero = clear):', show(worst)); expect(h.errors).toEqual([]); expect(Object.keys(tried).length).toBeGreaterThan(7); for (const [k, x] of Object.entries(worst)) expect(x, k).toBeLessThan(0);

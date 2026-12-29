@@ -33,7 +33,7 @@ Getting in and out of vehicles, small vehicles, and how people behave around the
 | `ai/traffic/parking.ts` | Street slots .92 m from the kerb (was .82). More than that puts them in the lane: at 1.15 m a mission car stood behind a parked one for 50 s |
 | `ai/traffic/traffic.ts` | More cyclists near the player; skateboards only for students |
 | `ai/config.ts` | `SOCIAL`; `PEDS.spawnMax` 92 and `keep` 118 (were 115 and 140); bikes 14 (was 9) and closer |
-| `ai/peds/people.ts` | Hooks for `social`; most people near the player and walking his way; a new count at once after a jump |
+| `ai/peds/people.ts` | Hooks for `social`; most people near the player and walking his way; a new count at once after a jump; tours start 50 m away, only when nine more people fit, and nobody is taken out of the middle of one |
 | `ai/peds/ped.ts` | `social`, `after`; `rejoin` only takes paths that can be reached without a wall between (`pathNear`) |
 | `ai/peds/walker.ts` | Oncoming people keep right from 5 m away |
 | `ai/police/crimes.ts` | Taking a parked scooter, e-bike or board is no theft; a bicycle counts half |
@@ -46,7 +46,7 @@ Getting in and out of vehicles, small vehicles, and how people behave around the
 
 The skateboard's `sprint` of 2.82 s is a narrow choice: below about 2.8 the 4 m drop in `vehicles.terrain.test.ts` stops it dead at one spot on a terrain grid line, above about 2.85 the sprint test fails. The cause of the first is not found.
 
-`tests/ai.people.test.ts`: the check for people inside walls no longer counts arcades, where a path runs through the footprint of a building, nor people who follow a guide or a friend.
+`tests/ai.people.test.ts`: the check for people inside walls no longer counts arcades, where a path runs through the footprint of a building, nor people who follow a guide or a friend. `tests/ai.hiding.test.ts`: the tour now starts outside the Quad, because its gates are solid walls without the landmarks system.
 
 ## Tests
 

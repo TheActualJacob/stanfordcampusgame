@@ -19,3 +19,11 @@ describe('hooks', () => {
     t = 5000; const a = see(first, 40), second = await world(-700, 1450, 8, () => t); t = 5020; const b = see(second, 20); expect(a.length).toBeGreaterThan(1); expect(b.length).toBe(a.length); const mid = (l: [number, number][]) => [l.reduce((s, p) => s + p[0], 0) / l.length, l.reduce((s, p) => s + p[1], 0) / l.length], [ax, az] = mid(a), [bx, bz] = mid(b); expect(Math.hypot(ax - bx, az - bz)).toBeLessThan(6);
   }, 90000);
 });
+describe('drawing leaves the animals alone', () => {
+  // a marker written past the type checker once replaced the method that says where a hawk is
+  it('writes no undeclared fields onto them', async () => { const fs = await import('node:fs'); for (const f of ['index', 'population', 'residents']) expect(fs.readFileSync(`src/wildlife/${f}.ts`, 'utf8').replace(/\(globalThis as any\)/g, '')).not.toMatch(/\([a-z]\w* as any\)\.(?!__wild)\w+ (\+|\?\?)?=[^=]/); });
+});
+describe('one that fails', () => {
+  it('is taken away quietly and never stops the others', async () => { const { h, w, pop } = await world(), n = pop.all.length, bad = pop.all[2]; bad.live = () => { throw new Error('test'); }; const odd = pop.all[4]; odd.live = () => { odd.S.x = NaN; }; h.run(1); expect(pop.all).not.toContain(bad); expect(pop.all).not.toContain(odd); expect(w.stats.lost).toBe(2); expect(pop.all.length).toBeGreaterThan(n - 8); expect(h.errors).toEqual([]); }, 60000);
+  it('happens to nobody while the player jumps about in place and hour', async () => { const { h, g, w } = await world(); for (const [x, z, tod] of [[151, -740, 4], [-28, -238, 21], [62, -425, 9], [-700, 1450, 6.5], [-576, 560, 12], [470, -1735, 19], [-900, 1700, 17], [20, 300, 23.5], [-1040, -1010, 20.5], [151, -740, 10]] as const) { g.env.setTod(tod); g.focus.set(x, g.map.height(x, z), z); g.camera.position.set(x, g.map.height(x, z) + 2, z); g.camera.updateMatrixWorld(); h.run(6); await h.flush(); } expect(w.stats.lost).toBe(0); expect(h.errors).toEqual([]); }, 120000);
+});

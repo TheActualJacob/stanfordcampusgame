@@ -1,12 +1,17 @@
 import type { Character, Vehicle } from '../core/types';
 import { GOODWILL } from './config';
 import type { Ctx } from './context';
+import { footprintGap } from './geom';
 import type { Wanted } from './police/wanted';
 
 /** How the player's driving goes down with the people around: goodwill for stopping at crossings, less of it and some trouble for scaring or touching anybody. */
 export class Manners {
   private next = 0; private waited = 0; private node = -1; private thanked = new Map<number, number>(); private sore = new WeakMap<Character, number>();
-  constructor(private ctx: Ctx, private wanted: Wanted, private isOfficer: (c: Character) => boolean) {}
+  private bumped = new WeakMap<Character, number>();
+  constructor(private ctx: Ctx, private wanted: Wanted, private isOfficer: (c: Character) => boolean) {
+    // the vehicles system has its own way of moving people aside: a bump is a bump, whoever notices it
+    ctx.g.events.on('knocked', e => { const v = ctx.g.player.vehicle; if (v && e.char.kind !== 'player' && e.char.kind !== 'remote' && footprintGap(v, e.char.pos.x, e.char.pos.z) < 1.1) this.touched(e.char, v); });
+  }
 
   private mine(v: Vehicle) { const p = this.ctx.g.player; return v === p.vehicle && v.occupants[0] === p.char; }
   /** Somebody had to get out of the way. */
@@ -17,7 +22,8 @@ export class Manners {
     if (how === 'dive') this.wanted.report('recklessDriving', c.pos, 0.6);
   }
   touched(c: Character, v: Vehicle) {
-    if (!this.mine(v)) return;
+    if (!this.mine(v) || this.ctx.now - (this.bumped.get(c) ?? -99) < 1.5) return;
+    this.bumped.set(c, this.ctx.now);
     this.sore.set(c, this.ctx.now);
     this.ctx.goodwill(-GOODWILL.touch, 'bump');
     this.wanted.report(this.isOfficer(c) ? 'hitCop' : 'hitPed', c.pos);

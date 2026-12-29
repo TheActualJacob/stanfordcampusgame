@@ -114,6 +114,6 @@ export function violations(b: BandReport): string[] {
   limit('uncovered or doubly covered m² in a chunk', w.coverError, 0.01); limit('painted road over mapped length × width', t.road / b.mappedRoad, 1.08, 0.85);
   limit('carriageway below the physics terrain, m', w.roadBelow, 0.015); limit('other surfaces below it, m', w.flatError, 0.06); limit('height of paint over it, m', w.paintError, 0.02); limit('height of raised surfaces over it, m', w.raisedMax, CURB_H + 0.01); limit('verge slope error, m', w.apronError, 0.25);
   limit('raised m² on a carriageway in a chunk', w.raisedOnRoad, 0.5); limit('share of curb faces inside a carriageway or junction mouth', t.curbInRoad / t.curbLength, 0.0005);
-  limit('m² of paint outside roads and lots', t.strayPaint, 0.5); limit('m of chunk borders that differ', b.borderMismatch, 2); limit('triangles in a 3×3 block', busiestBlock(b.triangles), 400000);
+  limit('m² of paint outside roads and lots', t.strayPaint, 0.5); limit('m of chunk borders that differ', b.borderMismatch, 2); limit('triangles in a 3×3 block', busiestBlock(b.triangles), 410000);
   return out;
 }

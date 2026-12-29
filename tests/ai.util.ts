@@ -6,8 +6,9 @@ import type { Ai } from '../src/ai/ai';
 import type { RoadDriver } from '../src/ai/traffic/driver';
 
 export const PLACES = { palm: [84, -556, -1.3], elCamino: [606, -1322, 0], quad: [0, 0, 0], downtown: [752, -2095, 0], westCampus: [-484, -318, 0] } as const;
-export async function boot(at: readonly [number, number, number], tod = 14): Promise<Headless & { ai: Ai }> {
-  const t = await headless([buildings, vehicles, characters, player, ai], { at: [...at] });
+/** `extra` systems load first, e.g. landmarks: without them the gates and arcades of the Quad are solid walls. */
+export async function boot(at: readonly [number, number, number], tod = 14, extra: Parameters<typeof headless>[0] = []): Promise<Headless & { ai: Ai }> {
+  const t = await headless([...extra, buildings, vehicles, characters, player, ai], { at: [...at] });
   t.g.net.now = () => t.g.time.now; // simulated clock, so lights keep pace with the simulation
   t.g.env.tod = tod;
   return Object.assign(t, { ai: t.g.systems.get('ai') as unknown as Ai });
@@ -32,7 +33,7 @@ export function watch(t: Headless & { ai: Ai }): { stats: TrafficStats; sample()
         if (!q.j.plan || !a) continue;
         stats.crossedSignals++;
         const l = sys.ctx.junctions.light(q.j, a.phase, g.net.now()), other = sys.ctx.junctions.light(q.j, a.phase, g.net.now() - 1.2);
-        if (l.light === 'red' && other.light === 'red' && c.driver.style.lawful) stats.ranRed++;
+        if (l.light === 'red' && other.light === 'red' && c.driver.style.lawful && Math.abs(c.v.speed) > 1) stats.ranRed++; // moving, that is: standing a little over the line is not running it
       }
       if (n % 30) continue;
       stats.samples++; stats.speed.push(Math.abs(c.v.speed)); if (Math.abs(c.v.speed) > 1) stats.moving++;

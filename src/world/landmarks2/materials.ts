@@ -78,8 +78,10 @@ const mine = new WeakSet<THREE.Material>();
 function own(g: Game, m: THREE.MeshStandardMaterial) { if (!mine.has(m)) { mine.add(m); if (!/^roof/.test(m.name)) lampLit(g, m); } return m; }
 
 /** Plain paints differ only in colour, so they share two materials (with and without shadow): vertex colour = paint colour, alpha = roughness. */
+/** Is this one of the plain paints that near models fold into one material? */
+export const folds = (k: string): boolean => !!PAINT[k] && !PAINT[k][2];
 export function foldPaint(b: Builder) {
-  for (const [k, q] of [...b.bufs]) { const p = PAINT[k]; if (!p || p[2]) continue; const c = new THREE.Color(p[0]), to = NOCAST.has(k) ? 'paintflat' : 'paint', o = b.buffer(to), s = o.n; for (const v of q.pos) o.pos.push(v); for (const v of q.nor) o.nor.push(v); for (const v of q.uv) o.uv.push(v); for (let i = 0; i < q.n; i++) o.col.push(c.r * q.col[i * 4], c.g * q.col[i * 4 + 1], c.b * q.col[i * 4 + 2], p[1]); for (const v of q.idx) o.idx.push(s + v); b.bufs.delete(k); }
+  for (const [k, q] of [...b.bufs]) { const p = PAINT[k]; if (!folds(k)) continue; const c = new THREE.Color(p[0]), to = NOCAST.has(k) ? 'paintflat' : 'paint', o = b.buffer(to), s = o.n; for (const v of q.pos) o.pos.push(v); for (const v of q.nor) o.nor.push(v); for (const v of q.uv) o.uv.push(v); for (let i = 0; i < q.n; i++) o.col.push(c.r * q.col[i * 4], c.g * q.col[i * 4 + 1], c.b * q.col[i * 4 + 2], p[1]); for (const v of q.idx) o.idx.push(s + v); b.bufs.delete(k); }
 }
 const cache = new Map<string, Look>();
 export function look(g: Game, key: string): Look {

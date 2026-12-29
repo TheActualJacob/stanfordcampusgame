@@ -1,22 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import type { Character } from '../src/core/types';
+import type { Character, Vehicle } from '../src/core/types';
 import { boot, live, PLACES, police, seatPlayer } from './ai.util';
 import { push } from './ai.dodge.util';
 
 describe('campus safety keeps its hands to itself', () => {
-  it('boxes a car in and follows it without ramming', async () => {
+  it('heads a car off, boxes it in and never drives into it', async () => {
     const t = await boot(PLACES.elCamino), { g } = t, v = await seatPlayer(t);
-    let hits = 0, close = 0, frames = 0;
-    g.events.on('impact', e => { const o = (e.a?.ref === v ? e.b : e.b?.ref === v ? e.a : null) as { ref?: { role?: string } } | null; if (o?.ref?.role === 'police' && e.strength > 2) hits++; });
+    let hits = 0, close = 0, frames = 0, front = 0;
+    g.events.on('impact', e => { // their doing only if they were moving towards us: running into a cruiser that blocks the lane is ours
+      const u = (e.a?.ref === v ? e.b?.ref : e.b?.ref === v ? e.a?.ref : null) as Vehicle | null, dx = v.pos.x - (u?.pos.x ?? 0), dz = v.pos.z - (u?.pos.z ?? 0), l = Math.hypot(dx, dz) || 1;
+      if (u?.role === 'police' && e.strength > 2 && (before.get(u)?.x ?? 0) * (dx / l) + (before.get(u)?.z ?? 0) * (dz / l) > 3) hits++;
+    });
+    const before = new Map<Vehicle, { x: number; z: number }>();
     t.ai.tasks.driveTo(v, { x: v.pos.x - 1500, z: v.pos.z - 1500 }, { aggressive: true, speed: 13 });
     await live(t, 75, () => {
       t.ai.tasks.fixed(1 / 60);
       if (v.speed > 8 && g.wanted.stars < 3) g.wanted.set(3);
+      if (t.log.busted) return true;
       frames++;
+      for (const u of police(t)) before.set(u, { x: u.vel.x, z: u.vel.z });
+      if (police(t).some(u => { const dx = u.pos.x - v.pos.x, dz = u.pos.z - v.pos.z; return Math.hypot(dx, dz) < 60 && dx * v.vel.x + dz * v.vel.z > 0; })) front++;
       if (police(t).some(u => Math.hypot(u.pos.x - v.pos.x, u.pos.z - v.pos.z) < 14)) close++;
       return false;
     });
     expect(close / frames).toBeGreaterThan(0.15); // they do stay with us
+    expect(front / frames).toBeGreaterThan(0.1); // and not only behind us
     expect(hits).toBe(0);
     expect(t.log.hurt?.some((e: any) => e.char === g.player.char) ?? false).toBe(false);
     expect(t.errors).toEqual([]);
@@ -67,7 +75,7 @@ describe('campus safety keeps its hands to itself', () => {
     g.events.emit('gadgetHit', { id: 'foam', pos: o.c.pos.clone(), target: { kind: 'character', ref: o.c }, by: g.player.char });
     expect(o.slowUntil).toBeGreaterThan(g.time.now + 2);
     expect(g.wanted.heat).toBeGreaterThan(heat);
-    expect(o.c.down).toBe(false);
+    expect(o.c.dead).toBe(false); // slipping on foam is up to the gadget
   }, 60000);
 });
 

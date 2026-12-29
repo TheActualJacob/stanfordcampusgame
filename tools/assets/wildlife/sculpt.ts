@@ -90,7 +90,7 @@ export class Body {
   }
   /** The body with about `tris` triangles. */
   build(tris: number, o: { color?: number; error?: number; lift?: number } = {}): Mesh {
-    const f = this.prepare(), W = o.color ?? .6, [idx, err] = MeshoptSimplifier.simplifyWithAttributes(f.idx, f.pos, 3, f.at, 6, [.55, .55, .55, W, W, W], null, tris * 3, o.error ?? .08, []); void err; const out = new Mesh(), made = new Map<string, number>();
+    const f = this.prepare(), W = o.color ?? .6, [idx] = MeshoptSimplifier.simplifyWithAttributes(f.idx, f.pos, 3, f.at, 6, [.55, .55, .55, W, W, W], null, tris * 3, o.error ?? .08, []); const out = new Mesh(), made = new Map<string, number>();
     for (let t = 0; t < idx.length; t += 3) {
       const c = [idx[t], idx[t + 1], idx[t + 2]], part = majority(c.map(i => f.vert[i].part)), fl = this.flows[part], side = c.reduce((s, i) => s + f.pos[i * 3 + 2], 0) < 0 ? -1 : 1, uv = c.map(i => coord([f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2]], fl, this.isPair(part) ? side : 1)); if (fl) { const T = 2 * Math.PI * fl.r; for (let k = 1; k < 3; k++) uv[k][1] -= Math.round((uv[k][1] - uv[0][1]) / T) * T; }
       const q = c.map((i, k) => { const key = `${i},${part},${Math.round(uv[k][1] * 2e4)}`; let m = made.get(key); if (m === undefined) { const v = f.vert[i], p: V = [f.pos[i * 3], f.pos[i * 3 + 1], f.pos[i * 3 + 2]], fur = v.paint.fur ?? 0; m = out.push({ p: o.lift ? mad(p, v.n, fur * o.lift) : p, n: v.n, c: v.paint.c, mat: MAT[v.paint.mat ?? 'fur'], fur, gloss: v.paint.gloss ?? .2, ao: v.ao, u: uv[k][0], v: uv[k][1], bones: v.bones }); made.set(key, m); } return m; }); out.tri(q[0], q[1], q[2]);
