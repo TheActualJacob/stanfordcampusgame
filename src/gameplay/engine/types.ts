@@ -12,6 +12,7 @@ export interface ScriptDef {
   reward?: number; /** Seconds for a gold medal. */ gold?: number; stages: StageDef[];
   /** Called once per finished run, before the card. */ onPass?(m: Mission): void;
   /** Called when it fails or is cancelled. */ onFail?(m: Mission): void;
+  /** Its place changes from time to time, so nobody may fix it. */ moves?: boolean;
   /** Shown in lists but not started from a marker by the generic marker code. */ unlisted?: boolean;
 }
 export const stage = (name: string, run: StageDef['run']): StageDef => ({ name, run });

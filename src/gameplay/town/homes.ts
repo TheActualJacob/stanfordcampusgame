@@ -30,13 +30,13 @@ export class Homes {
 
   buy(p: Property): boolean {
     const { g, state } = this.kit; if (this.owns(p)) return true; if (!g.economy.spend(p.price, p.name)) { g.ui.notify(`You need ${money(p.price - g.economy.cash)} more`, { icon: 'cash' }); return false; }
-    g.economy.own('home:' + p.id); if (p.kind === 'home') state.d.home = p.id; state.commit(); g.ui.big(p.kind === 'home' ? 'New home' : 'New venture', p.name, 'pass'); g.audio.play('purchase'); g.economy.stat('propertiesBought', 1); return true;
+    g.economy.own('home:' + p.id); if (p.kind === 'home') state.d.home = p.id; state.commit(); g.ui.big(p.kind === 'home' ? 'New home' : 'New venture', p.name, 'pass'); g.audio.play('purchase'); g.economy.stat('propertiesBought', 1); this.kit.goals?.bought('home:' + p.id); return true;
   }
   /** Save, heal and let eight hours pass. */
   async sleep(p: Property) { const { g, state } = this.kit, c = g.player.char; g.player.lock('gameplay:sleep'); try { await g.ui.fade(1, 500); c.health = 100; c.stamina = 1; if (!g.net.active) g.env.setTod((g.env.tod + 8) % 24); g.wanted.clear(); state.d.home = p.id; state.commit(); g.save.flush(); g.interiors.refresh?.(); } finally { await g.ui.fade(0, 700); g.player.unlock('gameplay:sleep'); } g.ui.notify('Slept eight hours. Progress saved', { icon: 'home' }); }
 
   open(p: Property) {
-    const { g, state } = this.kit, busy = () => !!this.engine.run; if (!this.owns(p)) { const m = g.ui.menu({ title: p.name, subtitle: p.blurb, items: () => [{ label: 'Buy', right: money(p.price), desc: [`Pays ${money(p.perDay)} a day`, p.slots ? `room for ${p.slots} vehicles` : ''].filter(Boolean).join(', '), disabled: g.economy.cash < p.price, icon: 'cash', onSelect: () => { if (this.buy(p)) m.close(); return 'refresh'; } }] }); return; }
+    const { g, state } = this.kit, busy = () => !!this.engine.run; if (!this.owns(p)) { const m = g.ui.menu({ title: p.name, subtitle: p.blurb, items: () => [{ label: 'Buy', right: money(p.price), desc: [`Pays ${money(p.perDay)} a day`, p.slots ? `room for ${p.slots} vehicles` : ''].filter(Boolean).join(', '), icon: 'cash', onSelect: () => { if (g.economy.cash < p.price && this.kit.goals) { this.kit.goals.set('home:' + p.id); return 'refresh'; } if (this.buy(p)) m.close(); return 'refresh'; } }] }); return; }
     if (p.kind === 'venture') { g.ui.menu({ title: p.name, subtitle: p.blurb, items: [{ label: 'Takings', right: `${money(p.perDay)} a day`, desc: 'Paid four times a day, straight to your account' }, { label: 'Everything you own', right: `${money(this.perDay)} a day` }] }); return; }
     const v = g.player.vehicle ?? g.vehicles.nearest(g.player.pos, 14, q => q.role === 'player' && !q.data.mission), menu = g.ui.menu({ title: p.name, subtitle: p.blurb, items: () => [
       { label: 'Sleep', desc: 'Save, cool down, let any trouble blow over and wake up eight hours later', disabled: busy(), icon: 'sleep', onSelect: () => { menu.close(); void this.sleep(p); } },
