@@ -15,7 +15,7 @@ import type { Referee, Rules } from './rules';
 /** Slack for the host's view of where people are: everybody is seen up to half a second late (metres). */ const NEAR = 5, TOUCH = 9;
 
 export class Games implements Referee {
-  readonly all = new Map<string, NetGame>(); readonly memo = new Map<string, number>(); private sent = new Map<string, NetGame>(); private listeners = new Set<(g: NetGame, c: GameChange) => void>(); private budgets = new Map<string, Bucket>(); private classic: Classic;
+  readonly all = new Map<string, NetGame>(); readonly memo = new Map<string, number>(); ball: Referee['ball'] = null; private sent = new Map<string, NetGame>(); private listeners = new Set<(g: NetGame, c: GameChange) => void>(); private budgets = new Map<string, Bucket>(); private classic: Classic;
   private lastTick: number; private flushAt = 0; private doubtful = new Set<string>(); private doubtUntil = 0; private syncAt = 0;
   constructor(readonly c: Context, private shared: () => number, private rules: Record<PartyKind, Rules>) { this.lastTick = shared(); this.classic = new Classic(c, this); }
 

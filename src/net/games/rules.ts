@@ -11,6 +11,7 @@ export interface Referee {
   /** Is this player so close to a place, as far as the host can see? */ near(id: string, x: number, z: number, d: number): boolean;
   /** Are these two within reach of each other? Allows for both being seen a moment late. */ touching(a: string, b: string): boolean;
   /** Scratch notes of the host, e.g. since when somebody is outside. Lost when the host changes, so nothing may depend on them for long. */ readonly memo: Map<string, number>;
+  /** The ball of the running game, if it has one. */ ball: { readonly pos: { x: number; y: number; z: number }; readonly lastTouch: string } | null;
   at(id: string): { x: number; z: number } | null; field(use: FieldUse, id: string): NetGameField | null;
 }
 export interface Rules {

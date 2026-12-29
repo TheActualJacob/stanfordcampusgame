@@ -64,5 +64,6 @@ export class Party {
   }
   private shown = false;
   frame(dt: number) { this.pos.copy(this.g.player.pos); if (this.live) { this.live.kit.frame(); this.guard(() => this.live!.play.frame?.(dt)); } }
+  packet(from: string, m: Uint8Array) { this.live?.kit.onPacket(from, m); }
   fixed(dt: number) { if (this.live) this.guard(() => this.live!.play.fixed?.(dt)); }
 }
