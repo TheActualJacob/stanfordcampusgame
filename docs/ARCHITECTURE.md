@@ -1,6 +1,6 @@
 # Architecture
 
-Farm Run: a GTA-style open world on the real Stanford campus, in the browser. Static hosting (free Vercel tier), optional peer-to-peer multiplayer.
+Farm Run: an open-world campus driving and delivery game on the real Stanford campus, in the browser. Static hosting (free Vercel tier), optional peer-to-peer multiplayer.
 Vite + TypeScript, Three.js (WebGL2), Rapier physics, plain DOM/Preact for UI.
 
 ## How it fits together

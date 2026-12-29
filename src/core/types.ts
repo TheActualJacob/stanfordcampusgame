@@ -143,7 +143,8 @@ export interface VehiclesApi {
 // ───────────────────────── characters ─────────────────────────
 export type CharacterKind = 'player' | 'ped' | 'cop' | 'npc' | 'remote';
 /** Looping locomotion is automatic from velocity; these are one-shot or held actions layered on top. */
-export type CharacterAction = 'punch' | 'kick' | 'throw' | 'aim' | 'shoot' | 'wave' | 'talk' | 'phone' | 'cheer' | 'dance' | 'sit' | 'scared' | 'point' | 'pickup' | 'handsup' | 'drink' | 'yell' | 'enterCar' | 'exitCar' | 'clap' | 'laugh' | 'idleLook';
+export type CharacterAction = 'punch' | 'kick' | 'throw' | 'aim' | 'shoot' | 'wave' | 'talk' | 'phone' | 'cheer' | 'dance' | 'sit' | 'scared' | 'point' | 'pickup' | 'handsup' | 'drink' | 'yell' | 'enterCar' | 'exitCar' | 'clap' | 'laugh' | 'idleLook'
+  /* docs/PLAY.md */ | 'dive' | 'tumble' | 'highfive' | 'annoyed' | 'photo' | 'study' | 'carry' | 'glide' | 'kite' | 'bow' | 'shrug';
 export interface CharacterNetState { p: [number, number, number]; h: number; v: [number, number, number]; /** flags bitfield */ f: number; a: string; /** action sequence */ n: number; hp: number; /** aim pitch */ ap: number }
 export interface Character {
   id: number; netId: string; kind: CharacterKind; /** appearance id, see CharactersApi.looks */ look: string; name: string;
@@ -158,6 +159,7 @@ export interface Character {
   /** Aim pitch radians, for upper body. */ aimPitch: number;
   /** Look target for head IK, null = forward. */ lookAt(p: THREE.Vector3 | null): void;
   /** Knock down into a ragdoll with an impulse (m/s velocity change). */ knock(vel: THREE.Vector3, seconds?: number): void;
+  /** Jump clear of something, in a world direction. False if it cannot (in the air, seated, already down). */ dodge?(dir: THREE.Vector3, how?: 'step' | 'dive'): boolean;
   hurt(amount: number, by?: Character | Vehicle | null, dir?: THREE.Vector3): void;
   teleport(pos: THREE.Vector3, heading?: number): void;
   /** World position of a bone: attach gadgets, name tags. */ bone(name: 'head' | 'handR' | 'handL' | 'hips' | 'spine'): THREE.Object3D;
@@ -208,7 +210,7 @@ export interface AiApi {
 }
 
 // ───────────────────────── gameplay ─────────────────────────
-export interface EconomyApi { cash: number; add(n: number, reason?: string): void; spend(n: number, reason?: string): boolean; owned: Set<string>; own(id: string): void; stats: Record<string, number>; stat(k: string, add?: number): number }
+export interface EconomyApi { cash: number; add(n: number, reason?: string): void; spend(n: number, reason?: string): boolean; owned: Set<string>; own(id: string): void; stats: Record<string, number>; stat(k: string, add?: number): number; /** 0..100, how much campus likes you (docs/PLAY.md) */ goodwill?: number; addGoodwill?(amount: number, reason?: string): void }
 export interface MissionInfo { id: string; name: string; giver: string; kind: 'story' | 'side' | 'race' | 'delivery' | 'activity'; done: boolean; available: boolean; best?: number; pos: { x: number; z: number } }
 export interface MissionsApi { list(): MissionInfo[]; active: MissionInfo | null; start(id: string): void; abort(reason?: string): void; progress: number }
 
