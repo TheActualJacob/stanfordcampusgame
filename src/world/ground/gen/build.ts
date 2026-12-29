@@ -19,7 +19,9 @@ export class Builder {
     if (nx * toward[0] + ny * toward[1] + nz * toward[2] < 0) { const t = b; b = d; d = t; nx = -nx; ny = -ny; nz = -nz; }
     const flat = Math.abs(ny) > 0.7 * l, alongX = Math.abs(nz) > Math.abs(nx), mesh = this.out.get(layer);
     const v = (p: P3) => mesh.vert(p[0] - this.x0, p[1], p[2] - this.z0, nx, ny, nz, flat || alongX ? p[0] : p[2], flat ? p[2] : p[1], tint, NOKEY);
-    mesh.quad(v(a), v(b), v(c), v(d));
+    // where a strip folds over itself in a hairpin one half faces backwards; it is covered by its neighbour and left out
+    const faces = (p: P3, q: P3, r: P3) => ((q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1])) * nx + ((q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2])) * ny + ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) * nz > 0;
+    if (faces(a, b, c) && faces(a, c, d)) mesh.quad(v(a), v(b), v(c), v(d)); else if (faces(a, b, c)) mesh.tri(v(a), v(b), v(c)); else if (faces(a, c, d)) mesh.tri(v(a), v(c), v(d));
     if (solid) this.solid(a, b, c, d);
   }
   /** Collision-only quad. */

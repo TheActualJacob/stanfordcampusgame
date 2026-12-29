@@ -58,9 +58,18 @@ function clearRuns(c: Chain, s0: number, s1: number, side: -1 | 0 | 1, maxCls: C
   return runs.filter(([a, b]) => b - a > 1);
 }
 
-/** Crossings on a chain: arc length and half width of each mapped crosswalk. */
-function crossingsOf(net: Net, c: Chain): { s: number; hw: number }[] {
-  const o: { s: number; hw: number }[] = []; for (const q of c.nodeS) for (const a of net.arms[1].get(q.n) ?? []) if (a.chain.cls === Cls.Crossing) { o.push({ s: q.s, hw: a.chain.half }); break; } return o;
+interface Crossing { s: number; /** half extent along the road at its centre line */ hw: number; /** the same over the full width of the road, which is more for a slanted crosswalk */ reach: number }
+const crossingNodes = new WeakMap<Net, Map<number, { chain: Chain; s: number }>>();
+/** Mapped crosswalks on a chain. */
+function crossingsOf(net: Net, c: Chain): Crossing[] {
+  let nodes = crossingNodes.get(net);
+  if (!nodes) { nodes = new Map(); for (const w of net.chains) if (w.cls === Cls.Crossing) for (const q of w.nodeS) nodes.set(q.n, { chain: w, s: q.s }); crossingNodes.set(net, nodes); }
+  const o: Crossing[] = [];
+  for (const q of c.nodeS) {
+    const w = nodes.get(q.n); if (!w) continue; const u = at(c.pts, c.cum, q.s), v = at(w.chain.pts, w.chain.cum, w.s), sin = Math.max(0.5, Math.abs(u.dx * v.dz - u.dz * v.dx)), hw = w.chain.half / sin;
+    o.push({ s: q.s, hw, reach: hw + (Math.sqrt(1 - Math.min(1, sin * sin)) / sin) * c.half });
+  }
+  return o;
 }
 
 /** What an approach meets at the end of a chain: 0 nothing, 1 lights, 2 stop, 3 yield. Signs are often mapped at the stop line instead of the junction. */
@@ -73,7 +82,7 @@ function streetLines(net: Net, map: MapData, c: Chain, pen: Pen, lo: number, hi:
   const L = laneLayout(c), two = !c.oneway, major = c.cls <= Cls.Tertiary || c.lanes > 2, s0 = c.set0, s1 = c.len - c.set1; if (s1 - s0 < 2) return;
   const ctl0 = endControl(net, map, c, 0), ctl1 = endControl(net, map, c, 1), walks = major || ctl0 || ctl1 ? crossingsOf(net, c) : [];
   // stop lines sit behind the crosswalk nearest to the junction
-  const stopAt = (end: 0 | 1) => { let s = end ? s1 - 0.6 : s0 + 0.6; for (const w of walks) if (end ? w.s > c.len - c.set1 - 9 && w.s <= c.len : w.s < c.set0 + 9) s = end ? Math.min(s, w.s - w.hw - 1.2) : Math.max(s, w.s + w.hw + 1.2); return s; };
+  const stopAt = (end: 0 | 1) => { let s = end ? s1 - 0.6 : s0 + 0.6; for (const w of walks) if (end ? w.s > c.len - c.set1 - 9 : w.s < c.set0 + 9) s = end ? Math.min(s, w.s - w.reach - 1.2) : Math.max(s, w.s + w.reach + 1.2); return s; };
   const long = s1 - s0 > (ctl0 && ctl1 ? 14 : 5), stop1 = ctl1 && c.set1 > 0 && long ? stopAt(1) : null, stop0 = ctl0 && c.set0 > 0 && long && two ? stopAt(0) : null, a = stop0 ?? (c.set0 ? s0 + 0.5 : 0), b = stop1 ?? (c.set1 ? s1 - 0.5 : c.len), inner = L.turn ? L.lane / 2 : 0;
   const runs = (side: -1 | 0 | 1, cls: Cls) => clearRuns(c, Math.max(a, lo), Math.min(b, hi), side, cls), skipWalk = (r: [number, number][]) => { let o = r; for (const w of walks) o = o.flatMap(([p, q]): [number, number][] => { const x = w.s - w.hw - 0.3, y = w.s + w.hw + 0.3; return y <= p || x >= q ? [[p, q]] : [[p, x], [y, q]].filter(([m, n]) => n - m > 0.5) as [number, number][]; }); return o; };
   const solid = (d: number, w: number, tint: Tint, side: -1 | 0 | 1, cls: Cls = Cls.Residential) => { for (const [p, q] of skipWalk(runs(side, cls))) pen.along(c, d, w, p, q, tint); };

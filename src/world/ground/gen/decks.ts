@@ -8,11 +8,15 @@ import type { Chain, Net } from './net';
 
 /** Smallest gap under the deck that makes it a structure instead of a painted road. */
 const MIN_GAP = 0.4;
-/** Highest ground across the width of a chain at each of its points. */
+/** Highest ground under a chain around each of its points: across its width and half way to both neighbours, where the terrain may crease. */
 function groundLine(map: MapData, c: Chain): number[] {
-  const o: number[] = [];
-  for (let i = 0; i < c.cum.length; i++) { const x = c.pts[i * 2], z = c.pts[i * 2 + 1], mx = c.mit[i * 2] * c.half, mz = c.mit[i * 2 + 1] * c.half; o.push(Math.max(map.height(x, z), map.height(x + mx, z + mz), map.height(x - mx, z - mz)) + 0.03); }
-  o[0] = map.height(c.pts[0], c.pts[1]) + 0.02; const n = o.length - 1; o[n] = map.height(c.pts[n * 2], c.pts[n * 2 + 1]) + 0.02; return o;
+  const o: number[] = [], n = c.cum.length - 1, p = c.pts, m = c.mit;
+  const across = (i: number, k: number, f: number) => {
+    const x = p[i * 2] + (p[k * 2] - p[i * 2]) * f, z = p[i * 2 + 1] + (p[k * 2 + 1] - p[i * 2 + 1]) * f; let top = map.height(x, z);
+    for (const s of [-1, -0.5, 0.5, 1]) top = Math.max(top, map.height(x + m[i * 2] * c.half * s, z + m[i * 2 + 1] * c.half * s)); return top;
+  };
+  for (let i = 0; i <= n; i++) o.push(Math.max(across(i, i, 0), ...[Math.max(0, i - 1), Math.min(n, i + 1)].flatMap(k => [across(i, k, 0.25), across(i, k, 0.5)])) + 0.03);
+  for (const i of [0, n]) o[i] = map.height(p[i * 2], p[i * 2 + 1]) + 0.02; return o;
 }
 /** Upper hull of the ground line over arc length: the deck profile. */
 function deckLine(c: Chain, ground: number[]): Float64Array {
