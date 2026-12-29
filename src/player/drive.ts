@@ -9,6 +9,6 @@ export class Drive {
     if (v.occupants[0] !== c) return; const i = this.g.input, k = v.controls; this.quiet -= dt;
     if (!on || stopping) { const roll = v.speed > 1.6; k.throttle = 0; k.brake = roll ? (stopping ? 1 : .7) : 0; k.steer = stopping && on ? i.moveX : 0; k.handbrake = !roll; k.horn = false; k.boost = false; return; } // never the brake at a standstill: that is reverse
     k.throttle = i.throttle; k.brake = i.brake; k.steer = clamp(i.moveX, -1, 1); k.handbrake = i.down('handbrake'); k.horn = i.down('horn') && this.quiet <= 0; k.boost = i.down('boost');
-    if ((this.buzz -= dt) <= 0 && i.device === 'pad' && v.grounded) { const slip = clamp(v.slip, 0, 1), s = Math.abs(v.speed), rough = this.g.ground.surfaceAt(v.pos.x, v.pos.z), bump = rough === 'grass' || rough === 'dirt' || rough === 'gravel' ? clamp(s / 25, 0, .35) : 0, w = Math.max(slip > .25 ? slip * .4 : 0, bump); if (w > .04 && s > 2) { this.buzz = .09; i.rumble(w * .5, w, 110); } }
+    if ((this.buzz -= dt) <= 0 && i.device === 'pad' && v.grounded) { const slip = clamp(v.slip, 0, 1), s = Math.abs(v.speed), rough = this.g.ground.surfaceAt(v.pos.x, v.pos.z, v.pos.y), bump = rough === 'grass' || rough === 'dirt' || rough === 'gravel' ? clamp(s / 25, 0, .35) : 0, w = Math.max(slip > .25 ? slip * .4 : 0, bump); if (w > .04 && s > 2) { this.buzz = .09; i.rumble(w * .5, w, 110); } }
   }
 }

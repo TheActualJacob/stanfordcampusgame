@@ -1,6 +1,6 @@
 /** Trees and shrubs. Placement is baked (veg.bin); models, textures and rendering live beside this file. See docs/notes/vegetation-visual.md. */
 import type * as THREE from 'three'; import type RAPIER from '@dimforge/rapier3d-compat'; import type { Quality, SystemFactory } from '../../core/types'; import { G, groups } from '../../core/physics'; import { bakeCards } from './cards'; import { loadPlacement, MODELS, type Vegetation } from './data'; import { Forest } from './forest'; import { loadPlants } from './plants'; import { uniforms } from './shaders';
-const TIER: Record<Quality, { tier: number; detail: number; tris: number; fine: number; card: number }> = { low: { tier: 0, detail: .45, tris: 130e3, fine: 0, card: 64 }, medium: { tier: 1, detail: .7, tris: 260e3, fine: 24, card: 80 }, high: { tier: 2, detail: 1, tris: 480e3, fine: 36, card: 96 }, ultra: { tier: 3, detail: 1.35, tris: 900e3, fine: 50, card: 128 } };
+const TIER: Record<Quality, { tier: number; detail: number; tris: number; fine: number; card: number }> = { low: { tier: 0, detail: .45, tris: 130e3, fine: 0, card: 64 }, medium: { tier: 1, detail: .7, tris: 260e3, fine: 14, card: 80 }, high: { tier: 2, detail: 1, tris: 480e3, fine: 20, card: 96 }, ultra: { tier: 3, detail: 1.35, tris: 900e3, fine: 40, card: 128 } };
 /** Trunks are solid this close to the focus. */
 const SOLID = 76, STEP = 8;
 const factory: SystemFactory = g => {

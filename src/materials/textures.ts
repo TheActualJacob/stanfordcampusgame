@@ -20,7 +20,7 @@ async function pixels(url: string, size: number, flip = false): Promise<Uint8Cla
 function unpack(d: Uint8ClampedArray, n: number, out: Uint8Array, at: number, flip = false) { const M = n * 2; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const o = at + ((flip ? n - 1 - y : y) * n + x) * 4, a = (y * M + x) * 4; out[o] = d[a]; out[o + 1] = d[a + n * 4]; out[o + 2] = d[a + n * M * 4]; out[o + 3] = d[a + n * M * 4 + n * 4]; } }
 
 /** Terrain heights as a texture: lets any material find its height above the ground from the world position. */
-function terrain(g: Game): THREE.DataTexture { const H = g.map?.heights, n = H ? WORLD.n : 1, d = new Uint16Array(n * n); if (H) for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(H[i] - 32); const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
+function terrain(g: Game): THREE.DataTexture { const H = g.map?.overGrid(), n = H ? WORLD.n : 1, d = new Uint16Array(n * n); if (H) for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(H[i] - 32); const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 
 export function sharedUniforms(g: Game): SharedUniforms {
   if (shared) return shared; const n = LAYERS.length, aniso = Math.min(8, g.assets?.maxAniso ?? 4), px = (v: number[]) => new Uint8Array(Array.from({ length: n }, () => v).flat());

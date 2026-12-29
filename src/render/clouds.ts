@@ -38,7 +38,7 @@ float density( vec3 p, float h, bool fine ) {
 // Mid-level ripples and scales, in fields with open sky between them.
 float alto( vec2 q ) {
 	float warp = texture( tNoise, vec3( q / 71., .37 ) ).a - .5, field = texture( tNoise, vec3( q / 88., .63 ) ).a * .7 + texture( tNoise, vec3( q / 33., .19 ) ).a * .3; q += warp * vec2( 9., 14. );
-	float rip = texture( tNoise, vec3( q.x / 21., q.y / 9.5, .27 ) ).g * .62 + texture( tNoise, vec3( q / 7.7, .83 ) ).g * .38; return smoothstep( .62 - .3 * uBurn, .92 - .34 * uBurn, field ) * smoothstep( .3, .72, rip + ( field - .5 ) * .5 );
+	float rip = texture( tNoise, vec3( q.x / 17., q.y / 9.5, .27 ) ).g * .5 + texture( tNoise, vec3( q / 8.3, .83 ) ).g * .3 + texture( tNoise, vec3( q / 4.1, .51 ) ).b * .2; return smoothstep( .6 - .2 * uBurn, .86 - .24 * uBurn, field ) * smoothstep( .36, .62, rip + ( field - .5 ) * .45 );
 }
 float hgp( float c, float g ) { float g2 = g * g; return ( 1. - g2 ) / ( 12.566371 * pow( 1. + g2 - 2. * g * c, 1.5 ) ); }
 void main() {
@@ -58,13 +58,13 @@ void main() {
 			vec3 amb = mix( uSkyLow, uSkyTop, .2 + .8 * h ) * ( .4 + .6 * h ) * ( 1. - .5 * den ) + uGroundCol * ( 1. - h ) * .32;
 			float a = 1. - exp( - den * sigma * dt ); acc.rgb += acc.a * a * ( sun + amb ); meanD += acc.a * a * t; wSum += acc.a * a; acc.a *= 1. - a; if ( acc.a < .012 ) { acc.a = 0.; break; }
 		}
-		if ( wSum > 0. ) { float km = meanD / wSum; far = km; vec3 T = exp( - uEnv[1].rgb * 1000. * km * .5 - uEnv[2].x * 1000. * min( km, 60. ) * .1 ); float a = 1. - acc.a; vec3 air = frHorizon( d ); acc.rgb = acc.rgb * T + air * ( 1. - T ) * a; float gone = smoothstep( 55., 95., t0 ); acc.rgb *= 1. - gone; acc.a = mix( acc.a, 1., gone ); }
+		if ( wSum > 0. ) { float km = meanD / wSum; far = km; vec3 T = exp( - uEnv[1].rgb * 1000. * km * .5 - uEnv[2].x * 1000. * min( km, 60. ) * .1 ); float a = 1. - acc.a; vec3 air = frAirLight( d ); acc.rgb = acc.rgb * T + air * ( 1. - T ) * a; float gone = smoothstep( 55., 95., t0 ); acc.rgb *= 1. - gone; acc.a = mix( acc.a, 1., gone ); }
 	}
 	// Mid-level cloud at 5 km. At sunset light reaches it from below and from the side: each scale has a glowing edge and a mauve back.
 	float tm = shell( d.y, 5. ); if ( uBurn > .01 && tm < 190. ) {
 		vec2 q = d.xz * tm + uWindPos * 1.3, sd = normalize( uLight.xz + 1e-5 ); float f = alto( q ); if ( f > .004 ) {
-			float behind = alto( q + sd * 1.1 ), lit = clamp( .62 + ( f - behind ) * 1.1, .12, 1.3 ); vec3 T = exp( - uEnv[1].rgb * 1000. * tm * .16 - uEnv[2].x * 1000. * min( tm, 60. ) * .05 );
-			vec3 col = uMidCol * ( hgp( cosT, .62 ) * 1.1 + .1 ) * lit * 2.2 + uSkyTop * .7 * ( 1. - .35 * f ); float a = f * .82 * smoothstep( 190., 90., tm ) * min( 1., uBurn * 2.5 );
+			float behind = alto( q + sd * .7 ), lit = clamp( .5 + ( f - behind ) * 1.5, .06, 1.4 ); vec3 T = exp( - uEnv[1].rgb * 1000. * tm * .16 - uEnv[2].x * 1000. * min( tm, 60. ) * .05 );
+			vec3 col = uMidCol * ( hgp( cosT, .62 ) * 1.1 + .1 ) * lit * 2.3 + uSkyTop * .42 * ( 1. - .45 * f ); float a = f * .82 * smoothstep( 190., 90., tm ) * min( 1., uBurn * 2.5 );
 			col = col * T + frHorizon( d ) * ( 1. - T ); acc.rgb += acc.a * a * col; acc.a *= 1. - a;
 		}
 	}

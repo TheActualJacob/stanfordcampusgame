@@ -37,7 +37,7 @@ describe('ground queries', () => {
 });
 
 describe('ground bridges', () => {
-  const lifted = net.chains.filter(c => c.lift);
+  const lifted = net.chains.filter(c => c.lift && !c.low);
   it('carries decks over the ground, never through it, and meets the road at both ends', () => {
     expect(lifted.length).toBeGreaterThan(30); expect(lifted.some(c => { const p = at(c.pts, c.cum, c.len / 2); return Math.hypot(p.x - 386, p.z + 1600) < 25; }), 'El Camino crosses over Palm Drive').toBe(true); let high = 0, sunk = 0, step = 0;
     for (const c of lifted) {

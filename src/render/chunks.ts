@@ -28,7 +28,7 @@ float frHazePhase( float c ) { const float g = .78, g2 = g * g; return .85 * ( 1
 vec3 frMood( vec3 c, float up, float near ) {
 	c.g -= uEnv[13].w * max( 0., c.g - .5 * ( c.r + c.b ) ); float k = uEnv[14].x; if ( k <= 0. ) return c;
 	float l = dot( c, vec3( .2126, .7152, .0722 ) ), n = .5 + .5 * near; c = max( mix( vec3( l ), c, 1. + .5 * k ), 0. );
-	vec3 t = mix( mix( vec3( 1.06, .84, 1.02 ), vec3( 1.2, .86, .58 ), n * n ), vec3( .94, .84, 1.22 ), smoothstep( .0, .5, up ) );
+	vec3 t = mix( mix( vec3( 1.06, .84, 1.02 ), vec3( 1.2, .86, .58 ), n * n ), vec3( .92, .87, 1.2 ), smoothstep( .0, .5, up ) );
 	return c * mix( vec3( 1. ), t, k ) / ( 1. + .6 * k * l );
 }
 vec3 frHorizon( vec3 dir ) {
@@ -36,6 +36,8 @@ vec3 frHorizon( vec3 dir ) {
 	vec3 fd = vec3( d.x, 0., d.y ); float cosT = dot( normalize( mix( dir, fd, .5 ) ), uEnv[13].xyz );
 	return frMood( mix( uEnv[3].rgb, c > 0. ? uEnv[4].rgb : uEnv[5].rgb, c * c ) + max( vec3( 0. ), uEnv[6].rgb + uEnv[7].rgb * c ) * frHazePhase( cosT ), max( 0., dir.y ), c );
 }
+// Air between here and there. After sunset it lies in the earth's shadow while the sky behind still glows, so hills and low clouds turn into dark violet shapes.
+vec3 frAirLight( vec3 dir ) { return frHorizon( dir ) * mix( vec3( 1. ), vec3( .2, .24, .46 ), uEnv[14].w ); }
 // Mean density along a ray for an exponential layer: base density at the eye times the integral.
 float frLayer( float y, float dy, float d, float invH ) { float k = dy * d * invH; return exp( - max( -20., y * invH ) ) * ( abs( k ) < 1e-3 ? 1. - k * .5 : ( 1. - exp( - clamp( k, -30., 30. ) ) ) / k ) * d; }
 vec4 frAir( vec3 eye, vec3 rel, out vec3 trans ) {
@@ -43,7 +45,7 @@ vec4 frAir( vec3 eye, vec3 rel, out vec3 trans ) {
 	vec3 tau = uEnv[1].rgb * d + uEnv[2].x * frLayer( eye.y - uEnv[2].z, dir.y, d, uEnv[2].y );
 	float g = uEnv[8].x * frLayer( eye.y - uEnv[8].z, dir.y, d, uEnv[8].y );
 	vec3 T = max( exp( - tau ), vec3( 1. - uEnv[2].w ) ); float G = exp( - g );
-	trans = T * G; return vec4( frHorizon( dir ) * ( 1. - T ) * G + ( uEnv[9].rgb + uEnv[6].rgb * frHazePhase( dot( dir, uEnv[13].xyz ) ) * uEnv[9].w ) * ( 1. - G ), 1. );
+	trans = T * G; return vec4( frAirLight( dir ) * ( 1. - T ) * G + ( uEnv[9].rgb + uEnv[6].rgb * frHazePhase( dot( dir, uEnv[13].xyz ) ) * uEnv[9].w ) * ( 1. - G ), 1. );
 }
 // 1 = open sky. Same drift as the visible clouds.
 float frCloudShadow( vec3 p ) {

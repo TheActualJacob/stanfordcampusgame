@@ -26,7 +26,7 @@ void main() {
 		float hi = max( luma( k0 ), max( max( luma( a ), luma( b ) ), max( luma( e ), luma( g ) ) ) ), lo = min( luma( k0 ), min( min( luma( a ), luma( b ) ), min( luma( e ), luma( g ) ) ) ), amp = sqrt( clamp( min( lo, 1. - hi ) / max( hi, 1e-4 ), 0., 1. ) ), wt = - amp * uSharp;
 		vec3 k1 = clamp( ( k0 + wt * ( a + b + e + g ) ) / ( 1. + 4. * wt ), 0., .999 ); c = k1 / ( 1. - k1 ); }
 	if ( uRain > 0. ) { vec4 w = texture2D( tRain, vUv ); c = c * ( 1. - w.a ) + w.rgb; }
-	vec3 b = texture2D( tBloom, vUv ).rgb; c = mix( c, b, uBloom ) + b * uBloom * .35; c += texture2D( tShafts, vUv ).rgb * uShaftCol;
+	vec3 b = texture2D( tBloom, vUv ).rgb; c = mix( c, b, uBloom ) + b * uBloom * .35; if ( uShaftCol.x > 0. ) c += min( texture2D( tShafts, vUv ).rgb, vec3( 64. ) ) * uShaftCol; // the texture is not redrawn while the sun is behind the camera, and 0 * NaN is NaN
 	c *= uExposure * uTint * texelFetch( tAdapt, ivec2( 0 ), 0 ).r; c += uFlash; float vig = 1. - uVignette * smoothstep( .16, .62, dot( q, q ) * 1.25 ); c *= vig; c = film( c );
 	float l = luma( c ); c = mix( c, vec3( l ), uMono ); c = mix( c, c * uLook.rgb + uLook.rgb * l * .25, uLook.a ); c *= 1. - uFade;
 	if ( uMilk.a > 0. ) c = 1. - ( 1. - c ) * ( 1. - uMilk.rgb * uMilk.a * mix( .15, 1., smoothstep( .04, .5, dot( q, q ) * 1.25 ) ) ); // pale veil, denser towards the edges
@@ -107,7 +107,7 @@ export class Post {
   render(dt: number, now: number) {
     this.fit();
     const L = this.look ? LOOKS[this.look] ?? PLAIN : PLAIN, k = 1 - Math.exp(-dt * 5), c = this.cur, u = this.finish.mat.uniforms; for (const q of ['mono', 'vignette', 'speed', 'sat', 'fade', 'contrast', 'glow'] as const) c[q] += (L[q] - c[q]) * k; for (let i = 0; i < 4; i++) { c.tint[i] += (L.tint[i] - c.tint[i]) * k; c.milk[i] += (L.milk[i] - c.milk[i]) * k; }
-    u.uMono.value = c.mono; u.uVignette.value = c.vignette; u.uSpeed.value = c.speed; u.uSat.value = c.sat + .1 * this.mood; u.uFade.value = c.fade; u.uContrast.value = c.contrast; u.uLook.value.fromArray(c.tint); u.uBloom.value = c.glow + .035 * this.mood; u.uMilk.value.fromArray(c.milk); if (c.milk[3] < .002) u.uMilk.value.w = 0; u.uTime.value = now; this.finish.dt = dt;
+    u.uMono.value = c.mono; u.uVignette.value = c.vignette; u.uSpeed.value = c.speed; u.uSat.value = c.sat + .03 * this.mood; u.uFade.value = c.fade; u.uContrast.value = c.contrast; u.uLook.value.fromArray(c.tint); u.uBloom.value = c.glow + .035 * this.mood; u.uMilk.value.fromArray(c.milk); if (c.milk[3] < .002) u.uMilk.value.w = 0; u.uTime.value = now; this.finish.dt = dt;
     u.uShutter.value = Math.min(1.2, .38 * (1 / 60) / Math.max(dt, .004)); this.taa.before(); this.taa.aim(this.movers); u.uRain.value = this.rain?.enabled ? 1 : 0; this.composer.render(dt); this.taa.after();
   }
 }

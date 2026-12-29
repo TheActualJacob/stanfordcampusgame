@@ -1,10 +1,11 @@
 import type * as THREE from 'three';
 import { Cls } from '../../core/mapdata';
 import type { Character } from '../../core/types';
-import { PEDS } from '../config';
+import { PEDS, SOCIAL } from '../config';
 import type { Ctx } from '../context';
 import { isDrive } from '../road/graph';
 import { Ped, type Spot } from './ped';
+import { Social } from './social';
 import { Tours } from './tours';
 import { FOOT_MASK } from './walker';
 
@@ -12,11 +13,13 @@ import { FOOT_MASK } from './walker';
 export class People {
   readonly peds = new Map<Character, Ped>();
   readonly tours: Tours;
+  readonly social: Social;
   private target = 0; private weights: { i: number; w: number }[] = []; private spots: Spot[] = []; private allSpots: Spot[] | null = null;
   private nextCensus = 0; private nextSpawn = 0; private fill = 0; private last = { x: 1e9, z: 1e9 }; private foreign = new WeakSet<Character>();
 
   constructor(readonly ctx: Ctx) {
     const ev = ctx.g.events;
+    this.social = new Social(ctx, this.peds, (x, z, h) => this.make(x, z, h));
     this.tours = new Tours(ctx, (x, z, h) => this.make(x, z, h));
     ev.on('characterSpawn', c => { if (c.remote) this.foreign.add(c); });
     ev.on('characterRemove', c => { const p = this.peds.get(c); if (p) { p.dispose(); this.peds.delete(c); } });
@@ -34,6 +37,7 @@ export class People {
     if (this.peds.has(c) || c.kind === 'player' || c.remote) return;
     c.data.ai = 'ped';
     const p = new Ped(this.ctx, c), f = this.ctx.focus;
+    p.social = this.social;
     this.peds.set(c, p);
     if (!p.rejoin()) p.settle('idleLook', 6);
     if (scared) p.complain(f.x, f.z, 4);
@@ -74,6 +78,7 @@ export class People {
       p.update(step);
       p.think = Math.max(0, p.think + step);
     }
+    this.social.update(dt);
     if (ctx.now >= this.nextCensus) {
       this.nextCensus = ctx.now + 1.7;
       if (Math.hypot(f.x - this.last.x, f.z - this.last.z) > 70) this.fill = 90;
@@ -94,11 +99,11 @@ export class People {
     const place = (x: number, z: number) => { const d = Math.hypot(x - f.x, z - f.z); return d > min && d < PEDS.spawnMax && ctx.obstacles.clear(x, z, 0.8) && (arriving || !ctx.visible(x, g.map.height(x, z), z, PEDS.visibleRange)) && !g.map.buildingAt(x, z); };
     if (this.spots.length && ctx.rnd() < 0.3) {
       const s = ctx.rnd.pick(this.spots), a = ctx.rnd() * 6.28, r = s.kind === 'bench' ? 0 : ctx.jitter(0.5, s.kind === 'plaza' ? 7 : 3.5), x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+      if (s.kind === 'bench') return this.social.spawnSitting(s, place);
       if (!place(x, z) || g.map.onEdge(x, z)) return false;
+      if (ctx.rnd() < 0.7) return this.social.gather(x, z, place);
       const p = this.make(x, z, s.heading ?? a);
-      if (s.kind === 'bench') p.settle('sit', ctx.jitter(30, 120), s.heading);
-      else if (ctx.rnd() < 0.7 && place(x + 1.1, z)) p.chat(this.make(x + 1.1, z, Math.PI), ctx.jitter(20, 70));
-      else p.settle(ctx.rnd() < 0.5 ? 'phone' : s.kind === 'cafe' ? 'drink' : 'idleLook', ctx.jitter(12, 45));
+      p.settle(ctx.rnd() < 0.5 ? 'phone' : s.kind === 'cafe' ? 'drink' : 'idleLook', ctx.jitter(12, 45));
       return true;
     }
     const w = ctx.pick(this.weights, q => q.w);
@@ -110,13 +115,14 @@ export class People {
     const p = this.make(q.x, q.z, graph.heading(d, s), e.bridge ? undefined : g.map.height(q.x, q.z) + 0.05);
     p.walker.wander(d, s);
     // some people walk together
-    if (ctx.rnd() < 0.18) { const o = graph.point(d, Math.min(e.len, s + 0.9), off, { x: 0, z: 0 }), m = this.make(o.x + 0.3, o.z + 0.3, p.c.heading); m.walker.wander(d, s); }
+    if (ctx.rnd() < SOCIAL.pairs && p.pace < 2 && !isDrive(e.cls) && e.w > 1.7) this.social.together(p, (x, z) => !g.map.buildingAt(x, z) && !g.map.onEdge(x, z, 0b11_1111, 0));
     return true;
   }
   private make(x: number, z: number, heading: number, y?: number): Ped {
     const c = this.ctx.g.characters.spawn({ kind: 'ped', pos: { x, y, z }, heading });
     c.data.ai = 'ped';
     const p = new Ped(this.ctx, c);
+    p.social = this.social;
     this.peds.set(c, p);
     return p;
   }

@@ -27,6 +27,8 @@ const surfaces = (src: GroundSource) => (index?.src === src ? index : (index = {
 
 export function inspect(src: GroundSource, ci: number, cj: number): { report: Report; borders: Border[]; surface: ChunkGeometry } {
   const { map, net } = src, c = chunkAt(ci, cj), t0 = performance.now(), g = generateChunk(src, c, 0, 'surface'), extra = generateChunk(src, c, 0, 'structures'), ms = performance.now() - t0;
+  /** Ground under a point of the mesh; over an underpass, the level it lies on. */
+  const base = (x: number, y: number, z: number) => { const h = map.height(x, z); if (!map.cutAt(x, z)) return h; const o = map.over(x, z); return Math.abs(y - o) < Math.abs(y - h) ? o : h; };
   const r: Report = { ms, triangles: g.triangles + extra.triangles, colliderTriangles: ((g.collider?.indices.length ?? 0) + (extra.collider?.indices.length ?? 0)) / 3, broken: 0, flipped: 0, coverError: Math.abs(g.cover.reduce((a, b) => a + b, 0) - WORLD.chunk ** 2), road: g.cover[0], raisedOnRoad: 0, roadBelow: 0, flatError: 0, paintError: 0, apronError: 0, raisedMax: 0, strayPaint: 0, curbInRoad: 0, curbLength: 0 };
   for (const q of [g, extra]) for (const m of q.meshes) {
     const p = m.position, n = p.length / 3; for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) r.broken++; for (let i = 0; i < m.uv.length; i++) if (!Number.isFinite(m.uv[i])) r.broken++;
@@ -41,7 +43,7 @@ export function inspect(src: GroundSource, ci: number, cj: number): { report: Re
   // corners are pulled 0.6 m (or half way) towards the middle, clear of the seams at bends; rounded junction corners need the exact query
   for (const { p } of roadMarks(net, map, c).road) {
     let x = 0, z = 0; const n = p.length / 2; for (let i = 0; i < p.length; i += 2) { x += p[i] / n; z += p[i + 1] / n; }
-    for (let i = 0; i < p.length; i += 2) { const l = Math.hypot(p[i] - x, p[i + 1] - z), f = Math.max(0.5, 1 - 0.6 / l); const px = x + (p[i] - x) * f, pz = z + (p[i + 1] - z) * f; if (!onRoad(net, px, pz, -0.05) && surfaces(src).surfaceAt(px, pz) !== 'asphalt') { r.strayPaint += Math.abs(polyArea(p)); break; } }
+    for (let i = 0; i < p.length; i += 2) { const l = Math.hypot(p[i] - x, p[i + 1] - z), f = Math.max(0.5, 1 - 0.6 / l); const px = x + (p[i] - x) * f, pz = z + (p[i + 1] - z) * f; if (!onRoad(net, px, pz, -0.05) && surfaces(src).surfaceAt(px, pz) !== 'asphalt' && !/asphalt|concrete/.test(map.cutAt(px, pz) ? surfaces(src).surfaceAt(px, pz, -99) : '')) { r.strayPaint += Math.abs(polyArea(p)); break; } }
   }
   // curb faces are measured on their lines; the rounded nose leans a few centimetres over the pan
   for (let i = 0; i < g.curbs.length; i += CURB_STRIDE) { const [ax, az, bx, bz] = g.curbs.subarray(i, i + 4); if (g.curbs[i + 10] < 0.004 && g.curbs[i + 11] < 0.004) continue; const l = Math.hypot(bx - ax, bz - az); r.curbLength += l; if (onRoad(net, (ax + bx) / 2, (az + bz) / 2, 0.03)) r.curbInRoad += l; }
@@ -49,13 +51,13 @@ export function inspect(src: GroundSource, ci: number, cj: number): { report: Re
     if (m.layer === 'curb') continue;
     const p = m.position;
     for (let i = 0; i < m.index.length; i += 3) {
-      const [a, b, d] = [m.index[i] * 3, m.index[i + 1] * 3, m.index[i + 2] * 3], x = (p[a] + p[b] + p[d]) / 3 + g.x0, y = (p[a + 1] + p[b + 1] + p[d + 1]) / 3, z = (p[a + 2] + p[b + 2] + p[d + 2]) / 3 + g.z0, e = y - map.height(x, z);
+      const [a, b, d] = [m.index[i] * 3, m.index[i + 1] * 3, m.index[i + 2] * 3], x = (p[a] + p[b] + p[d]) / 3 + g.x0, y = (p[a + 1] + p[b + 1] + p[d + 1]) / 3, z = (p[a + 2] + p[b + 2] + p[d + 2]) / 3 + g.z0, e = y - base(x, y, z);
       if (m.layer === 'paint') { r.paintError = Math.max(r.paintError, Math.abs(e)); continue; }
       const steep = m.normal[m.index[i] * 4 + 1] < 3000;
       if (steep) continue;
       if (m.layer === 'terrain') { if (e > 0.001) r.flatError = Math.max(r.flatError, e); continue; } // the hidden underlay is part of this layer
       // a slope down from a raised verge ends 2 cm under the ground, or above it on steep banks; it bridges creases, so it is measured apart
-      if (m.layer !== 'asphalt' && [a, b, d].some(k => { const h = p[k + 1] - map.height(p[k] + g.x0, p[k + 2] + g.z0); return h < -0.015 || h > CURB_H + 0.01; })) { r.apronError = Math.max(r.apronError, -e, e - 0.13); continue; }
+      if (m.layer !== 'asphalt' && [a, b, d].some(k => { const h = p[k + 1] - base(p[k] + g.x0, p[k + 1], p[k + 2] + g.z0); return h < -0.015 || h > CURB_H + 0.01; })) { r.apronError = Math.max(r.apronError, -e, e - 0.13); continue; }
       const way = onRoad(net, x, z, 0.02); if (way) { r.roadBelow = Math.max(r.roadBelow, -e); if (e > 0.05) r.raisedOnRoad += Math.abs((p[b] - p[a]) * (p[d + 2] - p[a + 2]) - (p[b + 2] - p[a + 2]) * (p[d] - p[a])) / 2; } else { r.flatError = Math.max(r.flatError, -e); r.raisedMax = Math.max(r.raisedMax, e); }
     }
   }

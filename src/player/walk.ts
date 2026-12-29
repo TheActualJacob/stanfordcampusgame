@@ -29,6 +29,7 @@ export class Walk {
   }
   /** A long fall: over in a roll, then sit there dizzy for a moment. Never limp. Moving gets the player up early. */
   private tumble: { t: number; hard: boolean; rolled: boolean } | null = null; /** 0..1, for the camera */ get dizzy() { const u = this.tumble; return u?.rolled ? clamp((u.t - .1) * 3, 0, 1) * clamp((MOVE.dizzy - u.t) * 2, 0, 1) : 0; }
+  /** Thrown off the feet by something other than a fall. */ topple(c: Character, h: number, hard: boolean) { this.dir = h; this.speed = 1; this.roll(c, hard); }
   private roll(c: Character, hard: boolean) { const h = this.speed > .6 ? this.dir : c.heading; this.tumble = { t: 0, hard, rolled: false }; c.data.dizzy = false; if (c.dodge) c.dodge(new THREE.Vector3(Math.cos(h), 0, Math.sin(h)), 'dive'); else c.play('tumble', { hold: false }); this.speed = 0; }
   /** True while the roll or the dizziness has the body. */
   private tumbling(c: Character, i: WalkInput, dt: number): boolean {

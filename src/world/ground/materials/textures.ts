@@ -67,6 +67,6 @@ export async function loadTextures(g: Game): Promise<GroundTextures> {
   // the world maps are addressed by (x - x0, z - z0) / size, north at v = 0
   const world = (p: string, plain: number[], srgb: boolean, most?: number) => load(p, plain, { srgb, repeat: false, aniso: 4, most }), straw = [142, 127, 99, 255];
   const [albedo, detail, marks, aerial, splat, macro, foliage] = await Promise.all([loadArray(g, '_c', size, true, colour), loadArray(g, '_n', size, false, fine), load(DIR + 'marks.webp', [0, 0, 0, 255], { aniso: colour }), world('world/ground.webp', straw, true, size === 512 ? 2048 : undefined), world(DIR + 'splat.webp', [0, 0, 0, 255], false), world(DIR + 'macro.webp', straw, true), load(DIR + 'foliage.webp', [128, 100, 70, 0], { srgb: true, repeat: false, aniso: 2 })]);
-  const height = new THREE.DataTexture(g.map.heights as Float32Array<ArrayBuffer>, WORLD.n, WORLD.n, THREE.RedFormat, THREE.FloatType); height.needsUpdate = true;
+  const height = new THREE.DataTexture(g.map.overGrid() as Float32Array<ArrayBuffer> /* the ground above underpasses */, WORLD.n, WORLD.n, THREE.RedFormat, THREE.FloatType); height.needsUpdate = true;
   return { albedo, detail, noise: noiseTexture(), waves: waveTexture(), marks, aerial, splat, macro, foliage, height };
 }

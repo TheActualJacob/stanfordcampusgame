@@ -164,7 +164,7 @@ export class RoadDriver {
     if (st.lawful) this.merge(front, dt, stopAt);
     this.gates(sp, front, dt, stopAt);
     if (this.dwell !== null) { if (this.s > this.dwell + 6) this.dwell = null; else stopAt(Math.max(0, this.dwell - this.s), 'told'); }
-    if (this.halt || (this.v.data.hail ?? 0) > this.ctx.now) { a = Math.min(a, sp > 0.2 ? -3.5 : 0); this.holdup = 'told'; } // told to, or somebody is at the door
+    if (this.halt || (this.v.data.hail ?? 0) > this.ctx.g.time.now) { a = Math.min(a, sp > 0.2 ? -3.5 : 0); this.holdup = 'told'; } // told to, or somebody is at the door
     this.accel = clamp(a, -9, st.accel);
 
     this.blocked = this.holdup === 'blocked' ? this.blocked + dt : Math.max(0, this.blocked - dt * 2);
