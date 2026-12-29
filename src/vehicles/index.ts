@@ -6,7 +6,7 @@ import { Crashes } from './crash';
 import { driverKeys } from './keys';
 import { HeadBeam } from './beam';
 import { buildModel } from './model';
-import { hitPeople } from './people';
+import { People } from './people';
 import { restPose } from './recovery';
 import { RIGS, SPECS } from './specs';
 import { VehicleImpl, type Shared } from './vehicle';
@@ -15,7 +15,7 @@ import { Contacts } from './wheels';
 const DOOR_SECONDS = .9;
 
 const factory: SystemFactory = g => {
-  const all = new Set<Vehicle>() as Set<Vehicle> & Set<VehicleImpl>, specs = Object.fromEntries(SPECS.map(s => [s.id, s])), contacts = new Contacts(g), crashes = new Crashes(g), beam = new HeadBeam(g), doors: { v: VehicleImpl; seat: number; t: number }[] = []; let ids = 1;
+  const all = new Set<Vehicle>() as Set<Vehicle> & Set<VehicleImpl>, specs = Object.fromEntries(SPECS.map(s => [s.id, s])), contacts = new Contacts(g), crashes = new Crashes(g), beam = new HeadBeam(g), people = new People(g), doors: { v: VehicleImpl; seat: number; t: number }[] = []; let ids = 1;
   const shared: Shared = { g, contacts, onRemoved: () => {} };
 
   const api: VehiclesApi = {
@@ -41,8 +41,8 @@ const factory: SystemFactory = g => {
 
   return {
     id: 'vehicles',
-    fixed(dt) { contacts.next(); for (const v of all) v.fixed(dt); },
-    postFixed(dt) { for (const v of all) { v.postFixed(dt); if (!v.asleep && !v.remote) { crashes.resolve(v, dt); if (v.immune > 0) v.touch.force = 0; } } hitPeople(g, all); },
+    fixed(dt) { contacts.next(); for (const v of all) v.fixed(dt); people.step(dt, all); },
+    postFixed(dt) { for (const v of all) { v.postFixed(dt); if (!v.asleep && !v.remote) { crashes.resolve(v, dt); if (v.immune > 0) v.touch.force = 0; } } },
     update(dt) { driverKeys(g); for (let i = doors.length - 1; i >= 0; i--) { const d = doors[i]; if ((d.t -= dt) <= 0) { if (!d.v.removed) d.v.setDoor(d.seat, 0); doors.splice(i, 1); } } const a = g.time.alpha; for (const v of all) v.update(dt, a); beam.update(); },
     dispose() { for (const v of [...all]) api.remove(v); beam.dispose(); },
   };
