@@ -40,6 +40,9 @@ Set `HERO_MODE` to `'world'` in `src/landing/config.ts`, or try `/?hero=world`. 
 - While the title is up, `#ui` is hidden unless a screen was opened through `ui.open()`, and `g.input.blocked` is true. `ui.open()` must call `onClose`; if it does not, the title screen also recovers once `g.ui.captured` has gone false.
 - If the player is in a room (`g.net.active`) when the multiplayer screen closes, the game starts. A screen may also call `g.setState('playing')` itself.
 - `g.net.join()` should reject on failure; the message shown depends on words such as "not found", "timeout" and "full". Codes from links are upper-cased.
+- With the title screen up, this page owns the invitation: `src/landing/index.ts` removes `join` from `g.params` during `init`, so `net` does not join in the background before the visitor has typed a name or chosen "Play alone". Links with `auto=1` leave it to `net` as before.
+- **Class names.** Every class and keyframe here starts with `t-`, and a test checks it. `ui` also styles `.layer`, `.facts` and `.lobby`; before the prefix, a merged build lost the arch and showed a blank settings screen, though each branch was fine alone.
+- A gamepad start waits (at most a second) for the button to be released, because Start is also pause and A is also jump.
 - In illustration mode the title screen wraps `g.render` and draws one frame in thirty, because nothing of it can be seen.
 - Save key used: `landing`. Settings added: `nameAsked`.
 - No contract changes and no new dependencies.
@@ -48,10 +51,14 @@ Set `HERO_MODE` to `'world'` in `src/landing/config.ts`, or try `/?hero=world`. 
 
 Production build, headless Chrome: 146 KB before the engine (budget 150). First paint about 0.3 s on simulated cable and 0.95 s on simulated fast 4G with the processor slowed four times. No layout shift. Lowest text contrast in any state 5.5:1.
 
+## Tried with the other systems
+
+The eight other branches, as pushed on 29 December, were merged onto this one in a local throwaway copy (no conflicts, nothing pushed) and typechecked clean. Checked there in Chrome with software rendering: settings, controls, credits and multiplayer opening over the title and returning to it, play by mouse, touch and scripted gamepad, host and join between two tabs, a room that does not answer, "Play alone" from an invitation, and coming back to the menu.
+
 ## Not verified, or left open
 
 - **No real devices.** Safari, Firefox, iPhones, Android and real gamepads were not available. Touch and gamepad were driven by a script in Chrome.
 - **Smoothness** of the palm sway, parallax and walk-in was not judged; this machine has no GPU.
-- **Joining and hosting** were tested against a fake `g.net`, and `ui.open` against a fake `g.ui`, because those systems are being built in parallel.
+- **Joining over the internet.** Hosting from the lobby, opening the invite link, typing a name and joining were tested between two tabs with the real `net` and `ui` branches, using the in-browser transport (`?net=bc`). A join between two machines was not.
 - **Copy that depends on others.** "Start broke at a scrappy delivery startup", the vehicle list, the line about on-screen touch controls and "no account to make" come from the other briefs. Change them in `index.html` and `sheets.ts` if those systems turn out differently.
 - **Share image address.** `og:image` is a path, and several services want a full address. Put the final domain in front of it in `index.html` once it is known.

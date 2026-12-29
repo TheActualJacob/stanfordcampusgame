@@ -5,14 +5,14 @@ export interface Model {
   phase: Phase; percent: number; label: string; /** No progress for a while. */ slow: boolean;
   /** Pressed before the world was ready: carry it out as soon as it is. */ queued: Intent | null;
   /** Room code from a ?join= link. */ code: string | null; joining: boolean; message: string | null;
-  summary: string | null; returning: boolean; name: string; /** Name question not answered yet. */ askName: boolean; reason: string | null;
+  summary: string | null; returning: boolean; name: string; /** The page opened without a known name, so it shows the name field. */ askName: boolean; reason: string | null;
 }
 export const initial = (o: Partial<Model> = {}): Model => ({ phase: 'loading', percent: 0, label: 'Loading the campus', slow: false, queued: null, code: null, joining: false, message: null, summary: null, returning: false, name: '', askName: false, reason: null, ...o });
 
 export type Action =
   | { type: 'progress'; percent: number; label?: string } | { type: 'slow' } | { type: 'ready' } | { type: 'failed'; reason: string } | { type: 'unsupported'; reason: string }
   | { type: 'press'; intent: Intent } | { type: 'joined' } | { type: 'joinFailed'; reason: string } | { type: 'dropCode' } | { type: 'taken' } | { type: 'left' } | { type: 'back' }
-  | { type: 'save'; summary: string | null; returning: boolean } | { type: 'name'; name: string; asked?: boolean };
+  | { type: 'save'; summary: string | null; returning: boolean } | { type: 'name'; name: string };
 /** What the controller should do after a transition. */
 export type Effect = 'start' | 'join' | null;
 
@@ -32,7 +32,7 @@ export function reduce(m: Model, a: Action): [Model, Effect] {
     case 'left': return m.phase === 'leaving' || m.phase === 'ready' ? [{ ...m, phase: 'away', joining: false, askName: false, code: null, message: null }, null] : [m, null];
     case 'back': return m.phase === 'away' || m.phase === 'leaving' ? [{ ...m, phase: 'ready' }, null] : [m, null];
     case 'save': return [{ ...m, summary: a.summary, returning: a.returning }, null];
-    case 'name': return [{ ...m, name: a.name, askName: a.asked ? false : m.askName }, null];
+    case 'name': return [{ ...m, name: a.name }, null]; // the row stays until play starts: hiding it when the field loses focus moves the button from under the click
   }
 }
 function act(m: Model, intent: Intent): [Model, Effect] { return intent === 'join' && m.code ? [{ ...m, joining: true, message: null }, 'join'] : [{ ...m, phase: 'leaving', message: null }, 'start']; }

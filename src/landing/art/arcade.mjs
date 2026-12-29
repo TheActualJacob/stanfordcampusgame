@@ -51,7 +51,7 @@ export function arcade() {
     for (const [a, b] of [[X0, first - RING + 2], ...arches.map((c, i) => [c + RING - 2, i < arches.length - 1 ? c + BAY - RING + 2 : X1])]) { const e = Math.min(b, X1); base += rect(a, 566, e - a, 54, '#d6b27e') + rect(a, 560, e - a, 9, '#f3dcae') + rect(a, 569, e - a, 3, '#8a5f3a', 'fill-opacity=".45"'); let j = ''; for (let x = a + r.range(120, 200); x < e - 40; x += r.range(180, 300)) j += `M${n(x)} 571v49`; base += `<path d="${j}" stroke="#94693f" stroke-opacity=".5" stroke-width="2"/>`; }
     return layer(`wall ${name}`, [X0, TOP, X1 - X0, FLOOR - TOP + 4], `${body}<path fill-rule="evenodd" d="${face}" fill="url(#ashlar)"/>${base}<path fill-rule="evenodd" d="${face}" fill="url(#${lit})"/>${arches.map(c => `<use href="#arch"${c ? ` x="${c}"` : ''}/>`).join('')}${lit === 'sun' ? `<path fill-rule="evenodd" d="${face}" fill="url(#dusk)"/>` : ''}`);
   };
-  return `<svg class="defs" width="0" height="0">${defs}</svg>` + build('wide', [0, BAY, BAY * 2], 'sun', '') + build('tall', [-BAY, 0, BAY], 'sun', '');
+  return `<svg class="t-defs" width="0" height="0">${defs}</svg>` + build('wide', [0, BAY, BAY * 2], 'sun', '') + build('tall', [-BAY, 0, BAY], 'sun', '');
 }
 /** Court paving in the same perspective as the view. */
 export function court() {
@@ -60,4 +60,4 @@ export function court() {
   return layer('court', [X0, FLOOR, X1 - X0, bottom - FLOOR], `<defs>${g}</defs>${rect(X0, FLOOR, X1 - X0, bottom - FLOOR, 'url(#pave)')}<path d="${rays}${rows}" stroke="#a67a4c" stroke-opacity=".24" stroke-width="2.2" fill="none"/>${rect(X0, FLOOR, X1 - X0, 26, 'url(#contact)')}`);
 }
 /** Soft shadow of an unseen palm behind the viewer, cast on the sunlit wall. */
-export function shade() { return `<svg class="shade" viewBox="-625 -560 1250 1290"><g fill="#6d3f1c"><path d="M-24 10h48l26 720h-100z"/><path d="${shadowCrown(71, 430)}"/></g></svg>`; }
+export function shade() { return `<svg class="t-shade" viewBox="-625 -560 1250 1290"><g fill="#6d3f1c"><path d="M-24 10h48l26 720h-100z"/><path d="${shadowCrown(71, 430)}"/></g></svg>`; }

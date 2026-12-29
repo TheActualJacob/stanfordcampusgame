@@ -27,4 +27,4 @@ export const mix = (a, b, t) => { const p = hex(a), q = hex(b); return '#' + p.m
 /** Smooth 1D value noise in -1..1. */
 export function noise1(seed) { const r = rng(seed), t = Array.from({ length: 512 }, () => r.next() * 2 - 1); return x => { const i = Math.floor(x), f = x - i, s = f * f * (3 - 2 * f), a = t[i & 511], b = t[(i + 1) & 511]; return a + (b - a) * s; }; }
 /** One inline SVG layer. box = [x, y, width, height] in scene units; CSS turns that into pixels. */
-export const layer = (name, [x, y, w, h], body) => `<svg class="layer ${name}" viewBox="${x} ${y} ${w} ${h}" style="--x:${x};--y:${y};--w:${w};--h:${h}">${body}</svg>`;
+export const layer = (name, [x, y, w, h], body) => `<svg class="${['layer', ...name.split(' ')].map(n => `t-${n}`).join(' ')}" viewBox="${x} ${y} ${w} ${h}" style="--x:${x};--y:${y};--w:${w};--h:${h}">${body}</svg>`;

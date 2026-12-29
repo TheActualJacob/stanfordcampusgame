@@ -16,12 +16,12 @@ const storage = (kind: 'localStorage' | 'sessionStorage') => { try { return wind
 
 export class Landing implements SheetHost {
   readonly mode: HeroMode; readonly prefs = new Prefs(storage('localStorage'));
-  private m: Model; private g: Game | null = null; private bar = new Progress(); private waiting: ((g: Game) => void)[] = []; private external = false; private seenCaptured = false; private idle = 0;
+  private m: Model; private g: Game | null = null; private bar = new Progress(); private waiting: ((g: Game) => void)[] = []; private external = false; private lobby = false; private seenCaptured = false; private idle = 0;
   private lastStep = performance.now(); private byGesture: 'mouse' | 'touch' | 'keys' | 'pad' | null = null; private calm = matchMedia('(prefers-reduced-motion: reduce)'); private html = document.documentElement; private stage: HTMLElement;
   private pad = new PadMenu(b => this.padPress(b));
 
   constructor(readonly root: HTMLElement, params: URLSearchParams) {
-    this.mode = heroMode(params); this.stage = root.querySelector('.stage')!; const visit = parseVisit(this.prefs.raw(KEY)), name = cleanName(String(this.prefs.get('name', '')));
+    this.mode = heroMode(params); this.stage = root.querySelector('.t-stage')!; const visit = parseVisit(this.prefs.raw(KEY)), name = cleanName(String(this.prefs.get('name', '')));
     this.m = initial({ code: cleanCode(params.get('join')), summary: summarise(visit), returning: isReturning(visit), name, askName: !name && !this.prefs.get('nameAsked', false) });
     this.html.classList.add('landing-open'); (window as any).__landing = this; this.wire(); this.render();
     const early = (window as any).__early as string | null; if (early) this.press(early); requestAnimationFrame(this.tick);
@@ -47,7 +47,7 @@ export class Landing implements SheetHost {
   private refreshSave() { if (!this.g) return; const prev = parseVisit(this.g.save.get(KEY, null)), v = prev && snapshot(this.g, prev, 0, prev.last); this.dispatch({ type: 'save', summary: summarise(v), returning: isReturning(v) }); }
   private render() {
     const d = describe(this.m), play = $<HTMLButtonElement>('play'), friends = $<HTMLButtonElement>('friends'), show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on; }; this.root.dataset.phase = this.m.phase; this.root.toggleAttribute('data-invited', !!this.m.code);
-    text($('play-text'), d.play); text($('play-sub'), d.sub ?? ''); show($('play-sub'), !!d.sub); text($('friends-text'), d.friends); $('fill').style.transform = `scaleX(${d.fill})`; play.classList.toggle('loading', this.m.phase === 'loading'); play.classList.toggle('queued', !!this.m.queued);
+    text($('play-text'), d.play); text($('play-sub'), d.sub ?? ''); show($('play-sub'), !!d.sub); text($('friends-text'), d.friends); $('fill').style.transform = `scaleX(${d.fill})`; play.classList.toggle('t-loading', this.m.phase === 'loading'); play.classList.toggle('queued', !!this.m.queued);
     play.setAttribute('aria-busy', String(d.busy)); friends.dataset.do = this.m.code ? 'alone' : 'friends'; play.dataset.do = this.m.code ? 'join' : 'play';
     show($('summary'), !!d.summary); text($('summary'), d.summary ?? ''); show($('hint'), !!d.hint); text($('hint'), d.hint ?? ''); show($('message'), !!this.m.message); text($('message'), this.m.message ?? ''); show($('name-row'), d.showName); show($('restart'), this.m.returning && this.m.phase === 'ready'); show($('buttons'), !d.notice); show($('notice'), !!d.notice);
     if (d.notice) { text($('notice-title'), d.notice.title); text($('notice-body'), d.notice.body); show($('retry'), d.notice.retry); } text($('live'), d.live);
@@ -66,19 +66,19 @@ export class Landing implements SheetHost {
   }
   private go(intent: Intent) { this.saveName(); this.g?.audio.resume(); this.dispatch({ type: 'press', intent }); }
   private saveName() { const n = cleanName($<HTMLInputElement>('name').value); if (n) this.setName(n); if (this.m.askName) this.prefs.set('nameAsked', true); }
-  setName(n: string) { if (n !== this.m.name) { this.prefs.set('name', n); $<HTMLInputElement>('name').value = n; this.dispatch({ type: 'name', name: n, asked: !!n }); } }
+  setName(n: string) { if (n !== this.m.name) { this.prefs.set('name', n); $<HTMLInputElement>('name').value = n; this.dispatch({ type: 'name', name: n }); } }
   private plainUrl() { const u = new URL(location.href); u.searchParams.delete('join'); return u.pathname + u.search; }
 
   private open(screen: Screen) {
     const ui = this.g?.ui; if (ui?.open && this.m.phase === 'ready') {
-      this.external = true; this.seenCaptured = false; this.idle = 0; this.html.classList.add('ui-screen'); this.root.inert = true; this.block(false);
+      this.external = true; this.lobby = screen === 'multiplayer' && !this.g!.net.active; this.seenCaptured = false; this.idle = 0; this.html.classList.add('ui-screen'); this.root.inert = true; this.block(false);
       try { ui.open(screen, () => this.externalClosed()); return; } catch (e) { console.error('[landing] ui.open failed, using the built-in screen', e); this.externalClosed(); }
     }
     ({ settings: settingsSheet, controls: controlsSheet, credits: creditsSheet, multiplayer: (h: SheetHost) => friendsSheet(h, this.m.code) })[screen](this); this.pad.disarm();
   }
   private externalClosed() {
     if (!this.external) return; this.external = false; this.html.classList.remove('ui-screen'); this.root.inert = false; this.pad.disarm(); if (this.m.phase !== 'ready' || !this.g) return;
-    this.block(true); this.refreshSave(); const n = cleanName(String(this.prefs.get('name', ''))); if (n !== this.m.name) this.dispatch({ type: 'name', name: n, asked: !!n }); if (this.g.net.active) this.start(); else $('play').focus({ preventScroll: true });
+    this.block(true); this.refreshSave(); const n = cleanName(String(this.prefs.get('name', ''))); if (n !== this.m.name) { $<HTMLInputElement>('name').value = n; this.dispatch({ type: 'name', name: n }); } if (this.lobby && this.g.net.active) this.start(); else $('play').focus({ preventScroll: true });
   }
 
   // ── SheetHost ──
@@ -89,22 +89,28 @@ export class Landing implements SheetHost {
 
   private async join() {
     const g = this.g!, code = this.m.code!; let limit: ReturnType<typeof setTimeout> | undefined;
-    try { await Promise.race([g.net.join(code), new Promise((_, no) => { limit = setTimeout(() => no(new Error('timed out')), 25000); })]); if (!online(g)) throw new Error('offline'); this.dispatch({ type: 'joined' }); }
+    try { await Promise.race([g.net.join(code), new Promise((_, no) => { limit = setTimeout(() => { no(new Error('timed out')); g.net.leave(); }, 25000); })]); if (!online(g)) throw new Error('offline'); this.dispatch({ type: 'joined' }); }
     catch (e) { this.dispatch({ type: 'joinFailed', reason: reasonFor(e) }); } finally { clearTimeout(limit); }
   }
   /** Hand over: let the ground under the player arrive, switch the game on, then walk through the arch. */
   private async begin() {
     const g = this.g!; closeSheet(); if (g.player.char) g.focus.copy(g.player.pos); const p = g.focus, until = performance.now() + 3000; while (!g.ground.ready(p.x, p.z, 60) && performance.now() < until) await new Promise(r => setTimeout(r, 60));
+    if (this.byGesture === 'pad') await this.padRelease(g);
     if (this.m.phase !== 'leaving') return; if (g.camera.view) g.camera.clearViewOffset(); this.block(false); g.audio.resume(); if (g.input.wantLock && (this.byGesture === 'mouse' || this.byGesture === 'keys') && navigator.userActivation?.isActive !== false) g.input.lock();
     const again = () => { g.audio.resume(); removeEventListener('pointerdown', again); removeEventListener('keydown', again); }; addEventListener('pointerdown', again); addEventListener('keydown', again); // audio may need a fresh gesture if this start was queued
     g.setState('playing'); this.leave();
   }
-  private leave() {
-    closeSheet(); this.block(false); this.html.classList.remove('ui-screen'); this.root.inert = true; this.root.classList.add('leaving'); if (this.m.code) history.replaceState(null, '', this.plainUrl());
-    this.dispatch({ type: 'taken' }); document.querySelector<HTMLMetaElement>('meta[name=theme-color]')?.setAttribute('content', '#14100e'); (document.activeElement as HTMLElement | null)?.blur();
-    setTimeout(() => { if (this.g?.state === 'menu') return; this.dispatch({ type: 'left' }); this.root.hidden = true; this.root.classList.remove('leaving'); this.html.classList.remove('landing-open'); }, this.calm.matches ? 280 : LEAVE_MS);
+  /** Start also means pause, and A means jump: let the press that started the game pass before the game listens. */
+  private async padRelease(g: Game) {
+    const down = () => (navigator.getGamepads?.() ?? []).some(p => p?.buttons.some(b => b.pressed)), frame = g.time.frame, until = performance.now() + 1000;
+    while ((down() || g.time.frame < frame + 2) && performance.now() < until) await new Promise(r => setTimeout(r, 16));
   }
-  private comeBack() { this.html.classList.add('landing-open'); this.root.hidden = false; this.root.inert = false; this.root.classList.remove('leaving'); this.block(true); this.g?.input.unlock(); this.pad.disarm(); document.querySelector<HTMLMetaElement>('meta[name=theme-color]')?.setAttribute('content', '#d9ba88'); this.dispatch({ type: 'back' }); this.refreshSave(); $('play').focus({ preventScroll: true }); }
+  private leave() {
+    closeSheet(); this.block(false); this.html.classList.remove('ui-screen'); this.root.inert = true; this.root.classList.add('t-leaving'); if (this.m.code) history.replaceState(null, '', this.plainUrl());
+    this.dispatch({ type: 'taken' }); document.querySelector<HTMLMetaElement>('meta[name=theme-color]')?.setAttribute('content', '#14100e'); (document.activeElement as HTMLElement | null)?.blur();
+    setTimeout(() => { if (this.g?.state === 'menu') return; this.dispatch({ type: 'left' }); this.root.hidden = true; this.root.classList.remove('t-leaving'); this.html.classList.remove('landing-open'); }, this.calm.matches ? 280 : LEAVE_MS);
+  }
+  private comeBack() { this.html.classList.add('landing-open'); this.root.hidden = false; this.root.inert = false; this.root.classList.remove('t-leaving'); this.block(true); this.g?.input.unlock(); this.pad.disarm(); document.querySelector<HTMLMetaElement>('meta[name=theme-color]')?.setAttribute('content', '#d9ba88'); this.dispatch({ type: 'back' }); this.refreshSave(); $('play').focus({ preventScroll: true }); }
   private block(on: boolean) { if (this.g) this.g.input.blocked = on; }
 
   // ── input ──
@@ -133,6 +139,7 @@ export class Landing implements SheetHost {
   private tick = (now: number) => {
     requestAnimationFrame(this.tick); if (!this.visible || this.m.phase === 'leaving') return;
     if (this.external) { const c = !!this.g?.ui.captured; if (c) { this.seenCaptured = true; this.idle = 0; } else if (this.seenCaptured && ++this.idle > 30) this.externalClosed(); return; } // safety net if a screen closes without telling us
+    if (this.g && !this.g.input.blocked) this.block(true); // ui frees the input a frame after its last screen closes
     this.pad.poll(now); if (this.m.phase === 'loading' && !this.m.slow && now - this.lastStep > 12000) this.dispatch({ type: 'slow' });
   };
 }
