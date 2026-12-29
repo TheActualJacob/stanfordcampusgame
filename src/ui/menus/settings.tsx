@@ -12,7 +12,7 @@ type Tab = (typeof TABS)[number]['id'];
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 export function Settings() {
-  const { g, close } = useEnv(), [tab, setTab] = useState<Tab>('display'), [, bump] = useState(0), [erase, setErase] = useState(false);
+  const { g, core, close } = useEnv(), [tab, setTab] = useState<Tab>('display'), [, bump] = useState(0), [erase, setErase] = useState(false);
   const s = g.settings, u = readUi(s), set = (k: string, v: unknown) => { setSetting(g, k, v); bump(n => n + 1); }, ui = <K extends keyof UiSettings>(k: K) => (v: UiSettings[K]) => set(k, v);
   const ref = useNav<HTMLDivElement>(k => { const t = stepTab([...TABS], tab, k); if (t) { setTab(t); return true; } });
   const vol = (k: keyof typeof s.volume, label: string, first = false) => <Slider first={first} label={label} value={s.volume[k]} min={0} max={1} step={.05} format={pct} onChange={v => set(`volume.${k}`, v)} />;
@@ -43,6 +43,8 @@ export function Settings() {
     </>}
     {tab === 'game' && <>
       <Toggle first label="Calm mode" desc="No trouble and no chases. Just the campus" value={u.calm} onChange={ui('calm')} />
+      <Toggle label="Hints" desc="A short tip the first time something comes up" value={u.hints} onChange={ui('hints')} />
+      {u.hints && core.hints.seen.size > 0 && <Row label="Hints already seen" desc={`${core.hints.seen.size} so far`}><Btn onClick={() => { core.hints.forget(); bump(n => n + 1); }}>Show them again</Btn></Row>}
       <Field label="Your name" desc="Shown to other players" value={s.name} max={20} placeholder="Player" onInput={v => set('name', clean(v, 20))} />
       <Choice label="Units" value={s.metric ? 'metric' : 'imperial'} options={[{ id: 'imperial', name: 'Miles and feet' }, { id: 'metric', name: 'Kilometres and metres' }]} onChange={v => set('metric', v === 'metric')} />
       <Row label={erase ? 'Erase everything for good?' : 'Saved game'} desc={erase ? 'Jobs, cash, vehicles and messages will be gone. Settings stay.' : 'Start again from the first day'}>{erase ? <div class="pair"><Btn onClick={() => setErase(false)}>Keep it</Btn><Btn kind="danger" onClick={() => { g.save.clear(['settings']); location.reload(); }}>Erase</Btn></div> : <Btn onClick={() => setErase(true)}>Erase save</Btn>}</Row>

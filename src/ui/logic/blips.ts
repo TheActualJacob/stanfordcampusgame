@@ -34,6 +34,15 @@ export class BlipRegistry {
       remove: () => { if (this.all.get(rec.id) === rec) { this.all.delete(rec.id); this.version++; } },
     };
   }
+  private kept = '';
+  /**
+   * The marker the job wants next: the one with a route, or else the closest of several (three drops in any order).
+   * Stays with one until it is gone or another is much closer, so the line does not jump about.
+   */
+  goal(x: number, z: number): BlipRec | null {
+    const r = this.routed(); if (r) { this.kept = r.id; return r; } const far = (b: BlipRec) => Math.hypot(b.pos.x - x, b.pos.z - z); let best: BlipRec | null = null; for (const b of this.all.values()) if (!b.hidden && b.cat === 'target' && (!best || far(b) < far(best))) best = b;
+    const k = this.all.get(this.kept); if (k && !k.hidden && k.cat === 'target' && best && far(best) > far(k) * .6) best = k; this.kept = best?.id ?? ''; return best;
+  }
   /** The blip that currently wants a route line: the most recently added visible one. */
   routed(): BlipRec | null { let r: BlipRec | null = null; for (const b of this.all.values()) if (b.route && !b.hidden && (!r || b.n > r.n)) r = b; return r; }
 }
