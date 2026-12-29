@@ -71,9 +71,9 @@ export class Evade {
         const p = o.char;
         if (!p || p.kind === 'player' || p.kind === 'remote' || p.remote || p.down || p.dead || p.vehicle || Math.abs(p.pos.y - v.pos.y) > 2) continue;
         const rx = p.pos.x - v.pos.x, rz = p.pos.z - v.pos.z, f = rx * c + rz * s, r = rz * c - rx * s;
-        if (Math.abs(f) > hl || Math.abs(r) > hw || rx * (v.vel.x - p.vel.x) + rz * (v.vel.z - p.vel.z) < 0) continue;
-        const away = (p.vel.z * c - p.vel.x * s) * Math.sign(r);
-        if (Math.abs(r) + Math.max(0, away) * dt * 1.5 > hw - 0.02) continue; // just about clear by themselves
+        // how fast the gap to the side opens (or closes) in this very step
+        const away = ((p.vel.z - v.vel.z) * c - (p.vel.x - v.vel.x) * s) * Math.sign(r), own = Math.hypot(p.vel.x, p.vel.z) * dt;
+        if (Math.abs(f) > hl + own || Math.abs(r) + away * dt * 1.5 > hw - (away > 0 ? 0.02 : 0) || rx * (v.vel.x - p.vel.x) + rz * (v.vel.z - p.vel.z) < 0) continue;
         this.push(p, v, sp, Math.abs(r) < 0.05 ? (p.id & 1 ? 1 : -1) : Math.sign(r));
       }
     }
