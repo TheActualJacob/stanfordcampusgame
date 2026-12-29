@@ -5,7 +5,7 @@
 import { Contacts, type Wheel } from './wheels';
 import { Anchor, Rigid, GRAVITY } from './rigid';
 import { SURFACES, gripCurve, lateralShare, loadFactor, surfaceGrip } from './tyres';
-import type { VehicleImpl } from './vehicle';
+import type { Lod, VehicleImpl } from './vehicle';
 
 const S = new Rigid(), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const smooth = (x: number, a: number, b: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -17,15 +17,15 @@ export class CarSim {
   constructor(private v: VehicleImpl, private contacts: Contacts) {}
   reset() { this.steer = 0; this.airTime = 0; for (const w of this.v.wheels) { w.has = false; w.spin = 0; w.skid = 0; w.slip = 0; } }
 
-  step(dt: number, far: boolean, wet: number) {
+  step(dt: number, lod: Lod, wet: number) {
     const v = this.v, rig = v.rig, T = rig.tune, c = v.controls, W = v.wheels, mods = v.mods, hurt = v.handicap; S.read(v.body, rig.mass, rig.inertia, T.com[0], T.com[1]);
-    const nSub = far ? 2 : 4, h = dt / nSub, speed = S.vx * S.fx + S.vy * S.fy + S.vz * S.fz, lateral = S.vx * S.rx + S.vy * S.ry + S.vz * S.rz, abs = Math.abs(speed), total = Math.hypot(S.vx, S.vy, S.vz);
+    const nSub = lod > 1 ? 2 : 4, h = dt / nSub, speed = S.vx * S.fx + S.vy * S.fy + S.vz * S.fz, lateral = S.vx * S.rx + S.vy * S.ry + S.vz * S.rz, abs = Math.abs(speed), total = Math.hypot(S.vx, S.vy, S.vz);
     const d = v.pedals(dt, speed);
 
     // ── contacts
     const max = rig.top + rig.sag + .02; let onGround = 0, driven = 0, gx = 0, gy = 0, gz = 0;
     for (let i = 0; i < 4; i++) {
-      const w = W[i]; this.contacts.cast(w, S.px + S.fx * w.x + S.ux * rig.top + S.rx * w.z, S.py + S.fy * w.x + S.uy * rig.top + S.ry * w.z, S.pz + S.fz * w.x + S.uz * rig.top + S.rz * w.z, -S.ux, -S.uy, -S.uz, max, far ? 4 : 1, v.id + i);
+      const w = W[i]; this.contacts.cast(w, S.px + S.fx * w.x + S.ux * rig.top + S.rx * w.z, S.py + S.fy * w.x + S.uy * rig.top + S.ry * w.z, S.pz + S.fz * w.x + S.uz * rig.top + S.rz * w.z, -S.ux, -S.uy, -S.uz, max, 1 << lod, v.id + i);
       const flat = v.parts.wheels[i].flat, k = w.nx * S.ux + w.ny * S.uy + w.nz * S.uz; let on = w.has && k > .3;
       if (on) {
         const s = SURFACES[w.surface]; let bump = 0; if (s.rough && abs > 1) bump = s.rough * (Math.sin(w.px * 2.1 + w.pz * 1.3) + Math.sin(w.pz * 3.7 - w.px * 1.9)) * Math.min(1, abs / 6);

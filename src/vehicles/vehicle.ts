@@ -21,7 +21,8 @@ import type { Rig } from './tuning';
 import { applyUpgrades, type Mods } from './upgrades';
 import { Wheel, type Contacts } from './wheels';
 
-/** Beyond this distance from the focus vehicles use cheaper contacts and no effects. */ export const FAR = 130;
+/** Distances from the focus: beyond MID wheels re-use each ground plane for a second step; beyond FAR also fewer substeps and no effects. */ export const MID = 55, FAR = 120;
+/** Simulation detail: 0 full, 1 mid, 2 far. */ export type Lod = 0 | 1 | 2;
 const STILL = .12, SETTLE = .45, BOOST_DRAIN = 1 / 4.5, BOOST_FILL = 1 / 13, INDICATORS: Indicator[] = ['auto', 'left', 'right', 'hazard'];
 const T3 = { x: 0, y: 0, z: 0 }, Q4 = { x: 0, y: 0, z: 0, w: 1 }, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tq = new THREE.Quaternion(), clamp01 = (x: number) => (x > 0 ? (x < 1 ? x : 1) : 0);
 /** What the pedals mean this step once direction, parking and boost are worked out. */
@@ -77,7 +78,7 @@ export class VehicleImpl implements Vehicle {
     const f = this.g.focus, p = this.pos; this.focusDist = Math.hypot(f.x - p.x, f.z - p.z); if (this.immune > 0) this.immune -= dt; if (this.health !== this.wasHealth) { this.wasHealth = this.health = clamp01(this.health); if (!this.health) this.damages.wreck(this.lastHitBy); else this.damages.refresh(); }
     if (this.remote) { this.net.step(dt, this.focusDist < 90); return; }
     if (this.asleep) { if (!this.driver && !this.busy && !this.parts.fire && this.body.isSleeping()) return; this.wake(); }
-    this.whoDrives(dt); this.checkUpgrades(); const near = this.focusDist < FAR || this.driver?.kind === 'player'; this.sim.step(dt, !near, this.g.env.wet); this.damages.step(dt); if (near) this.fx.step(dt, this.focusDist);
+    this.whoDrives(dt); this.checkUpgrades(); const lod: Lod = this.focusDist < MID || this.driver?.kind === 'player' ? 0 : this.focusDist < FAR ? 1 : 2; this.sim.step(dt, lod, this.g.env.wet); this.damages.step(dt); if (lod < 2) this.fx.step(dt, this.focusDist);
   }
   /** Nobody keeps their foot on the pedal after leaving. AI may drive on without a body (distant traffic): then its next inputs show that. */
   private whoDrives(dt: number) {
@@ -108,7 +109,7 @@ export class VehicleImpl implements Vehicle {
   // ── per frame
   update(dt: number, alpha: number) {
     const o = this.object, near = this.focusDist < 240; if (!this.posed) { if (this.asleep) { o.position.copy(this.pos); o.quaternion.copy(this.quat); this.posed = true; } else { o.position.lerpVectors(this.prevPos, this.pos, alpha); o.quaternion.slerpQuaternions(this.prevQuat, this.quat, alpha); } }
-    if (!near) { if (this.parts.smoke) this.fx.update(dt, this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(dt, this.focusDist); this.model.update(this, dt);
+    if (!near) { if (this.parts.smoke) this.fx.update(dt, this.focusDist); return; } this.lighting.update(dt, this.g.env.night, this.g.env.wet); this.fx.update(dt, this.focusDist); if (this.focusDist < 80) this.model.update(this, dt); else if ((this.g.time.frame + this.id) % 3 === 0) this.model.update(this, dt * 3);
   }
 
   // ── contract: actions

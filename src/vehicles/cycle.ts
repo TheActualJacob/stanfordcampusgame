@@ -5,7 +5,7 @@
 import { Contacts } from './wheels';
 import { Anchor, Rigid, GRAVITY } from './rigid';
 import { SURFACES, gripCurve, surfaceGrip } from './tyres';
-import type { VehicleImpl } from './vehicle';
+import type { Lod, VehicleImpl } from './vehicle';
 
 const S = new Rigid(), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -14,7 +14,7 @@ export class CycleSim {
   constructor(private v: VehicleImpl, private contacts: Contacts) {}
   reset() { this.steer = this.airTime = this.lean = this.leanRate = this.nose = this.lift = this.charge = 0; for (const w of this.v.wheels) { w.has = false; w.spin = w.skid = w.slip = 0; } }
 
-  step(dt: number, far: boolean, wet: number) {
+  step(dt: number, lod: Lod, wet: number) {
     const v = this.v, rig = v.rig, T = rig.tune, c = v.controls, W = v.wheels, F = W[0], R = W[1], board = T.kind === 'board', mods = v.mods, hurt = v.handicap; S.read(v.body, rig.mass, rig.inertia, T.com[0], T.com[1]);
     if (v.fallen) return this.tumble(dt); S.toOrigin();
     const ridden = !!v.driver || v.busy, d = v.pedals(dt, S.vx * S.fx + S.vz * S.fz);
@@ -22,7 +22,7 @@ export class CycleSim {
     const heading = Math.atan2(S.fz, S.fx), ch = Math.cos(heading), sh = Math.sin(heading), pitch = Math.asin(clamp(S.fy, -1, 1)), cp = Math.cos(pitch), max = rig.top + rig.sag + .02; this.lean = Math.atan2(-S.ry, S.uy);
     let on = 0, nx = 0, ny = 0, nz = 0, mu = 0, res = 0;
     for (let i = 0; i < 2; i++) {
-      const w = W[i], x = w.x * cp; this.contacts.cast(w, S.px + ch * x, S.py + S.fy * w.x + rig.top, S.pz + sh * x, 0, -1, 0, max, far ? 3 : 1, v.id + i);
+      const w = W[i], x = w.x * cp; this.contacts.cast(w, S.px + ch * x, S.py + S.fy * w.x + rig.top, S.pz + sh * x, 0, -1, 0, max, 1 + lod, v.id + i);
       w.comp = w.has ? rig.sag + rig.top - w.d : 0; w.onGround = w.has && w.comp > 0; if (!w.onGround) { w.comp = 0; w.load = 0; continue; }
       on++; nx += w.nx; ny += w.ny; nz += w.nz; mu += surfaceGrip(w.surface, wet, T.offroad); res += SURFACES[w.surface].roll * (board && T.offroad < .05 && SURFACES[w.surface].fx === 'dust' ? 2.5 : 1);
     }
@@ -37,7 +37,7 @@ export class CycleSim {
     // ── propulsion
     const skidding = d.hand && !board && !c.boost && abs > 1.2, push = this.pedalling(dt, abs, d.throttle, on > 0);
     const force = v.drive.force(dt, speed, d.throttle, d.reverse, R.onGround, 0, mods.power * hurt.power * d.power * push, d.over * mods.over);
-    const nSub = far ? 2 : 3, h = dt / nSub, m = rig.mass, k = (rig.kF + rig.kR) * .5, damp = (rig.cF + rig.cR) * .5, vyaw = -S.wy, A = this.anchor, pr = S.wx * -sh + S.wz * ch; let slip = 0; A.update(d.hold, S.px, S.pz, Math.hypot(S.vx, S.vz));
+    const nSub = lod > 1 ? 2 : 3, h = dt / nSub, m = rig.mass, k = (rig.kF + rig.kR) * .5, damp = (rig.cF + rig.cR) * .5, vyaw = -S.wy, A = this.anchor, pr = S.wx * -sh + S.wz * ch; let slip = 0; A.update(d.hold, S.px, S.pz, Math.hypot(S.vx, S.vz));
     for (let q = 0; q < nSub; q++) {
       S.begin(); const vv = Math.hypot(S.vx, S.vy, S.vz), drag = rig.drive.drag * hurt.drag * vv; S.Fx -= drag * S.vx; S.Fy -= drag * S.vy; S.Fz -= drag * S.vz;
       if (on) {
