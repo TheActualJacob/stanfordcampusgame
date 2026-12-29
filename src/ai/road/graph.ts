@@ -21,6 +21,8 @@ export class RoadGraph {
   private goodSets = new Map<Mode, Uint8Array>();
   private driveDegree: Uint8Array;
   private through: Uint8Array | null = null;
+  /** Paths found to have a wall across them, see passages.ts. */
+  readonly walls = new Set<number>();
 
   constructor(readonly map: MapData) {
     const n = map.edges.length;
@@ -136,7 +138,7 @@ export class RoadGraph {
         }
       }
     }
-    return this.through[edge] === 1;
+    return this.through[edge] === 1 || this.walls.has(edge);
   }
 
   /** Legal onward edges after d, without the U-turn. */

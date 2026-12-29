@@ -63,7 +63,7 @@ export class Tours {
     }
     if (!t.stop || w.stuck > 3) {
       if (t.stop) for (const m of [1, 4, 8]) { const a = w.ahead(m), e = ctx.g.map.nearestEdge(a.x, a.z, FOOT_MASK, 5); if (e) t.shut.add(e.edge.i); }
-      const q = this.sight(c.pos.x, c.pos.z, t.seen), r = q && ctx.router.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 6000, avoid: t.shut });
+      const q = this.sight(c.pos.x, c.pos.z, t.seen), r = q && ctx.passages.route(c.pos, q, { mask: FOOT_MASK, oneway: false, cost: footCost, maxNodes: 6000, avoid: t.shut });
       if (!q || !r || t.lost++ > 6) { t.guide.lead = null; t.visitors.length = 0; t.guide.rejoin(); return; }
       t.stop = q; c.stopAction(); c.face(null);
       w.follow(r, q);

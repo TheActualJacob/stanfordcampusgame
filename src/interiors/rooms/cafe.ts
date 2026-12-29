@@ -61,8 +61,8 @@ function build(): Plan {
       { at: [X - .42, 0, 3.5], heading: Math.PI, do: 'sit' }, { at: [X - .42, 0, 5.0], heading: Math.PI, do: 'sit', from: 9, to: 21 }, { at: [X - 1.83, 0, 5.0], heading: 0, do: 'sit', from: 9, to: 21 }, { at: [1.15, 0, 3.83], heading: W, do: 'study', from: 7, to: 19 }, { at: [1.2, 0, 7.0], heading: -W, do: 'talk', from: 11, to: 14 },
     ],
     spots: [
-      { id: 'counter', deed: 'shop', label: 'Order something', at: [4.05, 1, CZ + .5], r: 1.25, data: 'food' }, { id: 'pastry', deed: 'look', label: 'Look at the cakes', at: [2.4, 1, CZ + .5], r: .9, shot: { pos: [2.42, 1.62, CZ + .75], look: [2.42, 1.2, 1.8], fov: 50 } }, { id: 'bench', deed: 'sit', label: 'Sit down', at: [X - .9, .6, 6.05], r: .85, stand: [X - .42, 0, 6.3], heading: Math.PI, seat: .5 }, { id: 'chair', deed: 'sit', label: 'Sit by the window', at: [1.3, .6, 5.45], r: .75, stand: [1.2, 0, 5.2], heading: -W, seat: .47 }, { id: 'arm', deed: 'sit', label: 'Sink into the armchair', at: [9.8, .6, .95], r: .8, stand: [9.88, 0, .85], heading: W - .4, seat: .44 },
-      { id: 'window', deed: 'window', label: 'Look outside', at: [.6, 1.4, 5.4], r: .7, shot: { pos: [1.4, 1.62, 5.6], look: [-6, 1.35, 6.0], fov: 60 } },
+      { id: 'counter', deed: 'shop', label: 'Order something', at: [4.05, 1, CZ + .5], r: 1.25, data: 'food' }, { id: 'pastry', deed: 'look', label: 'Look at the cakes', at: [2.4, 1, CZ + .5], r: .9, shot: { pos: [2.42, 1.62, CZ + .75], look: [2.42, 1.2, 1.8], fov: 50 } }, { id: 'bench', deed: 'sit', label: 'Sit down', at: [X - .9, .6, 6.05], r: 1.15, stand: [X - .42, 0, 6.3], heading: Math.PI, seat: .5 }, { id: 'chair', deed: 'sit', label: 'Sit by the window', at: [1.3, .6, 5.45], r: 1, stand: [1.2, 0, 5.2], heading: -W, seat: .47 }, { id: 'arm', deed: 'sit', label: 'Sink into the armchair', at: [9.8, .6, .95], r: 1.2, stand: [9.88, 0, .85], heading: W - .4, seat: .44 },
+      { id: 'window', deed: 'window', label: 'Look outside', at: [.6, 1.4, 5.4], r: .95, shot: { pos: [1.4, 1.62, 5.6], look: [-6, 1.35, 6.0], fov: 60 } },
     ],
   };
 }

@@ -40,11 +40,20 @@ Act 1 driven by the bot from an empty save, reading time not included:
 | | Before | Now |
 |---|---|---|
 | Mission 2, soup round | 8:43, longest step 6:07 | 5:21, longest step 2:45 |
-| Mission 4, the chase | 4:22 | between 1:35 and 3:04 |
+| Mission 4, the chase | 4:22 | 1:35 to 3:46 in four runs |
 | Mission 5, and the way to it | 10:20 + 3:31 | 6:48 + 1:44 |
-| Whole act | 43:51 | 32:38 |
+| Whole act | 43:51 | 32:38 and 34:41 in two runs |
 | New jobs per mission | 5, 11, 5, 5, 2 | 4, 4, 5, 5, 6 |
 | Money at the end | $3,412 | $3,206 |
+
+What still feels thin after playing it through:
+
+1. **Stealth in mission 3** is two guards on fixed walks and nothing to hide behind or distract them with.
+2. **Mission 5's tail** is four minutes at one distance. The van never does anything surprising.
+3. **West campus** (the yard, the warehouse, the stunt session) has little to do between the missions there.
+4. **Customers are strangers.** They wave and catch, but nobody comes back, remembers you or orders twice.
+5. **Money has no goal in the first half hour.** The first home costs $2,000 and nothing points at it.
+6. **Small objects** (`engine/things.ts`) look plain next to the new vehicles, animals and rooms.
 
 After each story mission a notice says what is new on the map, and during act 1 the route to the next person is set by itself. Long drives have small talk (`m.chatter`). When a mission ends more than 450 m from the next person, Lorraine offers a lift for $5 in the Farm Run app (`town/lift.ts`).
 
@@ -106,6 +115,8 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.
 - `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
 - Conversations are always filmed from one side, so nobody swaps places on screen. Back skips a scene.
+- **Deliveries go to a person** (`m.customer` in `engine/steps.ts`), in the story, on shifts and in "Handle with care". They wait beside the road, wave from 38 m and catch the bag.
+- Nobody talks in the middle of a road, nothing is parked beside a mission vehicle (the enter key takes the nearest one), and after a scene the view turns to what to get on.
 - **Nobody jumps from a building** (docs/PLAY.md, rule 8). A glider job only counts a flight that began on a hill or in the balloon, and a landing on a roof pays nothing. A car jump scores only if it left the ground, not a deck, roof or bridge (`footing.ts`). A picture of somebody falling is no album goal.
 - No firearms anywhere.
 
@@ -113,7 +124,22 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 
 ### Rooms
 
-`src/interiors` owns the doors, their prompts, beds, wardrobes, counters, lights and the tower deck. Gameplay adds only this, at spots the rooms already have:
+`src/interiors` owns the rooms and everything in them. Gameplay owns who may go in and what is for sale.
+
+| Site | Room | Outside | At the counter |
+|---|---|---|---|
+| `prop:wilbur` | `dorm` | "Go in" once it is yours | |
+| `prop:evgr` | `flat` | "Go in" once it is yours, before that the offer to buy | |
+| `shop:gadgets` | `gear` | "Go in" | Machine shop |
+| `shop:clothes` | `outfit` | "Go in" | Clothes |
+| `food:corner` | `cafe` | no prompt of its own, only the mark on the map | Corner cafe |
+
+- The list is `ROOM_OF` in `town/doors.ts`. Gameplay moves these prompts to the real doors as soon as `g.interiors.list()` has them, and calls `g.interiors.enter(id)`. Called from inside a room, the same site opens its menu, so `sites.get('shop:gadgets').use()` at a counter is right. `Links.start()` and `Links.food()` in `src/interiors/links.ts` are no longer needed. Until they are gone, both work together.
+- **`gp.service`** (`RoomService` in `town/inside.ts`) is the stable interface for rooms: `sleep(room)` and `open('gadgets' | 'clothes' | 'cafe' | 'garage' | 'shelf' | 'jobs')`.
+- The co-op, Row and hill homes and all other food places have no room. Their labels say "sleep, save, garage" or "food", and a test checks that nothing else promises one.
+- Every home has a place at the kerb where a vehicle can be put away from the driver's seat.
+
+Gameplay adds these to spots the rooms already have:
 
 | Room | Spot | What happens |
 |---|---|---|
@@ -123,7 +149,7 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 | `garage` | `bench` (theirs) | The garage menu can also put away what stands outside the door |
 | tower deck | none | The first visit pays $100 |
 
-**Buttons that never appear.** The player module measures reach from the feet in all three directions, so a spot 1.2 m up with a reach of 0.95 m can never be used. Tried with the player standing on the floor all round each spot, these stayed silent: `dorm` window, shelf, photos, light; `cafe` pastry, window; `office` board, coffee, map, light; `library` desk; `tower` model, board; `gear` print; `garage` light. Gameplay puts its own buttons at knee height. The rooms could do the same.
+**Buttons that are hard or impossible to reach.** The player module measures reach from the feet in all three directions, so a spot 1.2 m up with a reach of 0.95 m can never be used. Tried on 29 December with the player standing on the floor all round each spot, these stayed silent: `dorm` window, shelf, photos, light; `cafe` pastry, window; `office` board, coffee, map, light; `library` desk; `tower` model, board; `gear` print; `garage` light. The wardrobe in the dorm only answers within about 30 cm. Gameplay puts its own buttons at knee height. The rooms could do the same.
 
 ### Phone
 
@@ -132,6 +158,10 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 ### Camera
 
 A photo goal counts from 25 points. Goals that a photo fulfils are added to the event's `subjects`, so the album on the phone files them.
+
+### Small things for others
+
+- **UI:** a line of speech stays on screen for a few seconds after a scene was skipped. There is no call to clear it; `ui.hush()` would do.
 
 ## Contracts
 

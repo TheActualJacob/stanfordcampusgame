@@ -7,7 +7,7 @@ import { deliveryPay, money, nextRating, patience } from '../economy/model';
 import type { Kit } from '../engine/scene';
 import type { Mission } from '../engine/pursuit';
 import { stage, type ScriptDef } from '../engine/types';
-import { clockText } from '../engine/steps';
+import { clockText, type Customer } from '../engine/steps';
 
 import { playful } from '../peace';
 import { dist, type Spot } from '../places';
@@ -16,9 +16,10 @@ export const SHIFT = { length: 480, strikes: 3, waiting: 2, gap: 9, minDist: 220
 export const CAPACITY: Record<VehicleClass, number> = { compact: 3, sedan: 3, sports: 2, suv: 4, pickup: 5, van: 6, truck: 6, bus: 6, cart: 4, police: 3, fire: 4, bicycle: 2, ebike: 2, scooter: 1, skateboard: 1, motorcycle: 2 };
 const ITEMS: [string, boolean][] = [['Burritos', false], ['Soup, no lid', true], ['Boba, eleven', true], ['A birthday cake', true], ['Pad thai', false], ['Cold brew', false], ['One lemon', false], ['A fish, alive', true], ['Group project snacks', false], ['Wedding flowers', true], ['Noodles', false], ['A single fry', false], ['Sheet music and a sandwich', false], ['Champagne flutes', true], ['Printer ink', false], ['Dumplings', false]];
 const THANKS = ['You are a public service.', 'It is warm. I had forgotten warm.', 'I ordered this in a dream. It is real.', 'My roommate will pay you. I have no roommate.', 'I would stand up, but the finals.', 'Five stars. I also give the sunset five stars.', 'You look like I feel. Thank you.'];
+const WHO = ['Hungry student', 'Hungrier student', 'Somebody in slippers', 'Person with a laptop', 'Roommate', 'Early diner', 'Night owl'];
 const LATE = ['We ate the menu.', 'I have moved on. I have a salad now.', 'My lunch break was in the past.'];
 
-export interface Order { id: number; item: string; fragile: boolean; from: Spot; to: Spot; dist: number; total: number; left: number; carried: boolean; cond: number; off: () => void }
+export interface Order { id: number; item: string; fragile: boolean; from: Spot; to: Spot; dist: number; total: number; left: number; carried: boolean; cond: number; off: () => void; who?: Customer }
 /** Where food comes from and where it goes: real cafes and named buildings on and around campus. */
 export class Network {
   private froms: { x: number; z: number; name: string }[]; private tos: { x: number; z: number; name: string }[];
@@ -40,7 +41,7 @@ export class Network {
 export function deliveryShift(kit: Kit, net: Network, paid?: (total: number) => void): ScriptDef {
   const run = async (m: Mission) => {
     const { g, state } = kit, eco = g.economy, r = rng(`shift:${Math.floor(g.time.now * 60)}:${eco.stat('orders')}`); let left = SHIFT.length, next = 0, ids = 0, strikes = 0, streak = 0, best = 0, count = 0, earned = 0, over = false; const orders: Order[] = [], board = m.meter('shift', 'Shift'), tally = m.meter('orders', 'Earned'), frag = m.cargo(() => m.ride, 'Fragile', null); let lastFrag = 1;
-    const cap = () => (m.ride ? CAPACITY[m.ride.spec.cls] ?? 3 : 1), carried = () => orders.filter(o => o.carried), point = (o: Order) => { o.off(); o.off = m.blip(o.carried ? o.to : o.from, { icon: o.carried ? 'drop' : 'pickup', color: o.carried ? '#e0a83a' : '#8fb8d4', label: o.carried ? `${o.item} to ${o.to.name}` : `${o.item} at ${o.from.name}` }); }, drop = (o: Order) => { o.off(); orders.splice(orders.indexOf(o), 1); };
+    const cap = () => (m.ride ? CAPACITY[m.ride.spec.cls] ?? 3 : 1), carried = () => orders.filter(o => o.carried), point = (o: Order) => { o.off(); o.off = m.blip(o.carried ? o.to : o.from, { icon: o.carried ? 'drop' : 'pickup', color: o.carried ? '#e0a83a' : '#8fb8d4', label: o.carried ? `${o.item} to ${o.to.name}` : `${o.item} at ${o.from.name}` }); }, drop = (o: Order, ok = false) => { if (ok) o.who?.take(); else o.who?.leave(); o.off(); orders.splice(orders.indexOf(o), 1); };
     const strike = (o: Order, why: string) => { drop(o); streak = 0; strikes++; state.d.rating = nextRating(state.d.rating, 0); g.ui.notify(`${o.item}: ${why}`, { icon: 'delivery', title: `Strike ${strikes} of ${SHIFT.strikes}` }); };
     const nearest = () => { const c = carried(), full = c.length >= cap(), list = [...c, ...(full ? [] : orders.filter(o => !o.carried))]; let b: Order | null = null, bd = 1e9; for (const o of list) { const d = dist(m.me, o.carried ? o.to : o.from) * (o.carried ? 1 : 1.25); if (d < bd) { bd = d; b = o; } } return b; };
     m.guard('timer', 'Three strikes. The app has unassigned you from yourself', () => strikes >= SHIFT.strikes, { orders }); m.hint = { kind: 'goto', get target() { const o = nearest(); return o ? (o.carried ? o.to : o.from) : undefined; }, r: 9, by: 'any' };
@@ -49,10 +50,10 @@ export function deliveryShift(kit: Kit, net: Network, paid?: (total: number) => 
       left -= dt; next -= dt; const waiting = orders.filter(o => !o.carried).length; if (left > 40 && (waiting === 0 || (next <= 0 && waiting < SHIFT.waiting))) { const o = net.order(r, ++ids, m.me, state.d.rating, orders.map(q => q.from)); orders.push(o); point(o); next = SHIFT.gap + r() * 14; m.sound('order'); }
       const wear = Math.max(0, lastFrag - frag.value); lastFrag = frag.value;
       for (const o of [...orders]) {
-        if (!o.carried) { if (dist(m.me, o.from) < 9 && m.pace < 5 && carried().length < cap()) { o.carried = true; if (o.fragile) { frag.value = lastFrag = 1; } point(o); m.sound('pickup'); g.ui.notify(`${o.item} for ${o.to.name}`, { icon: 'delivery', title: o.fragile ? 'Fragile' : 'Picked up' }); } continue; }
+        if (!o.carried) { if (dist(m.me, o.from) < 9 && m.pace < 5 && carried().length < cap()) { o.carried = true; o.who = m.customer(o.to, r.pick(WHO)); if (o.fragile) { frag.value = lastFrag = 1; } point(o); m.sound('pickup'); g.ui.notify(`${o.item} for ${o.to.name}`, { icon: 'delivery', title: o.fragile ? 'Fragile' : 'Picked up' }); } continue; }
         o.left -= dt; if (o.fragile && wear) o.cond = Math.max(0, o.cond - wear); if (o.cond <= 0) { strike(o, 'delivered itself across the dashboard'); continue; } if (o.left <= 0) { strike(o, r.pick(LATE)); continue; }
         if (dist(m.me, o.to) < 9 && m.pace < 5) {
-          const p = deliveryPay({ dist: o.dist, rating: state.d.rating, fragile: o.fragile, streak, left: o.left / o.total, condition: o.fragile ? o.cond : 1, goodwill: eco.goodwill }); drop(o); streak++; best = Math.max(best, streak); count++; earned += p.total; eco.add(p.total, 'Delivery'); eco.stat('orders', 1); if (o.left / o.total > 0.3 && o.cond > 0.85) eco.addGoodwill?.(GOODWILL.delivery, 'Delivered in good shape'); eco.stat('tips', p.tip); if (o.fragile && o.cond > 0.9) eco.stat('fragileOrders', 1); state.d.rating = nextRating(state.d.rating, 0.5 + 0.5 * (o.left / o.total)); paid?.(p.total); m.sound('deliver');
+          const p = deliveryPay({ dist: o.dist, rating: state.d.rating, fragile: o.fragile, streak, left: o.left / o.total, condition: o.fragile ? o.cond : 1, goodwill: eco.goodwill }); drop(o, true); streak++; best = Math.max(best, streak); count++; earned += p.total; eco.add(p.total, 'Delivery'); eco.stat('orders', 1); if (o.left / o.total > 0.3 && o.cond > 0.85) eco.addGoodwill?.(GOODWILL.delivery, 'Delivered in good shape'); eco.stat('tips', p.tip); if (o.fragile && o.cond > 0.9) eco.stat('fragileOrders', 1); state.d.rating = nextRating(state.d.rating, 0.5 + 0.5 * (o.left / o.total)); paid?.(p.total); m.sound('deliver');
           g.ui.notify(`"${r.pick(THANKS)}"`, { icon: 'cash', title: `${money(p.total)}${p.tip ? `, ${money(p.tip)} tip` : ''}${streak > 1 ? `, streak ${streak}` : ''}` });
         }
       }
