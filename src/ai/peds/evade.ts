@@ -115,7 +115,7 @@ export class Evade {
     m.heading = v.heading; m.speed = sp;
     if (sp < 1 || this.ctx.playerDistance(v.pos.x, v.pos.z) > 130) return;
     const lawful = !!RoadDriver.of.get(v)?.style.lawful, turn = sp > 2.5 ? m.turn : 0, a = lawful ? Math.min(0, m.accel) : clamp(m.accel, -2, 4);
-    this.lay(v, sp, turn, a, lawful, lawful ? EVADE.leadLawful : EVADE.lead);
+    this.lay(v, sp, turn, a, lawful, lawful ? EVADE.leadLawful : v === this.ctx.g.player.vehicle && this.ctx.trespassing ? EVADE.leadMall : EVADE.lead);
     // a reckless driver in a bend may just as well straighten up: be safe either way
     if (!lawful && Math.abs(turn) > 0.12) this.lay(v, sp, 0, a, false, EVADE.leadAlt);
   }

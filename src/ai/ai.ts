@@ -42,6 +42,7 @@ export class Ai implements System {
     this.traffic.onPerson = (c, scared) => this.people.take(c, scared);
     this.traffic.onWave = c => this.people.peds.get(c)?.settle('wave', 2.5);
     this.manners = new Manners(ctx, this.wanted, this.dispatch.isOfficer);
+    this.manners.tellOff = p => { const q = this.people.around(p, 10).find(q => q.calm && !q.lead); q?.complain(p.x, p.z, 2.4); return !!q; };
     this.evade = new Evade(ctx, {
       startled: (c, v, how, seconds) => { this.people.peds.get(c)?.startled(v, how, seconds); this.manners.startled(c, v, how); },
       clear: (c, v, how) => this.people.peds.get(c)?.shaken(v, how),

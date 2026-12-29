@@ -23,7 +23,7 @@ export class Wander implements RouteSource {
         if (from.cls >= Cls.Service && e.cls < Cls.Service) k *= 6;
         if (e.w < 5 && !e.oneway) k *= 0.15;
       } else {
-        if (e.cls === Cls.Cycleway) k *= 3;
+        if (e.cls === Cls.Cycleway || graph.mall[e.i]) k *= 3;
         if (e.cls === Cls.Secondary) k *= 0.15;
         if (e.cls === Cls.Crossing) k *= from.cls === Cls.Crossing || from.cls === Cls.Cycleway ? 1.5 : 0.05;
         if (e.cls === Cls.Pedestrian) k *= 0.5;

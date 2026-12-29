@@ -33,7 +33,7 @@ export class TrafficCar {
       : { ...CALM, pace: 0.7 + r() * 0.35, cap: /scooter|ebike/.test(v.spec.cls) ? 6.5 : 5.5, headway: 0.8, accel: 1.8, latAccel: 2.2 };
     this.driver = new RoadDriver(ctx, v, mode, this.calm, route ?? new Wander(ctx, mode));
     this.think = r() / TRAFFIC.thinkHz;
-    if (mode === 'bike') this.slim(true);
+    if (mode === 'bike' && v.spec.cls !== 'cart') this.slim(true); // a campus cart may use the paths, too
   }
 
   /** The driver is one of ours and in their seat (or the car is far enough away not to need one). */
@@ -171,5 +171,5 @@ export class TrafficCar {
     c.dodge?.(aside.set(-Math.sin(h) * k, 0, Math.cos(h) * k), 'step');
   }
 
-  dispose() { if (this.mode === 'bike' && this.ctx.g.vehicles.all.has(this.v)) this.slim(false); this.asked?.(false); this.asked = null; this.driver.dispose(); }
+  dispose() { if (this.mode === 'bike' && this.v.spec.cls !== 'cart' && this.ctx.g.vehicles.all.has(this.v)) this.slim(false); this.asked?.(false); this.asked = null; this.driver.dispose(); }
 }
