@@ -1,0 +1,10 @@
+/** Swatch board of the shared materials inside the real game light. node tools/shot.mjs --q "sys=env&auto=1&nohud=1&tod=16.8&cam=62,2,-425,102,2" --script tools/assets/buildings/board.mjs --out x.png   (env OUT = folder, ONLY = names, TODS = 16.8,21) */
+export default async (page, { shot, sleep, log }) => {
+  const out = process.env.OUT || 'shots/buildings/board', only = process.env.ONLY?.split(','), tods = (process.env.TODS || '16.8').split(',').map(Number);
+  const names = await page.evaluate(async only => {
+    const g = __game, T = __THREE, M = await import('/src/materials/index.ts'); await 0; const all = ['sandstone_ashlar', 'sandstone_rough', 'sandstone_trim', 'stucco', 'plaster_white', 'brick_red', 'concrete', 'concrete_smooth', 'roof_tile', 'asphalt_shingle', 'roof_flat', 'wood_door', 'wood_light', 'wood_dark', 'metal_painted', 'metal_brushed', 'copper_green', 'bronze', 'gold_mosaic', 'marble', 'terrazzo', 'paver_brick', 'paver_stone', 'glass_window', 'glass_stained', 'fabric'], use = only ?? all, W = 4, H = 3;
+    const x0 = 60, z0 = -425, y0 = g.map.height(x0, z0); use.forEach((n, i) => { const q = new T.PlaneGeometry(W, H, 1, 1), uv = q.attributes.uv; for (let k = 0; k < 4; k++) uv.setXY(k, uv.getX(k) * W, uv.getY(k) * H); const m = new T.Mesh(q, M.material(g, n)); m.position.set(x0 + i * (W + .3), y0 + H / 2, z0); if (/roof|shingle|paver/.test(n)) m.rotation.x = -.9; m.castShadow = m.receiveShadow = true; g.scene.add(m); });
+    await M.texturesReady(); return use;
+  }, only);
+  for (const t of tods) { await page.evaluate(async t => { if (__game.systems.has('env')) __game.env.setTod(t); else { __setCam(80, 2, -420, -90, 0); __game.camera.updateMatrixWorld(); (await import('/tools/assets/buildings/devlight.js')).default(__game, __THREE, t); } }, t); for (let i = 0; i < names.length; i += 4) { await page.evaluate(i => __setCam(60 + (i + 1.5) * 4.3, 1.7, -425 + 5.4, -90, 3), i); await sleep(1500); await shot(`${out}/${t}_${String(i / 4).padStart(2, '0')}_${names.slice(i, i + 4).join('-')}.png`); } } log(names.join(' '));
+};

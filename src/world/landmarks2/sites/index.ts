@@ -1,0 +1,14 @@
+import type { Site } from '../index';
+import { bookstore } from './bookstore';
+import { claw } from './claw';
+import { engineering, science } from './engineering';
+import { dish } from './dish';
+import { hallSite } from './hall';
+import { alumni, concert, pavilion } from './halls';
+import { station } from './station';
+import { theatre } from './theatre';
+import { museum } from './museum';
+import { oldunion } from './oldunion';
+import { stadium } from './stadium';
+import { tresidder } from './tresidder';
+export const SITES: Site[] = [claw, oldunion, bookstore, tresidder, stadium, museum, engineering, science, hallSite, concert, alumni, pavilion, dish, station, theatre];

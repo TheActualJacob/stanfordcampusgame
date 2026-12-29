@@ -5,8 +5,8 @@ import type { Bld, ChunkJob, SlotMesh } from '../src/world/buildings/types';
 export const catalog = () => new Catalog(loadMap());
 export const pct = (a: number[], p: number) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
 export const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
-/** Every drawn building once, meshes relative to its chunk. The builder is reused, so read `m` before the next call. */
-export function forEachBuilding(lod: 'near' | 'mid' | 'far', cb: (b: Bld, m: MeshBuilder, d: Design, job: ChunkJob) => void, cat = catalog()) { const m = new MeshBuilder(0, 0, lod === 'mid'); for (let k = 0; k < cat.chunks.length; k++) { if (!cat.chunks[k].length) continue; const job = cat.job(k), ctx = new Context(job); for (const b of job.buildings) { m.reset(job.ox, job.oz); generateBuilding(b, job, lod, m); cb(b, m, design(b, ctx), job); } } }
+/** Every drawn building once, meshes relative to its chunk. The builder is reused, so read `m` before the next call. `body` leaves out everything added to the main body. */
+export function forEachBuilding(lod: 'near' | 'mid' | 'far', cb: (b: Bld, m: MeshBuilder, d: Design, job: ChunkJob) => void, cat = catalog(), body = false) { const m = new MeshBuilder(0, 0, lod === 'mid'); m.bodyOnly = body; for (let k = 0; k < cat.chunks.length; k++) { if (!cat.chunks[k].length) continue; const job = cat.job(k), ctx = new Context(job); for (const b of job.buildings) { m.reset(job.ox, job.oz); generateBuilding(b, job, lod, m); cb(b, m, design(b, ctx), job); } } }
 export interface Hit { t: number; /** Ray direction · triangle normal from winding: negative = front face. */ facing: number; slot: number }
 /** Nearest hit and number of crossings of a ray (chunk-relative origin) with the given slots. */
 export function cast(slots: SlotMesh[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, use: (slot: number) => boolean = () => true): { hit: Hit | null; crossings: number } {

@@ -182,7 +182,7 @@ export function cornerShape(a: Arm, b: Arm, ka: number, kb: number, r: number, s
   const pa = slice(A, ca, sa, sa + t), pb = reverse(slice(B, cb, sb, sb + t)), ax = pa[pa.length - 2], az = pa[pa.length - 1], bx = pb[0], bz = pb[1], ta = at(A, ca, sa + t), tb = at(B, cb, sb + t);
   // control point: where the two end tangents meet, so the curve leaves both edges smoothly
   let qx = hit.x, qz = hit.z; { const k = ta.dx * tb.dz - ta.dz * tb.dx; if (Math.abs(k) > 0.05) { const v = ((bx - ax) * tb.dz - (bz - az) * tb.dx) / k; if (v < 0 && v > -3 * t) { qx = ax + ta.dx * v; qz = az + ta.dz * v; } } }
-  const n = steps || Math.max(2, Math.min(8, Math.ceil((t * (Math.PI - ang)) / 2.5))), rim = pa.slice(2), i0 = rim.length / 2 - 1;
+  const curbed = a.chain.curb[0] || a.chain.curb[1] || b.chain.curb[0] || b.chain.curb[1], n = steps || Math.max(2, Math.min(8, Math.ceil((t * (Math.PI - ang)) / (curbed ? 1.8 : 2.5)))), rim = pa.slice(2), i0 = rim.length / 2 - 1;
   for (let i = 1; i < n; i++) { const u = i / n, p = (1 - u) * (1 - u), q = 2 * u * (1 - u), w = u * u; rim.push(p * ax + q * qx + w * bx, p * az + q * qz + w * bz); }
   const i1 = rim.length / 2; for (let i = 0; i < pb.length - 2; i++) rim.push(pb[i]);
   return { px: hit.x, pz: hit.z, rim, i0, i1, sa: sa + t, sb: sb + t };

@@ -1,0 +1,70 @@
+<!doctype html><meta charset="utf-8"><title>room baker</title><body style="margin:0;background:#222"><canvas id="c"></canvas>
+<script type="module">
+/**
+ * Path-traces the rooms that the window shader shows. window.bake(kind, i, spp) → PNG data URL. Driven by rooms.mjs.
+ * Every room is W×H×D = 4×3×5 m, seen from 5 m outside through its open front (z = 0), so a point at depth z lands at (x, y) / (1 + z / D) from the centre.
+ * Furniture in the middle of a room is a second picture with alpha ("sprite") for a plane at depth Z.
+ */
+import { ROOMS, SPRITES } from './rooms.data.js';
+const W = 4, H = 3, D = 5, N = 512, c = document.getElementById('c'); c.width = c.height = N; const gl = c.getContext('webgl2', { preserveDrawingBuffer: true, premultipliedAlpha: false, alpha: true }); gl.getExtension('EXT_color_buffer_float');
+const VS = `#version 300 es\nvoid main(){ gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2. - 1., 0., 1.); }`;
+const FS = `#version 300 es
+precision highp float; precision highp int; uniform sampler2D P; uniform sampler2D prev; uniform int count; uniform int frame; uniform int only; uniform float planeZ; uniform vec3 wallC, floorC, ceilC, lampC; uniform ivec4 mats; uniform float sky; out vec4 o;
+uint s; float R(){ s = s * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; w = (w >> 22u) ^ w; return float(w) / 4294967295.; }
+float h1(vec2 p){ uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; n *= 2246822519u; n ^= n >> 13; return float(n) / 4294967295.; }
+vec3 h3(vec2 p){ return vec3(h1(p), h1(p + 71.), h1(p + 139.)); }
+vec4 T(int i, int k){ return texelFetch(P, ivec2(k, i), 0); }
+struct Hit { float t; vec3 n; vec3 p; int id; };
+bool prim(int i, vec3 ro, vec3 rd, inout Hit h){
+  vec4 a = T(i, 0), b = T(i, 1); vec3 q = ro - a.xyz; float cs = cos(b.w), sn = sin(b.w); mat3 M = mat3(cs, 0., sn, 0., 1., 0., -sn, 0., cs); vec3 l = M * q, d = M * rd; float t; vec3 n;
+  if (a.w < .5) { vec3 m = 1. / d, k = abs(m) * b.xyz, t1 = -m * l - k, t2 = -m * l + k; float tn = max(max(t1.x, t1.y), t1.z), tf = min(min(t2.x, t2.y), t2.z); if (tn > tf || tf < 1e-4) return false; if (tn < 1e-4) return false; t = tn; n = -sign(d) * step(t1.yzx, t1.xyz) * step(t1.zxy, t1.xyz); }
+  else if (a.w < 1.5) { vec3 e = l / b.xyz, f = d / b.xyz; float A = dot(f, f), B = dot(e, f), C = dot(e, e) - 1., q2 = B * B - A * C; if (q2 < 0.) return false; t = (-B - sqrt(q2)) / A; if (t < 1e-4) return false; n = normalize((e + f * t) / b.xyz); }
+  else { vec2 e = l.xz / b.xz, f = d.xz / b.xz; float A = dot(f, f), B = dot(e, f), C = dot(e, e) - 1., q2 = B * B - A * C; if (q2 < 0.) return false; float r = sqrt(q2), ta = (-B - r) / A, y = l.y + d.y * ta; if (ta > 1e-4 && abs(y) < b.y) { t = ta; vec2 g = e + f * ta; n = normalize(vec3(g.x / b.x, 0., g.y / b.z)); } else { t = (sign(-d.y) * b.y - l.y) / d.y; vec2 g = e + f * t; if (t < 1e-4 || dot(g, g) > 1. || abs(l.y) < b.y) return false; n = vec3(0., -sign(d.y), 0.); } }
+  if (t >= h.t) return false; h.t = t; h.p = l + d * t; h.n = normalize(n * M); h.id = i; return true;
+}
+/** Pattern of a material on the hit point (metres, local to the object). Returns albedo; may add light. */
+vec3 paint(int m, vec3 c, vec3 p, vec3 n, vec4 k, inout vec3 e){
+  vec2 u = abs(n.y) > .6 ? p.xz : abs(n.x) > .6 ? p.zy : p.xy; if (m == 0) return c;
+  if (m == 1) { float shelf = floor(p.y / .34 + 50.), f = fract(p.y / .34 + 50.) * .34, i = floor(u.x / .034 + 400.), g = fract(u.x / .034 + 400.); vec3 h = h3(vec2(i, shelf + k.x * 17.)); if (f < .025) return c; if (f > .2 + .1 * h.x || h.z < .06) return c * .18; vec3 b = h.y < .3 ? vec3(.35, .10, .08) : h.y < .5 ? vec3(.10, .16, .28) : h.y < .65 ? vec3(.12, .22, .14) : h.y < .85 ? vec3(.62, .55, .42) : vec3(.08); return b * (.6 + .6 * h.z) * (g < .08 ? .4 : 1.); }
+  if (m == 2) { vec3 h = h3(vec2(floor(u.y / .14 + 90.), 3.)); return c * (.82 + .3 * h.x) * (.94 + .06 * sin(u.x * 60. + sin(u.y * 90.) * 2.)); }
+  if (m == 3) { vec2 g = floor(u / vec2(.05, .022) + 90.); vec3 h = h3(g + k.x * 9.); e += k.y * (h.x > .45 ? vec3(.75, .85, 1.) : mix(vec3(.10, .16, .28), vec3(.2, .5, .7), h.y)) * .9; return vec3(.03); }
+  if (m == 4) { vec2 g = u * 3.; vec3 h = h3(vec2(k.x * 31., 5.)), a = mix(vec3(.5, .42, .32), h, .3), b = mix(vec3(.24, .27, .28), h.yzx, .3), d = mix(vec3(.62, .58, .5), h.zxy, .25); float r = length(g - vec2(h.x - .5, h.y - .5) * .6); return r < .35 + .3 * h.z ? a : (g.y + g.x * (h.x - .5) * 2. > h.z - .5 ? b : d); }
+  if (m == 5) { float r = floor(u.x / .12 + 90.), i = floor(u.y / 1.1 + h1(vec2(r, 1.)) * 5. + 40.); return c * (.75 + .45 * h1(vec2(r, i))) * (fract(u.x / .12 + 90.) < .04 ? .55 : 1.); }
+  if (m == 6) { vec2 i = floor(u / .5 + 60.); return c * (.85 + .25 * h1(i)); }
+  if (m == 7) { float shelf = floor(p.y / .36 + 50.), f = fract(p.y / .36 + 50.) * .36, w = .09 + .07 * h1(vec2(shelf, k.x)), i = floor(u.x / w + 200.), g = fract(u.x / w + 200.); vec3 h = h3(vec2(floor(i / 3.), shelf * 7. + k.x)); if (f < .03) return c; if (f > .24 + .08 * h.x || g < .07) return c * .25; vec3 b = mix(vec3(.62, .57, .48), h * h, .5) * mix(.35, .95, h.y); return fract(f / .13) < .35 ? mix(b, vec3(.8), .5) : b; }
+  if (m == 8) { float l = step(.62, h1(floor(vec2(u.x * 14., u.y * 26.) + 200.))) * step(.45, h1(vec2(floor(u.y * 13. + 90.), k.x))); return mix(c, vec3(.12, .16, .3), l * .55); }
+  if (m == 9) { vec2 g = fract(u / .6 + 40.), i = floor(u / .6 + 40.); if (k.x > 0. && mod(i.x, k.x) < .5 && mod(i.y, 2.) < .5) { e += lampC * 5.5; return vec3(.8); } return c * (min(g.x, g.y) < .035 ? .72 : 1.); }
+  if (m == 10) { float i = floor(u.x / .075 + 200.), g = fract(u.x / .075 + 200.); vec3 h = h3(vec2(i, k.x + 7.)); float q = dot(h * h, vec3(.4)); return mix(vec3(.42, .39, .35) * (.15 + 1.3 * h.z), h * h, .28) * (.5 + .5 * q) * (.45 + .55 * sin(g * 3.14)); }
+  if (m == 12) { vec2 g = fract(u / vec2(.15, .075) + vec2(.5 * mod(floor(u.y / .075 + 90.), 2.), 0.) + 90.); return c * (min(g.x * 2., g.y) < .06 ? .7 : 1.); }
+  return c;
+}
+void main(){
+  ivec2 px = ivec2(gl_FragCoord.xy); s = uint(px.x) * 1973u + uint(px.y) * 9277u + uint(frame) * 26699u + 1u; R(); R(); vec2 uv = (vec2(px) + vec2(R(), R())) / 512.; vec3 sum = vec3(0.); float alpha = 1.;
+  vec3 at = vec3(uv * vec2(4., 3.), only == 1 ? planeZ : 0.), ro = vec3(2., 1.5, -5.), rd = normalize(at - ro); ro += rd * (-ro.z / rd.z + 1e-3); if (only == 1) { ro = vec3(2., 1.5, -5.); }
+  vec3 thr = vec3(1.);
+  for (int b = 0; b < 6; b++) {
+    Hit h; h.t = 1e9; h.id = -1; for (int i = 0; i < count; i++) prim(i, ro, rd, h); bool shell = !(only == 1 && b == 0); vec3 al, em = vec3(0.), n; float spec = 0.;
+    if (shell) { vec3 m = 1. / rd, lim = mix(-ro * m, (vec3(4., 3., 5.) - ro) * m, step(0., rd)); float t = min(min(lim.x, lim.y), lim.z); if (t < h.t) { vec3 p = ro + rd * t; if (t == lim.z && rd.z < 0.) { sum += thr * sky * mix(vec3(.5, .47, .42), vec3(.75, .88, 1.1), step(0., rd.y)); break; }
+        h.t = t; if (t == lim.y) { n = vec3(0., -sign(rd.y), 0.); al = rd.y < 0. ? paint(mats.x, floorC, p, n, vec4(0.), em) : paint(mats.y, ceilC, p, n, vec4(float(mats.w), 0., 0., 0.), em); } else { n = t == lim.x ? vec3(-sign(rd.x), 0., 0.) : vec3(0., 0., -1.); al = paint(mats.z, wallC, p, n, vec4(0.), em); if (p.y < .1) al = vec3(.55, .53, .5); } h.id = -2; } }
+    if (h.id == -1) { if (b == 0) alpha = 0.; break; }
+    if (h.id >= 0) { vec4 c = T(h.id, 2), e = T(h.id, 3), k = T(h.id, 4); n = h.n; em = e.rgb; al = paint(int(c.w), c.rgb, h.p, k.z > .5 ? vec3(0., 0., 1.) : n, k, em); spec = e.w; }
+    sum += thr * em; vec3 p = ro + rd * h.t; ro = p + n * 1e-3; if (R() < spec * (.06 + .94 * pow(1. - abs(dot(n, rd)), 4.))) rd = normalize(reflect(rd, n) + (vec3(R(), R(), R()) - .5) * .08); else { thr *= al; float a = 6.2831853 * R(), z = 2. * R() - 1., q = sqrt(1. - z * z); rd = normalize(n + vec3(q * cos(a), q * sin(a), z) * .999); }
+    if (max(thr.r, max(thr.g, thr.b)) < .02) break;
+  }
+  vec4 now = vec4(min(sum, vec3(6.)), alpha); if (only == 1) now.rgb *= alpha; o = now + texelFetch(prev, px, 0);
+}`;
+const SHOW = `#version 300 es
+precision highp float; uniform sampler2D t; uniform float n; out vec4 o; void main(){ vec4 c = texelFetch(t, ivec2(gl_FragCoord.xy), 0) / n; vec3 k = c.rgb / max(c.a, 1e-3) * .8; k = k * (1. + k * .16) / (1. + k * .55); o = vec4(mix(k * 12.92, 1.055 * pow(max(k, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, k)), c.a); }`;
+const prog = f => { const p = gl.createProgram(); for (const [t, q] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(t); gl.shaderSource(s, q); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.linkProgram(p); return p; };
+const trace = prog(FS), show = prog(SHOW), tex = (w, h, d) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, d); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
+gl.bindVertexArray(gl.createVertexArray());
+window.sizes = [ROOMS.length, SPRITES.length];
+window.bake = async (kind, i, spp) => {
+  const r = kind === 'room' ? ROOMS[i] : { ...ROOMS[SPRITES[i].room ?? 0], ...SPRITES[i] }, L = r.items, d = new Float32Array(20 * Math.max(1, L.length)); L.forEach((q, k) => { d.set([...q.at, q.shape ?? 0, ...q.half, q.yaw ?? 0, ...q.c, q.m ?? 0, ...(q.e ?? [0, 0, 0]), q.s ?? 0, ...(q.k ?? [0, 0, 0, 0])], k * 20); });
+  const data = tex(5, Math.max(1, L.length), d), A = [tex(N, N, null), tex(N, N, null)], F = A.map(t => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); return f; }), u = (p, n) => gl.getUniformLocation(p, n); gl.viewport(0, 0, N, N); gl.useProgram(trace);
+  gl.uniform1i(u(trace, 'P'), 0); gl.uniform1i(u(trace, 'prev'), 1); gl.uniform1i(u(trace, 'count'), L.length); gl.uniform1i(u(trace, 'only'), kind === 'room' ? 0 : 1); gl.uniform1f(u(trace, 'planeZ'), r.z ?? 0); for (const [n, v] of [['wallC', r.wall], ['floorC', r.floor], ['ceilC', r.ceil ?? [.75, .74, .72]], ['lampC', r.lamp ?? [1, .95, .86]]]) gl.uniform3fv(u(trace, n), v); gl.uniform4iv(u(trace, 'mats'), r.mats ?? [6, 9, 0, 3]); gl.uniform1f(u(trace, 'sky'), r.sky ?? .8);
+  for (let f = 0; f < spp; f++) { gl.bindFramebuffer(gl.FRAMEBUFFER, F[f & 1]); gl.uniform1i(u(trace, 'frame'), f); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, data); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, A[1 - (f & 1)]); gl.drawArrays(gl.TRIANGLES, 0, 3); if (f % 24 === 23) { gl.finish(); await new Promise(q => setTimeout(q)); } }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(show); gl.uniform1i(u(show, 't'), 1); gl.uniform1f(u(show, 'n'), spp); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, A[(spp - 1) & 1]); gl.drawArrays(gl.TRIANGLES, 0, 3); const url = c.toDataURL('image/png'); gl.deleteTexture(data); A.forEach(t => gl.deleteTexture(t)); F.forEach(f => gl.deleteFramebuffer(f)); return url;
+};
+window.__ready = true;
+</script>

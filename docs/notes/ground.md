@@ -9,10 +9,11 @@ Everything lives in `src/world/ground/`. Installs `g.ground`. No shared file was
 | System: streaming, levels of detail, colliders, `g.ground` | `index.ts` |
 | Worker pool and worker | `pool.ts`, `worker.ts` |
 | `surfaceAt`, `waterAt` | `query.ts` |
-| Placeholder looks (**the only file the material pass needs to touch**) | `materials.ts` |
+| Looks, see `ground-visual.md` | `materials.ts`, `materials/`, `grass/` |
 | Road graph → streets, junction corners, sidewalks, ramps | `gen/net.ts` |
 | Streets and areas → convex shapes per chunk | `gen/shapes.ts`, `gen/areas.ts` |
-| Painter: splits each terrain triangle among the shapes, adds curb faces and verge slopes | `gen/paint.ts`, `gen/convex.ts` |
+| Painter: splits each terrain triangle among the shapes, reports curb lines, adds verge slopes | `gen/paint.ts`, `gen/convex.ts` |
+| Curb lines, their rounded faces, painted zones | `gen/curbs.ts`, `gen/zones.ts` |
 | Lane lines, stop lines, arrows, crosswalks, parking bays | `gen/markings.ts` |
 | Sports pitches, courts, infields | `gen/pitches.ts` |
 | Bridge profiles and structures, railway, steps, water | `gen/decks.ts`, `gen/bridges.ts`, `gen/rails.ts`, `gen/steps.ts`, `gen/water.ts` |

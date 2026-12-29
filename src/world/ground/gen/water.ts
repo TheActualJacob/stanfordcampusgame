@@ -1,6 +1,6 @@
 /** Water: where it stands, how deep it is, and its geometry. Lakes fill the terrain up to a level; pools and fountains are basins with an edge; creeks are shallow ribbons. */
 import { WORLD, pointInRings, type Area, type MapData } from '../../../core/mapdata';
-import { isModelled, isStar, isStarPool, rasterArea, splitByArea } from './areas';
+import { fountainLevel, isModelled, isStar, isStarPool, rasterArea, splitByArea } from './areas';
 import type { Builder, P3 } from './build';
 import { contains, makeShape, type Poly, type Shape } from './convex';
 import { Buckets, dedupe, densify, miters } from './geom';
@@ -37,7 +37,7 @@ export function waterBodies(map: MapData): WaterBody[] {
     if (isStarPool(area)) { const star = map.areas.find(isStar) ?? area, o = star.rings[0]; let top = -1e9; for (let i = 0; i < o.length; i += 2) top = Math.max(top, map.height(o[i], o[i + 1])); out.push({ area, kind: 'fountain', y: top + 0.3, depth: FOUNTAIN_DEPTH, rim: top + 0.42, cells: null, modelled: true }); continue; }
     const r = area.rings[0], rim: number[] = []; for (let i = 0; i < r.length; i += 2) rim.push(map.height(r[i], r[i + 1])); rim.sort((a, b) => a - b); const q = (f: number) => rim[Math.floor((rim.length - 1) * f)];
     if (area.kind === 'pool') { const top = Math.min(q(1), q(0.5) + 0.15); out.push({ area, kind: 'pool', y: top - 0.05, depth: POOL_DEPTH, rim: top + 0.06, cells: null }); continue; }
-    if (area.kind === 'fountain') { const top = q(1); out.push({ area, kind: 'fountain', y: top + 0.3, depth: FOUNTAIN_DEPTH, rim: top + 0.42, cells: null, modelled: isModelled(area) }); continue; }
+    if (area.kind === 'fountain') { const top = q(1), level = top + fountainLevel(area); out.push({ area, kind: 'fountain', y: level, depth: FOUNTAIN_DEPTH, rim: level + 0.12, cells: null, modelled: isModelled(area) }); continue; }
     let lo = 1e9; const st = Math.max(3, (area.bbox[2] - area.bbox[0]) / 60); for (let x = area.bbox[0]; x <= area.bbox[2]; x += st) for (let z = area.bbox[1]; z <= area.bbox[3]; z += st) if (pointInRings(area.rings, x, z)) lo = Math.min(lo, map.height(x, z)); if (lo > 1e8) lo = rim[0];
     // fill from the lowest point up to a share of the typical bank height, then down again until it holds
     let y = Math.max(lo + 0.35, Math.min(lo + 3, lo + (q(0.5) - lo) * (LEVEL[area.name ?? ''] ?? 0.5))), cells = flood(map, area, y); for (let t = y - 0.1; !cells && t > lo + 0.25; t -= 0.1) if ((cells = flood(map, area, t))) y = t;

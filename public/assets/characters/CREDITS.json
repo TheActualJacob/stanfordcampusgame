@@ -1,0 +1,5 @@
+[
+  { "name": "Microsoft Rocketbox avatar library (20 adults, meshes and textures, edited)", "author": "Microsoft", "license": "MIT", "url": "https://github.com/microsoft/Microsoft-Rocketbox" },
+  { "name": "Microsoft Rocketbox animation library (retimed and retargeted)", "author": "Microsoft", "license": "MIT", "url": "https://github.com/microsoft/Microsoft-Rocketbox" },
+  { "name": "Universal Animation Library 1 and 2 (retargeted)", "author": "Quaternius", "license": "CC0", "url": "https://quaternius.com" }
+]
