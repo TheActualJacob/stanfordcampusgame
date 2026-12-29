@@ -12,7 +12,7 @@ import type { Mission } from './pursuit';
 export const STEALTH = { /** metres, half angle */ sight: 17, cone: 0.95, /** noticed in any direction */ close: 2.6, crouch: 0.6, ride: 1.5, /** running is heard this far */ steps: 8, /** per second when nobody looks */ calm: 0.16, up: 0.7, /** seconds */ pause: [1.6, 3.6] as const, search: 4.5, talk: 13 };
 export interface GuardDef { key: string; who: Person; /** several rounds; which one comes next changes */ rounds: XZ[][]; sight?: number; cop?: boolean }
 type Mode = 'walk' | 'pause' | 'go' | 'search' | 'meet' | 'talk';
-const HUH = ['Hm?', 'Was that you?', 'Did you hear something?', 'Hello?'], NOTHING = ['It is always the wind.', 'Nothing. A squirrel with ambitions.', 'I need a day off.', 'I could have sworn that was a person.'], clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const HUH = ['Hm?', 'Was that you?', 'Did you hear something?', 'Hello?', 'What was that?', 'Who is there?', 'Excuse me?', 'That was not the wind.'], NOTHING = ['It is always the wind.', 'Nothing. A squirrel with ambitions.', 'I need a day off.', 'I could have sworn that was a person.', 'Nobody. As usual.', 'I am going to write that down as weather.', 'My knees make that noise too.', 'Must have been the fence. It settles.'], clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 class Guard {
   readonly c: Character; mode: Mode = 'pause'; t = 1; private i = 0; private round = 0; private walk: { stop(): void } | null = null; private face = 0; spoke = 0;
@@ -29,7 +29,7 @@ class Guard {
   get busy() { return this.mode === 'talk' || this.mode === 'search' || this.mode === 'go'; }
   update(dt: number, other: Guard | null) {
     this.t -= dt; const { c } = this; if (this.mode === 'talk' && this.guest) c.face(this.face); if (this.mode === 'pause' || this.mode === 'search') c.face(this.face + Math.sin(this.t * (this.mode === 'search' ? 1.9 : 1.2)) * (this.mode === 'search' ? 1.5 : 0.8)); if (this.mode === 'talk' && other && !this.guest) c.face(headingTo(c.pos, other.c.pos));
-    if (this.t > 0) return; this.guest = false; if (this.mode === 'search') void this.m.g.ui.subtitle(this.d.who.name, NOTHING[Math.floor(this.r() * NOTHING.length)], 2200); this.next();
+    if (this.t > 0) return; this.guest = false; if (this.mode === 'search') this.m.kit.voice.tell(this.d.who.name, NOTHING, 2200, this.r); this.next();
   }
 }
 
@@ -48,12 +48,12 @@ export class Watch {
   /** Suspicion from anything else, per second. */ add(rate: number) { this.extra = Math.max(this.extra, rate); }
   /** At once, for something silly. */ jolt(n: number) { this.value = clamp01(this.value + n * this.scale); }
   /** Everybody within r goes and looks. */
-  noise(p: XZ, r: number) { let first = true; for (const g of [...this.guards].sort((a, b) => dist(a.c.pos, p) - dist(b.c.pos, p))) if (dist(g.c.pos, p) < r) { g.hear(p); if (first) void this.m.g.ui.subtitle(g.d.who.name, HUH[Math.floor(this.r() * HUH.length)], 1600); first = false; } }
+  noise(p: XZ, r: number) { let first = true; for (const g of [...this.guards].sort((a, b) => dist(a.c.pos, p) - dist(b.c.pos, p))) if (dist(g.c.pos, p) < r) { g.hear(p); if (first) this.m.kit.voice.tell(g.d.who.name, HUH, 1600, this.r); first = false; } }
   private update(dt: number) {
     if (this.over) return; const { m } = this, me = m.g.player, [a, b] = this.guards; for (const g of this.guards) g.update(dt, g === a ? b ?? null : a);
     const T = this.o.talk; if (T && a && b && (this.chat -= dt) <= 0) { this.chat = (T.every ?? 26) + STEALTH.talk; const lines = T.lines[this.topic++ % T.lines.length]; a.meet(T.at); b.meet({ x: T.at.x + 1.3, z: T.at.z + 0.4 }); m.own(m.every(() => { if (a.mode === 'talk' && b.mode === 'talk' && a.t > 3 && !this.said.has(lines)) { this.said.add(lines); if (dist(a.c.pos, m.me) < 34) m.banter(lines); } })); }
     let up = this.extra; this.extra = 0; const run = !me.vehicle && Math.hypot(me.char.vel.x, me.char.vel.z) > 5; for (const g of this.guards) { const r = g.d.sight ?? STEALTH.sight; if (g.mode === 'talk' && dist(g.c.pos, m.me) > 5) continue; if (this.sees(g.c.pos, g.c.heading, r)) up = Math.max(up, STEALTH.up * (1.6 - dist(g.c.pos, m.me) / r)); else if (run && dist(g.c.pos, m.me) < STEALTH.steps && !g.busy) g.glance(m.me); }
-    const was = this.value; this.value = clamp01(this.value + (up ? up * this.scale : -STEALTH.calm) * dt); if (was < 0.35 && this.value >= 0.35 && this.guards.length && (this.huh -= dt) <= 0) { this.huh = 6; const g = [...this.guards].sort((p, q) => dist(p.c.pos, m.me) - dist(q.c.pos, m.me))[0]; g.glance(m.me); void m.g.ui.subtitle(g.d.who.name, HUH[Math.floor(this.r() * HUH.length)], 1500); } else this.huh -= dt;
+    const was = this.value; this.value = clamp01(this.value + (up ? up * this.scale : -STEALTH.calm) * dt); if (was < 0.35 && this.value >= 0.35 && this.guards.length && (this.huh -= dt) <= 0) { this.huh = 6; const g = [...this.guards].sort((p, q) => dist(p.c.pos, m.me) - dist(q.c.pos, m.me))[0]; g.glance(m.me); m.kit.voice.tell(g.d.who.name, HUH, 1500, this.r); } else this.huh -= dt;
     this.bar.set(this.value > 0.01 ? `${Math.round(this.value * 100)}%` : 'no', this.value, this.value > 0.6); if (this.value >= 1 && !this.o.reason) { this.stop(); this.o.onFull(); }
   }
   private said = new Set<Line[]>();

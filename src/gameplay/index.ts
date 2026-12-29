@@ -51,13 +51,14 @@ import { Inside, type RoomService } from './town/inside';
 import { Lift } from './town/lift';
 import { Shops } from './town/shops';
 import { Tracker } from './tracker';
+import { Voice } from './voice';
 
 export interface Gameplay { kit: Kit; engine: MissionEngine; respawn: Respawn; caught: Caught; givers: Givers; sites: Sites; garage: Garage; homes: Homes; shops: Shops; daily: Daily; finds: Finds; coop: Coop; network: Network; goodwill: Goodwill; flow: Flow; album: Album; life: CampusLife; collections: Collections; inside: Inside; lift: Lift; goals: Goals; regulars: Regulars; /** for src/interiors */ service: RoomService }
 
 const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
-  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), sight: new Sight(g), footing: new Footing(g), mail: new Mail(g), titleT: 0, look: who => pickLook(g, who) }; let daily: Daily | null = null;
+  const state = new State(g), places = new Places(g.map), litter = new Litter(g), kit: Kit = { g, state, places, litter, asks: new Set(), loads: new Set(), sight: new Sight(g), footing: new Footing(g), mail: new Mail(g), voice: new Voice(g), titleT: 0, look: who => pickLook(g, who) }; let daily: Daily | null = null;
   g.economy = createWallet(g, state, (k, n) => daily?.bump(k, n));
-  const engine = new MissionEngine(kit); g.missions = engine;
+  const engine = new MissionEngine(kit); g.missions = engine; kit.mail.job = () => !!engine.run || !!engine.hold;
   const sites = new Sites(g, () => { if (kit.mail.party) return true; for (const a of kit.asks) if (a.pos.distanceTo(g.player.pos) < a.r && (typeof a.label === 'string' || a.label())) return true; return false; }), garage = new Garage(g, state, places, litter), homes = new Homes(kit, engine, garage, sites), shops = new Shops(kit, garage, sites), finds = new Finds(kit, engine, sites), stunts = new Stunts(kit, engine), coop = new Coop(kit, engine), network = new Network(kit), tracker = new Tracker(g), goodwill = new Goodwill(kit), flow = new Flow(kit), album = new Album(kit), life = new CampusLife(kit), collections = new Collections(kit, finds); homes.collections = collections; const inside = new Inside(kit, engine, collections, sites, homes, shops); daily = new Daily(kit); shops.goodwill = goodwill;
   const prankDefs = prankScripts(kit, finds), regulars = new Regulars(kit, engine);
   engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n), regulars), regulars.script(), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), fragileRun(kit), foodTruck(kit), tourGuide(kit), bikeRecovery(kit), fountainHop(kit, finds), ...prankDefs, lostAndFound(kit), birdCensus(kit), ...west(kit, regulars), ...life.jobs(), discGolf(kit), ...gliderJobs(kit), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));

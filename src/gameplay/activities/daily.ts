@@ -23,7 +23,7 @@ export class Daily {
   get state() { return this.kit.state.d.daily; }
   /** Hooked to every stat change. */
   bump(stat: string, n: number) {
-    const d = this.state; for (const [i, c] of this.list.entries()) { if (c.stat !== stat || d.claimed[i] || n <= 0) continue; d.progress[i] = Math.min(c.goal, d.progress[i] + n); if (d.progress[i] < c.goal) continue; d.claimed[i] = true; const { g } = this.kit; g.economy.add(c.cash, 'Daily challenge'); this.kit.mail.post(c.text, { icon: 'daily', title: `Daily challenge done, ${money(c.cash)}` });
+    const d = this.state; for (const [i, c] of this.list.entries()) { if (c.stat !== stat || d.claimed[i] || n <= 0) continue; d.progress[i] = Math.min(c.goal, d.progress[i] + n); if (d.progress[i] < c.goal) continue; d.claimed[i] = true; const { g } = this.kit; g.economy.add(c.cash, 'Daily challenge'); this.kit.mail.result(c.text, { icon: 'daily', title: `Daily challenge done, ${money(c.cash)}` });
       if (d.claimed.every(Boolean)) { d.streak++; d.last = d.date; const b = streakBonus(d.streak); g.economy.add(b, 'Daily set'); g.ui.big('Daily set complete', `Day ${d.streak} · ${money(b)}`, 'pass'); } this.kit.state.commit(); }
   }
   update(dt: number) { if ((this.t += dt) > 20) { this.t = 0; if (this.state.date !== this.today()) { this.roll(); this.kit.mail.post('New daily challenges', { icon: 'daily' }); } } }
