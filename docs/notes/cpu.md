@@ -16,6 +16,12 @@ Main thread per frame, and frames that take too long. Measured with `tools/perf.
 - To decide about one change, switch it on and off in turns within one page. Savings under about 1 ms drown in the noise of traffic even then.
 - A profile that starts or stops makes one frame of one to two seconds. Leave the first seconds out.
 
+## One wedged pedestrian
+
+Downtown sometimes needed 10 ms on `low` and sometimes 33, in the same place. The cause was a single person at (493, -1742) who wanted to walk on and could not: Rapier's character controller was called for them 60 times a second and takes ten times longer when somebody is wedged in. The longer frames brought up to four physics steps each, which made them longer still. `Motor.jammed` in `src/characters/body/motor.ts` now gives such a person a try only every eighth step until they move or want to go elsewhere, on every level, never players. `tests/characters.jam.test.ts` guards it. The slow phase did not come up in the closing measurements, neither with nor without the change, so its effect in the browser is not measured.
+
+Why that person is stuck there is not solved. It is a case for the footpath checks in `src/ai/road/passages.ts`.
+
 ## What `low` does less of
 
 All in `src/core/thrift.ts`. Tried on and off one by one, the single entries saved less than the noise; seven of them together about 1.3 ms of 17 downtown at `--cpu 5`. The crowd and the shorter near ground could not be switched live and are only in the table of the whole job.
@@ -52,7 +58,23 @@ With 35 % there are about 19 people on foot around the Quad. Three tests that co
 
 ## Known gaps
 
+- **The Oval looks emptier on `low`**, where every new game starts: 17 people within 60 m instead of 32. If that is too few, raise `crowd` in the table.
 - **The first story scene** still freezes once, about 6 s after Play: 276 ms at `--cpu 5` (477 before). A real cure needs fewer candidates or cheaper rays.
 - **The character controller of Rapier** costs 50 to 80 µs a call at normal speed. The player uses it in every step, even standing still.
 - **A slow frame brings more physics steps, and those make the next one slower.** The cap is five steps per frame. Fewer steps on `low` would change how vehicles drive, so it was left alone.
 - **Class change at Lasuen Mall** has not been measured with the stream of bicycles running.
+
+## Closing measurement
+
+`tools/perf.mjs --tiers low,medium --cpu 5`, 29 December, 03:21 to 03:28, nothing else running, all four browser slots held. Two frozen copies of the same state, one without this work, in the order after, before, before, after. Main thread per frame, both runs.
+
+| | before | after | goal |
+|---|---|---|---|
+| `low` campus | 13.5, 13.6 ms | 9.3, 9.5 ms | 12 |
+| `low` downtown | 15.1, 14.4 | 11.4, 11.9 | 12 |
+| `low` Palm Drive | 11.9, 11.8 | 9.4, 9.4 | 12 |
+| `medium` campus | 18.2, 18.5 | 17.1, 16.6 | 16 |
+| `medium` downtown | 18.2, 17.7 | 18.4, 15.9 | 16 |
+| `medium` Palm Drive | 15.7, 15.9 | 16.7, 15.9 | 16 |
+
+Earlier runs of the same night, with other work on the Mac, gave 9 to 39 ms for the same code.
