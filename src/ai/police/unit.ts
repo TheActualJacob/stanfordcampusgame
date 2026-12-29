@@ -121,7 +121,7 @@ export class Unit {
     if (off > 0.6) want = Math.min(want, clamp(13 - off * 5, 4, 13));
     // do not run over bystanders or fellow officers
     const cs = Math.cos(v.heading), sn = Math.sin(v.heading);
-    for (const o of ctx.obstacles.near(v.pos.x + cs * 7, v.pos.z + sn * 7, 8, v.pos.y)) {
+    for (const o of ctx.obstacles.near(v.pos.x + cs * 7, v.pos.z + sn * 7, 8, v.pos)) {
       if (o.vehicle === v || (o.vehicle && (o.vehicle === q.vehicle))) continue;
       const rx = o.x - v.pos.x, rz = o.z - v.pos.z, along = rx * cs + rz * sn - v.spec.size[0] / 2 - o.hl, side = Math.abs(-rx * sn + rz * cs);
       if (along > -0.5 && side < v.spec.size[2] / 2 + o.hw + 0.3) want = Math.min(want, Math.max(0, along - 0.8) * 1.3 + (o.vehicle ? Math.max(0, o.vx * cs + o.vz * sn) : 0));

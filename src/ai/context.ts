@@ -74,8 +74,8 @@ export class Ctx {
     return !this.g.physics.raycast({ x: ax, y: ay, z: az }, { x: dx / d, y: dy / d, z: dz / d }, d - 0.3, 3 /* ground | static */);
   }
   /** Will the carriageway around a point stay free of moving vehicles for the next `seconds`? For people and cyclists about to cross. */
-  roadClear(x: number, y: number, z: number, seconds: number, self?: Vehicle | null): boolean {
-    for (const o of this.obstacles.near(x, z, 12 + seconds * 17, y)) {
+  roadClear(x: number, z: number, seconds: number, from: THREE.Vector3, self?: Vehicle | null): boolean {
+    for (const o of this.obstacles.near(x, z, 12 + seconds * 17, from)) {
       if (!o.vehicle || o.vehicle === self || o.speed < 1.2 || o.vehicle.spec.size[2] < 0.8) continue;
       const dx = x - o.x, dz = z - o.z, along = (dx * o.vx + dz * o.vz) / o.speed, side = Math.abs(dx * o.vz - dz * o.vx) / o.speed;
       if (along > -o.hl - 1 && along - o.hl < o.speed * seconds + 1.5 && side < o.hw + 4.5) return false;

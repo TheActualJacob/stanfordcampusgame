@@ -38,7 +38,7 @@ export class TrafficCar {
     if (this.mood === 'out' || this.mood === 'returning') { this.onFoot(); return; }
     if (v.wrecked) { if (this.person && this.person.vehicle === v && !this.busy) this.stepOut(null, 1e9); return; }
     d.think(dt);
-    if (this.mood === 'shaken') { d.halt = true; if (now > this.until) this.settle(); }
+    if (this.mood === 'shaken') { d.halt = true; if (now > this.until && (Math.abs(v.speed) < 1 || now > this.until + 4)) this.settle(); } // come to rest first
     if (this.mood === 'flee' && now > this.until) { this.mood = 'drive'; d.style = this.calm; d.path.latAccel = this.calm.latAccel; }
     if (this.mode === 'car' && this.mood === 'drive' && ctx.sirens.length) this.giveWay();
     if (d.lost) this.rejoin(false);

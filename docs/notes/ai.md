@@ -18,7 +18,7 @@
 Details other systems may rely on:
 
 - Drivers hold their lane with the path's own curvature plus feedback on offset and course (`RoadDriver.steer`), not by aiming at a point ahead. `Pilot.aim` remains for turning round and for police closing in.
-- Everything checks height: a car on a bridge ignores the road below it and the other way round. Bridge edges are read live, so ground may rewrite `edge.y`, `pts` and `cum` when it loads.
+- Levels are kept apart: things on a bridge (more than 1.8 m above the terrain) and things below it ignore each other, and a vehicle shoved off its route re-joins a road on its own level. Bridge edges are read live, so ground may rewrite `edge.y`, `pts` and `cum` when it loads.
 - `ai.signal(node, edge)` depends only on the node, the edge and `g.net.now()`, so clients agree. It returns `'green'` for nodes without a signal.
 - The AI steers only through `vehicle.controls` and `character.move/face/play/knock` plus `characters.board/alight`. The steering learns how much curvature full lock gives per vehicle type and speed, so new vehicle physics should not need retuning.
 - Vehicles we create have `data.ai` = `traffic`, `parked` or `police`; people have `data.ai` = `ped`, `driver` or `cop`. A vehicle with role `mission` is never recycled and never counts as stolen.
@@ -51,7 +51,7 @@ Headless in a cloud container, baseline systems unless noted.
 | What | Result |
 | --- | --- |
 | AI cost with 50 vehicles, 120 people and a five-star response | median 0.3 ms, 95th percentile about 0.6 ms, worst frame about 7 ms (first spawns in a new place) |
-| Loading | about 150 ms to prepare the road network |
+| Loading | about 0.35 s to prepare the road network, measured while other tests were running |
 | Lane keeping, 95th percentile distance from the lane centre | 0.2 to 0.35 m with the baseline vehicles, 0.25 to 0.41 m with the physics from the vehicles branch |
 | Idle player caught | about 15 to 25 s after the stars appear |
 | Player moved out of reach in one jump | cleared after about 13 s at one star, 60 s at three, 105 s at five |
@@ -63,6 +63,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - Pursuit balance is untested by a human. The numbers were set with an idle player, a hidden player and a stand-in driver that is worse than a person.
 - El Camino Real is the slowest place: queues form behind people on the long crossings and clear again after a light or two.
 - Signals follow a generic two-phase plan per junction, without protected left turns or detection of waiting cars.
+- The I-280 main carriageways carry no traffic. They run off the map, and traffic only uses roads it can drive on forever. Alpine Road beside them does.
 - Trains, buses with stops, and dogs do not exist. Shuttles drive like large cars.
 - People use paths, sidewalks and crossings. They do not enter buildings.
 - Boxing in needs room. On narrow campus paths cruisers stay behind and officers go on foot.
@@ -72,6 +73,7 @@ Lane figures leave out cars that are deliberately going round something. The veh
 - Anything visual or audible: poses, animation blending, sirens, how a crowd reads from the player's camera.
 - Frame rate in a browser.
 - Real multiplayer. Remote entities were simulated in one process.
+- The corrected terrain with the El Camino Real and Embarcadero underpasses, which was not pushed when this was written. As a stand-in, the crossing of Palm Drive and El Camino Real was dug out by hand in a local merge with the ground branch: traffic flowed on both levels. At Alma Street and Embarcadero Road the same crude dig caused a jam, with people on the road and a car wedged under the end of the deck. The steep banks of the dig are the likely cause, but that is not proven, so look there first once the real terrain is in.
 - The characters, player and missions systems from the other branches. Boarding that takes several seconds is handled, but was only tested with the instant baseline.
 
 ## For the visual pass
