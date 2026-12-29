@@ -1,0 +1,126 @@
+/** A Script with hands: spawns people and vehicles, talks, moves the camera, draws blips. Everything it makes is cleaned up with it. */
+import * as THREE from 'three';
+import type { EventBus, Events } from '../../core/events';
+import type { Blip, Character, Game, Vehicle, VehicleRole } from '../../core/types';
+import { hash } from '../../core/rng';
+import { dist, headingTo, type Places, type Spot, type XZ } from '../places';
+import type { State } from '../state';
+import type { Litter } from './litter';
+import { Driver, Walker, type Dest, type DriveOpts } from './driver';
+import { Script } from './script';
+
+/** What scripts need from the rest of the gameplay system. */
+export interface Kit { g: Game; state: State; places: Places; litter: Litter; /** Where a script last put a person in uniform etc. */ look(who: Person): string }
+export interface Person { name: string; /** Preferred appearance tags, best first. */ tags?: string[]; /** Seed so the same person always looks the same. */ seed?: string }
+export type Target = XZ | Vehicle | Character | (() => XZ);
+/** [speaker, line]. Speaker 'you' is the player. */
+export type Line = readonly [string, string];
+export const posOf = (t: Target): XZ => (typeof t === 'function' ? t() : 'pos' in t ? (t as Vehicle).pos : t);
+/** Reading time in ms. */ export const readMs = (s: string) => Math.max(1500, Math.min(7000, 800 + s.length * 52));
+
+export function pickLook(g: Game, who: Person): string {
+  const all = g.characters.looks; if (!all.length) return 'look0';
+  for (const t of who.tags ?? ['student']) { const q = all.filter(l => l.tags.includes(t)); if (q.length) return q[hash(who.seed ?? who.name) % q.length].id; }
+  const civ = all.filter(l => !l.tags.includes('cop')); return (civ.length ? civ : all)[hash(who.seed ?? who.name) % (civ.length || all.length)].id;
+}
+
+export class Scene extends Script {
+  readonly g: Game; readonly places: Places;
+  /** JSON-safe values that survive a checkpoint retry. */ data: Record<string, any> = {};
+  readonly cars = new Map<string, Vehicle>(); readonly people = new Map<string, Character>();
+  /** Step the script is on, for tests and for the pause menu. */ hint: { kind: string; [k: string]: any } | null = null;
+  inScene = false; private skipping = false; private talkId = 0; private goal: string | null = null; private shown: string | null = null; private movers = new Set<Driver | Walker>(); private n = 0;
+  constructor(readonly kit: Kit) { super(); this.g = kit.g; this.places = kit.places; }
+
+  override update(dt: number) { const t = this.time; super.update(dt); if (this.inScene) this.time = t; if (!this.live) return; for (const m of [...this.movers]) m.update(dt); }
+  override close() {
+    if (this.closed) return; const { ui, player } = this.g; this.talkId++; for (const m of this.movers) m.stop(); this.movers.clear(); super.close();
+    ui.objective(null); if (this.inScene) this.endScene(); player.camera.shot(null);
+    for (const c of this.people.values()) this.release(c);
+    for (const v of this.cars.values()) { if (v === player.vehicle) v.role = 'player'; this.kit.litter.vehicle(v); }
+    this.cars.clear(); this.people.clear();
+  }
+  override nextStage() { for (const m of this.movers) m.stop(); this.movers.clear(); super.nextStage(); this.goal = this.shown = null; }
+  private release(c: Character) { this.kit.litter.character(c); }
+
+  // ── world ──
+  /** The mission vehicle under this key, spawned if needed. Same key after a checkpoint retry gives an equivalent vehicle. */
+  car(key: string, spec: string, spot: Spot | (XZ & { heading: number }), o: { color?: number; role?: VehicleRole; locked?: boolean } = {}): Vehicle {
+    this.check(); const old = this.cars.get(key); if (old && this.g.vehicles.all.has(old) && !old.wrecked) return old; if (old) this.dropCar(key);
+    const v = this.g.vehicles.spawn(spec, { x: spot.x, y: this.ground(spot.x, spot.z), z: spot.z }, spot.heading, { role: o.role ?? 'mission', color: o.color, locked: o.locked }); v.data.mission = key; this.cars.set(key, v); return v;
+  }
+  dropCar(key: string) { const v = this.cars.get(key); if (!v) return; this.cars.delete(key); for (const [k, c] of this.people) if (c.vehicle === v) this.dropPerson(k); if (this.g.vehicles.all.has(v)) this.g.vehicles.remove(v); }
+  person(key: string, who: Person, spot: XZ & { heading?: number }, o: { cop?: boolean } = {}): Character {
+    this.check(); const old = this.people.get(key); if (old && this.g.characters.all.has(old) && !old.dead) return old; if (old) this.dropPerson(key);
+    const c = this.g.characters.spawn({ kind: o.cop ? 'cop' : 'npc', pos: { x: spot.x, y: this.ground(spot.x, spot.z), z: spot.z }, heading: spot.heading ?? 0, look: this.kit.look(who), name: who.name }); c.data.mission = key; this.people.set(key, c); return c;
+  }
+  dropPerson(key: string) { const c = this.people.get(key); if (!c) return; this.people.delete(key); if (this.g.characters.all.has(c)) this.g.characters.remove(c); }
+  /** Hand a person over to ambient life; they vanish once you look away. */
+  dismiss(key: string) { const c = this.people.get(key); if (!c) return; this.people.delete(key); this.release(c); }
+  async seat(c: Character, v: Vehicle, seat: number, instant = true): Promise<void> { const ok = await this.ext(this.g.characters.board(c, v, seat, { instant, force: true })); if (!ok && !instant) await this.ext(this.g.characters.board(c, v, seat, { instant: true, force: true })); }
+  /** Terrain or steps at a spot, never a roof above it. */
+  ground(x: number, z: number) { const h = this.g.map.height(x, z); return this.g.physics.groundY(x, z, h + 0.6, 1) ?? h; }
+  v3(p: XZ, up = 0) { return new THREE.Vector3(p.x, this.ground(p.x, p.z) + up, p.z); }
+
+  drive(v: Vehicle, dest: Dest, o?: DriveOpts): Driver { this.check(); for (const m of this.movers) if (m instanceof Driver && m.v === v) { m.stop(false); this.movers.delete(m); } v.controls.handbrake = false; const d = new Driver(this.g, v, dest, o); this.movers.add(d); return d; }
+  walk(c: Character, dest: Dest, o?: { run?: boolean; r?: number; onArrive?(): void }): Walker { this.check(); for (const m of this.movers) if (m instanceof Walker && m.c === c) { m.stop(); this.movers.delete(m); } const w = new Walker(this.g, c, dest, o); this.movers.add(w); return w; }
+
+  on<K extends keyof Events>(k: K, cb: (e: Events[K]) => void): () => void { return this.own((this.g.events as EventBus).on(k, e => { if (this.live) cb(e); })); }
+
+  // ── screen ──
+  objective(text: string | null) { this.goal = text; this.show(text); }
+  /** Temporary override ("Get back in the cart"); null restores the objective. */
+  nudge(text: string | null) { this.show(text ?? this.goal); }
+  private show(t: string | null) { if (t !== this.shown) { this.shown = t; this.g.ui.objective(t); } }
+  blip(target: Target, o: Partial<Blip> = {}): () => void {
+    this.check(); const p = posOf(target), b = this.g.ui.blip({ id: `gp:${this.n++}`, icon: 'objective', color: '#e0a83a', edge: true, ...o, pos: { x: p.x, z: p.z } }); let x = p.x, z = p.z;
+    const moving = typeof target === 'function' || 'pos' in target, stop = moving ? this.every(() => { const q = posOf(target); if (Math.abs(q.x - x) + Math.abs(q.z - z) > 0.4) { x = q.x; z = q.z; b.update({ pos: { x, z } }); } }) : null;
+    return this.own(() => { stop?.(); b.remove(); });
+  }
+  prompt(pos: THREE.Vector3, r: number, label: string | (() => string | null), use: () => void, when: 'foot' | 'vehicle' | 'any' = 'foot'): () => void { this.check(); return this.own(this.g.interact.add({ pos, r, label, use: () => { if (this.live) use(); }, when, priority: 5 })); }
+  /** A counter or bar that disappears with the script. */
+  meter(id: string, label: string): { set(value: string, bar?: number, warn?: boolean): void; done(): void } {
+    this.check(); const key = 'gp:' + id; let last = ''; const done = this.own(() => this.g.ui.stat(key, null));
+    return { set: (value, bar, warn) => { const sig = value + '|' + (bar === undefined ? '' : Math.round(bar * 50)) + (warn ? '!' : ''); if (sig !== last) { last = sig; this.g.ui.stat(key, { label, value, bar, warn }); } }, done };
+  }
+  help(text: string, ms = 6000) { this.g.ui.help(text, ms); }
+  /** Kerb nearest the player, for vehicles that have to turn up now. */
+  get kerb(): Spot { const p = this.g.player.pos; return this.places.nearRoad(p.x, p.z); }
+  sound(id: string, pos?: THREE.Vector3) { this.g.audio.play(id, { pos }); }
+
+  // ── talk ──
+  get you() { return this.g.settings.name?.trim() || 'You'; }
+  private skipped() { const i = this.g.input; return this.skipping || (i.pressed('ui_ok') && (this.inScene || i.device !== 'pad')); }
+  async say(who: string, text: string, quiet = false): Promise<void> {
+    if (this.skipping) return this.check(); const ms = readMs(text); let t = 0, ui = false; if (!quiet) this.hint = { kind: 'say', who, text };
+    const c = [...this.people.values()].find(p => p.name === who); if (c && !c.down && !c.vehicle) c.play('talk'); else if (who === 'you' && this.inScene && !this.g.player.vehicle) this.g.player.char.play('talk');
+    // The UI may finish a line early (its own skip). An instant answer means it does not report timing, so time it here.
+    void this.g.ui.subtitle(who === 'you' ? this.you : who, text, ms).then(() => { if (t > 0.25) ui = true; }, () => {});
+    await this.until(dt => { t += dt; return ui || t * 1000 > ms || (t > 0.12 && this.skipped()); });
+  }
+  /** Lines in order. A later talk() or banter() cuts an unfinished one off. */
+  async talk(lines: readonly Line[], quiet = false): Promise<void> { const id = ++this.talkId; for (const [w, s] of lines) { if (id !== this.talkId) return; await this.say(w, s, quiet); } }
+  /** Talk in the background while the player gets on with it. */
+  banter(lines: readonly Line[]) { void this.talk(lines, true).catch(() => {}); }
+
+  /** Cutscene: letterbox, no HUD, no control, no crimes. Back/Backspace skips to the end. */
+  async cutscene(play: () => Promise<void>): Promise<void> {
+    this.check(); const { ui, player, wanted } = this.g; this.inScene = true; this.skipping = false; ui.letterbox(true); ui.hud(false); player.lock('gameplay:scene'); wanted.immune(6); if (!player.vehicle) player.char?.move(0, 0);
+    const stop = this.every(() => { if (this.g.input.pressed('ui_back')) this.skipping = true; });
+    try { await play(); } finally { stop(); if (this.inScene) this.endScene(); }
+  }
+  private endScene() { const { ui, player } = this.g; this.inScene = false; this.skipping = false; ui.letterbox(false); ui.hud(true); player.unlock('gameplay:scene'); player.camera.shot(null); }
+  /** Hold for a beat inside a cutscene (skippable). */
+  async beat(seconds: number) { let t = seconds; await this.until(dt => (t -= dt) <= 0 || this.skipping); }
+  /** Camera at `from`, looking at `look`, heights above ground. */
+  shot(from: XZ, look: XZ, o: { up?: number; lookUp?: number; fov?: number; blend?: number } = {}) { if (this.inScene) this.g.player.camera.shot({ pos: this.v3(from, o.up ?? 1.7), look: this.v3(look, o.lookUp ?? 1.4), fov: o.fov ?? 45, blend: o.blend ?? 0 }); }
+  /** Over-the-shoulder two-shot of the player and someone else. */
+  frame(other: Character, side: 1 | -1 = 1) {
+    const a = this.g.player.char.pos, b = other.pos, h = headingTo(a, b), d = Math.max(2, dist(a, b)), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, k = 1.6 + d * 0.8;
+    this.shot({ x: mx - Math.sin(h) * k * side - Math.cos(h) * 0.8, z: mz + Math.cos(h) * k * side - Math.sin(h) * 0.8 }, { x: mx, z: mz }, { up: 1.6, lookUp: 1.35, fov: 42 });
+    if (!other.vehicle) other.face(h + Math.PI); if (!this.g.player.vehicle) this.g.player.char.face(h);
+  }
+  /** Conversation cutscene with one person. */
+  async meet(other: Character, lines: readonly Line[]) { await this.cutscene(async () => { let side: 1 | -1 = 1; this.frame(other, side); for (const [i, l] of lines.entries()) { if (i && i % 3 === 0) this.frame(other, (side = -side as 1 | -1)); await this.say(l[0], l[1]); } }); this.g.player.char?.face(null); other.face(null); }
+  async choose(prompt: string, options: string[], key?: string): Promise<number> { this.hint = { kind: 'choose', prompt, options }; let i = await this.ext(this.g.ui.choice(prompt, options)); if (!(i >= 0 && i < options.length)) i = 0; if (key) { this.kit.state.d.choices[key] = i; this.kit.state.touch(); } return i; }
+}
