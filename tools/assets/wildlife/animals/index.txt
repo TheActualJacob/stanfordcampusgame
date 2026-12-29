@@ -1,2 +1,7 @@
 # id  file in animals/
 squirrel squirrel
+robin songbirds
+jay songbirds
+crow songbirds
+pigeon songbirds
+gull songbirds

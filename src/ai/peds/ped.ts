@@ -23,6 +23,8 @@ export class Ped {
   lead: ((dt: number) => void) | null = null;
   /** Benches, friends, and the way back to them. */
   social: Social | null = null;
+  /** To do once they are on their feet. */
+  after: (() => void) | null = null;
   private until = 0; private from = { x: 0, z: 0 }; private dir = { x: 1, z: 0 }; private action: CharacterAction | null = null; private onCall: (() => void) | null = null; private nextIdle: number; private wasDown = false; private nextWhim = 0;
 
   constructor(readonly ctx: Ctx, readonly c: Character) {
@@ -117,6 +119,7 @@ export class Ped {
   update(dt: number) {
     const { ctx, c } = this, now = ctx.now;
     if (c.dead || c.vehicle) return;
+    if (this.after) { const f = this.after; this.after = null; f(); }
     if (c.down) { this.wasDown = true; if (this.state === 'call' || this.state === 'dive') this.set('watch', 1); return; }
     if (this.wasDown) { // picking themselves up
       this.wasDown = false;

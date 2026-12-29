@@ -74,7 +74,7 @@ export class Social {
   gather(x: number, z: number, fits: Fits): boolean {
     const { ctx } = this, n = [2, 2, 3, 3, 4][ctx.rnd.int(5)], r = n === 2 ? 0.52 : n === 3 ? 0.66 : 0.8, a0 = ctx.rnd() * 6.28, spots: { x: number; z: number; h: number }[] = [];
     for (let i = 0; i < n; i++) { const a = a0 + (i / n) * 6.283 + ctx.jitter(-0.16, 0.16), q = r * ctx.jitter(0.94, 1.12), sx = x + Math.cos(a) * q, sz = z + Math.sin(a) * q; if (fits(sx, sz)) spots.push({ x: sx, z: sz, h: Math.atan2(z - sz, x - sx) }); }
-    if (spots.length < 2) return false;
+    if (spots.length < 2 || this.groups.some(q => Math.hypot(q.x - x, q.z - z) < 3)) return false;
     const g: Group = { members: [], x, z, until: ctx.now + ctx.jitter(30, 100), talk: null, next: 0 };
     for (const s of spots) { const p = this.make(s.x, s.z, s.h); this.places.set(p, { ...s, do: null, until: g.until, seat: null }); p.settle(null, g.until - ctx.now, s.h); g.members.push(p); }
     this.groups.push(g);

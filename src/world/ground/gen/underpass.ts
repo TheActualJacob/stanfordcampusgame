@@ -41,6 +41,7 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
   b.alpha = () => Math.round(255 * lit);
 
   // ── floors of the paths, ceilings, beams ──
+  const roads = quads.filter(q => q.road), first = roads[0]?.strip, inRoad = (x: number, z: number) => roads.some(o => has(o.shape, x, z));
   const done: Shape[] = []; for (const q of [...quads].sort((m, n) => +m.ramp - +n.ramp)) {
     const mx = (q.a[0] + q.b[0]) / 2, mz = (q.a[1] + q.b[1]) / 2;
     if (!q.road) { let rest: Poly[] = [q.shape.p]; if (q.ramp) for (const d of done) if (rest.length) rest = subtract(rest, d, []);
@@ -48,7 +49,7 @@ export function underpassParts(map: MapData, plan: Plan, b: Builder): void {
       if (!q.ramp) done.push(q.shape); }
     if (!q.covered || !own(mx, mz)) continue; lit = sky(mx, mz) * 0.6; const p = q.shape.p, drop = q.road ? LID : PATH_LID, c = (i: number): P3 => P(p[i * 2], over(p[i * 2], p[i * 2 + 1]) - drop, p[i * 2 + 1]); b.quad(L.concrete, c(0), c(1), c(2), c(3), [0, -1, 0], q.road ? SOFFIT : OCHRE, true);
     b.shade?.push(...c(0), ...c(1), ...c(2), ...c(0), ...c(2), ...c(3));
-    if (q.road) for (let k = Math.ceil(q.s / BEAM_EVERY); k * BEAM_EVERY < q.s + q.len; k++) { const t = (k * BEAM_EVERY - q.s) / q.len, X = q.a[0] + (q.b[0] - q.a[0]) * t, Z = q.a[1] + (q.b[1] - q.a[1]) * t, l = q.a[3] + (q.b[3] - q.a[3]) * t, r = q.a[4] + (q.b[4] - q.a[4]) * t, e = (d: number, u: number, dy: number): P3 => { const x = X - q.uz * d + q.ux * u, z = Z + q.ux * d + q.uz * u; return P(x, over(X - q.uz * d, Z + q.ux * d) - dy, z); }, h = BEAM_W / 2;
+    if (q.road && q.strip === first) for (let k = Math.ceil(q.s / BEAM_EVERY); k * BEAM_EVERY < q.s + q.len; k++) { const t = (k * BEAM_EVERY - q.s) / q.len, X = q.a[0] + (q.b[0] - q.a[0]) * t, Z = q.a[1] + (q.b[1] - q.a[1]) * t, reach = (s: number) => { let d = 1; while (d < 30 && inRoad(X - q.uz * d * s, Z + q.ux * d * s)) d += 0.1; return d - 0.05; }, l = reach(-1), r = reach(1) /* from wall to wall, over all lanes */, e = (d: number, u: number, dy: number): P3 => { const x = X - q.uz * d + q.ux * u, z = Z + q.ux * d + q.uz * u; return P(x, over(X - q.uz * d, Z + q.ux * d) - dy, z); }, h = BEAM_W / 2;
       b.quad(L.concrete, e(-l, -h, BEAM), e(-l, h, BEAM), e(r, h, BEAM), e(r, -h, BEAM), [0, -1, 0], ROAD_WALL); for (const s of [-1, 1]) b.quad(L.concrete, e(-l, s * h, BEAM), e(r, s * h, BEAM), e(r, s * h, LID), e(-l, s * h, LID), [q.ux * s, 0, q.uz * s], SOFFIT); }
   }
 

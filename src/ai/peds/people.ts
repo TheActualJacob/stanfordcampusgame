@@ -40,7 +40,7 @@ export class People {
     p.social = this.social;
     this.peds.set(c, p);
     if (!p.rejoin()) p.settle('idleLook', 6);
-    if (scared) p.complain(f.x, f.z, 4);
+    if (scared) { if (c.vehicle) p.after = () => p.complain(f.x, f.z, 4); else p.complain(f.x, f.z, 4); } // still climbing out: first things first
   }
 
   /** Stop directing somebody without removing them. */

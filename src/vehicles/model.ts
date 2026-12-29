@@ -12,7 +12,7 @@ import type { Rig } from './tuning';
 import { FleetVehicle, modelsReady, usable } from './models';
 import { simpleModel } from './models/simple';
 
-export interface ModelInput { wheels: WheelView[]; lights: VehicleLights; parts: VehicleParts; wrecked: boolean; steerAngle: number; focusDist: number; /** 0..1 pedal turn */ stride?: number; asleep?: boolean; remote?: boolean }
+export interface ModelInput { wheels: WheelView[]; lights: VehicleLights; parts: VehicleParts; wrecked: boolean; steerAngle: number; focusDist: number; /** 0..1 pedal turn */ stride?: number; asleep?: boolean; remote?: boolean; driver?: unknown }
 export interface VehicleModel {
   /** Interpolated by the vehicle; characters and gadgets attach here. */ root: THREE.Object3D;
   /** Whole painted body; dents deform or tilt this. */ body: THREE.Object3D;

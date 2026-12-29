@@ -204,7 +204,7 @@ export function steer(ctx: Ctx, c: Character, dx: number, dz: number, speed: num
         const vx = o.vx - c.vel.x, vz = o.vz - c.vel.z, v2 = vx * vx + vz * vz, t = v2 > 0.2 ? -(rx * vx + rz * vz) / v2 : -1;
         if (t < 0.2 || t > 2.6 || o.vx * dx + o.vz * dz > 0) continue;
         const mx = rx + vx * t, mz = rz + vz * t, miss = Math.hypot(mx, mz), pass = -mx * dz + mz * dx; // + = it passes on our right
-        if (miss < 0.85) { const k = (0.85 - miss) * (pass > 0.35 ? -0.8 : 0.8); px += -dz * k; pz += dx * k; }
+        if (miss < 0.85) { const k = (0.85 - miss) * (pass > 0.35 ? -0.8 : 0.8), s = Math.sign(k) * 0.9; if (!ctx.g.map.buildingAt(c.pos.x - dz * s, c.pos.z + dx * s)) { px += -dz * k; pz += dx * k; } } // not in an arcade, where there is a wall
         continue;
       }
       const ahead = rx * dx + rz * dz, side = -rx * dz + rz * dx; // + = to our right

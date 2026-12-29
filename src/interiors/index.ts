@@ -19,7 +19,7 @@ interface Item { id: string; name: string; door: { x: number; z: number; heading
 
 const factory: SystemFactory = (g: Game) => {
   const gpu = typeof (g.renderer as any)?.getContext === 'function', items = new Map<string, Item>(), root = new THREE.Group(), light = new RoomLight(g, root), views = new Views(g), links = new Links(g); root.name = 'interiors'; root.visible = false;
-  let rooms: Promise<{ ROOMS: RoomFile[] }> | null = null, mat: THREE.Material | null = null, art: Promise<THREE.Texture> | null = null, now: { item: Item; place: Place; plan: Plan; custom?: Awaited<ReturnType<InteriorDef['build']>> } | null = null, busy = false, slow = 0; const prompts: (() => void)[] = [], bakes = new Map<string, Promise<Baked | null>>();
+  let rooms: Promise<{ ROOMS: RoomFile[] }> | null = null, mat: THREE.Material | null = null, art: Promise<THREE.Texture> | null = null, now: { item: Item; place: Place; plan: Plan; custom?: Awaited<ReturnType<InteriorDef['build']>> } | null = null, busy = false, slow = 0, warmed = false; const prompts: (() => void)[] = [], bakes = new Map<string, Promise<Baked | null>>();
   const deeds = new Deeds(g, links, light, () => api.exit());
 
   /** Rooms are stacked by id, so every player finds the same one in the same place. */
@@ -65,7 +65,7 @@ const factory: SystemFactory = (g: Game) => {
     id: 'interiors',
     init() { if (gpu) { mat = roomMaterial(g); } },
     start() {
-      if (gpu) light.install(); for (const [id, e] of Object.entries(ENTRIES)) { const it = add(id, e.name, e.door, { room: e.room }); if (!e.quiet) prompts.push(g.interact.add({ pos: spot(it), r: 1.9, priority: 3, label: () => (busy || api.current ? null : links.label(id, e)), use: () => void links.use(id, e, () => api.enter(id)) })); } links.start(api);
+      if (gpu) { g.scene.add(root); light.install(); } for (const [id, e] of Object.entries(ENTRIES)) { const it = add(id, e.name, e.door, { room: e.room }); if (!e.quiet) prompts.push(g.interact.add({ pos: spot(it), r: 1.9, priority: 3, label: () => (busy || api.current ? null : links.label(id, e)), use: () => void links.use(id, e, () => api.enter(id)) })); } links.start(api);
       const dev = g.params.get('inside'); if (dev) void (async () => { while (g.state !== 'playing' || !g.player.char) await new Promise(r => setTimeout(r, 50)); const it = items.get(dev); if (it) await g.player.teleport(it.door.x + Math.cos(it.door.heading), it.door.z + Math.sin(it.door.heading), it.door.heading); await api.enter(dev); (globalThis as any).__room = { ready: true, api, light, shot: (p: number[], l: number[], fov = 60) => g.player.camera.shot({ pos: new THREE.Vector3(...p as [number, number, number]).add(now!.item.origin), look: new THREE.Vector3(...l as [number, number, number]).add(now!.item.origin), fov }) }; })();
     },
     update(dt) {
@@ -74,7 +74,9 @@ const factory: SystemFactory = (g: Game) => {
     },
     dispose() { shut(); for (const f of prompts) f(); light.dispose(); links.dispose(); (mat as THREE.Material | null)?.dispose(); },
   };
+  /** Builds the two programs of the rooms ahead of time, without holding up a frame. */
+  function warm() { if (warmed || !mat) return; warmed = true; const q = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)), mat); q.castShadow = q.receiveShadow = true; q.name = 'interior'; (g as any).shaders?.warm?.(q); }
   /** Fetches the light of a room while the player is still walking up to its door. */
-  function near(dt: number) { if (!gpu || (slow -= dt) > 0) return; slow = .7; const p = g.player.pos; for (const i of items.values()) if (i.room && !bakes.has(i.id) && Math.hypot(i.door.x - p.x, i.door.z - p.z) < 14) { void (rooms ??= import('./rooms/index')); void material(); bakes.set(i.id, loadLight(g, i.room)); } }
+  function near(dt: number) { if (!gpu || (slow -= dt) > 0) return; slow = .7; const p = g.player.pos; for (const i of items.values()) if (i.room && !bakes.has(i.id) && Math.hypot(i.door.x - p.x, i.door.z - p.z) < 14) { void (rooms ??= import('./rooms/index')); void material(); warm(); bakes.set(i.id, loadLight(g, i.room)); } }
 };
 export default factory;
