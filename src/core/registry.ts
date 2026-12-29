@@ -19,4 +19,5 @@ export const SYSTEMS: { id: string; load: () => Promise<{ default: SystemFactory
   { id: 'net', load: () => import('../net/index') },
   { id: 'audio', load: () => import('../audio/index') },
   { id: 'ui', load: () => import('../ui/index') },
+  { id: 'landing', load: () => import('../landing/index') },
 ];

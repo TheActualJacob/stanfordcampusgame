@@ -226,6 +226,7 @@ export interface UiApi {
   choice(prompt: string, options: string[]): Promise<number>;
   fade(to: 0 | 1, ms?: number): Promise<void>; /** Hide HUD (cutscenes). */ hud(visible: boolean): void; letterbox(on: boolean): void;
   /** True while a menu/map/phone/chat captures input. */ captured: boolean;
+  /** Open a full screen (used by the landing page). onClose fires when the player leaves it. */ open?(screen: 'settings' | 'multiplayer' | 'credits' | 'controls' | 'map', onClose?: () => void): void;
   phoneApp(a: { id: string; name: string; icon: string; render(root: HTMLElement): void | (() => void) }): void;
 }
 

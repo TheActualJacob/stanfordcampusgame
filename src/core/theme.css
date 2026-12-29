@@ -1,0 +1,8 @@
+/* Shared identity for the landing screen (src/landing) and in-game UI (src/ui). Import this; do not redefine it. */
+@import '@fontsource-variable/source-serif-4';
+@import '@fontsource-variable/source-sans-3';
+:root {
+  --serif: 'Source Serif 4 Variable', Georgia, serif; --sans: 'Source Sans 3 Variable', system-ui, sans-serif;
+  --cardinal: #8c1515; --cardinal-bright: #b83a4b; --cardinal-dark: #5e0c0c; --sandstone: #d2c295; --cream: #f7f1e3; --tile: #b5523b;
+  --gold: #e0a83a; --oak: #175e54; --sky: #8fb8d4; --ink: #1b1512; --panel: rgb(24 18 15 / .82); --line: rgb(247 241 227 / .16);
+}

@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource-variable/source-sans-3": "^6.0.1",
+    "@fontsource-variable/source-serif-4": "^6.0.2",
     "n8ao": "^2.1.2",
     "postprocessing": "^6.39.6",
     "preact": "^11.3.0",
