@@ -30,16 +30,24 @@ export const BINDS: Bind[] = [
 /** Extra keyboard rows with no single action behind them. */
 export const MOVE_KEYS = { foot: { label: 'Walk', key: 'W A S D', pad: 'Left stick' }, vehicle: { label: 'Accelerate, brake, steer', key: 'W A S D', pad: 'RT, LT, left stick' } };
 
-const TOUCH: Record<string, string> = { E: 'Tap', F: 'Tap' };
+/** On touch a key becomes the icon on the matching button, or words when there is no button. */
+const TOUCH: Record<string, string> = { E: 'hand', F: 'car', Space: 'jump', M: 'map', P: 'phone', V: 'eye', Q: 'radio', R: 'wrench', T: 'chat', Esc: 'pause' };
+const TOUCH_WORDS: Record<string, string> = { Shift: 'the stick all the way', Mouse: 'the right side of the screen' };
+export function touchKey(key: string, vehicle = false): { icon: string } | { text: string } {
+  const up = title(norm(key)); if (/^(left )?click$/i.test(up)) return { icon: 'fist' }; if (/^right click$/i.test(up)) return { icon: 'target' };
+  if (vehicle && up === 'Space') return { icon: 'brake' }; if (vehicle && up === 'E') return { icon: 'horn' }; if (vehicle && up === 'F') return { icon: 'door' }; if (vehicle && up === 'Shift') return { icon: 'bolt' };
+  return TOUCH[up] ? { icon: TOUCH[up] } : { text: TOUCH_WORDS[up] ?? up };
+}
+const title = (k: string) => k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1).toLowerCase();
 const norm = (k: string) => k.trim().replace(/^escape$/i, 'Esc').replace(/^control$/i, 'Ctrl').replace(/^spacebar$/i, 'Space').replace(/^enter$/i, 'Enter');
 const KNOWN = new Set([...BINDS.map(b => b.key.toLowerCase()), 'enter', 'w', 'a', 's', 'd', 'g', 'x', 'z', 'l', 'n', 'k', 'j', 'click', 'mouse']);
 const isKey = (k: string) => KNOWN.has(norm(k).toLowerCase());
 
 /** Glyph for a keyboard key on the device in use. `vehicle` disambiguates shared keys. */
 export function glyph(key: string, device: Device, vehicle = false): string {
-  const k = norm(key), up = k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1).toLowerCase();
+  const k = norm(key), up = title(k);
   if (device === 'kbm') return up;
-  if (device === 'touch') return TOUCH[up] ?? '';
+  if (device === 'touch') return '';
   const m = BINDS.filter(b => b.key.toLowerCase() === k.toLowerCase());
   // "E" prompts inside a vehicle still come from the interact action (pad B), not the horn.
   const b = m.find(q => q.action === 'interact') ?? m.find(q => q.where === (vehicle ? 'vehicle' : 'foot')) ?? m[0];

@@ -2,7 +2,7 @@ import type { Game } from '../../core/types';
 import type { UiCore } from '../core';
 import { Cls, Prop, Txt, cap, el, iconEl } from '../dom';
 import { cash, cashDelta, clean, speed, speedUnit } from '../logic/format';
-import { BINDS, glyph, segments, type Device } from '../logic/keys';
+import { BINDS, glyph, segments, touchKey, type Device } from '../logic/keys';
 import type { TileCache } from '../map/tiles';
 import { Radar, safeColour } from './radar';
 
@@ -12,7 +12,7 @@ export class Hud {
   constructor(private g: Game, private core: UiCore, tiles: TileCache) {
     this.radar = new Radar(g, core, tiles);
     const where = new Place(core), obj = new Objective(core), roster = new Roster(g), money = new Money(core), stars = new Stars(g), counters = new CounterList(core), feed = new Feed(core), hand = new InHand(g, core), prompt = new PromptLine(g, core), hits = new Hits(g, core);
-    this.el.append(hits.el, el('div', 'hud-tl', obj.el, roster.el), el('div', 'hud-tr', money.el, stars.el, counters.el, feed.el), el('div', 'hud-bl', this.radar.canvas, where.el), el('div', 'hud-br', hand.el), el('div', 'hud-bc', prompt.el));
+    this.el.append(hits.el, el('div', 'hud-tl', obj.el, roster.el), el('div', 'hud-tr', el('div', 'wallet', money.el, stars.el), counters.el, feed.el), el('div', 'hud-bl', this.radar.canvas, where.el), el('div', 'hud-br', hand.el), el('div', 'hud-bc', prompt.el));
     this.parts = [where, obj, roster, money, stars, counters, feed, hand, prompt, hits];
   }
   update(dt: number) {
@@ -21,7 +21,11 @@ export class Hud {
   }
 }
 
-class Place { el = el('div', 'place'); private street = new Txt(el('strong')); private zone = new Txt(el('span')); constructor(private core: UiCore) { this.el.append(this.street.el, this.zone.el); } update() { const c = this.core; this.street.set(c.street || c.zone); this.zone.set(c.street ? c.zone : ''); } }
+class Place { el = el('div', 'place'); private street = new Txt(el('strong')); private zone = new Txt(el('span')); constructor(private core: UiCore) { this.el.append(this.street.el, this.zone.el); } update() {
+    // Phones have no room beside the dial, so a station change borrows this line.
+    const c = this.core, st = c.station; if (st && st.age < 4 && c.g.input.device === 'touch' && c.g.player.vehicle) { this.street.set(st.name); this.zone.set('Radio'); return; }
+    this.street.set(c.street || c.zone); this.zone.set(c.street ? c.zone : '');
+  } }
 
 class Objective {
   el = el('div', 'objective'); private label = new Txt(el('small')); private text = el('p'); private last: string | null = ''; private on = new Cls(this.el, 'on');
@@ -97,8 +101,8 @@ class PromptLine {
   private tap() { const k = this.core.help.prompt?.key?.toUpperCase(), a = k && BINDS.find(b => b.key.toUpperCase() === k && b.where !== 'vehicle')?.action; if (!a) return; const i = this.g.input; i.press(a, 'prompt', true); setTimeout(() => i.press(a, 'prompt', false), 90); }
   update() {
     const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt; this.pOn.set(!!p); this.tOn.set(!!help.tip);
-    if (p) { const s = d + v + p.key + p.text; if (s !== this.sig) { this.sig = s; const k = p.key ? glyph(p.key, d, v) : ''; this.p.replaceChildren(...(k ? [cap(k)] : []), el('span', '', p.text)); } }
-    if (help.tip) { const s = d + v + help.tip; if (s !== this.tsig) { this.tsig = s; this.t.replaceChildren(...segments(help.tip).map(q => { if ('text' in q) return document.createTextNode(q.text); const k = glyph(q.key, d, v); return k ? cap(k) : document.createTextNode(q.key); })); } }
+    if (p) { const s = d + v + p.key + p.text; if (s !== this.sig) { this.sig = s; const k = p.key ? glyph(p.key, d, v) : ''; this.p.replaceChildren(...(d === 'touch' ? [iconEl(v ? 'door' : 'hand')] : k ? [cap(k)] : []), el('span', '', p.text)); } }
+    if (help.tip) { const s = d + v + help.tip; if (s !== this.tsig) { this.tsig = s; this.t.replaceChildren(...segments(help.tip).map(q => { if ('text' in q) return document.createTextNode(q.text); if (d === 'touch') { const t = touchKey(q.key, v); return 'icon' in t ? el('kbd', 'cap', iconEl(t.icon)) : document.createTextNode(t.text); } const k = glyph(q.key, d, v); return k ? cap(k) : document.createTextNode(q.key); })); } }
   }
 }
 

@@ -1,7 +1,7 @@
 import type { Action } from '../../core/input';
 import type { Game } from '../../core/types';
 import type { UiCore } from '../core';
-import { Cls, el, iconEl } from '../dom';
+import { Cls, Txt, el, iconEl } from '../dom';
 import { steer, stick } from '../logic/stick';
 import type { Screen } from '../core';
 
@@ -9,15 +9,16 @@ interface Def { id: string; icon: string; label: string; act?: Action; pedal?: '
 const armed = (g: Game) => g.gadgets.defs.some(d => g.gadgets.owned[d.id] !== undefined);
 const BUTTONS: Def[] = [
   { id: 'jump', icon: 'jump', label: 'Jump', act: 'jump', when: 'foot', cls: 'b1' }, { id: 'attack', icon: 'fist', label: 'Use gadget', act: 'attack', when: 'foot', cls: 'b2 big' }, { id: 'aim', icon: 'target', label: 'Aim', act: 'aim', when: 'foot', cls: 'b3', latch: true }, { id: 'enter', icon: 'car', label: 'Get in', act: 'enter', when: 'foot', cls: 'b4', show: g => !!g.player.char && !!g.vehicles.nearest(g.player.char.pos, 5, v => !v.wrecked) }, { id: 'next', icon: 'balloon', label: 'Next gadget', act: 'nextGadget', when: 'foot', cls: 'b5', show: armed },
-  { id: 'gas', icon: 'up', label: 'Accelerate', pedal: 'throttle', when: 'vehicle', cls: 'b2 big' }, { id: 'brake', icon: 'down', label: 'Brake and reverse', pedal: 'brake', when: 'vehicle', cls: 'b1 big' }, { id: 'hand', icon: 'brake', label: 'Handbrake', act: 'handbrake', when: 'vehicle', cls: 'b3' }, { id: 'exit', icon: 'door', label: 'Get out', act: 'enter', when: 'vehicle', cls: 'b4' }, { id: 'horn', icon: 'horn', label: 'Horn', act: 'horn', when: 'vehicle', cls: 'b5' }, { id: 'station', icon: 'radio', label: 'Next station', act: 'radio', when: 'vehicle', cls: 'b6', show: g => g.audio.stations.length > 0 }, { id: 'flip', icon: 'wrench', label: 'Flip vehicle', act: 'reset', when: 'vehicle', cls: 'b7', show: g => { const v = g.player.vehicle; return !!v && !v.grounded && Math.abs(v.speed) < 2; } },
+  { id: 'gas', icon: 'up', label: 'Accelerate', pedal: 'throttle', when: 'vehicle', cls: 'b2 big' }, { id: 'brake', icon: 'down', label: 'Brake and reverse', pedal: 'brake', when: 'vehicle', cls: 'b1 big' }, { id: 'hand', icon: 'brake', label: 'Handbrake', act: 'handbrake', when: 'vehicle', cls: 'b3' }, { id: 'boost', icon: 'bolt', label: 'Boost', act: 'boost', when: 'vehicle', cls: 'b8' }, { id: 'exit', icon: 'door', label: 'Get out', act: 'enter', when: 'vehicle', cls: 'b4' }, { id: 'horn', icon: 'horn', label: 'Horn', act: 'horn', when: 'vehicle', cls: 'b5' }, { id: 'station', icon: 'radio', label: 'Next station', act: 'radio', when: 'vehicle', cls: 'b6', show: g => g.audio.stations.length > 0 }, { id: 'flip', icon: 'wrench', label: 'Flip vehicle', act: 'reset', when: 'vehicle', cls: 'b7', show: g => { const v = g.player.vehicle; return !!v && !v.grounded && Math.abs(v.speed) < 2; } },
 ];
 
 /** Thumb controls. The left half is a floating stick, the right half looks around, buttons follow the situation. */
 export class Touch {
-  readonly el = el('div', 'touch'); private on = new Cls(this.el, 'on'); private pad = el('div', 'tpad'); private base = el('i', 'tbase'); private knob = el('i', 'tknob'); private stickId = -1; private ox = 0; private oy = 0; private lookId = -1; private lx = 0; private ly = 0; private sprint = false; private btns: { d: Def; e: HTMLButtonElement; on: Cls }[] = []; private slow = 0; private held = new Map<number, () => void>(); private latched = new Set<Action>(); private active = false; private lastTap = 0;
+  /** Buttons go over the HUD; the pad goes under it, so an on-screen prompt can still be tapped. */
+  readonly el = el('div', 'touch'); readonly pad = el('div', 'tpad'); private on = new Cls(this.el, 'on'); private padOn = new Cls(this.pad, 'on'); private ammo = new Txt(el('b', 'ammo num')); private useBtn: HTMLElement | null = null; private gadgetIcon = ''; private base = el('i', 'tbase'); private knob = el('i', 'tknob'); private stickId = -1; private ox = 0; private oy = 0; private lookId = -1; private lx = 0; private ly = 0; private sprint = false; private btns: { d: Def; e: HTMLButtonElement; on: Cls }[] = []; private slow = 0; private held = new Map<number, () => void>(); private latched = new Set<Action>(); private active = false; private lastTap = 0;
   constructor(private g: Game, private core: UiCore, open: (s: Screen) => void) {
-    this.base.append(this.knob); this.pad.append(this.base); this.el.append(this.pad);
-    for (const d of BUTTONS) { const e = this.button(d.icon, d.label, d.cls); this.press(e, down => this.fire(d, down, e)); this.btns.push({ d, e, on: new Cls(e, 'show') }); }
+    this.base.append(this.knob); this.pad.append(this.base); this.pad.addEventListener('contextmenu', e => e.preventDefault());
+    for (const d of BUTTONS) { const e = this.button(d.icon, d.label, d.cls); this.press(e, down => this.fire(d, down, e)); this.btns.push({ d, e, on: new Cls(e, 'show') }); this.el.append(e); if (d.id === 'attack') { e.append(this.ammo.el); this.useBtn = e; } }
     const top = el('div', 'ttop'); for (const [icon, label, s] of [['pause', 'Pause', 'pause'], ['map', 'Map', 'map'], ['phone', 'Phone', 'phone'], ['chat', 'Chat', 'chat']] as const) { const b = this.button(icon, label, `tm ${s}`); b.addEventListener('click', () => open(s)); top.append(b); } const cam = this.button('eye', 'Change camera', 'tm cam'); this.press(cam, d => g.input.press('camera', 'touch', d)); top.append(cam); this.el.append(top);
     const p = this.pad; p.addEventListener('pointerdown', this.down); p.addEventListener('pointermove', this.move); p.addEventListener('pointerup', this.up); p.addEventListener('pointercancel', this.up); p.addEventListener('lostpointercapture', this.up);
     this.el.addEventListener('contextmenu', e => e.preventDefault()); core.stack.changed.on(() => { if (core.stack.captured) this.release(); });
@@ -42,12 +43,15 @@ export class Touch {
   private move = (e: PointerEvent) => { if (e.pointerId === this.stickId) this.steer(e); else if (e.pointerId === this.lookId) { const k = 5.2 / Math.min(1100, Math.max(innerWidth, innerHeight)); this.g.input.look((e.clientX - this.lx) * k, (e.clientY - this.ly) * k); this.lx = e.clientX; this.ly = e.clientY; } };
   private up = (e: PointerEvent) => { if (e.pointerId === this.stickId) this.dropStick(); else if (e.pointerId === this.lookId) { this.lookId = -1; this.g.input.press('lookBack', 'touch', false); } };
   private dropStick() { this.stickId = -1; this.base.classList.remove('on', 'run'); const v = this.g.input.virtual; v.moveX = v.moveY = 0; if (this.sprint) { this.sprint = false; this.g.input.press('sprint', 'touch', false); } }
+  /** The big button wears the gadget in hand and what is left of it. */
+  private gadget() { const G = this.g.gadgets, d = G.defs.find(q => q.id === G.current), icon = d ? d.icon || d.id : 'fist', n = d && d.maxAmmo > 0 ? G.owned[d.id] : undefined; this.ammo.set(Number.isFinite(n) ? String(n) : ''); if (icon !== this.gadgetIcon && this.useBtn) { this.gadgetIcon = icon; this.useBtn.querySelector('svg')?.replaceWith(iconEl(icon)); } }
   /** Let go of everything: a menu opened, or the device changed. */
   release() { this.dropStick(); this.lookId = -1; this.g.input.press('lookBack', 'touch', false); for (const h of [...this.held.values()]) h(); this.held.clear(); for (const a of this.latched) this.g.input.press(a, 'touch', false); this.latched.clear(); this.el.querySelectorAll('.lit').forEach(b => b.classList.remove('lit')); const v = this.g.input.virtual; v.throttle = v.brake = 0; }
 
   update(dt: number) {
-    const { g } = this, show = g.input.device === 'touch' && g.state === 'playing' && !this.core.stack.captured; this.on.set(show); if (show !== this.active) { this.active = show; if (!show) this.release(); } g.input.virtual.active = show; if (!show) return;
+    const { g } = this, show = g.input.device === 'touch' && g.state === 'playing' && !this.core.stack.captured; this.on.set(show); this.padOn.set(show); if (show !== this.active) { this.active = show; if (!show) this.release(); } g.input.virtual.active = show; if (!show) return;
     if ((this.slow -= dt) > 0) return; this.slow = .12; const car = !!g.player.vehicle; if (!car) g.input.virtual.throttle = g.input.virtual.brake = 0; else g.input.virtual.moveY = 0;
+    if (!car) this.gadget();
     for (const b of this.btns) b.on.set((b.d.when === 'both' || (b.d.when === 'vehicle') === car) && (!b.d.show || b.d.show(g)));
   }
 }
