@@ -15,6 +15,8 @@ export const SURFACES: Record<Surface, SurfaceInfo> = {
   sand: { dry: .56, wet: .6, roll: .12, rough: .01, fx: 'dust', marks: .7 },
   water: { dry: .5, wet: .5, roll: .15, rough: .01, fx: 'splash', marks: 0 },
 };
+/** What a collider says it is made of. Anything the table does not know counts as concrete, so a new name can never stop a vehicle. */
+export const known = (s: unknown): Surface => (typeof s === 'string' && Object.hasOwn(SURFACES, s) ? (s as Surface) : 'concrete');
 export const isLoose = (s: Surface) => SURFACES[s]?.fx === 'dust';
 
 /** Grip multiplier. `offroad` 0..1 recovers most of what loose ground takes away. */

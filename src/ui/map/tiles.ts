@@ -12,32 +12,35 @@ export interface Tile { L: number; i: number; j: number; image: HTMLCanvasElemen
 
 export class TileCache {
   private tiles = new Map<number, Tile>(); private queue: Tile[] = []; private tick = 0; /** Increases when a tile finishes. */ version = 0; private done: { t: Tile; image: ImageBitmap }[] = []; private out = 0;
-  constructor(private map: MapData, private drafter: Drafter | null = null, private cap = 72) {}
+  constructor(private map: MapData, private drafter: Drafter | null = null, private cap = 28) {}
   private key(L: number, i: number, j: number) { return L * 1e6 + (i + 50) * 1000 + (j + 50); }
   static count(L: number) { return Math.ceil(WORLD.size / (TILE * metresPerPixel(L))); }
 
   get(L: number, i: number, j: number, urgent = false): Tile | null {
     const n = TileCache.count(L); if (i < 0 || j < 0 || i >= n || j >= n) return null;
     const k = this.key(L, i, j); let t = this.tiles.get(k);
-    if (!t) { t = { L, i, j, image: null, ready: false, used: 0, job: null, away: false }; this.tiles.set(k, t); this.queue.push(t); this.evict(); }
-    t.used = ++this.tick; if (urgent && !t.ready && this.queue[0] !== t && !this.queue[0]?.job) { this.queue = this.queue.filter(q => q !== t); this.queue.unshift(t); }
+    if (!t) { t = { L, i, j, image: null, ready: false, used: ++this.tick /* or it would be the first one to be thrown out, and asked for again in every frame */, job: null, away: false }; this.tiles.set(k, t); this.queue.push(t); this.evict(); }
+    t.used = ++this.tick; if (urgent && !t.ready && !t.away /* the worker has it already */ && this.queue[0] !== t && !this.queue[0]?.job) { this.queue = this.queue.filter(q => q !== t); this.queue.unshift(t); }
     return t;
   }
-  private drop(t: Tile) { t.job = null; if (t.image instanceof HTMLCanvasElement) t.image.width = 0; else t.image?.close(); t.image = null; }
+  private drop(t: Tile) { t.job = null; if (t.image && 'close' in t.image) t.image.close(); else if (t.image) t.image.width = 0; t.image = null; }
   private evict(to = this.cap) {
     if (this.tiles.size <= to) return;
     const old = [...this.tiles].filter(([, t]) => t.L < LEVELS - 1).sort((a, b) => a[1].used - b[1].used).slice(0, this.tiles.size - to);
     for (const [k, t] of old) { this.tiles.delete(k); this.queue = this.queue.filter(q => q !== t); this.drop(t); }
   }
+  /** A tile takes a megabyte. The full map needs many at once, the small one about ten. */
+  grow() { this.cap = 72; }
   /** Gives back the memory of tiles only the full map needed. */
-  trim() { this.evict(28); }
+  trim() { this.cap = 28; this.evict(); }
+  private wanted(t: Tile) { return this.tiles.get(this.key(t.L, t.i, t.j)) === t; }
   get busy() { return this.queue.length > 0 || this.out > 0 || this.done.length > 0; }
   /** Asks for the tiles of a rectangle ahead of time. */
   want(L: number, x0: number, z0: number, x1: number, z1: number) { const s = TILE * metresPerPixel(L); for (let j = Math.floor((z0 - WORLD.z0) / s); j <= Math.floor((z1 - WORLD.z0) / s); j++) for (let i = Math.floor((x0 - WORLD.x0) / s); i <= Math.floor((x1 - WORLD.x0) / s); i++) this.get(L, i, j); }
   /** Once per frame: lets a finished tile in and sends the next ones off. Without a worker, draws for up to `ms`. */
   work(ms: number) {
-    const f = this.done.shift(); if (f) { f.t.away = false; if (this.tiles.get(this.key(f.t.L, f.t.i, f.t.j)) === f.t) { f.t.image = f.image; f.t.ready = true; this.version++; } else f.image.close(); }
-    if (this.drafter?.alive) { while (this.out < 2 && this.queue.length) { const t = this.queue.shift()!; t.away = true; this.out++; void this.drafter.tile(t.L, t.i, t.j).then(image => { this.out--; if (image) this.done.push({ t, image }); else { t.away = false; this.queue.push(t); } }); } return; }
+    const f = this.done.shift(); if (f) { f.t.away = false; if (this.wanted(f.t)) { f.t.image = f.image; f.t.ready = true; this.version++; } else f.image.close(); }
+    if (this.drafter?.alive) { while (this.out < 2 && this.queue.length) { const t = this.queue.shift()!; t.away = true; this.out++; void this.drafter.tile(t.L, t.i, t.j).then(image => { this.out--; if (image) { if (this.wanted(t) && !t.ready) this.done.push({ t, image }); else image.close(); /* thrown out meanwhile; a list of these once grew by a megabyte per frame */ } else { t.away = false; this.queue.push(t); } }); } return; }
     const end = performance.now() + ms;
     while (this.queue.length) {
       const t = this.queue[0]; if (!t.job) { const cv = document.createElement('canvas'); cv.width = cv.height = TILE; t.image = cv; t.job = paintTile(cv.getContext('2d', { alpha: false })!, this.map, t.L, t.i, t.j); }

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import type { Character, CharactersApi, SystemFactory } from '../core/types';
+import { thrift } from '../core/thrift';
 import { Animator, type World } from './anim/animator';
 import { Boarding } from './boarding';
 import { Motor } from './body/motor';
@@ -19,7 +20,7 @@ import { INST } from './render/shader';
 import { ClipBank, gunzip } from './rig/pack';
 import { REST } from './rig/skeleton';
 
-const MAX = 128, DOLLS = 7, /** level-of-detail distances (m) at a normal field of view */ NEAR = 7, MID = 24, SHADE = 125, /** full controller within this distance squared; others follow the ground */ FULL: Record<string, number> = { low: 50, medium: 90 }, /** poses are worked out every frame, 30, 16 and 10 times a second beyond these sizes */ PACE: Record<string, number[]> = { low: [10, 32, 70], medium: [12, 44, 100], high: [20, 60, 130] }, QUALITY: Record<string, number> = { low: .55, medium: .8, high: 1, ultra: 1.5 };
+const MAX = 128, DOLLS = 7, /** level-of-detail distances (m) at a normal field of view */ NEAR = 7, MID = 24, SHADE = 125, /** full controller within this distance squared; others follow the ground */ FULL: Record<string, number> = { low: 50, medium: 90 }, QUALITY: Record<string, number> = { low: .55, medium: .8, high: 1, ultra: 1.5 };
 
 const factory: SystemFactory = g => {
   const gpu = typeof (g.renderer as { getContext?: unknown })?.getContext === 'function', people = new Set<Person>(), byNet = new Map<string, Person>(), motor = new Motor(g), boarding = new Boarding(g, gpu || g.params.has('bodies')), crowd = gpu ? new Crowd(g) : null, extras = gpu ? new Extras() : null, free = Array.from({ length: MAX }, (_, i) => MAX - 1 - i);
@@ -55,7 +56,7 @@ const factory: SystemFactory = g => {
 
   const draw = (dt: number) => {
     if (!crowd?.crowd || !extras || !bank) return; const cam = g.camera, zoom = Math.tan(cam.fov * Math.PI / 360) / .6 / (QUALITY[g.settings.quality] ?? 1); cam.updateMatrixWorld(); frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); eye.setFromMatrixPosition(cam.matrixWorld); origin.set(Math.round(eye.x / 32) * 32, Math.round(eye.y / 32) * 32, Math.round(eye.z / 32) * 32);
-    crowd.begin(origin); extras.begin(); near = []; const pace = PACE[g.settings.quality] ?? PACE.high;
+    crowd.begin(origin); extras.begin(); near = []; const pace = thrift(g).pose;
     for (const p of people) {
       if (p.slot < 0 || !p.anim) { animate(p); if (p.slot < 0 || !p.anim) continue; } p.place(g.time.alpha); const d = p.drive, dist = Math.hypot(d.x - eye.x, d.y + .9 - eye.y, d.z - eye.z), size = dist * zoom, was = p.tier; p.tier = size < NEAR * (was === 0 ? 1.12 : 1) ? 0 : size < MID * (was <= 1 ? 1.1 : 1) ? 1 : 2; if (p.kind === 'player' && dist < 60) p.tier = Math.min(p.tier, 1); if (p.tier !== was && p.tier === 0) p.anim.replant();
       ball.center.set(d.x, d.y + .9, d.z); const /** the camera hides the player when it gets too close; the shadow stays */ seen = p.object.visible && frustum.intersectsSphere(ball), shade = dist < SHADE; p.shown = seen; if (dist < 14) near.push(p); p.stale += dt;

@@ -16,9 +16,10 @@ import { mergeDry } from './merge';
 import { packMap, type SlimMap } from './gen/slim';
 import { GroundPool } from './pool';
 import { SurfaceIndex } from './query';
+import { THRIFT } from '../../core/thrift';
 
 /** Streaming radii in metres: full detail (with colliders) and coarse surfaces. While radius + margin stays below 256 the near set is never more than 3×3 chunks. */
-export const NEAR: Record<Quality, number> = { low: 120, medium: 165, high: 200, ultra: 340 };
+export const NEAR: Record<Quality, number> = { low: THRIFT.low.ground, medium: THRIFT.medium.ground, high: THRIFT.high.ground, ultra: THRIFT.ultra.ground };
 export const NEAR_MARGIN = 30;
 const MID: Record<Quality, number> = { low: 500, medium: 750, high: 1000, ultra: 1400 };
 /** Everything within this distance of the start point is loaded before the game begins. */
