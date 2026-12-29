@@ -10,12 +10,16 @@ export class Context {
   readonly focus = new Map<string, { x: number; z: number; at: number }>();
   /** Player id → the entity of their character. */
   readonly avatars = new Map<string, Entity>();
+  /** Reasons to leave a player's character out of the public list, so that no name tag or map arrow shows it. */ readonly veils = new Set<(id: string) => boolean>();
   entities!: Entities;
   constructor(readonly g: Game, readonly selfId: string, readonly mesh: Mesh, readonly session: Session, /** ms, monotonic */ readonly now: () => number) {}
 
   send(id: string, data: Uint8Array, reliable = true) { if (this.session.isReady(id)) this.mesh.send(id, data, reliable); }
   broadcast(data: Uint8Array, reliable = true) { for (const id of this.session.readyIds) this.mesh.send(id, data, reliable); }
   json(type: Msg, data: unknown, to?: string) { const m = packJson(type, data); if (to) this.send(to, m); else this.broadcast(m); }
+
+  veiled(id: string) { for (const f of this.veils) if (f(id)) return true; return false; }
+  /** Show changes of `veils` right away. */ refresh: () => void = () => {};
 
   get me(): Character | null { return this.g.player.char ?? null; }
   awake(id: string) { const l = this.mesh.links.get(id); return !!l?.up && !l.asleep; }

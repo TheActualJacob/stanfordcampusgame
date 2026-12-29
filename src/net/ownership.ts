@@ -22,6 +22,9 @@ interface Pending { why: Why; at: number; push: THREE.Vector3 | null }
 /** A single message may not raise an epoch by more than this, so nobody can jump to the end of the range. */
 const MAX_JUMP = 1000;
 
+/** The `impact` event names things by their physics tags. */
+const refOf = (x: unknown) => ((x as { ref?: unknown } | null | undefined)?.ref ?? x) as unknown;
+
 export class Ownership {
   private pending = new Map<string, Pending>(); private denied = new Map<string, number>(); private reasserted = new Map<string, number>(); private budgets = new Map<string, Bucket>(); private enteredAt = 0; private velocity = new THREE.Vector3(); private discards = new Set<Entity>();
   /** Send the full description of one of ours to a peer again. */ again: (id: string, e: Entity) => void = () => {};
@@ -29,6 +32,11 @@ export class Ownership {
   /** Does this peer currently have a copy of our entity? */ knows: (id: string, e: Entity) => boolean = () => false;
   /** An entity became ours without a player driving it. */ onAdopted: (e: Entity) => void = () => {};
   constructor(private c: Context) {}
+
+  private off: (() => void)[] = [];
+  /** Follow what our player does. */
+  start() { const ev = this.c.g.events; this.off = [ev.on('vehicleEnter', e => this.onEnter(e.vehicle, e.char, e.seat)), ev.on('impact', e => this.onImpact(refOf(e.a), refOf(e.b), e.strength))]; }
+  stop() { for (const f of this.off) f(); this.off = []; }
 
   private publish(items: Entity[], to?: string) { if (items.length) this.c.json(Msg.Own, items.map(e => ({ n: e.netId, e: e.epoch, o: e.owner })), to); }
 
@@ -115,13 +123,13 @@ export class Ownership {
   private leaveSeat(e: Entity) { if (!this.inUse(e)) return; void this.c.g.characters.alight(this.c.me!, { instant: true }); this.c.g.ui.notify('That one is taken.'); }
 
   // ───────────── what the player does ─────────────
-  onEnter(v: Vehicle, char: unknown, seat: number) {
+  private onEnter(v: Vehicle, char: unknown, seat: number) {
     if (seat !== 0 || (char as { remote?: boolean }).remote) return; const e = this.c.entities.of(v); if (!e) return;
     if (char === this.c.me) { this.enteredAt = this.c.now(); if (e.owner === this.c.selfId) { e.usedAt = this.enteredAt; e.adoptedAt = 0; } }
     if (e.owner !== this.c.selfId) this.claim(e, 'drive');
   }
   /** Our car hit something remote hard: take it over, so that it reacts to the blow here and now. */
-  onImpact(a: unknown, b: unknown, strength: number) {
+  private onImpact(a: unknown, b: unknown, strength: number) {
     const mine = this.c.me?.vehicle; if (!mine || strength < OWNERSHIP.hitStrength) return;
     const other = a === mine ? b : b === mine ? a : null, e = this.c.entities.of(other as object); if (!e || e.kind !== 'v' || !e.ref || e.owner === this.c.selfId || this.playerInside(asVehicle(e))) return;
     const v = asVehicle(e), dir = new THREE.Vector3().subVectors(v.pos, mine.pos).setY(0).normalize(), closing = Math.max(0, this.velocity.dot(dir) - v.vel.dot(dir));

@@ -11,7 +11,7 @@ const CHAT = obj({ t: str(1000) });
 
 export class Players {
   private chat = new Map<string, Bucket>(); private sent = ''; private sentAt = -1e9; private ownChat: Bucket;
-  constructor(private c: Context, private name: () => string, /** g.net.players; the same Map across sessions, so holding on to it is safe */ readonly map: Map<string, NetPlayer>) { this.ownChat = new Bucket(1.5, 6, c.now()); }
+  constructor(private c: Context, private name: () => string, /** g.net.players; the same Map across sessions, so holding on to it is safe */ readonly map: Map<string, NetPlayer>) { this.ownChat = new Bucket(1.5, 6, c.now()); c.refresh = () => this.refresh(); }
 
   color(id: string) { return COLORS[(this.c.session.members.get(id)?.slot ?? 0) % COLORS.length]; }
   /** We are in the game. */
@@ -25,11 +25,13 @@ export class Players {
 
   /** About twice per second. */
   tick() {
+    this.refresh(); const s = this.describe(), text = JSON.stringify(s), now = this.c.now(); if (text === this.sent || now - this.sentAt < 900) return; this.sent = text; this.sentAt = now; this.c.json(Msg.Status, s);
+  }
+  private refresh() {
     for (const p of this.map.values()) {
       if (p.id === this.c.selfId) { const d = this.describe(), me = this.c.me; Object.assign(p, d, { color: this.color(p.id), char: me, inVehicle: me?.vehicle?.netId ?? null }); continue; }
-      const l = this.c.mesh.links.get(p.id), a = this.c.avatars.get(p.id); p.ping = Math.round(l?.rtt ?? 0); p.color = this.color(p.id); p.char = (a?.ref as NetPlayer['char']) ?? null; if (p.char && p.char.name !== p.name) p.char.name = p.name; p.inVehicle = a?.meta.kind === 'c' && a.meta.veh ? a.meta.veh : null;
+      const l = this.c.mesh.links.get(p.id), a = this.c.avatars.get(p.id); p.ping = Math.round(l?.rtt ?? 0); p.color = this.color(p.id); const c = (a?.ref as NetPlayer['char']) ?? null; if (c && c.name !== p.name) c.name = p.name; p.char = this.c.veiled(p.id) ? null : c; p.inVehicle = a?.meta.kind === 'c' && a.meta.veh ? a.meta.veh : null;
     }
-    const s = this.describe(), text = JSON.stringify(s), now = this.c.now(); if (text === this.sent || now - this.sentAt < 900) return; this.sent = text; this.sentAt = now; this.c.json(Msg.Status, s);
   }
   private describe() { const g = this.c.g; return { name: this.name(), stars: Math.max(0, Math.min(5, Math.round(g.wanted.stars) || 0)), cash: Math.round(g.economy.cash) || 0 }; }
   private status(to: string) { this.c.json(Msg.Status, this.describe(), to); }
