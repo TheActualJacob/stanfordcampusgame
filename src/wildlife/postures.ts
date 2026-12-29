@@ -19,12 +19,14 @@ export const DOG = {
   bow: { drop: -.06, fwd: -.05, pitch: -.3, bend1: -.1, bend2: -.02, neck: .55, neck2: .4, head: .15, front: .42, t1: 1.3, t2: .5, wide: .25 },
   shake: { neck: -.15, neck2: -.1, wide: .35, t1: .2 }, look: { neck: .15, neck2: .1, head: .06, t1: .35, t2: .2 }, stalk: { drop: .16, neck: -.62, neck2: -.45, head: .05, t1: -.1 },
 } satisfies Record<string, Posture>;
+/** A dog that carries its tail low and its head level. */
+export const COYOTE = { ...DOG, stand: {}, run: { neck: -.3, neck2: -.25, head: .06, earP: -.15, t1: .28, t2: .2, t3: .1 }, go: { neck: -.22, neck2: -.18, head: .04 }, look: { neck: .12, neck2: .12, head: .08, earP: .1 }, sniff: { ...DOG.sniff, neck: -1.15, neck2: -1.35, head: -.8, t1: 0, t2: 0 } } satisfies Record<string, Posture>;
 /** Deer and cattle. Necks are measured from how they are carried: about 60 degrees up for a deer, level for a cow. */
 export const DEER = {
   stand: {}, walk: { neck: -.2, neck2: -.15, head: .02 }, run: { neck: -.3, neck2: -.2, head: .12, earP: -.4, t1: .9 }, alert: { neck: .16, neck2: .2, head: .12, earP: .25, t1: .15 }, graze: { drop: .02, pitch: -.05, bend1: -.06, bend2: -.14, neck: -1.72, neck2: -1.98, head: -.72, front: .12, wide: .3 },
   lie: { drop: .7, pitch: .02, neck: .05, neck2: .05, flat: 1, hind: .3, front: .34, wide: .35 }, groom: { neck: -.4, neck2: -1, head: -.7, yaw: 2.1, bend2: -.05 },
 } satisfies Record<string, Posture>;
-export const COW = { stand: {}, walk: { neck: -.08, head: .03 }, run: { neck: .15, neck2: .15, head: .1, t1: .8 }, alert: { neck: .38, neck2: .36, head: .32, earP: .2 }, graze: { drop: .03, pitch: -.06, bend1: -.04, bend2: -.12, neck: -1.22, neck2: -1.38, head: -.72, front: .12 }, lie: { drop: .66, neck: .12, neck2: .1, flat: 1, hind: .26, front: .22, wide: .3 } } satisfies Record<string, Posture>;
+export const COW = { stand: {}, walk: { neck: -.22, neck2: -.2, head: .08 }, run: { neck: -.1, neck2: -.05, head: .14, t1: .8, t2: .3 }, alert: { neck: .16, neck2: .2, head: .24, earP: .2 }, graze: { drop: .04, pitch: -.07, bend1: -.03, bend2: -.1, neck: -1.62, neck2: -1.82, head: -.3, front: .14, wide: .15 }, lie: { drop: .66, neck: -.05, neck2: 0, flat: 1, hind: .26, front: .22, wide: .3 } } satisfies Record<string, Posture>;
 /** The hare is built sitting, so 0 is its crouch; it unfolds to hop and run. */
 export const RABBIT = {
   loaf: { drop: .16, bend2: -.06, neck: -.35, neck2: -.3, head: .02, earP: 1.15, front: -.08 }, graze: { drop: .02, pitch: -.1, bend1: -.12, bend2: -.22, neck: -1.15, neck2: -1.25, head: -.75, earP: .35 }, alert: { pitch: .12, bend1: .04, neck: .12, neck2: .15, head: .02, earP: -.12 },

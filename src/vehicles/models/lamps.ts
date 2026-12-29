@@ -3,7 +3,7 @@
  * Beams: one instanced draw of boxes in front of and behind lit vehicles that brighten whatever surface the depth buffer shows inside them.
  */
 import * as THREE from 'three';
-import { SceneDepth } from '../../fx/depth';
+import { sceneDepth } from '../../fx/depth';
 import type { Fleet, FleetModel } from './fleet';
 
 const HALOS = 512, BEAMS = 40, P = new THREE.Vector3(), N = new THREE.Vector3(), C = new THREE.Vector3();
@@ -38,7 +38,7 @@ void main() {
 }`;
 
 export class LampGlow {
-  readonly objects: THREE.Object3D[]; private halo: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private beam: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private depth = new SceneDepth(); private A: Float32Array[] = []; private B: Float32Array[] = []; private hb: THREE.InstancedBufferAttribute[] = []; private bb: THREE.InstancedBufferAttribute[] = []; private frame = 0; private night: { value: number }; private spot: THREE.SpotLight | null = null;
+  readonly objects: THREE.Object3D[]; private halo: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private beam: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>; private depth = sceneDepth(); private A: Float32Array[] = []; private B: Float32Array[] = []; private hb: THREE.InstancedBufferAttribute[] = []; private bb: THREE.InstancedBufferAttribute[] = []; private frame = 0; private night: { value: number }; private spot: THREE.SpotLight | null = null;
   constructor(private f: Fleet) {
     this.night = (globalThis as any).__game?.scene === f.top ? (globalThis as any).__game?.env?.uniforms?.uNight ?? { value: 0 } : f.top.userData.fleetEnv?.uNight ?? { value: 0 };
     const make = (g0: THREE.BufferGeometry, names: string[], n: number, arr: Float32Array[], at: THREE.InstancedBufferAttribute[]) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', g0.getAttribute('position')); g.setIndex(g0.index); for (const k of names) { const a = new Float32Array(n * 4), b = new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage); arr.push(a); at.push(b); g.setAttribute(k, b); } g.instanceCount = 0; return g; };
@@ -48,7 +48,7 @@ export class LampGlow {
     const bm = new THREE.ShaderMaterial({ vertexShader: BEAM_V, fragmentShader: BEAM_F, uniforms: { ...this.depth.uniforms, uNight: this.night, uCamW: { value: new THREE.Matrix4() } }, transparent: true, depthWrite: false, depthTest: false, side: THREE.BackSide, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor });
     bm.name = 'vehicles:beam';
     this.beam = new THREE.Mesh(make(new THREE.BoxGeometry(1, 1, 1), ['m0', 'm1', 'm2', 'lo', 'hi', 'pw'], BEAMS, this.B, this.bb), bm); this.beam.renderOrder = 1; for (const m of [this.halo, this.beam]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.raycast = () => {}; } this.halo.name = 'vehicles:halos'; this.beam.name = 'vehicles:beams';
-    this.beam.onBeforeRender = (r, _s, cam) => { this.depth.capture(r, cam, this.frame); (bm.uniforms.uCamW.value as THREE.Matrix4).copy(cam.matrixWorld); }; this.halo.onBeforeRender = (r, _s, cam) => { const rt = r.getRenderTarget(), h = rt ? rt.height : r.domElement.height; hm.uniforms.uPix.value.y = 1 / (cam.projectionMatrix.elements[5] * h * .5); }; this.objects = [this.halo, this.beam];
+    this.beam.onBeforeRender = (r, _s, cam) => { this.depth.capture(r, cam); (bm.uniforms.uCamW.value as THREE.Matrix4).copy(cam.matrixWorld); }; this.halo.onBeforeRender = (r, _s, cam) => { const rt = r.getRenderTarget(), h = rt ? rt.height : r.domElement.height; hm.uniforms.uPix.value.y = 1 / (cam.projectionMatrix.elements[5] * h * .5); }; this.objects = [this.halo, this.beam];
   }
   /** Fill both instance lists. Runs once per frame before rendering. */
   update(cam: THREE.Vector3) {

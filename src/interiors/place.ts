@@ -24,6 +24,8 @@ export class Place {
   constructor(private g: Game, readonly plan: Plan, readonly origin: THREE.Vector3, private mat: THREE.Material | null) { this.root.position.copy(origin); this.root.name = 'interior'; }
   /** Walls and furniture people bump into. */
   solids() { const { g, origin: o } = this; for (const s of this.plan.mesh.solids) this.cols.push(g.physics.addBox({ x: s.x + o.x, y: s.y + o.y, z: s.z + o.z }, { x: s.w / 2, y: s.h / 2, z: s.d / 2 }, s.ry, { kind: 'static', name: 'interior', surface: 'wood' })); const [a, b] = this.plan.box; this.cols.push(g.physics.addBox({ x: (a[0] + b[0]) / 2 + o.x, y: b[1] + .25 + o.y, z: (a[2] + b[2]) / 2 + o.z }, { x: (b[0] - a[0]) / 2 + 1, y: .25, z: (b[2] - a[2]) / 2 + 1 }, 0, { kind: 'static', name: 'interior' })); }
+  /** Takes the seat, and whatever a pair of knees touches, out of the way while somebody sits there; otherwise people are pushed up and sit on the table. */
+  seat(x: number, z: number, taken: boolean) { for (const [i, s] of this.plan.mesh.solids.entries()) { if (s.y + s.h / 2 > 1.4 || s.y + s.h / 2 < .2) continue; const c = Math.cos(s.ry), n = Math.sin(s.ry), dx = x - s.x, dz = z - s.z, u = Math.max(0, Math.abs(dx * c - dz * n) - s.w / 2), v = Math.max(0, Math.abs(dx * n + dz * c) - s.d / 2); if (u * u + v * v < .38 * .38) this.cols[i].setEnabled(!taken); } }
   /** Turns the plan into buffers. Light that does not belong to this geometry is ignored. */
   build(light: Baked | null) {
     if (!this.mat) return; const m = this.plan.mesh, n = m.verts, geo = (this.geo = new THREE.BufferGeometry()), N = new Int8Array(n * 4); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) N[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, m.N[i * 3 + k])) * 127);

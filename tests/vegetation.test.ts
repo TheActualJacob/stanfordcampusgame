@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WORLD } from '../src/core/mapdata';
+import { OUTSIDE } from '../src/world/vegetation/outside';
 import { loadPlacement, MODELS, TREE_MODELS, type Vegetation } from '../src/world/vegetation/data';
 import vegetation from '../src/world/vegetation/index';
 import { headless, loadMap } from './harness';
@@ -14,7 +15,7 @@ const inside = (r: ArrayLike<number>, x: number, z: number) => { let c = false; 
 describe('vegetation placement', () => {
   it('fills the map with sane plants', () => {
     expect(V.trees.n).toBeGreaterThan(80000); expect(V.under.n).toBeGreaterThan(80000);
-    for (const S of [V.trees, V.under]) for (let i = 0; i < S.n; i++) { const ok = S.x[i] >= WORLD.x0 && S.x[i] <= WORLD.x0 + WORLD.size && S.z[i] >= WORLD.z0 && S.z[i] <= WORLD.z0 + WORLD.size && Number.isFinite(S.y[i]) && S.s[i] > .1 && S.sy[i] > .1 && S.sy[i] < 4 && !!MODELS[S.model[i]] && S.model[i] >= (S === V.under ? TREE_MODELS : 0); if (!ok) throw new Error(`bad plant ${i}`); }
+    for (const S of [V.trees, V.under]) for (let i = 0; i < S.n; i++) { const out = Math.hypot(Math.max(WORLD.x0 - S.x[i], 0, S.x[i] - WORLD.x0 - WORLD.size), Math.max(WORLD.z0 - S.z[i], 0, S.z[i] - WORLD.z0 - WORLD.size)), /* trees go on past the border, but only where the town does */ ok = (out === 0 || (S === V.trees && out < OUTSIDE && (S.z[i] - S.x[i]) / Math.SQRT2 < 340)) && Number.isFinite(S.y[i]) && S.s[i] > .1 && S.sy[i] > .1 && S.sy[i] < 4 && !!MODELS[S.model[i]] && S.model[i] >= (S === V.under ? TREE_MODELS : 0); if (!ok) throw new Error(`bad plant ${i}`); }
   });
   it('lines Palm Drive with date palms on both sides', () => {
     const drive = map.edges.filter(e => e.name === 'Palm Drive' && e.cls <= 8); expect(drive.length).toBeGreaterThan(0); let left = 0, right = 0;

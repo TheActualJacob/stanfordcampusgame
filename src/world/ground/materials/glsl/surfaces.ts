@@ -8,8 +8,8 @@ import { WORLD } from '../../../../core/mapdata';
 /** Shares of lawn, leaf litter and bare earth on open ground. v: vertex tint, which tells yards (white), open ground and woodland apart. Shared by the near and the distant ground. */
 export const LAND_GLSL = /* glsl */`
 vec3 gLand(vec4 sp, vec3 v, float slope, vec4 nB, vec4 nC) {
-  float woody = smoothstep(.86, .68, v.r), lawn = smoothstep(.36, .68, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22) * (1. - woody * .75), litter = smoothstep(.42, .78, max(sp.b * .9, woody * .72) + (nB.r - .5) * .55 + (nC.r - .5) * .35);
-  return vec3(lawn, litter, smoothstep(.5, .72, sp.g * .55 + slope * 2.2 + (nB.b - .5) * .5 + (nC.g - .5) * .45 + .12));
+  float woody = smoothstep(.86, .68, v.r), lawn = smoothstep(.36, .68, sp.r + (nB.g - .5) * .34 + (nC.b - .5) * .22) * (1. - woody * .75), litter = smoothstep(.42, .78, max(sp.b * .9, woody * .72 * smoothstep(.12, .4, sp.b)) + (nB.r - .5) * .55 + (nC.r - .5) * .35);
+  return vec3(lawn, litter, smoothstep(.5, .72, sp.g * .55 + slope * 2.2 + (nB.b - .5) * .5 + (nC.g - .5) * .45 + .12) * (1. - .8 * smoothstep(.72, .62, v.b))); // mapped meadows and glades are grass all over, however pale the photo is
 }
 /** Far away the aerial photo itself, freed of its haze; beyond the map summer hills with oaks to the south-west, marsh and salt ponds on the bay side. */
 void gDistance(inout GMat m, vec2 p, vec2 w, vec4 nA, float slope, float woods) { // woods: share of forest from gen/far.ts, below 0 inside the map
