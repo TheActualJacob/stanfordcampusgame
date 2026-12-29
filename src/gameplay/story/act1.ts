@@ -5,7 +5,7 @@ import { CAST } from './cast';
 
 export const act1 = (P: Places): ScriptDef[] => [
   {
-    id: 's01', act: 1, name: 'Some assembly required', giver: 'Dot', kind: 'story', reward: 150, gold: 170, blurb: 'You have forty dollars and a meal plan that covers the idea of meals. Dot has a bicycle.', at: () => P.foot('wilbur'),
+    id: 's01', act: 1, name: 'Some assembly required', giver: 'Dot', kind: 'story', reward: 150, gold: 270, blurb: 'You have forty dollars and a meal plan that covers the idea of meals. Dot has a bicycle.', at: () => P.foot('wilbur'),
     stages: [
       stage('The offer', async m => {
         const a = P.foot('wilbur'), dot = m.person('dot', CAST.dot, { x: a.x + Math.cos(a.heading) * 2.4, z: a.z + Math.sin(a.heading) * 2.4, heading: a.heading + Math.PI });
@@ -21,7 +21,7 @@ export const act1 = (P: Places): ScriptDef[] => [
         await m.use(P.foot('stern'), 'Pick up the burritos', 'Collect the order at the door'); m.data.food = true;
       }),
       stage('First drops', async m => {
-        const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.vital(bike, 'The bike is now a sculpture'); m.clock(270, 'The burritos have become a cold case'); await m.enter(bike, 'Get back on the bike');
+        const bike = m.car('bike', 'bicycle', m.kerb, { color: 0x8c1515 }); m.vital(bike, 'The bike is now a sculpture'); m.clock(330, 'The burritos have become a cold case'); await m.enter(bike, 'Get back on the bike');
         const drops = [{ at: P.foot('lawSchool'), label: 'Law school' }, { at: P.foot('claw'), label: 'White Plaza' }, { at: P.foot('tresidder'), label: 'Tresidder' }], thanks: [string, string][] = [['Law student', 'I will not be tipping, and I can cite why.'], ['Person in a fountain', 'Throw it. I am committed to the fountain now.'], ['Tour guide', 'And on your left, a person with a job.']];
         await m.visitAll(drops, n => `Deliver the burritos (${n} left)`, { r: 7, onEach: i => { m.sound('deliver'); m.g.economy.add(12, 'Tip'); m.banter([thanks[i]]); } });
       }),
@@ -34,7 +34,7 @@ export const act1 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's02', act: 1, name: 'Thirty minutes or existential', giver: 'Dot', kind: 'story', needs: ['s01'], reward: 300, gold: 210, blurb: 'Four bowls of soup, one golf cart, no lids.', at: () => P.foot('hq'),
+    id: 's02', act: 1, name: 'Thirty minutes or existential', giver: 'Dot', kind: 'story', needs: ['s01'], reward: 300, gold: 470, blurb: 'Four bowls of soup, one golf cart, no lids.', at: () => P.foot('hq'),
     stages: [
       stage('The cart', async m => {
         const h = P.foot('hq'), dot = m.person('dot', CAST.dot, { x: h.x + 1.5, z: h.z, heading: h.heading }); await m.meet(dot, [
@@ -74,7 +74,7 @@ export const act1 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's04', act: 1, name: 'Cold case, warm bike', giver: 'Sgt. Ruddock', kind: 'story', needs: ['s03'], reward: 700, gold: 230, blurb: 'Forty bicycles a week go missing. The sergeant would like it to be thirty-nine.', at: () => P.foot('safety'),
+    id: 's04', act: 1, name: 'Cold case, warm bike', giver: 'Sgt. Ruddock', kind: 'story', needs: ['s03'], reward: 700, gold: 180, blurb: 'Forty bicycles a week go missing. The sergeant would like it to be thirty-nine.', at: () => P.foot('safety'),
     stages: [
       stage('The sergeant', async m => {
         const h = P.foot('safety'), r = m.person('ruddock', CAST.ruddock, { x: h.x + 1.5, z: h.z }, { cop: true }); await m.meet(r, [['Sgt. Ruddock', 'You are the golf cart. Sit down. You are not in trouble. Trouble has paperwork.'], ['Sgt. Ruddock', 'I retire in eleven months. I have been retiring in eleven months for nine years.'], ['Sgt. Ruddock', 'Forty bikes a week. One thief. He has a system. I have a budget for a bait bike or a chair, and I chose the chair.'], ['you', 'So I am the bait bike.'], ['Sgt. Ruddock', 'You are the person near the bait bike. Take the e-bike. Bring it back, or I will have to buy a second chair.']]);
@@ -94,7 +94,7 @@ export const act1 = (P: Places): ScriptDef[] => [
     ],
   },
   {
-    id: 's05', act: 1, name: 'Market research', giver: 'Juno', kind: 'story', needs: ['s03'], reward: 1000, gold: 420, blurb: 'Tripp leaves the business school in a van every day at the same time. Nobody there owns a van.', at: () => P.foot('hq'),
+    id: 's05', act: 1, name: 'Market research', giver: 'Juno', kind: 'story', needs: ['s03'], reward: 1000, gold: 380, blurb: 'Tripp leaves the business school in a van every day at the same time. Nobody there owns a van.', at: () => P.foot('hq'),
     stages: [
       stage('The plan', async m => {
         const h = P.foot('hq'), juno = m.person('juno', CAST.juno, { x: h.x + 1.5, z: h.z }); await m.meet(juno, [['Juno', 'Hastily has forty couriers and no kitchen. I dislike a number that does not go anywhere.'], ['Juno', 'Every afternoon Tripp drives a van west and comes back without the van. Follow him.'], ['Juno', 'Not close. He checks his mirrors, mostly for himself, but still.']]);

@@ -3,7 +3,7 @@ import { MASK } from '../src/core/mapdata'; import type { Vehicle } from '../src
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), TWO = /bicycle|ebike|scooter|skateboard|motorcycle/;
 export interface Trip { stuck: number; driven: number; ran: number }
 export function driverBot(t: Rig, o: { pace?: number } = {}) {
-  const { g, input, gp } = t, trip: Trip = { stuck: 0, driven: 0, ran: 0 }, pace = o.pace ?? 17; let line: Polyline | null = null, s = 0, end: XZ = { x: 1e9, z: 1e9 }, wheels = false, age = 0, still = 0, back = 0, cool = 0, side = 1, dodge = 0; const last = { x: 0, z: 0 };
+  const { g, input, gp } = t, trip: Trip = { stuck: 0, driven: 0, ran: 0 }, pace = o.pace ?? 17; let line: Polyline | null = null, s = 0, end: XZ = { x: 1e9, z: 1e9 }, wheels = false, age = 0, still = 0, back = 0, cool = 0, side = 1, dodge = 0, lane = 0; const last = { x: 0, z: 0 };
   const idle = () => { input.throttle = input.brake = input.moveX = input.moveY = 0; input.hold('sprint' as any, false); };
   /** Follow a route to `to`, slowing for bends. `r` = stop there. */
   const go = (to: XZ, r: number, stop: boolean, given?: Polyline, fast = pace) => {
@@ -11,7 +11,7 @@ export function driverBot(t: Rig, o: { pace?: number } = {}) {
     const q = line.project(me.x, me.z, s - 4, s + 40); s = Math.max(s, q.s); if (q.dist > 25 && age > 3 && !given) line = null; if (!line) return;
     const moved = dist(me, last); last.x = me.x; last.z = me.z; if (moved < 0.02) still += 0.05; else still = 0;
     if (!v) { idle(); trip.ran += moved; if (d < r) return; const a = d < 6 ? to : line.at(s + 2.5); g.player.camera.yaw = headingTo(me, a); input.moveY = 1; input.hold('sprint' as any, d > 5); if (still > 1.2) { trip.stuck++; still = 0; input.tap('jump'); side = trip.stuck % 6 < 3 ? 1.35 : -1.35; dodge = 0.8 + (trip.stuck % 3) * 0.7; } if (dodge > 0 && (dodge -= 0.05) >= 0) { g.player.camera.yaw += side; if (dodge < 0.05) line = null; } return; }
-    trip.driven += moved; const sp = v.speed, look = line.at(s + 4 + Math.max(0, sp) * 0.5), err = angDiff(v.heading, headingTo(me, look)), h0 = line.at(s + 2).heading, bend = Math.max(Math.abs(angDiff(h0, line.at(s + 7 + sp * 0.8).heading)), Math.abs(angDiff(h0, line.at(s + 7 + sp * 1.6).heading)) * 0.8), left = line.len - s;
+    trip.driven += moved; const sp = v.speed, look = line.at(s + 4 + Math.max(0, sp) * 0.5); if (given) { const slow = [...g.vehicles.all].find(q => q !== v && dist(q.pos, me) < 15 && Math.abs(angDiff(v.heading, headingTo(me, q.pos))) < 0.5 && q.speed < fast); lane += ((slow ? 3.4 : 0) - lane) * (slow ? 0.12 : 0.02); const hx = look.heading; look.x += Math.sin(hx) * lane; look.z -= Math.cos(hx) * lane; } const err = angDiff(v.heading, headingTo(me, look)), h0 = line.at(s + 2).heading, bend = Math.max(Math.abs(angDiff(h0, line.at(s + 7 + sp * 0.8).heading)), Math.abs(angDiff(h0, line.at(s + 7 + sp * 1.6).heading)) * 0.8), left = line.len - s;
     const want = Math.min(fast, v.spec.topSpeed, bend > 0.25 ? Math.max(4.5, 15 - bend * 8) : 99, stop ? (d < r * 0.8 ? 0 : 2.5 + Math.max(0, left - r * 0.5) * 0.4) : 99); if (still > 2.5 && want > 1) { back = 1.4; still = 0; trip.stuck++; }
     if (back > 0) { back -= 0.05; input.throttle = 0; input.brake = 1; input.moveX = clamp(-err * 2, -1, 1); return; } input.moveX = clamp(err * 1.8, -1, 1); input.throttle = sp < want ? clamp((want - sp) / 3, 0.25, 1) : 0; input.brake = sp > want + 1.5 || want === 0 && sp > 0.4 ? clamp((sp - want) / 5, 0.2, 1) : 0;
   };

@@ -1,5 +1,5 @@
 /** Gameplay: missions, story, side work, shops, homes and money. Installs g.missions and g.economy. */
-import type { Game, System, SystemFactory } from '../core/types';
+import type { Game, System, SystemFactory, Vehicle } from '../core/types';
 import { Daily } from './activities/daily';
 import { deliveryShift, Network } from './activities/delivery';
 import { Finds } from './activities/finds';
@@ -37,7 +37,7 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
   engine.add(...act1(places), ...act2(places), ...act3(places), deliveryShift(kit, network, n => coop.paid(n)), ...LINES.map(l => shuttleRun(kit, l)), golfTaxi(kit), bikeRecovery(kit), finds.hop(), stunts.script(), ...RACES.map(r => raceScript(kit, r, id => coop.open(id))));
   // The player module gives the button to the closest prompt, so no two starting points may share a spot. Story givers stay put.
   const taken: XZ[] = [...places.feet, ...sites.points()]; for (const d of engine.defs.values()) if (d.kind !== 'story') { const spot = places.apart(d.at(), taken, 13, d.kind !== 'activity' && !d.id.startsWith('t-')); taken.push(spot); d.at = () => spot; }
-  const respawn = new Respawn(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1;
+  const respawn = new Respawn(kit, engine), givers = new Givers(kit, engine), day = daily, dev = ['at', 'cam', 'fly', 'auto'].some(k => g.params.has(k)); let opening = -1, held: Vehicle | null = null;
 
   // A new game opens with the first mission. A saved one starts at the last home. Dev URLs start wherever they say.
   g.events.on('state', e => { if (e.to === 'playing' && !state.d.seenIntro && !dev) { opening = 1.2; } });
@@ -48,6 +48,8 @@ const factory: SystemFactory = (g: Game): System & { gp: Gameplay } => {
       if (!dev && g.player.char) { const home = PROPERTIES.find(p => p.id === state.d.home) ?? PROPERTIES[0], p = homes.door(home); void g.player.teleport(p.x, p.z, p.heading); }
     },
     update(dt) {
+      // While the player is locked the player module holds the brake down, which backs a standing car up. Park it instead.
+      const mine = g.player.vehicle; if (g.player.locked && mine && mine.occupants[0] === g.player.char && Math.abs(mine.speed) < 1.5) { mine.controls.brake = 0; mine.controls.throttle = 0; mine.controls.handbrake = true; held = mine; } else if (held) { held.controls.handbrake = false; held = null; }
       if (g.state !== 'playing' || !g.player.char || dt <= 0) return;
       if (opening > 0 && (opening -= dt) <= 0) { state.d.seenIntro = true; state.touch(); if (!engine.done('s01')) engine.start('s01'); }
       state.update(dt); respawn.update(dt); engine.update(dt); litter.update(dt); givers.update(dt); sites.update(dt); finds.update(dt); stunts.update(dt); homes.update(dt); day.update(dt); tracker.update(dt); coop.update();
