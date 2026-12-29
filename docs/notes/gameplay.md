@@ -30,7 +30,8 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Small objects | `engine/things.ts`, `engine/models.ts` | `m.prop(kind, at)` for things to hold, find and place; `m.place(kind, at)` for the world's own props with their colliders |
 | Not being noticed | `engine/stealth.ts` | One bar, guards with changing rounds, noises, talk. Used by missions 3 and 5 |
 | The far west | `activities/west.ts`, `r-dust` in `races.ts` | The long hole, first light, a night at the Dish, a dirt race |
-| Mail | `mail.ts` | Everything nobody asked for. Waits while `g.net.inParty` |
+| Mail | `mail.ts` | Everything nobody asked for. Waits while `g.net.inParty`, and while a mission, a job or a scene runs |
+| Voice | `voice.ts` | What each speaker said in the last three minutes, so that nobody repeats a line |
 | Co-op | `coop.ts` | Shared races and a small crew bonus on finished jobs |
 | Phone | `phone.ts` | Jobs and missions (start, stop, retry, replay), today's challenges and progress, garage valet |
 
@@ -199,7 +200,11 @@ Gameplay adds these to spots the rooms already have:
 
 ### While friends play a party game
 
-`g.net.inParty` stops everything that speaks up by itself: starting points and story people, texts from regulars, shop prompts, the savings bar, mission starts (also from the phone). Messages that come up meanwhile wait in `kit.mail` and arrive afterwards, one every six seconds, eight at most. Anything new that nobody asked for should use `kit.mail.post()`, not `g.ui.notify()`.
+`g.net.inParty` stops everything that speaks up by itself: starting points and story people, texts from regulars, shop prompts, the savings bar, mission starts (also from the phone). Messages that come up meanwhile wait in `kit.mail` and arrive afterwards, one every six seconds, eight at most. The same mailbox holds news, texts and offers back during missions, jobs and scenes, and homes are not "for sale" then. Anything new that nobody asked for should use `kit.mail.post()`; what the player just achieved uses `kit.mail.result()`, which only waits for parties.
+
+### Nobody says a thing twice
+
+`kit.voice` remembers every line for three minutes, per speaker. Background talk leaves out lines that are still fresh, a scene that starts again after a retry goes on where it was, and random remarks use `voice.take()`, which gives an unused one or nothing. Write at least as many remarks as people who will make them.
 
 ### Camera
 
@@ -207,13 +212,13 @@ A photo goal counts from 25 points. Goals that a photo fulfils are added to the 
 
 ### Objects still missing
 
-38 of the 44 small objects have a proper shape now (`engine/models.ts`, built with `src/interiors/kit`). What would help, most useful first:
+All 44 small objects have a proper shape now (`engine/models.ts`, built with `src/interiors/kit`). They have no colliders. What would still help, most useful first:
 
 1. **`g.props.place` with a colour and a tilt.** Bins for sorting need three given colours, and fallen scooters have to lie down. Both use my own models because of this.
 2. **Placed lamps that shine.** `place('lamp_path', ...)` stands there dark: only lamps of the map get light. Night scenes at the lake and in the hills would gain a lot.
 3. **A sandwich board with free text.** The one that exists always says "soup of the day".
 4. **A stage and a film screen** for the lawn, with colliders. Mine are only to look at.
-5. **Landing targets** for the glider (16 m across), **googly eyes**, and a **sign on a post** with free text.
+5. **A sign on a post** with free text as a prop. Mine has the text but nothing to bump into.
 6. **A pose for sitting on the ground.** `sit` is a chair pose, so people on rugs and at the lake sit on nothing or on a stool.
 
 ### Small things for others
