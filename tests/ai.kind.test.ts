@@ -37,9 +37,8 @@ describe('nobody is ever hurt', () => {
     expect(up - fell).toBeLessThan(2.2);
     expect(health).toBe(100);
     expect(slowest).toBeLessThan(9);
-    expect(['complain', 'call', 'watch', 'walk', 'idle']).toContain(ped.state);
+    expect(['complain', 'watch', 'walk', 'idle']).toContain(ped.state);
     expect(t.notes.some(([n, why]) => why === 'bump' && n < -3)).toBe(true);
-    expect(t.log.crime.some((e: any) => e.crime === 'hitPed')).toBe(true);
     expect(t.log.hurt).toBeUndefined();
     expect(t.errors).toEqual([]);
   }, 30000);
@@ -76,24 +75,4 @@ describe('nobody is ever hurt', () => {
     expect(thanks()).toBe(1);
     expect(t.errors).toEqual([]);
   }, 30000);
-
-  it('people who like the player look the other way more often', async () => {
-    const tell = async (goodwill: number) => {
-      const t = await stage(), { g } = t, p = g.player.pos;
-      let calls = 0;
-      for (let i = 0; i < 24; i++) {
-        const a = person(t, p.x + 5, p.z + 5);
-        g.economy.goodwill = goodwill;
-        t.run(1.2);
-        g.wanted.report('propDamage', p);
-        if (a.ped.state === 'call') calls++;
-        t.ai.people.remove(a.c);
-        g.wanted.clear();
-      }
-      return calls;
-    };
-    const liked = await tell(100), disliked = await tell(20);
-    expect(disliked).toBeGreaterThan(20);
-    expect(liked).toBeLessThan(disliked * 0.5);
-  }, 60000);
 });

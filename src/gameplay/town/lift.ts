@@ -17,7 +17,7 @@ export class Lift {
   }
   /** Why not now, or null. */
   get no(): string | null {
-    const { g } = this.kit, c = g.player.char; if (this.engine.run) return 'Not in the middle of a job'; if (g.wanted.stars) return 'Not while campus safety is behind you';
+    const { g } = this.kit, c = g.player.char; if (this.engine.run) return 'Not in the middle of a job';
     if (g.interiors.current || g.gadgets.glider?.flight || g.gadgets.balloon?.riding || c.swimming || c.down) return 'Come out to the road first'; if (g.economy.cash < LIFT.fare) return `It is $${LIFT.fare}. She counts it`; return this.busy ? 'She is coming' : null;
   }
   async ride(d: ScriptDef): Promise<boolean> {

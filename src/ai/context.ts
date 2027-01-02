@@ -25,8 +25,9 @@ export class Ctx {
   readonly zebras: Zebras;
   /** Ambient randomness: not shared between clients, so it only needs to be cheap. */
   readonly rnd: Rng;
-  /** Vehicles with their siren on, refreshed every frame. */
+  /** Vehicles with their siren on, refreshed every frame. Traffic makes way for them. */
   readonly sirens: Vehicle[] = [];
+  hearSirens() { this.sirens.length = 0; for (const v of this.g.vehicles.all) if (v.siren && !v.wrecked) this.sirens.push(v); }
   /** Seconds of simulated time. */
   now = 0;
   private dir = new THREE.Vector3();
@@ -107,8 +108,6 @@ export class Ctx {
   riding = 0;
   /** The player drives a car where only people and bicycles belong. */
   trespassing = false;
-  /** 0 to 100; 50 while nobody keeps count. */
-  get liked(): number { return this.g.economy?.goodwill ?? 50; }
   goodwill(amount: number, reason: string) { this.g.economy?.addGoodwill?.(amount, reason); }
   /** Scale for entity budgets. */
   get budget(): number { return thrift(this.g).crowd; }

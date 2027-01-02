@@ -1,4 +1,3 @@
-import type { Vector3 } from 'three';
 import { isQuiet } from '../../core/quiet';
 import { TOURS } from '../config';
 import { act } from '../contract';
@@ -15,16 +14,6 @@ export class Tours {
   readonly list: Tour[] = [];
   private sights: { x: number; z: number }[] | null = null; private next = 0;
   constructor(private ctx: Ctx, private recruit: (x: number, z: number, heading: number) => Ped) {}
-
-  /** Is this spot in the middle of a group on the move or listening? */
-  with(p: Vector3): boolean {
-    for (const t of this.list) {
-      let n = 0, near = false;
-      for (const v of [t.guide, ...t.visitors]) { const d = Math.hypot(v.c.pos.x - p.x, v.c.pos.z - p.z); if (d < TOURS.join) near = true; if (d < TOURS.join * 2.5) n++; }
-      if (near && n >= 4) return true;
-    }
-    return false;
-  }
 
   /** Start one on a footpath the player is not looking at. */
   spawn(x: number, z: number, heading: number): boolean {

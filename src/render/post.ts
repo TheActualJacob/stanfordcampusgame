@@ -66,8 +66,8 @@ class ShaftPass extends Pass {
 export interface Look { mono: number; tint: [number, number, number, number]; vignette: number; speed: number; sat: number; fade: number; contrast: number; /** bloom */ glow: number; /** pale veil over the picture: colour and strength */ milk: [number, number, number, number] }
 const PLAIN: Look = { mono: 0, tint: [1, 1, 1, 0], vignette: .3, speed: 0, sat: 1.3, fade: 0, contrast: 1.19, glow: .05, milk: [1, 1, 1, 0] };
 const LOOKS: Record<string, Look> = {
-  // "Written up": a faded, warm holiday snap. "Wiped out": soft and dreamy. Both stay light and friendly (docs/PLAY.md).
-  busted: { ...PLAIN, mono: .14, tint: [1.28, 1.06, .76, .75], vignette: .08, sat: 1.12, contrast: 1.1, glow: .08, milk: [1, .78, .46, .08] }, wasted: { ...PLAIN, tint: [1.14, 1.02, 1.12, .7], vignette: 0, speed: .1, sat: 1.28, contrast: 1.04, glow: .4, milk: [1, .84, .97, .24] },
+  // "Wiped out": soft and dreamy. It stays light and friendly (docs/PLAY.md).
+  wasted: { ...PLAIN, tint: [1.14, 1.02, 1.12, .7], vignette: 0, speed: .1, sat: 1.28, contrast: 1.04, glow: .4, milk: [1, .84, .97, .24] },
   phone: { ...PLAIN, mono: .12, tint: [.95, .98, 1.05, .4], vignette: .62, speed: 0, sat: 1.15, fade: .16, contrast: 1.16 }, boost: { ...PLAIN, tint: [1.05, 1, .97, .3], vignette: .48, speed: 1.1, sat: 1.42, fade: 0, contrast: 1.28 },
 };
 export class Post {

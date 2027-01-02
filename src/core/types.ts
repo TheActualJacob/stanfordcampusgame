@@ -62,7 +62,7 @@ export interface Game {
   render(dt: number): void;
   // system APIs (safe no-op stubs exist until the owning system installs the real one)
   env: EnvApi; ground: GroundApi; fx: FxApi; vehicles: VehiclesApi; characters: CharactersApi; player: PlayerApi;
-  wanted: WantedApi; ai: AiApi; gadgets: GadgetsApi; economy: EconomyApi; missions: MissionsApi; ui: UiApi; audio: AudioApi; net: NetApi;
+  conduct: ConductApi; ai: AiApi; gadgets: GadgetsApi; economy: EconomyApi; missions: MissionsApi; ui: UiApi; audio: AudioApi; net: NetApi;
   interact: InteractApi; interiors: InteriorsApi; landmarks: LandmarksApi; props: PropsApi;
 }
 
@@ -78,7 +78,7 @@ export interface EnvApi {
   sunDir: THREE.Vector3;
   /** Shared uniform objects: reference them from custom shaders, never write to them. */
   uniforms: { uTime: { value: number }; uNight: { value: number }; uWet: { value: number }; uWind: { value: THREE.Vector3 }; uFocus: { value: THREE.Vector3 } };
-  /** Screen grade: 'busted' | 'wasted' | 'phone' | 'boost' | null. */ setGrade(name: string | null): void;
+  /** Screen grade: 'wasted' | 'phone' | 'boost' | null. */ setGrade(name: string | null): void;
   /** Hide sky/sun/fog and use interior lighting while the camera is inside. */ setInterior(on: boolean): void;
   envMap: THREE.Texture | null;
 }
@@ -114,7 +114,7 @@ export interface VehicleSpec {
   colors: number[]; price: number; /** weight in ambient traffic / parking; 0 = never */ traffic: number; parked: number; tags: string[];
 }
 export interface VehicleControls { throttle: number; /** 0..1 brake, becomes reverse when stopped */ brake: number; /** -1 left .. 1 right */ steer: number; handbrake: boolean; horn: boolean; boost: boolean }
-export type VehicleRole = 'player' | 'traffic' | 'parked' | 'police' | 'mission' | 'remote';
+export type VehicleRole = 'player' | 'traffic' | 'parked' | 'mission' | 'remote';
 export interface VehicleNetState { p: [number, number, number]; q: [number, number, number, number]; v: [number, number, number]; w: [number, number, number]; s: number; t: number; b: number; f: number; h: number }
 export interface Vehicle {
   id: number; netId: string; spec: VehicleSpec; color: number; role: VehicleRole;
@@ -196,12 +196,9 @@ export interface GadgetsApi {
 }
 
 // ───────────────────────── AI ─────────────────────────
-export type Crime = 'hitPed' | 'hitCop' | 'ramCop' | 'stealCar' | 'recklessDriving' | 'pathDriving' | 'assault' | 'propDamage' | 'trespass' | 'evade' | 'gadgetPed' | 'redLight' | 'wreckVehicle';
-export interface WantedApi {
-  /** 0..5 */ stars: number; heat: number; state: 'none' | 'pursuit' | 'search'; /** 0..1 cooldown progress in search */ evade: number; /** 0..1 */ bust: number;
-  report(crime: Crime, pos: THREE.Vector3, scale?: number): void; set(stars: number): void; clear(): void;
-  /** While >0 crimes are ignored. */ immune(seconds: number): void;
-}
+export type Misdeed = 'stealCar' | 'recklessDriving' | 'pathDriving' | 'redLight';
+/** Notices bad manners behind the wheel. They cost goodwill, and nothing else: nobody comes after the player. */
+export interface ConductApi { report(what: Misdeed, pos: THREE.Vector3): void; /** Nothing counts for this long (scenes, races). */ immune(seconds: number): void }
 export interface AiApi {
   density: { traffic: number; peds: number }; enabled: boolean;
   /** Remove ambient entities around a point (missions, cutscenes). */ clearArea(pos: THREE.Vector3, r: number): void;
@@ -220,7 +217,7 @@ export interface MenuItem { label: string; desc?: string; right?: string; disabl
 export interface UiApi {
   notify(text: string, o?: { icon?: string; title?: string; ms?: number }): void;
   subtitle(speaker: string, text: string, ms?: number): Promise<void>;
-  /** Large centre card, e.g. 'mission passed'. */ big(title: string, sub?: string, style?: 'pass' | 'fail' | 'busted' | 'wasted' | 'info'): void;
+  /** Large centre card, e.g. 'mission passed'. */ big(title: string, sub?: string, style?: 'pass' | 'fail' | 'wasted' | 'info'): void;
   help(text: string | null, ms?: number): void; objective(text: string | null): void;
   /** Top-right counters: timers, checkpoints, bars. */ stat(id: string, v: { label: string; value: string; bar?: number; warn?: boolean } | null): void;
   blip(b: Blip): { update(p: Partial<Blip>): void; remove(): void };
@@ -247,7 +244,7 @@ export interface LandmarksApi { /** Building ids (e.g. 'w232805688') drawn by la
 export interface PropsApi { /** Register an instanced prop placement at runtime (missions, races). */ place(kind: string, x: number, z: number, heading?: number): { remove(): void } }
 
 // ───────────────────────── multiplayer ─────────────────────────
-export interface NetPlayer { id: string; name: string; color: string; char: Character | null; ping: number; cash?: number; stars?: number; inVehicle?: string | null }
+export interface NetPlayer { id: string; name: string; color: string; char: Character | null; ping: number; cash?: number; inVehicle?: string | null }
 export interface NetApi {
   active: boolean; selfId: string; isHost: boolean; room: string | null; status: 'offline' | 'connecting' | 'online' | 'error'; players: Map<string, NetPlayer>;
   host(o?: { name?: string; public?: boolean }): Promise<string>; join(code: string): Promise<void>; leave(): void;

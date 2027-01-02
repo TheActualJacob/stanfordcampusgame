@@ -31,7 +31,7 @@ export class Board {
   private spare(v: Vehicle, p: THREE.Vector3): number { let b = -1, d = 1e9; for (let i = 1; i < v.spec.seats.length; i++) if (!v.occupants[i]) { const e = v.doorPoint(i, q).distanceToSquared(p); if (e < d) { d = e; b = i; } } return b; }
   private async go(c: Character, o: Offer) {
     if (o.stand) { o.v = this.hire.take(o.stand); o.stand = undefined; } const g = this.g, { v, seat } = o, mine = ++this.token; this.busy = true; this.since = 0; this.going = 'in'; this.free = false; c.stopAction(); let ok = false; try { ok = await g.characters.board(c, v, seat, { force: seat === 0 }); } catch (e) { console.error('[player] board', e); } if (mine !== this.token) return; this.busy = false; if (!ok) return; g.input.rumble(.2, .3, 90);
-    if (seat !== 0) return; if (v.role === 'traffic' || (v.role === 'parked' && v.locked)) g.wanted.report('stealCar', c.pos); else if (v.role === 'police') g.wanted.report('stealCar', c.pos, 2); if (v.role !== 'mission') v.role = 'player';
+    if (seat !== 0) return; if (v.role === 'traffic' || (v.role === 'parked' && v.locked)) g.conduct.report('stealCar', c.pos); if (v.role !== 'mission') v.role = 'player';
   }
   /** `reach` is false while the player may not touch anything. */
   update(c: Character, yaw: number, on: boolean, dt: number) {

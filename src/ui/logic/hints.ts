@@ -7,14 +7,13 @@ import type { Device } from './keys';
 export interface HintWorld {
   /** walking about, so not in a car, under a glider or in the balloon */ onFoot: boolean; gliding: boolean; /** a hole of disc golf is waiting for a throw */ tee: boolean; vehicle: { bike: boolean } | null; speed: number; /** metres walked so far */ walked: number; sprinting: boolean; /** a prompt on screen already says which key gets into the vehicle */ asked: boolean; /** a vehicle within reach */ near: { name: string; bike: boolean } | null;
   /** somebody within waving distance */ person: boolean; /** hands, camera, balloon ... */ gadget: string; gadgets: number; /** the big button was just used */ used: boolean;
-  /** metres to the marker of the current job, or null */ target: number | null; delivering: boolean; cargo: boolean; /** clipboards */ trouble: number; /** somebody just had to jump clear */ jumped: boolean; goodwill: boolean;
-  /** no job, no trouble */ free: boolean; /** jobs finished so far */ done: number; unread: number; phone: boolean; map: boolean; cool: number; friends: number;
+  /** metres to the marker of the current job, or null */ target: number | null; delivering: boolean; cargo: boolean; /** somebody just had to jump clear */ jumped: boolean; goodwill: boolean;
+  /** no job */ free: boolean; /** jobs finished so far */ done: number; unread: number; phone: boolean; map: boolean; cool: number; friends: number;
 }
 type Text = string | ((w: HintWorld) => string);
 export interface Hint { id: string; when(w: HintWorld): boolean; /** they know: stop showing it, or never start */ done?(w: HintWorld): boolean; /** seconds the moment has to last first */ wait?: number; ms?: number; text: Text; touch?: Text; pad?: Text }
 
 export const HINTS: Hint[] = [
-  { id: 'trouble', when: w => w.trouble > 0, done: w => w.trouble === 0, ms: 10000, text: 'Campus safety wants a word. Get out of sight until the clipboards fade, or stop and talk to them.' },
   // Most people start walking by themselves, and then this would only be in the way. It is for those who stand still.
   { id: 'walk', when: w => w.onFoot && w.walked < 3, done: w => w.walked > 5 || !!w.vehicle, wait: 5, ms: 14000, text: 'Walk with [Move]. Look around with [Look].', touch: 'Drag on the left to walk, and on the right to look around.' },
   { id: 'ride', when: w => w.onFoot && !!w.near && !w.asked, done: w => !!w.vehicle || w.asked, wait: .6, ms: 10000, text: w => `Press [F] to get ${w.near?.bike ? 'on' : 'into'} the ${w.near?.name ?? 'car'}.` },
@@ -52,10 +51,10 @@ export class Hints {
     }
     for (const h of this.list) {
       if (this.seen.has(h.id)) continue; const now = h.when(w); if (!now && h.done?.(w) && this.knew(h)) { this.mark(h); continue; }
-      const t = now ? (this.held.get(h.id) ?? 0) + (room ? dt : 0) : 0; /* time spent in a scene does not count */ this.held.set(h.id, t); if (now && t >= (h.wait ?? 0) && room && (quiet || h.id === 'trouble') && this.rest <= 0) { this.current = { hint: h, age: 0, world: w }; this.held.clear(); return; }
+      const t = now ? (this.held.get(h.id) ?? 0) + (room ? dt : 0) : 0; /* time spent in a scene does not count */ this.held.set(h.id, t); if (now && t >= (h.wait ?? 0) && room && quiet && this.rest <= 0) { this.current = { hint: h, age: 0, world: w }; this.held.clear(); return; }
     }
   }
-  /** For some, "done" is also true before anything happened (no trouble, full cool), so it proves nothing. */
-  private knew(h: Hint) { return h.id !== 'trouble' && h.id !== 'cool'; }
+  /** For some, "done" is also true before anything happened (full cool), so it proves nothing. */
+  private knew(h: Hint) { return h.id !== 'cool'; }
   text(device: Device): string | null { const c = this.current; if (!c) return null; const t = (device === 'touch' ? c.hint.touch : device === 'pad' ? c.hint.pad : undefined) ?? c.hint.text; return typeof t === 'string' ? t : t(c.world); }
 }

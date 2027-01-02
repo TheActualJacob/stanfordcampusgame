@@ -10,8 +10,6 @@ export interface UiFeedMap {
   flow: { score: number; /** multiplier */ combo?: number; /** what just scored, e.g. "Drift" */ label?: string };
   /** What rides on the vehicle. */
   cargo: { name: string; /** 0..1 */ condition: number; /** pieces still on board, of how many */ left?: number; total?: number };
-  /** Telling campus safety a story: press interact while the needle (0..1) is between `from` and `to`. The caller owns the rules. */
-  talk: { line: string; needle: number; from: number; to: number; round?: number; rounds?: number };
   /** Everything worth photographing. The UI keeps the photos themselves, from the `photo` event. */
   album: { subjects: { id: string; name: string; hint?: string }[] };
   /** `hole` is the index being played, -1 between rounds. A throw count of null is a hole not played yet. */

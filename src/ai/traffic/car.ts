@@ -99,10 +99,9 @@ export class TrafficCar {
     settled(this.ctx.g.characters.alight(p), ok => { this.busy = false; done(ok); });
   }
   /** Something hit the car. */
-  bumped(strength: number, by: { x: number; z: number } | null, hostile: boolean) {
+  bumped(strength: number, by: { x: number; z: number } | null) {
     if (!this.drivable) return;
     this.culprit = by;
-    if (hostile) { this.panic(12); return; }
     this.mood = 'shaken';
     this.until = this.ctx.now + clamp(0.8 + strength * 0.12, 0.8, 2.2);
     this.honk(0.7);

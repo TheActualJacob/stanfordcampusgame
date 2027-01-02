@@ -2,16 +2,16 @@ import type { Character, Vehicle } from '../core/types';
 import { GOODWILL } from './config';
 import type { Ctx } from './context';
 import { footprintGap } from './geom';
-import type { Wanted } from './police/wanted';
+import type { Conduct } from './conduct';
 
-/** How the player's driving goes down with the people around: goodwill for stopping at crossings, less of it and some trouble for scaring or touching anybody. */
+/** How the player's driving goes down with the people around: goodwill for stopping at crossings, less of it for scaring or touching anybody. */
 export class Manners {
   private next = 0; private waited = 0; private node = -1; private thanked = new Map<number, number>(); private sore = new WeakMap<Character, number>();
   private bumped = new WeakMap<Character, number>();
   private nextWord = 0;
   /** Let somebody near this spot say what they think. False if nobody is there. */
   tellOff: ((p: Vehicle['pos']) => boolean) | null = null;
-  constructor(private ctx: Ctx, private wanted: Wanted, private isOfficer: (c: Character) => boolean) {
+  constructor(private ctx: Ctx, private conduct: Conduct) {
     // the vehicles system has its own way of moving people aside: a bump is a bump, whoever notices it
     ctx.g.events.on('knocked', e => { const v = ctx.g.player.vehicle; if (v && e.char.kind !== 'player' && e.char.kind !== 'remote' && footprintGap(v, e.char.pos.x, e.char.pos.z) < 1.1) this.touched(e.char, v); });
   }
@@ -22,14 +22,13 @@ export class Manners {
     if (!this.mine(v) || this.ctx.now - (this.sore.get(c) ?? -99) < 4) return;
     this.sore.set(c, this.ctx.now);
     this.ctx.goodwill((how === 'dive' ? -GOODWILL.dive : -GOODWILL.step) * (this.ctx.trespassing ? GOODWILL.mall : 1), 'scare');
-    if (how === 'dive') this.wanted.report('recklessDriving', c.pos, 0.6);
+    if (how === 'dive') this.conduct.report('recklessDriving', c.pos);
   }
   touched(c: Character, v: Vehicle) {
     if (!this.mine(v) || this.ctx.now - (this.bumped.get(c) ?? -99) < 1.5) return;
     this.bumped.set(c, this.ctx.now);
     this.sore.set(c, this.ctx.now);
     this.ctx.goodwill(-GOODWILL.touch, 'bump');
-    this.wanted.report(this.isOfficer(c) ? 'hitCop' : 'hitPed', c.pos);
   }
 
   /** Waiting for somebody at a crossing until they are across. */

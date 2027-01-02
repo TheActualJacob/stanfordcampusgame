@@ -6,7 +6,7 @@ import { wrap } from '../geom';
 import type { Social } from './social';
 import { FOOT_MASK, steer, Walker } from './walker';
 
-export type PedState = 'walk' | 'idle' | 'dive' | 'flee' | 'watch' | 'call' | 'complain';
+export type PedState = 'walk' | 'idle' | 'dive' | 'flee' | 'watch' | 'complain';
 export interface Spot { x: number; z: number; kind: 'bench' | 'cafe' | 'plaza'; heading?: number }
 
 /** One pedestrian: a route to wander plus a temper that decides how they take surprises. */
@@ -25,7 +25,7 @@ export class Ped {
   social: Social | null = null;
   /** To do once they are on their feet. */
   after: (() => void) | null = null;
-  private until = 0; private from = { x: 0, z: 0 }; private dir = { x: 1, z: 0 }; private action: CharacterAction | null = null; private onCall: (() => void) | null = null; private nextIdle: number; private wasDown = false; private nextWhim = 0;
+  private until = 0; private from = { x: 0, z: 0 }; private dir = { x: 1, z: 0 }; private action: CharacterAction | null = null; private nextIdle: number; private wasDown = false; private nextWhim = 0;
 
   constructor(readonly ctx: Ctx, readonly c: Character) {
     this.walker = new Walker(ctx, c);
@@ -58,7 +58,6 @@ export class Ped {
     if (a) this.c.play(a, { hold: true });
     if (s !== 'walk') { this.walker.stop(); if (s !== 'flee' && s !== 'dive') this.c.move(0, 0); }
     if (s !== 'idle') { if (this.partner) { const p = this.partner; this.partner = null; p.partner = null; if (p.state === 'idle') p.until = Math.min(p.until, this.ctx.now + 1.5); } }
-    if (s !== 'call') this.onCall = null;
   }
 
   // ── things that happen to them ──
@@ -111,21 +110,10 @@ export class Ped {
     this.set('complain', seconds, this.ctx.rnd() < 0.6 ? act('annoyed') : this.ctx.rnd() < 0.5 ? 'point' : act('shrug'));
     this.c.face(Math.atan2(z - this.c.pos.z, x - this.c.pos.x));
   }
-  /** Phone campus safety; `done` runs only if nobody interrupts. */
-  call(x: number, z: number, seconds: number, done: () => void): boolean {
-    if (!this.free || this.state === 'dive' || this.state === 'call') return false;
-    this.set('call', seconds, 'phone');
-    this.onCall = done;
-    this.from = { x, z };
-    this.c.face(Math.atan2(this.c.pos.z - z, this.c.pos.x - x)); // turned away, shielding the phone
-    return true;
-  }
-
   /** Scared or annoyed reaction to something loud, by temper and distance. */
   alarm(x: number, z: number, scare: number) {
     if (!this.free || this.state === 'dive' || this.state === 'flee') return;
     const d = Math.hypot(this.c.pos.x - x, this.c.pos.z - z), fear = scare * (1.25 - this.nerve) - d / 45;
-    if (this.state === 'call' && fear < 0.9) return;
     if (fear > 0.35) this.flee(x, z, this.ctx.jitter(4, 9)); else if (this.calm) this.watch(x, z, this.ctx.jitter(4, 9));
   }
 
@@ -133,7 +121,7 @@ export class Ped {
     const { ctx, c } = this, now = ctx.now;
     if (c.dead || c.vehicle) return;
     if (this.after) { const f = this.after; this.after = null; f(); }
-    if (c.down) { this.wasDown = true; if (this.state === 'call' || this.state === 'dive') this.set('watch', 1); return; }
+    if (c.down) { this.wasDown = true; if (this.state === 'dive') this.set('watch', 1); return; }
     if (this.wasDown) { // picking themselves up
       this.wasDown = false;
       const f = ctx.focus;
@@ -144,9 +132,6 @@ export class Ped {
       case 'walk': this.walk(dt); return;
       case 'dive': if (now > this.until && !this.finish()) this.resume(); return; // normally ended by `shaken`
       case 'flee': this.run(dt); return;
-      case 'call':
-        if (now > this.until) { const f = this.onCall; this.onCall = null; f?.(); this.watch2(); }
-        return;
       default:
         if (this.action && !c.action) c.play(this.action, { hold: true });
         if (now > this.until) this.resume();

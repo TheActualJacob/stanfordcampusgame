@@ -2,7 +2,7 @@ import type { Game } from '../../core/types';
 import { bindings } from './bindings';
 import type { ColourMode } from './blips';
 /** Settings owned by the UI. They live in g.settings next to the core ones and are saved together. */
-export interface UiSettings { textSize: number; hudSize: number; touchSize: number; blipColours: ColourMode; motion: 'auto' | 'full' | 'reduced'; subtitles: boolean; subtitleBox: boolean; radarNorth: boolean; /** Play without trouble or chases. Other systems may read g.settings.calm. */ calm: boolean; /** First-time tips. */ hints: boolean }
+export interface UiSettings { textSize: number; hudSize: number; touchSize: number; blipColours: ColourMode; motion: 'auto' | 'full' | 'reduced'; subtitles: boolean; subtitleBox: boolean; radarNorth: boolean; /** Jobs without being followed (src/gameplay/engine/steps.ts reads g.settings.calm). */ calm: boolean; /** First-time tips. */ hints: boolean }
 export const UI_DEFAULTS: UiSettings = { textSize: 1, hudSize: 1, touchSize: 1, blipColours: 'standard', motion: 'auto', subtitles: true, subtitleBox: true, radarNorth: false, calm: false, hints: true };
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const one = <T extends string>(v: unknown, o: readonly T[], d: T) => (o.includes(v as T) ? (v as T) : d);

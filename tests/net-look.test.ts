@@ -10,7 +10,6 @@ it('everybody gets an outfit of their own, unless they have chosen one, and give
   let back = false; void P[2].g.net.join(p.code).then(() => { back = true; }); await p.run(10, () => back); await p.run(1.5); expect(back).toBe(true); expect(look(P[0], P[2])).toBe('tweed');
 }, 60_000);
 it('the jacket comes back after leaving', async () => { const p = await party(2, { world: INSTALLED }), b = p.peers[1]; await p.run(1); expect(b.g.player.char.look).toBe(OUTFITS[1]); b.g.net.leave(); await p.run(.2); expect(b.g.player.char.look).toBe(FIRST); }, 60_000);
-it('no new clothes while campus safety is looking for us', async () => { const p = await party(1, { world: INSTALLED }), b = await p.add('late', [-55, -330], false); (b.g.wanted as { stars: number }).stars = 2; let done = false; void b.g.net.join(p.code).then(() => { done = true; }); await p.run(10, () => done); await p.run(2); expect(b.g.player.char.look).toBe(FIRST); (b.g.wanted as { stars: number }).stars = 0; await p.run(1); expect(b.g.player.char.look).toBe(OUTFITS[1]); }, 60_000);
 
 it('teams wear their colour, name tags too, also for those who watch and join late, and nothing of it stays', async () => {
   const p = await party(4, { conditions: BAD_NETWORK, world: INSTALLED, extra: [gadgets] }), P = p.peers, watcher = P[3], own = P.map(q => top(q.g.player.char)), tags = P.map(q => P[0].g.net.players.get(id(q))!.color); expect(new Set(tags).size).toBe(4); await begin(p, 'flag', P.slice(0, 3)); await p.run(1);

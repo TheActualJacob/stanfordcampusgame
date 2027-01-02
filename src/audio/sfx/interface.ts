@@ -5,7 +5,6 @@ import { brass, cym, mallet, notes, timp, whoosh } from './instruments';
 import type { Recipe, SoundBank } from './types';
 
 const blip = (f: number, d: number, o: { f2?: number; a?: number; wood?: number } = {}): Recipe => (sr, v) => { const s = new Sketch(sr, d + .06, `blip${f}${v}`); s.tone(0, o.f2 ? glide(f, o.f2, d * .3) : f, .6, d); s.tone(0, f * 2.01, .12, d * .5); if (o.wood ?? 1) s.noise(0, .012, .3 * (o.wood ?? 1), { f: 2600, q: 1, t60: .008 }); return s.done(o.a ?? .5, .02); };
-const starsClear: Recipe = notes([[0, 74, .7], [.11, 69, .6], [.22, 66, .6], [.38, 62, .9]], .9, .7);
 
 const U = { bus: 'ui', priority: 8, limit: 2, gap: .025 } as const;
 const G = { priority: 6, limit: 3, gap: .03, spread: 1.2, ref: 7 } as const;
@@ -23,7 +22,6 @@ export const INTERFACE: SoundBank = {
   'pickup': { recipe: notes([[0, 74, .8], [.06, 78, .8], [.12, 81, .9]], .3, .2), volume: .5, ...U }, 'collect': { recipe: notes([[0, 74, .7], [.08, 78, .7], [.16, 81, .7], [.24, 86, 1], [.32, 90, .7]], .8, .7), volume: .55, ...U }, 'unlock': { recipe: notes([[0, 62, .8], [.1, 69, .8], [.2, 74, .8], [.32, 78, 1]], .8, .6), volume: .55, ...U }, 'heal': { recipe: notes([[0, 66, .6], [.12, 69, .6], [.24, 74, .7]], .7, .5), volume: .4, ...U },
   'checkpoint': { recipe: notes([[0, 81, 1], [.07, 86, 1]], .5, .3), volume: .6, ...U }, 'countdown': { recipe: notes([[0, 69, 1]], .22, .1), volume: .6, ...U }, 'countdown.go': { recipe: sr => { const s = new Sketch(sr, 1.1, 'go'); for (const m of [69, 76, 81]) mallet(s, 0, m, .8, .9); brass(s, 0, [57, 64, 69], .4, .12); return s.lp(6000).room(.3, .6).done(.65, .2); }, volume: .65, ...U }, 'timer.warn': { recipe: notes([[0, 81, .8], [.12, 81, .8]], .12, .05), volume: .45, ...U },
   'sting.start': { recipe: sr => { const s = new Sketch(sr, 2.2, 'mstart'); timp(s, 0, 38, .8); timp(s, .18, 38, .5); brass(s, .36, [50, 57, 62], .9, .14); [62, 69, 74, 78].forEach((m, i) => mallet(s, .36 + i * .09, m, .5, .9)); cym(s, .36, 1.2, .12); return s.lp(5500).room(.5, 1).done(.65, .4); }, volume: .6, ...U, bus: 'music', limit: 1 },
-  'star.clear': { recipe: starsClear, volume: .5, ...U, limit: 1 },
 
   'whoosh': { recipe: whoosh(.35, 1100), variants: 3, volume: .4, ...G }, 'whoosh.fast': { recipe: whoosh(.2, 1700), variants: 3, volume: .4, ...G }, 'nearmiss': { recipe: whoosh(.6, 750), variants: 2, volume: .5, ...G, limit: 1, gap: .4 }, 'throw': { recipe: whoosh(.26, 900), variants: 3, volume: .38, ...G },
   'gadget.empty': { recipe: (sr, v) => { const s = new Sketch(sr, .12, 'empty' + v); s.noise(0, .1, .6, { f: 1100, q: .8, env: points([0, 0], [.012, 1], [.1, 0]) }); s.tone(0, glide(300, 190, .03), .3, .06, { attack: .004 }); return s.done(.45, .03); }, variants: 2, volume: .4, ...G },

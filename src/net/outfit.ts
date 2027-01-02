@@ -11,7 +11,7 @@ export class Outfit {
   /** Until it has worked once. Afterwards everybody wears what they like, the red jacket too. */
   tick() {
     const { c } = this, me = c.me, slot = c.session.members.get(c.selfId)?.slot; if (this.done || !me || slot === undefined) return;
-    if (me.look !== FIRST) { this.done = true; return; } if (c.g.wanted.stars > 0) return; // new clothes would shake off campus safety
+    if (me.look !== FIRST) { this.done = true; return; }
     this.done = true; const look = OUTFITS[slot % OUTFITS.length]; if (look === FIRST || !c.g.characters.looks.some(l => l.id === look)) return; me.setLook(look); this.lent = look;
   }
   stop() { const { me } = this.c; if (this.lent && me?.look === this.lent) me.setLook(FIRST); this.lent = ''; this.done = false; }

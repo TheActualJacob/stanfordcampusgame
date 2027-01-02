@@ -2,8 +2,8 @@
  * Vehicles and people (docs/PLAY.md, rules 1 and 2). Nobody is ever run over: the vehicle gives way.
  * About a third of a second before the bumper arrives, a person in its path goes sideways at walking to jogging speed, and the vehicle is slowed so
  * that it cannot get there before they are clear. If they do not move, it stops in front of them. People take no damage and are never pushed up or forward.
- * With the ai system running, everybody but the players is moved by ai/peds/evade.ts, which looks further ahead and answers for the consequences (goodwill,
- * trouble). For them the vehicle brakes and gives them a last chance to jump; it pushes only if nothing else has happened by the time it gets there.
+ * With the ai system running, everybody but the players is moved by ai/peds/evade.ts, which looks further ahead and answers for the consequences
+ * (goodwill). For them the vehicle brakes and gives them a last chance to jump; it pushes only if nothing else has happened by the time it gets there.
  * Bodies do not collide physically: a pedestrian is kinematic and would stop a bus dead.
  */
 import * as THREE from 'three';

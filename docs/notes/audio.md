@@ -15,9 +15,9 @@ Everything in `src/audio/`. All sound is computed in code: no audio files, no ne
 |---|---|---|
 | Stage | `engine/` | Context created on the first gesture, suspended when the tab is hidden. Voice pool with priorities, distance, pan, doppler, occlusion by buildings, reverb that follows the surroundings, ducking, limiter. |
 | Sounds | `sfx/` | 265 ids, rendered once in a worker in the first seconds after load (under 60 MB unpacked, checked by a test; kept as 16-bit numbers, half of that, see `memory.md`). |
-| Vehicles | `vehicles/` | One AudioWorklet drives up to 12 vehicles: combustion, electric and rolling models with gears, tyres, wind, damage and wet roads. Horns per class, chirps and bells for campus safety. |
+| Vehicles | `vehicles/` | One AudioWorklet drives up to 12 vehicles: combustion, electric and rolling models with gears, tyres, wind, damage and wet roads. Horns per class, chirps and bells instead of sirens. |
 | Radio | `radio/` | Six stations, composed in the worker and played by an AudioWorklet synthesiser. |
-| World | `world/` | Wind, leaves, city, crickets, rain, fountains, streams, birds by hour, crowd, leaf blower, sprinklers, train, plane, thunder, tower bells, footsteps, flow, campus safety, quiet places, and reactions to the events in `g.events`. |
+| World | `world/` | Wind, leaves, city, crickets, rain, fountains, streams, birds by hour, crowd, leaf blower, sprinklers, train, plane, thunder, tower bells, footsteps, flow, quiet places, and reactions to the events in `g.events`. |
 
 Without WebAudio (Node tests, old browsers) every call is accepted and does nothing audible. If the worker or a worklet fails to load, a warning is logged and the rest keeps working.
 
@@ -28,8 +28,8 @@ How `docs/PLAY.md` sounds. `tests/audio.kind.test.ts` checks these rules.
 - **People** are surprised, not hurt: "oop", "whoa", a soft landing, two seconds later they pat the dust off and grumble or laugh. No screams, no thuds of fists.
 - **Cars** give up: bonnet, two coughs, steam, often a horn that sticks and sags, sometimes a wheel that rolls off and settles like a coin.
 - **Bursts** are soda: they climb and fizz. Nothing that bursts, pops or launches has a sharp start or energy below 60 Hz.
-- **Campus safety** chirps twice and waits. Siren loops are silent for more than 60% of the time and quieter than a car horn. Officers on bicycles ring a bell. The nearest car with its lights on uses a megaphone every 14 to 26 seconds while you have trouble. The fire engine rings a hand bell.
-- **Stings:** "written up" is a pen, a stamp and a shrug from a tuba. "Wiped out" is a slide whistle, a spring and cushions. A failed job gets a muted trombone. Each trouble level is a clipboard with one more tick.
+- **Sirens** chirp twice and wait. Their loops are silent for more than 60% of the time and quieter than a car horn. The fire engine rings a hand bell.
+- **Stings:** "Wiped out" is a slide whistle, a spring and cushions. A failed job gets a muted trombone.
 - **Quiet places** (`src/core/quiet.ts`): over the last 45 m the radio drops to 6%, the city to 8%, crowd talk to nothing. Presenters, comic voices, stuck horns, chirps, the megaphone, leaf blower, train and plane stay away. Wind, leaves, birds and the tower bells carry on.
 - **Radio text** was read line by line. Adverts and bulletins about theft, a confession and the police are gone, as are names that touched real people or offices. All music is instrumental, so there are no lyrics.
 
@@ -41,13 +41,13 @@ Old ids still work and now mean something gentler:
 | `car.wreck` | `car.breakdown` |
 | `hit.punch`, `hit.kick` | `hit.pat`, `hit.ball` |
 | `voice.scream`, `voice.angry` | `voice.whoa`, `voice.grumble` |
-| `police.radio`, `siren.whoop`, `horn.police` | `safety.radio`, `siren.chirp`, `horn.cruiser` |
+| `siren.whoop`, `horn.police` | `siren.chirp`, `horn.cruiser` |
 | `gadget.firework`, `gadget.zap` | `gadget.fizz`, `gadget.buzzer` |
 | `ui.camera` | `camera.shutter` |
 
 ## Sounds waiting for their owners
 
-These are played when you call them. Audio already covers the events `dodged`, `photo`, `goodwill`, `flow` and `caught`, so do not play those again.
+These are played when you call them. Audio already covers the events `dodged`, `photo`, `goodwill` and `flow`, so do not play those again.
 
 | For | Call |
 |---|---|
@@ -106,7 +106,6 @@ The last two are plain extra keys in `Settings`; there is no menu entry for them
 | What presenters say | `radio/scripts.ts` (words are checked by `tests/audio.kind.test.ts`) |
 | Who reacts how to being bumped, dodging, photos, goodwill | `world/reactions.ts` |
 | Reach and depth of the quiet places | `HUSH` in `world/quiet.ts`, `hush` in `radio/player.ts`, `bedLevels` |
-| Megaphone and bell timing | `world/safety.ts` |
 | Car, phone and outside filtering | `place` in `radio/player.ts` |
 | Weather and time of day beds, birds | `bedLevels`, `birdRate` in `world/ambience.ts` |
 | Tower bells | `world/bells.ts` |
@@ -183,7 +182,7 @@ None required. Uses the additions in `docs/PLAY.md`. `nowPlaying`, `radioText` a
 | `phone.dial` | ui |  | 1 | everywhere |
 | `phone.hangup` | ui |  | 1 | everywhere |
 
-**Money, progress, stings, trouble**
+**Money, progress, stings**
 
 | id | bus | loops | variants | heard within |
 |---|---|---|---|---|
@@ -198,18 +197,9 @@ None required. Uses the additions in `docs/PLAY.md`. `nowPlaying`, `radioText` a
 | `countdown.go` | ui |  | 1 | everywhere |
 | `timer.warn` | ui |  | 1 | everywhere |
 | `sting.start` | music |  | 1 | 110 m |
-| `star.clear` | ui |  | 1 | everywhere |
-| `sting.busted` | music |  | 1 | 110 m |
 | `sting.wasted` | music |  | 1 | 110 m |
 | `sting.failed` | music |  | 1 | 110 m |
 | `sting.passed` | music |  | 1 | 110 m |
-| `star.1` | ui |  | 1 | everywhere |
-| `star.2` | ui |  | 1 | everywhere |
-| `star.3` | ui |  | 1 | everywhere |
-| `star.4` | ui |  | 1 | everywhere |
-| `star.5` | ui |  | 1 | everywhere |
-| `ticket.write` | ui |  | 2 | everywhere |
-| `ticket.stamp` | ui |  | 1 | everywhere |
 
 **Camera and album**
 
@@ -297,7 +287,7 @@ None required. Uses the additions in `docs/PLAY.md`. `nowPlaying`, `radioText` a
 | `car.backfire` | sfx |  | 3 | 70 m |
 | `tyre.burst` | sfx |  | 2 | 154 m |
 
-**Campus safety**
+**Sirens and alarms**
 
 | id | bus | loops | variants | heard within |
 |---|---|---|---|---|
@@ -308,8 +298,6 @@ None required. Uses the additions in `docs/PLAY.md`. `nowPlaying`, `radioText` a
 | `siren.hilo` | sfx | yes | 1 | 200 m |
 | `siren.fire` | sfx | yes | 1 | 200 m |
 | `alarm.car` | sfx | yes | 1 | 110 m |
-| `safety.radio` | voice |  | 3 | 45 m |
-| `safety.megaphone` | voice |  | 4 | 150 m |
 
 **Vehicles**
 

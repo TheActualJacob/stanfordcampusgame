@@ -34,7 +34,7 @@ const talk = (l: [string, string][][]) => l;
 /** Get to the cart and away with it. Sets `m.data.way`. */
 export async function yard(m: Mission): Promise<void> {
   const { g } = m; dress(m); m.fetched('ride'); /* Juno takes her car home, it would stand in the way out */ const cart = m.car('cart', 'golfcart', YARD.cart); let way = 'quiet' as Way, seen = false, polite = false; m.vital(cart, 'The evidence broke down');
-  const loud = () => { if (seen) return; seen = true; m.banter([['Officer Pell', 'Hey. Hey! That cart is evidence!']]); m.sound('whistle'); if (!m.calm) g.wanted.set(Math.max(2, g.wanted.stars)); };
+  const loud = () => { if (seen) return; seen = true; m.banter([['Officer Pell', 'Hey. Hey! That cart is evidence!']]); m.sound('whistle'); };
   const watch = new Watch(m, { guards: [PELL, DUNN], talk: { at: { x: 1044.5, z: -46.5 }, lines: TALK, every: 24 }, onFull: loud }), [pell] = watch.guards, offs: (() => void)[] = []; m.own(() => watch.stop());
   m.help('Crouching makes you harder to see. Officers who talk look at each other', 7000); const aim = (text: string) => { m.objective(text); m.hint = { kind: 'enter', vehicle: cart }; }; aim(GOAL);
   // politely
@@ -57,7 +57,7 @@ export async function yard(m: Mission): Promise<void> {
   noisy({ x: 1046.5, z: -55.2 }, 60, 'Set off its alarm', () => { let t = 9, on = false; m.sound('alarm.car', car.pos); const off = m.every(dt => { t -= dt; on = Math.floor(t * 2.5) % 2 === 0; car.controls.horn = on && t > 0; if (t <= 0) off(); }); }); noisy({ x: 1034.4, z: -37.2 }, 34, 'Press every button', () => { m.sound('click'); m.sound('cargo.fall', m.v3({ x: 1035, z: -37.2 })); });
   await m.until(() => m.ride === cart); for (const f of offs) f(); if (seen) way = 'loud'; m.objective(polite ? 'Drive out. Wave back' : 'Drive out, before anybody counts'); const exit = m.places.nearRoad(YARD.road.x, YARD.road.z), off = m.blip(exit, { route: true }); m.hint = { kind: 'goto', target: exit, r: 8, by: cart };
   await m.until(() => dist(m.me, YARD.gate) > YARD.away || seen || (polite && dist(m.me, YARD.gate) > 25)); off(); watch.stop(); if (seen) way = 'loud'; m.data.way = way; m.data.loud = seen; for (const w of ['pell', 'dunn', 'fen']) m.dismiss(w);
-  if (seen) { m.banter([['Dot', 'I can hear whistles. Are those your whistles?']]); await m.loseHeat(2, 'Lose campus safety', { text: 'Be at PLACE before the form is stamped', reason: 'The form was stamped. In three colours' }); } else m.banter(way === 'polite' ? [['Officer Pell', 'Drive safely! It is wistful!']] : [['Officer Dunn', 'Did we have a cart?'], ['Officer Pell', 'We have never had a cart.']]);
+  if (seen) { m.banter([['Officer Pell', 'Fine. Take it. But the form has to be stamped today, and the stamp is not here.'], ['Dot', 'I can hear whistles. Are those your whistles?']]); await m.rush({ text: 'Get the form stamped at PLACE before the desk closes', reason: 'The desk closed. It opens again in four to six weeks' }); } else m.banter(way === 'polite' ? [['Officer Pell', 'Drive safely! It is wistful!']] : [['Officer Dunn', 'Did we have a cart?'], ['Officer Pell', 'We have never had a cart.']]);
 }
 /** What Dot says about it afterwards. */
 export const HOME: Record<Way, string> = { polite: 'You filled in the form? There IS a form?', leaves: 'There is a leaf in your ear. I am not going to ask.', quiet: 'Nobody saw you? I am proud, and slightly worried.', loud: 'I heard you from here. With the window shut.' };

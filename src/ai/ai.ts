@@ -1,13 +1,11 @@
 import type { Vector3 } from 'three';
-import type { AiApi, Game, System, WantedApi } from '../core/types';
+import type { AiApi, Game, System } from '../core/types';
+import { Conduct } from './conduct';
 import { Ctx } from './context';
 import { Manners } from './manners';
 import { Evade } from './peds/evade';
 import { People } from './peds/people';
 import { FOOT_MASK } from './peds/walker';
-import { Crimes } from './police/crimes';
-import { Dispatch } from './police/dispatch';
-import { Wanted } from './police/wanted';
 import { Tasks } from './tasks';
 import { Parking } from './traffic/parking';
 import { Traffic } from './traffic/traffic';
@@ -19,12 +17,10 @@ export class Ai implements System {
   readonly traffic: Traffic;
   readonly parking: Parking;
   readonly people: People;
-  readonly wanted: Wanted;
-  readonly dispatch: Dispatch;
+  readonly conduct: Conduct;
   readonly tasks: Tasks;
   readonly evade: Evade;
   readonly manners: Manners;
-  private crimes: Crimes;
   /** Milliseconds spent in the last frame, and a running average. */
   lastCost = 0;
   cost = 0;
@@ -35,13 +31,11 @@ export class Ai implements System {
     this.traffic = new Traffic(ctx);
     this.parking = new Parking(ctx, v => this.traffic.strays.set(v, ctx.now));
     this.people = new People(ctx);
-    this.wanted = new Wanted(ctx, this.people, this.traffic);
-    this.dispatch = new Dispatch(ctx, this.wanted);
-    this.crimes = new Crimes(ctx, this.wanted, this.dispatch.isOfficer, this.dispatch.isUnit);
+    this.conduct = new Conduct(ctx);
     this.tasks = new Tasks(ctx, v => this.traffic.forget(v), c => this.people.let(c));
     this.traffic.onPerson = (c, scared) => this.people.take(c, scared);
     this.traffic.onWave = c => this.people.peds.get(c)?.settle('wave', 2.5);
-    this.manners = new Manners(ctx, this.wanted, this.dispatch.isOfficer);
+    this.manners = new Manners(ctx, this.conduct);
     this.manners.tellOff = p => { const q = this.people.around(p, 10).find(q => q.calm && !q.lead); q?.complain(p.x, p.z, 2.4); return !!q; };
     this.evade = new Evade(ctx, {
       startled: (c, v, how, seconds) => { this.people.peds.get(c)?.startled(v, how, seconds); this.manners.startled(c, v, how); },
@@ -57,13 +51,13 @@ export class Ai implements System {
       // a plain number counts for both: a wrong value here must not end up as no limit at all
       get density() { return density; }, set density(d: { traffic: number; peds: number }) { density = typeof (d as unknown) === 'number' ? { traffic: Number(d), peds: Number(d) } : d; },
       enabled: true,
-      clearArea: (p: Vector3, r: number) => { this.traffic.clear(p.x, p.z, r); this.parking.clear(p.x, p.z, r); this.people.clear(p.x, p.z, r); if (!this.wanted.stars) this.dispatch.clear(p.x, p.z, r); },
+      clearArea: (p: Vector3, r: number) => { this.traffic.clear(p.x, p.z, r); this.parking.clear(p.x, p.z, r); this.people.clear(p.x, p.z, r); },
       driveTo: this.tasks.driveTo, walkTo: this.tasks.walkTo,
-      askOut: v => this.traffic.askOut(v), cover: () => this.wanted.hiding.cover,
+      askOut: v => this.traffic.askOut(v),
       signal: (node, edge) => { const q = junctions.phaseFor(node, edge); return q ? junctions.light(q.j, q.phase, g.net.now()).light : 'green'; },
     };
     g.ai = api;
-    g.wanted = this.wanted as WantedApi;
+    g.conduct = this.conduct;
   }
   init() { this.ctx.graph.good('car'); this.ctx.graph.good('bike'); }
 
@@ -72,7 +66,6 @@ export class Ai implements System {
     this.ctx.now += dt;
     if (this.tick++ % 2 === 0) this.ctx.obstacles.rebuild();
     this.traffic.fixed(dt);
-    this.dispatch.fixed(dt);
     this.tasks.fixed(dt);
     this.evade.fixed(dt);
     this.spent += performance.now() - t;
@@ -81,13 +74,12 @@ export class Ai implements System {
     const t = performance.now();
     if (dt > 0) {
       this.ctx.updateView();
+      this.ctx.hearSirens();
       this.ctx.passages.tick(FOOT_MASK);
       this.traffic.update(dt);
       this.parking.update();
       this.people.update(dt);
-      this.crimes.update(dt);
-      this.wanted.update(dt);
-      this.dispatch.update(dt);
+      this.conduct.update(dt);
       this.tasks.update(dt);
       this.evade.update(dt);
       this.manners.update(dt);

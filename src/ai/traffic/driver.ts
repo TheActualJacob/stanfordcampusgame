@@ -26,7 +26,7 @@ const OVERTAKE = 5, TUCK_IN = 2.8;
 const ahead = { i: 1, s: 0, lat: 0 };
 const at = { i: 1, s: 0, lat: 0 }, spot = { x: 0, z: 0, h: 0 }, lamp = { light: 'green' as 'green' | 'yellow' | 'red', left: 0 };
 
-/** Lane-level driver: follows a LanePath with car-following, junction right of way and obstacle avoidance. Used by traffic, cyclists, police and missions. */
+/** Lane-level driver: follows a LanePath with car-following, junction right of way and obstacle avoidance. Used by traffic, cyclists and missions. */
 export class RoadDriver {
   /** Live drivers by vehicle, so cars can tell a queue from an obstruction. */
   static readonly of = new Map<Vehicle, RoadDriver>();

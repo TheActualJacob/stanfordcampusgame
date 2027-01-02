@@ -88,4 +88,3 @@ export function vanish(t: Sim, x: number, z: number) {
   const { g } = t, p = g.player.char.pos.clone().set(x, g.map.height(x, z) + 0.3, z);
   if (g.player.vehicle) g.player.vehicle.teleport(p, 0); else g.player.char.teleport(p);
 }
-export const police = (t: Sim) => [...t.g.vehicles.all].filter(v => v.role === 'police');

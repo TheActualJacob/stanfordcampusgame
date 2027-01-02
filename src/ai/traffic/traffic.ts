@@ -53,8 +53,8 @@ export class Traffic {
     const c = this.cars.get(v);
     if (!c || amount < 0.004) return;
     if (c.mode === 'bike' && amount < 0.05 && this.cars.get(by as Vehicle)?.mode === 'bike') return; // two cyclists brushed against each other
-    const p = this.ctx.g.player, src = by as { pos?: { x: number; z: number } } | undefined, mine = by && (by === p.vehicle || by === p.char);
-    c.bumped(amount * 60, src?.pos ? { x: src.pos.x, z: src.pos.z } : null, !!mine && this.ctx.g.wanted.stars >= 2);
+    const src = by as { pos?: { x: number; z: number } } | undefined;
+    c.bumped(amount * 60, src?.pos ? { x: src.pos.x, z: src.pos.z } : null);
   }
 
   /** The polite way to get a car: its driver pulls up, gets out, waves and walks off. */
@@ -95,7 +95,7 @@ export class Traffic {
         if (b > 0) { bikes += b; this.bikeWeights.push({ i: e.i, w: b * (d < 60 ? 2 : 1) }); }
       }
     }
-    const busy = 1 - 0.09 * ctx.g.wanted.stars, q = ctx.budget * ctx.g.ai.density.traffic * busy;
+    const q = ctx.budget * ctx.g.ai.density.traffic;
     this.target.car = Math.round(Math.min(TRAFFIC.maxCars, cars * tod) * q);
     this.target.bike = Math.round(Math.min(TRAFFIC.maxBikes, bikes * people * 1.3) * q);
     this.classes.update();

@@ -13,7 +13,7 @@ export interface CharState extends CharacterNetState { seated: boolean }
 /** Order is part of the protocol: append only, up to 64. A number that is not in the list reads as no action. */
 export const ACTIONS: CharacterAction[] = ['punch', 'kick', 'throw', 'aim', 'shoot', 'wave', 'talk', 'phone', 'cheer', 'dance', 'sit', 'scared', 'point', 'pickup', 'handsup', 'drink', 'yell', 'enterCar', 'exitCar', 'clap', 'laugh', 'idleLook',
   'dive', 'tumble', 'highfive', 'annoyed', 'photo', 'study', 'carry', 'glide', 'kite', 'bow', 'shrug'];
-const ROLES: VehicleRole[] = ['player', 'traffic', 'parked', 'police', 'mission', 'remote'];
+const ROLES: VehicleRole[] = ['player', 'traffic', 'parked', 'traffic' /* a number that is no longer sent; older versions may */, 'mission', 'remote'];
 const KINDS: CharacterKind[] = ['player', 'ped', 'cop', 'npc', 'remote'];
 const LIGHTS = ['auto', 'on', 'off'] as const;
 

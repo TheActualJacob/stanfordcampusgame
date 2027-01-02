@@ -49,7 +49,7 @@ export class Goals {
   private bar(on: boolean) { const { g } = this.kit, q = this.now; if (!on || !q) { if (this.up) g.ui.stat('gp:goal', null); this.up = false; return; } this.up = true; const c = g.economy.cash; g.ui.stat('gp:goal', { label: q.name, value: c >= q.price ? 'You can afford it' : `${money(c)} of ${money(q.price)}`, bar: this.share }); }
 
   update(dt: number) {
-    const { g } = this.kit, free = !this.engine.run && !this.engine.hold && !this.kit.mail.party && !g.interiors.current && !g.wanted.stars; this.t = Math.max(0, this.t - dt); const q = this.now; if (this.d.goal && !q) { this.d.goal = null; this.kit.state.touch(); }
+    const { g } = this.kit, free = !this.engine.run && !this.engine.hold && !this.kit.mail.party && !g.interiors.current; this.t = Math.max(0, this.t - dt); const q = this.now; if (this.d.goal && !q) { this.d.goal = null; this.kit.state.touch(); }
     if ((this.wait -= dt) <= 0) { this.wait = 0.25; this.bar(!!q && !this.kit.mail.party && (free ? this.t > 0 || g.economy.stat('goalsReached') < GOAL.always : this.t > 0 && !g.player.locked)); }
     if (free && q && g.economy.cash >= q.price && this.told !== q.id) { this.told = q.id; g.audio.play('collect'); this.kit.mail.post(`${q.name}: you can afford it. It is at ${q.shop}, and the way is in your phone`, { icon: q.icon, title: 'You made it' }); }
     if (this.ask > 0 && free && !g.player.locked && (this.ask -= dt) <= 0) void this.next();

@@ -2,7 +2,7 @@ import type { Game } from '../../core/types';
 import { isCargo, type UiCore } from '../core';
 import { bindings } from '../logic/bindings';
 import { gadgetIcon, say } from '../logic/words';
-import { DriveRun, Goodwill, Story, Trouble } from './play';
+import { DriveRun, Goodwill } from './play';
 import { Cls, Prop, Txt, cap, el, iconEl } from '../dom';
 import { cash, cashDelta, clean, speed, speedUnit } from '../logic/format';
 import { BINDS, glyph, type Device } from '../logic/keys';
@@ -15,9 +15,9 @@ export class Hud {
   readonly el = el('div', 'hud'); readonly radar: Radar; private parts: { update(dt: number): void }[]; private shown = new Cls(this.el, 'on');
   constructor(private g: Game, private core: UiCore, tiles: TileCache) {
     this.radar = new Radar(g, core, tiles);
-    const where = new Place(core), obj = new Objective(core), roster = new Roster(g), money = new Money(core), stars = new Trouble(g), good = new Goodwill(core), story = new Story(core), counters = new CounterList(core), feed = new Feed(core), hand = new InHand(g, core), prompt = new PromptLine(g, core), hits = new Hits(g, core);
-    this.el.append(hits.el, el('div', 'hud-tl', obj.el, roster.el), el('div', 'hud-tr', el('div', 'wallet', money.el, good.el, stars.el), counters.el, feed.el), el('div', 'hud-bl', this.radar.canvas, where.el), el('div', 'hud-br', hand.el), el('div', 'hud-bc', stars.bust, story.el, prompt.el));
-    this.parts = [where, obj, roster, money, good, stars, story, counters, feed, hand, prompt, hits];
+    const where = new Place(core), obj = new Objective(core), roster = new Roster(g), money = new Money(core), good = new Goodwill(core), counters = new CounterList(core), feed = new Feed(core), hand = new InHand(g, core), prompt = new PromptLine(g, core), hits = new Hits(g, core);
+    this.el.append(hits.el, el('div', 'hud-tl', obj.el, roster.el), el('div', 'hud-tr', el('div', 'wallet', money.el, good.el), counters.el, feed.el), el('div', 'hud-bl', this.radar.canvas, where.el), el('div', 'hud-br', hand.el), el('div', 'hud-bc', prompt.el));
+    this.parts = [where, obj, roster, money, good, counters, feed, hand, prompt, hits];
   }
   update(dt: number) {
     const on = this.core.hudOn && this.g.state === 'playing' && !this.core.stack.has('photo'); this.shown.set(on); if (!on) return;
@@ -41,8 +41,8 @@ class Objective {
 class Roster {
   el = el('ul', 'roster'); private t = 0; private sig = ''; constructor(private g: Game) {}
   update(dt: number) {
-    if ((this.t -= dt) > 0) return; this.t = .5; const n = this.g.net, list = n.active ? [...n.players.values()].slice(0, 12) : [], sig = list.map(p => `${p.id}${p.name}${p.color}${p.stars ?? 0}${p.inVehicle ? 1 : 0}`).join('|'); if (sig === this.sig) return; this.sig = sig;
-    this.el.replaceChildren(...list.map(p => { const li = el('li', p.id === n.selfId ? 'me' : ''), sw = el('i'); sw.style.background = safeColour(p.color); li.append(sw, clean(p.name, 20) || 'Player'); if (p.stars) { const b = el('b'); b.append(iconEl('star'), String(Math.min(5, Math.max(0, Math.round(p.stars))))); li.append(b); } return li; }));
+    if ((this.t -= dt) > 0) return; this.t = .5; const n = this.g.net, list = n.active ? [...n.players.values()].slice(0, 12) : [], sig = list.map(p => `${p.id}${p.name}${p.color}${p.inVehicle ? 1 : 0}`).join('|'); if (sig === this.sig) return; this.sig = sig;
+    this.el.replaceChildren(...list.map(p => { const li = el('li', p.id === n.selfId ? 'me' : ''), sw = el('i'); sw.style.background = safeColour(p.color); li.append(sw, clean(p.name, 20) || 'Player'); return li; }));
   }
 }
 
@@ -98,7 +98,7 @@ class PromptLine {
   /** Touch: the prompt is the button. Held for a few frames so fixed-step readers see it too. */
   private tap() { const k = this.core.help.prompt?.key?.toUpperCase(), a = k && BINDS.find(b => b.key.toUpperCase() === k && b.where !== 'vehicle')?.action; if (!a) return; const i = this.g.input; i.press(a, 'prompt', true); setTimeout(() => i.press(a, 'prompt', false), 90); }
   update() {
-    const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt, tip = this.core.feeds.get('talk') ? null : help.tip ?? this.core.hints.text(d); /* the talking panel explains itself */ this.pOn.set(!!p); this.tOn.set(!!tip);
+    const { help } = this.core, d = this.g.input.device as Device, v = !!this.g.player.vehicle, p = help.prompt, tip = help.tip ?? this.core.hints.text(d); this.pOn.set(!!p); this.tOn.set(!!tip);
     if (p) { const s = d + v + p.key + p.text + bindings.version; if (s !== this.sig) { this.sig = s; const k = p.key ? glyph(p.key, d, v) : ''; this.p.replaceChildren(...(d === 'touch' ? [iconEl(v ? 'door' : 'hand')] : k ? [cap(k)] : []), el('span', '', p.text)); } }
     if (tip) { const s = d + v + tip + bindings.version; if (s !== this.tsig) { this.tsig = s; this.t.replaceChildren(...keyText(tip, d, v)); } }
   }

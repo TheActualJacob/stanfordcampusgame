@@ -47,7 +47,7 @@ export class Inside {
   update(dt: number) {
     if (!this.placed && ((this.wait += dt) > 4 || this.kit.g.interiors.list?.().length)) this.place(); const { g } = this.kit, { interiors, interact } = g, room = interiors.room ?? null, id = room ? interiors.current : null;
     if (id !== this.at) { this.at = id; this.read = 0; for (const f of this.offs) f(); this.offs = []; for (const p of (id && this.rooms[id]) || []) { const s = room!.plan.spots.find(q => q.id === p.spot); if (s) this.offs.push(interact.add({ pos: new THREE.Vector3(s.at[0], 0, s.at[2]).add(room!.origin), r: (s.r ?? 1) + 0.35, priority: 3, label: () => (this.engine.run && p.spot !== 'shelf' ? null : p.label()), use: p.use })); } }
-    if (id === 'library' && g.player.char.action === 'study') { if ((this.read += dt) > READ && this.read - dt <= READ) { g.wanted.clear(); g.economy.stat('studied', 1); g.ui.notify('You learned one thing, and it was about chairs', { icon: 'note' }); } } else this.read = 0;
+    if (id === 'library' && g.player.char.action === 'study') { if ((this.read += dt) > READ && this.read - dt <= READ) { g.economy.stat('studied', 1); g.ui.notify('You learned one thing, and it was about chairs', { icon: 'note' }); } } else this.read = 0;
     if ((this.t += dt) < 1) return; this.t = 0; this.shelf(); if (g.economy.stats.towerViews || g.player.vehicle || interiors.current) return; const p = g.player.pos, h = this.kit.places.raw('hoover'); if (p.y > DECK.floor && Math.hypot(p.x - h.x, p.z - h.z) < DECK.near + 20 && !g.gadgets.glider?.flight) { g.economy.stat('towerViews', 1); g.economy.add(DECK.pay, 'A good view'); g.ui.notify('You can see everybody you have ever been late for', { icon: 'camera', title: 'The deck' }); }
   }
 }

@@ -42,7 +42,7 @@ export function Settings() {
       <Toggle label="Dark box behind subtitles" value={u.subtitleBox} onChange={ui('subtitleBox')} />
     </>}
     {tab === 'game' && <>
-      <Toggle first label="Calm mode" desc="No trouble and no chases. Just the campus" value={u.calm} onChange={ui('calm')} />
+      <Toggle first label="Calm mode" desc="Nobody follows you on a job, and chases are slower" value={u.calm} onChange={ui('calm')} />
       <Toggle label="Hints" desc="A short tip the first time something comes up" value={u.hints} onChange={ui('hints')} />
       {u.hints && core.hints.seen.size > 0 && <Row label="Hints already seen" desc={`${core.hints.seen.size} so far`}><Btn onClick={() => { core.hints.forget(); bump(n => n + 1); }}>Show them again</Btn></Row>}
       <Field label="Your name" desc="Shown to other players" value={s.name} max={20} placeholder="Player" onInput={v => set('name', clean(v, 20))} />

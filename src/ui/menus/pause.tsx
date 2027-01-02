@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { cash, clock, humanise } from '../logic/format';
 import type { Screens } from './screens';
 import { useEnv, useTick } from './host';
-import { Btn, Icon } from './kit';
+import { Btn } from './kit';
 
 export function Pause({ s }: { s: Screens }) {
   const { g, core, close } = useEnv(), [ask, setAsk] = useState<null | 'quit' | 'unstuck'>(null); useTick(500);
@@ -22,7 +22,6 @@ export function Pause({ s }: { s: Screens }) {
   </nav>
     <aside class="panel facts"><dl>
       <dt>Time</dt><dd class="num">{clock(g.env.tod)}</dd><dt>Weather</dt><dd>{humanise(g.env.weather)}</dd><dt>Cash</dt><dd class="num">{cash(g.economy.cash)}</dd>{core.goodwill !== null && <><dt>Goodwill</dt><dd class="num">{Math.round(core.goodwill)}</dd></>}
-      {g.wanted.stars > 0 && <><dt>Trouble</dt><dd class="starline">{Array.from({ length: g.wanted.stars }, (_, i) => <Icon key={i} n="clipboard" />)}</dd></>}
     </dl>{m && <div class="job"><small>Current job</small><strong>{m.name}</strong>{core.objective && <p>{core.objective}</p>}<Btn onClick={() => { close(); g.missions.abort('Called off'); }}>Call it off</Btn></div>}</aside>
   </div>;
 }

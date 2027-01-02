@@ -56,7 +56,6 @@ describe('Lasuen Mall', () => {
     await live(t, 6, () => { v.controls.throttle = v.speed < 6 ? 0.5 : 0; trespassing ||= t.ai.ctx.trespassing; told ||= t.ai.people.peds.get(c)?.state === 'complain'; return told && notes.length > 0; });
     expect(trespassing).toBe(true);
     expect(notes.some(([n, why]) => why === 'scare' && n < 0)).toBe(true);
-    expect(g.wanted.stars, 'no crime').toBe(0);
   }, 60000);
 
   it.skipIf(!existsSync(path.resolve(__dirname, '../src/gameplay/places.ts')))('no named place of the story or a delivery is reached by car over the Mall', async () => {

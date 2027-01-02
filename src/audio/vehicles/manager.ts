@@ -33,7 +33,7 @@ export class VehicleSounds {
     } catch (e) { console.warn('[audio] engine sounds unavailable:', e); }
   }
   /** Is the engine on? Drivers, moving traffic and anything rolling fast count. */
-  private engineOn(v: Vehicle): boolean { if (v.wrecked) return false; if (v.driver) return true; return v.role !== 'parked' && v.role !== 'player' && (v.remote || v.role === 'traffic' || v.role === 'police') && Math.abs(v.speed) > .4; }
+  private engineOn(v: Vehicle): boolean { if (v.wrecked) return false; if (v.driver) return true; return v.role !== 'parked' && v.role !== 'player' && (v.remote || v.role === 'traffic') && Math.abs(v.speed) > .4; }
   private ignition(v: Vehicle, on: boolean) {
     const s = this.of(v); if (isLight(v) || v.wrecked) return; const now = this.g.time.now;
     if (on) { if (!s.running) { this.st.play(isElectric(v.spec) || v.spec.cls === 'cart' ? 'car.start.electric' : 'car.start', { pos: v.object, rate: /bus|truck|fire/.test(v.spec.cls) ? .75 : v.spec.cls === 'motorcycle' ? 1.2 : 1 }); s.startAt = now + (isElectric(v.spec) ? .1 : .62); } }

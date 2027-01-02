@@ -29,7 +29,7 @@ export function driverBot(t: Rig, o: DriverOpts = {}) {
     switch (h.kind) {
       case 'goto': case 'use': case 'photo': { const q = h.target && posOf(h.target); if (!q) return idle(); const near = h.kind === 'goto' ? h.r * (p.vehicle ? 0.8 : 0.5) : Math.min(2, h.r * 0.6); go(q, near, true); if (dist(p.pos, q) < Math.max(near, h.kind === 'goto' ? 0 : h.r * 0.85)) { if (h.kind === 'photo') p.camera.yaw = headingTo(p.pos, q); if (h.kind !== 'goto') press('interact'); } return; }
       case 'enter': return board(h.vehicle); case 'leave': return p.vehicle ? leave() : idle(); case 'enterAny': { const v = g.vehicles.nearest(p.pos, 60, q => !q.wrecked && h.ok(q)); return v ? board(v) : idle(); }
-      case 'heat': { g.wanted.clear(); return; } case 'race': return go(h.course.gates[h.course.gates.length - 1], 1, false, h.course.line);
+      case 'race': return go(h.course.gates[h.course.gates.length - 1], 1, false, h.course.line);
       case 'chase': return go(posOf(h.target as any), 3, false, undefined, 28); case 'follow': case 'protect': { const q = posOf(h.target as any); if (h.kind === 'protect') { const f = [...h.foes].map(f => f.v).sort((a, b) => dist(a.pos, p.pos) - dist(b.pos, p.pos))[0]; input.hold('horn' as any, o.honk !== false && !!f && dist(f.pos, p.pos) < 15); if (f && dist(f.pos, q) < 60) return go(f.pos, 3, false); } return go(q, 11, true); }
       case 'tail': return go(posOf(h.target as any), 42, true); case 'shake': { const c = h.cars.map(c => c.v.pos).sort((a, b) => dist(a, p.pos) - dist(b, p.pos))[0], away = gp.kit.places.nearRoad(p.pos.x + (p.pos.x - c.x > 0 ? 700 : -700), p.pos.z + (p.pos.z - c.z > 0 ? 500 : -500)); return go(age > 20 || !line ? away : end, 5, false, undefined, 24); }
       default: idle();

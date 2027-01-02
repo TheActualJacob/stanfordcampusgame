@@ -18,14 +18,7 @@
 .money em{font:600 calc(var(--t)*18)/1 var(--sans);color:#a9d08a;opacity:0;transform:translateY(-.4em);transition:opacity .25s,transform .25s}.money em.on{opacity:1;transform:none}.money em.neg{color:#f09aa2}
 .good{display:none;align-items:center;gap:.3em;font-size:calc(var(--t)*17);line-height:1.1;font-weight:650;text-shadow:var(--sh)}.good.on{display:flex}.good .ic{width:1.35em;height:1.35em;color:var(--gold);opacity:var(--g,1);filter:drop-shadow(0 1px 2px rgb(0 0 0/.6))}.good em{font-style:normal;color:#a9d08a;opacity:0;transition:opacity .25s}.good em.on{opacity:1}.good em.neg{color:#f0b48a}.good.low .ic{color:var(--sandstone)}
 .run{display:none;align-items:baseline;gap:.4em;font-size:calc(var(--t)*14);white-space:nowrap}.run.on{display:flex}.run .ic{align-self:center;color:var(--gold)}.run b{font:600 calc(var(--t)*20)/1 var(--serif)}.run b:empty,.run span:empty,.run small:empty{display:none}.run span{color:var(--gold);font-weight:650}.run.over{opacity:.85}.run.over .ic{color:var(--sandstone)}
-.story{display:none;width:min(calc(var(--h)*420),100%);padding:calc(var(--h)*12) calc(var(--h)*18);background:var(--glass);border-radius:calc(var(--h)*6);text-align:center}.story.on{display:block}.story p{font:600 calc(var(--t)*18)/1.3 var(--serif);text-wrap:balance}
-.track{position:relative;height:calc(var(--h)*12);margin:calc(var(--h)*12) 0 calc(var(--h)*9);border-radius:99px;background:rgb(247 241 227/.2)}.track .ok{position:absolute;top:0;bottom:0;background:var(--gold);border-radius:99px;opacity:.8}.in .track .ok{opacity:1}.needle{position:absolute;top:calc(var(--h)*-5);bottom:calc(var(--h)*-5);width:calc(var(--h)*4);margin-left:calc(var(--h)*-2);border-radius:99px;background:var(--cream)}.under{display:flex;justify-content:space-between;align-items:center;gap:1em;font-size:calc(var(--t)*14)}.how{display:flex;align-items:center;gap:.35em}
 .counter span{display:flex;align-items:center;gap:.4em}.counter span em{font-style:normal}.counter span .ic{color:var(--gold)}
-.stars{display:none;flex-direction:column;align-items:flex-end;gap:calc(var(--h)*4)}.stars.on{display:flex}
-.stars .row{display:flex;gap:calc(var(--h)*3);font-size:calc(var(--h)*20)}.stars .ic{color:rgb(20 14 11/.6);filter:drop-shadow(0 0 1px rgb(247 241 227/.5))}.stars .ic.lit{color:var(--gold);filter:drop-shadow(0 1px 2px rgb(0 0 0/.6))}
-.stars.search .lit{animation:blink 1s steps(2,jump-none) infinite}@keyframes blink{from{opacity:1}to{opacity:.35}}
-.evade{width:calc(var(--h)*132);height:calc(var(--h)*4);background:rgb(20 14 11/.6);visibility:hidden}.search .evade{visibility:visible}.evade i,.bust i{display:block;height:100%;background:#8fb8d4;transform-origin:left;transform:scaleX(0)}
-.bust{width:calc(var(--h)*230);padding:calc(var(--h)*6) calc(var(--h)*14) calc(var(--h)*9);background:var(--glass);border-radius:calc(var(--h)*5);display:none;text-align:center;font-size:calc(var(--t)*15);font-weight:600}.bust.on{display:block}.bust i{height:calc(var(--h)*6);background:var(--gold);margin-top:calc(var(--h)*4)}
 .counters{display:flex;flex-direction:column;gap:calc(var(--h)*4);align-items:stretch;min-width:calc(var(--h)*168)}
 .counter{position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:1em;padding:calc(var(--h)*5) calc(var(--h)*11);background:var(--glass);border-radius:calc(var(--h)*4);overflow:hidden}
 .counter span{font-size:calc(var(--t)*14);opacity:.82}.counter b{font-weight:650;font-size:calc(var(--t)*18)}.counter>i{display:none}.counter.bar{padding-bottom:calc(var(--h)*10)}.counter.bar>i{display:block;position:absolute;left:0;right:0;bottom:0;height:calc(var(--h)*4);background:rgb(247 241 227/.16)}.counter.bar>i::after{content:'';position:absolute;inset:0;background:var(--gold);transform-origin:left;transform:scaleX(var(--v,0));transition:transform .2s linear}
@@ -63,7 +56,7 @@
 .card .rule{display:block;height:calc(var(--s)*3);width:min(calc(var(--s)*420),70%);margin:0 auto calc(var(--s)*18);background:var(--gold);animation:rule .7s .1s both cubic-bezier(.2,.8,.2,1)}.card .rule:last-child{display:none}
 .card.fail .rule{background:var(--sandstone)}.card.info h2{font-size:clamp(calc(var(--t)*28),4.4vw,calc(var(--t)*50))}
 .card.out{opacity:0;transition:opacity .4s}
-/* Written up, wiped out: a slip of paper over the whole screen. Friendly on purpose: no dark red, nothing that flashes. */
+/* Wiped out: a slip of paper over the whole screen. Friendly on purpose: no dark red, nothing that flashes. */
 .cards:has(.slip){padding:0}.card.slip{height:100%;display:grid;place-items:start center;padding:max(calc(var(--s)*40),19vh) 24px 24px;background:radial-gradient(90% 90% at 50% 45%,rgb(247 241 227/.36),rgb(210 194 149/.62));animation:slip-bg .4s ease-out}
 .card.slip.wasted{background:radial-gradient(90% 90% at 50% 45%,rgb(247 241 227/.32),rgb(143 184 212/.62))}
 .paper{position:relative;width:min(calc(var(--s)*520),100%);padding:calc(var(--s)*56) calc(var(--s)*34) calc(var(--s)*34);background:var(--cream);color:var(--ink);border-radius:calc(var(--s)*10);box-shadow:0 calc(var(--s)*14) calc(var(--s)*44) rgb(60 40 20/.35);transform:rotate(-1.4deg);animation:slip .5s cubic-bezier(.2,.9,.25,1.15)}
@@ -88,7 +81,7 @@
 .touching .objective{grid-area:obj;justify-self:start;max-width:calc(var(--h)*360);padding:calc(var(--h)*6) calc(var(--h)*12) calc(var(--h)*8)}.touching .objective p{font-size:calc(var(--t)*15)}
 .touching .roster{grid-area:roster;flex-flow:row wrap;gap:calc(var(--h)*3);max-height:3.4em;overflow:hidden;font-size:calc(var(--t)*13)}
 .touching .feed{grid-area:feed;justify-self:start;align-items:flex-start;margin:0;max-width:calc(var(--h)*330)}.touching .note{padding:calc(var(--h)*6) calc(var(--h)*11);font-size:calc(var(--t)*14)}.touching .note p{-webkit-line-clamp:3}.touching .feed .note:nth-last-child(n+3){display:none}
-.touching .money{font-size:calc(var(--t)*24)}.touching .stars .row{font-size:calc(var(--h)*16)}.touching .evade{width:calc(var(--h)*92)}
+.touching .money{font-size:calc(var(--t)*24)}
 .touching :is(.gadget,.vname,.vhp,.gear,.radio){display:none!important}.touching .speedo{width:calc(var(--h)*82);height:calc(var(--h)*64)}.touching .read{bottom:calc(var(--h)*6)}.touching .read b{font-size:calc(var(--h)*29)}.touching .read small{font-size:calc(var(--h)*11)}
 .touching .prompt{pointer-events:auto;touch-action:none;background:var(--cardinal);padding:calc(var(--h)*11) calc(var(--h)*18);min-height:calc(var(--k)*46)}.tip .cap .ic{width:1.1em;height:1.1em}
 .touching .chatlog{left:calc(var(--h)*10 + var(--sl));bottom:calc(var(--b0) + var(--subh) + var(--tiph) + var(--h)*14)}.touching .chatlog:not(.all) li:nth-last-child(n+4){display:none}.touching .chatlog.all{bottom:auto;top:calc(var(--h)*244 + var(--st))}
@@ -102,10 +95,10 @@
 .fr-ui.lettered.lettered{--b0:calc(11.5% + var(--h)*16);--bx:50%;--bw:min(calc(var(--t)*680),90vw)}
 /* A card or a question has the floor. */
 .fr-ui:is(.short,.narrow).carded :is(.prompts,.objective,.roster,.feed),.fr-ui.asking :is(.subs,.prompts),.fr-ui.carded .chatlog{visibility:hidden}
-.touching .good{font-size:calc(var(--t)*13.5)}.touching .run{font-size:calc(var(--t)*12)}.touching .run b{font-size:calc(var(--t)*15)}.touching .run small{display:none}.touching .run.over small{display:block}.touching .drive{align-items:flex-start;flex-direction:column-reverse}.touching .story{pointer-events:auto;touch-action:none;min-height:calc(var(--k)*60)}
+.touching .good{font-size:calc(var(--t)*13.5)}.touching .run{font-size:calc(var(--t)*12)}.touching .run b{font-size:calc(var(--t)*15)}.touching .run small{display:none}.touching .run.over small{display:block}.touching .drive{align-items:flex-start;flex-direction:column-reverse}
 .short.touching .wallet{gap:calc(var(--h)*3)}.short.touching .good{font-size:calc(var(--t)*12.5)}
-.short .card.slip{padding-top:calc(var(--s)*26)}.short .paper{padding:calc(var(--s)*28) calc(var(--s)*24) calc(var(--s)*18)}.hud-bc:has(.story.on) .bust{display:none}
-.short .cards:has(.slip){padding:0}.fr-ui.slipped:is(.short,.narrow) .subs,.touching .hud:has(.story.on) .counters{visibility:hidden}
+.short .card.slip{padding-top:calc(var(--s)*26)}.short .paper{padding:calc(var(--s)*28) calc(var(--s)*24) calc(var(--s)*18)}
+.short .cards:has(.slip){padding:0}.fr-ui.slipped:is(.short,.narrow) .subs{visibility:hidden}
 /* Through the camera there is only the picture and its own marks and score card. Thumbs keep their buttons. */
 .lens :is(.wallet,.radar,.counters,.feed,.hand,.objective,.place,.roster,.hud-bc,.tags,.chatlog,.ttop){visibility:hidden}
 

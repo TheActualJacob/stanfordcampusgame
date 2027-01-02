@@ -6,10 +6,10 @@ Everything in `UiApi` is implemented in `src/ui/`, including `open(screen, onClo
 
 ## What exists
 
-- HUD: arch radar (cool up the left side, stamina up the right), cash, goodwill, five clipboards for trouble, timers, notes, objective, prompts, tips, speedometer with the flow score, gadget, street and area names, player list, chat, name tags.
+- HUD: arch radar (cool up the left side, stamina up the right), cash, goodwill, timers, notes, objective, prompts, tips, speedometer with the flow score, gadget, street and area names, player list, chat, name tags.
 - Full map: pan, zoom, legend filters, place search, waypoint with a road or footpath route.
 - Phone: contacts, messages, jobs, deliveries, map, camera, radio, garage, friends, stats, settings, plus any `ui.phoneApp`. Album, disc golf, pranks, collections and party games appear once something provides them.
-- Settings: every key and mouse button can be changed, calm mode turns trouble off, and hints can be switched off or shown again.
+- Settings: every key and mouse button can be changed, calm mode keeps couriers away, and hints can be switched off or shown again.
 - Hints: one short tip the first time something comes up.
 - Menus: pause, settings, controls, credits (every model and texture on one line, from the `CREDITS.json` lists), lobby, shop list, choices, cards, fades, letterbox, photo mode.
 - Keyboard, mouse, gamepad and touch. Touch writes to `input.virtual` and `input.press` only.
@@ -24,21 +24,20 @@ Each part stays hidden until its data exists. `ui.feed` takes a reader that is c
 | Goodwill sun | `g.economy.goodwill`; the little plus or minus comes from the `goodwill` event |
 | Flow score over the speedometer | gameplay, `ui.feed('flow')`; the end of a run from the `flow` event |
 | Cargo | gameplay, `ui.feed('cargo')` |
-| Talking your way out | gameplay: `ui.choice(...)`, then `ui.feed('talk')`. The player presses interact while the needle is in the gold |
 | Album | The `photo` event files each photo. The list of what is missing comes from gameplay's `ui.feed('album')`, or from `g.gadgets.photo.list()` without it. One photo is shown once, under the name on that list |
 | Disc golf card, pranks, collections | gameplay, `ui.feed('golf' / 'pranks' / 'collections')` |
 | Party games | Running games from `g.net.games`; what can be opened from net's `ui.feed('party')`. The race and the golden bike are always added while online |
 
-- **Calm mode** is `g.settings.calm`. The UI already clears trouble and asks for immunity while it is on. Chases that a mission starts by itself (`pursuit.ts`) have to read the setting.
-- **Words.** `logic/words.ts` turns whole old labels ("Busted", "Fists", "Glitter bomb") into the new ones, and leaves statistics about people being knocked over or scared out of the phone. Sentences from other systems are shown as written. A test scans `src/ui` for the excluded words.
+- **Calm mode** is `g.settings.calm`. Jobs read it (`src/gameplay/engine/steps.ts`): nobody follows the player, and people to catch up with drive gently.
+- **Words.** `logic/words.ts` turns whole old labels ("Fists", "Glitter bomb") into the new ones, and leaves statistics about people being knocked over or scared out of the phone. Sentences from other systems are shown as written. A test scans `src/ui` for the excluded words.
 - **Areas.** `logic/areas.ts` names the area at any point: quiet places first, then parks and the golf course from their outlines, then a table of ellipses placed on map features. Between two of them the nearer edge in metres decides. The table was checked against every named building within 1.7 km. A `zone` event overrides it. Inside a room the line shows the room's name from `g.interiors.list()`.
 - **Changed keys.** `remap.ts` turns the pressed key into the one `core/input.ts` listens for, so no other system needs to know. Keep writing the standard key in prompts (`E: ...`, `[F]`): the player sees their own. Two jobs that share a key, such as interact and horn, move together.
 
 ## Hints
 
-`logic/hints.ts` holds the list: walk, ride, pedal, drive, route, deliver, cargo, somebody jumped clear, losing your cool, phone, hands, run, trouble, camera, disc golf, gliding, gadgets, party.
+`logic/hints.ts` holds the list: walk, ride, pedal, drive, route, deliver, cargo, somebody jumped clear, losing your cool, phone, hands, run, camera, disc golf, gliding, gadgets, party.
 
-- Each shows once (twice if it was cut short), one at a time, and never over a scene, a menu, a card, a mission's own tip, the talking panel or during a party game. A new one waits until nobody is talking. Doing the thing first counts as knowing it, and so does a prompt that already names the key.
+- Each shows once (twice if it was cut short), one at a time, and never over a scene, a menu, a card, a mission's own tip or during a party game. A new one waits until nobody is talking. Doing the thing first counts as knowing it, and so does a prompt that already names the key.
 - The walking tip is only for people who stand still for five seconds. In the opening the bike is in front of the player, so most never see it.
 - To add one, write a line in `HINTS`: `when`, optionally `done` and `wait`, and the text. Keys are tokens such as `[F]`, `[Move]` and `[Look]`, so they become the player's own key, a gamepad button or a thumb icon. `pad` and `touch` give a different sentence.
 - The facts a hint can use are in `HintWorld`, filled by `teach()` in `core.ts`.
@@ -58,12 +57,12 @@ Each part stays hidden until its data exists. `ui.feed` takes a reader that is c
 - **Routes.** The newest visible blip with `route: true` gets the red route. With several drops of one job, it leads to the nearest. The player's own waypoint is gold and clears on arrival (24 m driving, 12 m walking).
 - **Choices.** `ui.choice` cannot be dismissed. It always resolves with an index.
 - **Menus.** `ui.menu` stays open after an item is used. Call `close()` or `refresh()` yourself.
-- **Cards.** If nobody calls `ui.big` within half a second of `busted`, `wasted` or `missionEnd`, a plain card appears.
+- **Cards.** If nobody calls `ui.big` within half a second of `wasted` or `missionEnd`, a plain card appears.
 - **Panels outside our root.** `<html>` carries `hud-touch` (thumbs own the bottom corners), `hud-short` (a phone on its side) and `hud-busy` (a phone, map or menu is open). The glider readout and the photo score card are placed with them, in `styles/hud.css`.
 - **Phone apps.** Gameplay's `gp-jobs` and `gp-garage` take the Jobs and Garage slots, and Deliveries hides then. Long pages of other systems appear a few rows per frame.
 - **Phone apps by id.** An app whose id matches a built-in one (`contacts`, `messages`, `jobs`, `deliveries`, `map`, `camera`, `radio`, `garage`, `multiplayer`, `stats`, `settings`) replaces it.
 - **Garage.** It lists `economy.owned` ids equal to a vehicle spec id, with or without a `vehicle:`, `car:` or `veh:` prefix.
-- **Sounds.** Played through `audio.play(id, { bus: 'ui' })`: `ui_move`, `ui_ok`, `ui_back`, `ui_open`, `ui_notify`, `ui_waypoint`, `ui_shutter`, `card_pass`, `card_fail`, `card_busted`, `card_wasted`. The audio system maps these to its own sounds.
+- **Sounds.** Played through `audio.play(id, { bus: 'ui' })`: `ui_move`, `ui_ok`, `ui_back`, `ui_open`, `ui_notify`, `ui_waypoint`, `ui_shutter`, `card_pass`, `card_fail`, `card_wasted`. The audio system maps these to its own sounds.
 - **Photos.** Each one taken in photo mode adds 1 to the `photos` stat.
 
 `logic/layers.ts` is the only code that should touch pointer lock, `input.blocked`, `player.lock('ui')` or menu pausing.
@@ -93,7 +92,7 @@ Save keys: `settings` (changed keys are in `keys`, hints in `hints`), `ui.messag
 
 - 112 Node tests in `tests/ui-*.test.ts`. `ui-first` plays the first mission with the real systems and checks which hint comes when, and that no note appears under a card. Typecheck and the production build pass.
 - Scripted play in headless Chromium: 93 checks across gamepad, touch, mouse and keyboard, and changed keys.
-- With the real systems, looked at on a phone size and a desktop size: flow, fragile cargo, trouble, talking, camera and album with a real photo, disc golf card, pranks, collections, jobs, garage, gliding, the balloon, two rooms, credits. See `ui/phone.jpg` and `ui/desktop.jpg`.
+- With the real systems, looked at on a phone size and a desktop size: flow, fragile cargo, camera and album with a real photo, disc golf card, pranks, collections, jobs, garage, gliding, the balloon, two rooms, credits. See `ui/phone.jpg` and `ui/desktop.jpg`.
 - Hide and seek between two tabs of one browser: found, joined, started, and the phone closes when it begins.
 
 ## An hour of play

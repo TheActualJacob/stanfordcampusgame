@@ -5,7 +5,7 @@ import { headless } from './harness'; import { BAD_NETWORK, WORLD, avatarOf, dri
 
 const random = rng(99), raw = (q: Peer, to: Peer, data: Uint8Array, reliable = true) => q.transport.send(to.transport.id, data, reliable);
 /** Everything about a game that a hostile peer must never be able to change. */
-const private_ = (q: Peer) => JSON.stringify([q.g.economy.cash, q.g.settings, q.g.player.char.look, q.g.player.char.kind, q.g.wanted.stars]);
+const private_ = (q: Peer) => JSON.stringify([q.g.economy.cash, q.g.settings, q.g.player.char.look, q.g.player.char.kind]);
 const spawnOp = (netId: string, o: { epoch?: number; avatar?: boolean; handle?: number; spec?: string } = {}) => {
   const w = new BitWriter().uint(Msg.Entities, 8), s = new BitWriter(); if (o.avatar) writeCharacter(s, { ...blankCharacter(), p: [-62, 5, -330] }); else writeVehicle(s, { ...blankVehicle(), p: [-62, 5, -320] });
   writeSpawn(w, o.handle ?? 900, netId, o.epoch ?? 0, o.avatar ? { kind: 'c', char: 'player', look: 'look1', name: '<b>x', avatar: true, veh: '', seat: 0 } : { kind: 'v', spec: o.spec ?? 'sedan', color: 1, role: 'traffic', locked: false, lights: 'auto' }, s.finish()); return w.finish();

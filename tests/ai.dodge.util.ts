@@ -40,7 +40,7 @@ export async function hunt(place: keyof typeof PLACES, where: Where, attempts: n
   t.run(14);
   await t.flush();
   const v = await seatPlayer(t, o.spec ?? 'sedan'), home = v.pos.clone(), hx = v.spec.size[0] / 2, hz = v.spec.size[2] / 2;
-  g.wanted.immune(1e9);
+  g.conduct.immune(1e9);
   let live = false;
   g.events.on('knocked', e => {
     if (!live) return;

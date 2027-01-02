@@ -14,7 +14,7 @@ export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 
 export class MissionEngine implements MissionsApi {
   readonly defs = new Map<string, ScriptDef>(); run: Run | null = null; private last: { def: ScriptDef; snap: Snapshot | null } | null = null; private busy = false; private offer = 0; private infoCache = new Map<string, MissionInfo>();
-  /** True while something else owns the screen: no starts, no retry offers. */ hold = false; /** Stops the running script's clock, e.g. while the player is being written up. */ paused = false; private back: { def: ScriptDef; snap: Snapshot | null } | null = null;
+  /** True while something else owns the screen: no starts, no retry offers. */ hold = false;
   constructor(private kit: Kit) {}
   private get g(): Game { return this.kit.g; }
   add(...defs: ScriptDef[]) { for (const d of defs) { if (this.defs.has(d.id)) throw new Error('duplicate script ' + d.id); this.defs.set(d.id, d); } }
@@ -36,8 +36,6 @@ export class MissionEngine implements MissionsApi {
   // ── running ──
   /** Restart the last failed script from its checkpoint (or from the top). */
   retry(fromStart = false) { const l = this.last; if (!l || this.run || this.busy || this.hold) return; void this.relaunch(l.def, fromStart ? null : l.snap); }
-  /** Run a short script in between, then offer the retry of whatever failed before it. */
-  detour(def: ScriptDef) { if (this.run) return; const back = this.last; this.offer = 0; this.launch(def, null); this.back = back; }
   get canRetry() { return !!this.last && !this.run && !this.busy; }
 
   private launch(def: ScriptDef, snap: Snapshot | null) {
@@ -55,7 +53,7 @@ export class MissionEngine implements MissionsApi {
     if (v.health < c.health) v.repair(); await m.seat(this.g.player.char, v, 0);
   }
   private async relaunch(def: ScriptDef, snap: Snapshot | null) {
-    this.busy = true; const { ui, player, wanted } = this.g; try { await ui.fade(1, 300); this.kit.litter.purge(); if (snap) await player.teleport(snap.x, snap.z, snap.heading); else { const p = def.at(); await player.teleport(p.x, p.z); } if (player.char) { player.char.health = 100; } wanted.clear(); } finally { this.busy = false; void ui.fade(0, 400); } if (this.g.state !== 'menu' && !this.run) this.launch(def, snap);
+    this.busy = true; const { ui, player } = this.g; try { await ui.fade(1, 300); this.kit.litter.purge(); if (snap) await player.teleport(snap.x, snap.z, snap.heading); else { const p = def.at(); await player.teleport(p.x, p.z); } if (player.char) { player.char.health = 100; } } finally { this.busy = false; void ui.fade(0, 400); } if (this.g.state !== 'menu' && !this.run) this.launch(def, snap);
   }
 
   private finish(run: Run, outcome: 'pass' | 'fail' | 'abort', reason = '') {
@@ -72,13 +70,13 @@ export class MissionEngine implements MissionsApi {
       // Offer a retry once the card has been read, unless it failed at once (which would only fail again).
       if (outcome === 'fail' && m.time > 2 && !def.unlisted) this.offer = 2.2;
     }
-    if (def.unlisted) { this.last = this.back; if (this.back) this.offer = 2.2; this.back = null; }
+    if (def.unlisted) this.last = null;
   }
   private async askRetry() {
     const l = this.last; if (!l || this.busy) return; this.busy = true; let i = -1; const opts = l.snap ? ['Retry from checkpoint', 'Start over', 'Leave it'] : ['Try again', 'Leave it'];
     try { i = await this.g.ui.choice(l.def.name, opts); } catch { i = opts.length - 1; } finally { this.busy = false; } if (this.last !== l) return; if (l.snap ? i === 0 : i === 0) this.retry(); else if (l.snap && i === 1) this.retry(true);
   }
-  update(dt: number) { if (!this.paused) this.run?.m.update(dt); if (this.offer > 0 && !this.hold && !this.run) { this.offer -= dt; if (this.offer <= 0) void this.askRetry(); } }
-  /** Fail whatever is running (written up, wiped out). */
+  update(dt: number) { this.run?.m.update(dt); if (this.offer > 0 && !this.hold && !this.run) { this.offer -= dt; if (this.offer <= 0) void this.askRetry(); } }
+  /** Fail whatever is running (wiped out). */
   failActive(reason: string) { const r = this.run; r?.m.halt(new Halt('fail', reason)); }
 }

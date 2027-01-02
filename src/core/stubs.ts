@@ -11,7 +11,7 @@ export function installStubs(g: T.Game) {
   g.player = { char: null as any, pos: g.focus, vehicle: null, lock: nop, unlock: nop, locked: false, camera: { mode: 'free', yaw: 0, pitch: 0, shot: nop }, respawn: nop, teleport: async (x, z) => { g.focus.set(x, g.map.height(x, z), z); } };
   g.interact = { add: () => nop };
   g.gadgets = { defs: [], owned: {}, current: 'fists', give: nop, select: nop, fireRemote: nop };
-  g.wanted = { stars: 0, heat: 0, state: 'none', evade: 0, bust: 0, report: nop, set: nop, clear: nop, immune: nop };
+  g.conduct = { report: nop, immune: nop };
   g.ai = { density: { traffic: 1, peds: 1 }, enabled: true, clearArea: nop, driveTo: () => ({ stop: nop }), walkTo: () => ({ stop: nop }), signal: () => 'green' };
   g.economy = { cash: 0, add(n) { this.cash += n; }, spend(n) { if (this.cash < n) return false; this.cash -= n; return true; }, owned: new Set(), own(id) { this.owned.add(id); }, stats: {}, stat(k, a = 0) { return (this.stats[k] = (this.stats[k] || 0) + a); } };
   g.missions = { list: () => [], active: null, start: nop, abort: nop, progress: 0 };

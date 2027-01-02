@@ -19,7 +19,7 @@ export class Gestures {
   /** Would this person like a high five right now? Friends always do. */
   willing(o: Character, c: Character): boolean {
     if (o.down || o.dead || o.vehicle || o.swimming || BUSY.test(o.action ?? '') || Math.hypot(o.vel.x, o.vel.z) > 2.4) return false; if (o.kind === 'remote' || o.kind === 'player') return true; if (this.g.time.now - (this.met.get(o) ?? -999) < HANDS.again) return false;
-    if (Math.abs(wrap(Math.atan2(c.pos.z - o.pos.z, c.pos.x - o.pos.x) - o.heading)) > 1.9) return false; if (o.kind === 'cop') return this.g.wanted.stars === 0 && hash(o) < .35; return hash(o) < .4 + (this.g.economy.goodwill ?? 50) / 100 * .5;
+    if (Math.abs(wrap(Math.atan2(c.pos.z - o.pos.z, c.pos.x - o.pos.x) - o.heading)) > 1.9) return false; if (o.kind === 'cop') return hash(o) < .35; return hash(o) < .4 + (this.g.economy.goodwill ?? 50) / 100 * .5;
   }
   private ahead(c: Character, yaw: number, r: number, cone: number, ok: (o: Character) => boolean): Character | null { let best: Character | null = null, s = 1e9; for (const o of this.g.characters.all) { if (o === c || Math.abs(o.pos.y - c.pos.y) > 1.1) continue; const dx = o.pos.x - c.pos.x, dz = o.pos.z - c.pos.z, d = Math.hypot(dx, dz); if (d > r) continue; const q = d + Math.abs(wrap(Math.atan2(dz, dx) - yaw)); if (q - d > cone || q >= s || !ok(o)) continue; s = q; best = o; } return best; }
   /** What is within reach. Looked up a few times a second. */

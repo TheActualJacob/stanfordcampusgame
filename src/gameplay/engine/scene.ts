@@ -142,7 +142,7 @@ export class Scene extends Script {
 
   /** Cutscene: letterbox, no HUD, no control, no crimes. Back/Backspace skips to the end. */
   async cutscene(play: () => Promise<void>): Promise<void> {
-    this.check(); const { ui, player, wanted } = this.g; this.talkId++; this.inScene = true; this.skipping = false; ui.letterbox(true); ui.hud(false); player.lock('gameplay:scene'); wanted.immune(6); if (!player.vehicle) player.char?.move(0, 0);
+    this.check(); const { ui, player, conduct } = this.g; this.talkId++; this.inScene = true; this.skipping = false; ui.letterbox(true); ui.hud(false); player.lock('gameplay:scene'); conduct.immune(6); if (!player.vehicle) player.char?.move(0, 0);
     const stop = this.every(() => { if (this.g.input.pressed('ui_back')) this.skipping = true; });
     try { await play(); } finally { stop(); if (this.inScene) this.endScene(); }
   }

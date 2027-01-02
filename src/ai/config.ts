@@ -84,8 +84,6 @@ export const GOODWILL = {
   step: 0.3, dive: 1.5, touch: 6, crossing: 1.5,
   /** Driving on a mall for people and bicycles: scares cost this much more, and every few seconds somebody tells you off. */
   mall: 1.5, toldOff: 0.4, every: [2.6, 4.5],
-  /** Above this, bystanders start to look the other way; at 100 this share of them does. */
-  liked: 55, forgiving: 0.8,
 } as const;
 
 /** The stream of bicycles between classes. */
@@ -100,91 +98,9 @@ export const CLASSES = {
   /** Metres riders keep to the right of the usual line where there is room. */ spread: [0, 0.8],
 } as const;
 
-/** Hiding in plain sight: how much is left of the officers' sight. */
-export const HIDING = {
-  bench: 0.12, shuttle: 0.1, tour: 0.2, crowd: 0.4, outfit: 0.3,
-  /** Out of sight for this long before it works, and ruined for this long after being spotted. */
-  unseen: 1.5, spoilt: 8,
-  /** Nobody hides in a crowd by running through it. */
-  stroll: 2.6,
-  crowdRadius: 5.5, crowdSize: 5,
-  /** The search runs cold faster meanwhile. */
-  calm: 1.4,
-} as const;
-export const TOURS = { max: 1, size: 7, every: 40, pace: 1.15, talk: [10, 18] as const, join: 4 } as const;
+export const TOURS = { max: 1, size: 7, every: 40, pace: 1.15, talk: [10, 18] as const } as const;
 /** Shuttles at their stops, seconds. */
 export const SHUTTLE = { dwell: 8, dwellForPlayer: 14, reach: 7 } as const;
-
-/** Heat added per crime at scale 1. Star thresholds are in WANTED.stars. */
-export const CRIME_HEAT = {
-  hitPed: 14, hitCop: 34, ramCop: 24, stealCar: 16, recklessDriving: 4, pathDriving: 4, assault: 12, propDamage: 3, trespass: 6, evade: 5, gadgetPed: 7, redLight: 3, wreckVehicle: 18,
-} as const;
-
-export const WANTED = {
-  /** Heat needed for 1..5 stars. */
-  stars: [12, 40, 85, 150, 240],
-  maxHeat: 300,
-  /** Seconds unseen in `search` before the heat is dropped, by star. */
-  evadeSeconds: [0, 11, 16, 23, 31, 40],
-  /** Seconds without line of sight before a pursuit turns into a search, by star. */
-  loseSight: [0, 2.2, 2.6, 3.2, 3.8, 4.5],
-  /** How far officers can see the player on foot and in a vehicle. */
-  seeFoot: 48,
-  seeVehicle: 85,
-  /** Multiplier once the player has swapped vehicle or changed from car to foot unseen. */
-  disguised: 0.3,
-  witnessRange: 42,
-  officerRange: 70,
-  /** Seconds a bystander needs on the phone before the report lands. */
-  callSeconds: [1.8, 3.4] as const,
-  /** Heat fades while not wanted. */
-  heatDecay: 0.6,
-  /** Seconds of being held to be busted, by star. */
-  bustSeconds: [0, 3.4, 3.1, 2.8, 2.5, 2.2],
-  bustReach: 2.8,
-  /** A vehicle slower than this can be approached and opened. */
-  bustVehicleSpeed: 2.2,
-} as const;
-
-/** Units on scene per star. `road` = roadblocks laid ahead of the player. */
-export const DISPATCH = [
-  { bikes: 0, carts: 0, cruisers: 0, road: 0, every: 9 },
-  { bikes: 2, carts: 0, cruisers: 0, road: 0, every: 6 },
-  { bikes: 1, carts: 2, cruisers: 0, road: 0, every: 5.5 },
-  { bikes: 1, carts: 1, cruisers: 2, road: 1, every: 4.5 },
-  { bikes: 0, carts: 1, cruisers: 4, road: 1, every: 4.2 },
-  { bikes: 0, carts: 2, cruisers: 5, road: 2, every: 3.4 },
-] as const;
-
-/**
- * During a search, whoever sees the wanted car hurry past phones in which way it went. So a busy road is no way out, a quiet side street
- * is. Another car, clothes, a hiding place, driving slowly and being liked all help.
- */
-export const TIPS = { /** slower cars go unnoticed, m/s */ speed: 8, range: 40, /** seconds between two */ every: [2.6, 4.2], /** share of the search that starts over */ back: 0.3, /** road classes where somebody pays attention: up to Tertiary */ busiest: 4 } as const;
-
-/** At one and two stars, once they have seen the player drive a car: nobody catches a car on an e-bike. */
-export const DISPATCH_CAR = { 1: { bikes: 1, carts: 0, cruisers: 1, road: 0, every: 6 }, 2: { bikes: 1, carts: 0, cruisers: 2, road: 0, every: 5.5 } } as const;
-
-export const POLICE = {
-  spawnMin: 75,
-  spawnMax: 165,
-  keep: 260,
-  /** Officers leave the vehicle inside this range of a slow or on-foot player. */
-  dismount: 13,
-  remount: 26,
-  runSpeed: [0, 5.0, 5.2, 5.5, 5.8, 6.0],
-  /** Share of the vehicle's top speed a pursuing driver will use, by star. */
-  pace: [0, 0.8, 0.85, 0.8, 0.88, 0.95],
-  /** Fastest they go after somebody, by star, m/s: enough for a car in normal traffic at first, for anybody later. */
-  maxPursuitSpeed: [0, 18, 23, 38, 38, 38],
-  /** After being hit by a gadget: how long, and at what share of their pace. */
-  gadgetSeconds: 4,
-  gadgetPace: 0.4,
-  /** Braking they count on when closing in from behind, m/s². They could do twice that. */
-  brake: 4.5,
-  /** Room they leave when driving next to somebody. */
-  berth: 1.1,
-} as const;
 
 /** What people do with each other and around the player (peds/social.ts). */
 export const SOCIAL = {

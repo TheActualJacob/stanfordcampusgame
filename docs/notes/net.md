@@ -53,7 +53,7 @@ Everything a player writes goes through `words.ts` on both ends: chat, names, ga
 | Relay delivery | together up to 3, then 2 teams | 4 to 6 legs along streets and paths | another vehicle per leg |
 | Photo bingo | everybody alone | anywhere | uses the camera's `photo` event; first full row wins |
 
-One party game runs at a time. Nobody is taken to one in the middle of a job, a chase or a talk with campus safety. `tests/net-exits.test.ts` leaves and calls off every game at ten different moments. The starter opens a lobby, others press interact (or `/join`), and it starts after 20 s or with "Start now". Late guests can join any time. Players are taken to the field and offered the way back afterwards. Nothing costs or pays money. Balloons and the camera are lent and returned.
+One party game runs at a time. Nobody is taken to one in the middle of a job. `tests/net-exits.test.ts` leaves and calls off every game at ten different moments. The starter opens a lobby, others press interact (or `/join`), and it starts after 20 s or with "Start now". Late guests can join any time. Players are taken to the field and offered the way back afterwards. Nothing costs or pays money. Balloons and the camera are lent and returned.
 
 How it is built (`src/net/games/`): `engine.ts` is the referee on the session host. Players report what happened, the host checks it against what it sees, applies `rules` and sends the difference. Everybody holds a full copy, so the next host carries on. Each game file has two parts: `Rules` for the host, and a `Play` for our own side. To add a game, write both and add it to `index.ts`, `PARTY` in `model.ts` and `PartyKind` in `api.ts`.
 

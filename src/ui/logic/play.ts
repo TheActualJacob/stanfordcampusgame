@@ -27,4 +27,4 @@ export function partyFromNet(net: Net, name: (id: string) => string, offered = f
 /** Are we in a party game that has begun? */
 export const inParty = (net: { games?: { all: ReadonlyMap<string, { kind: string; state: string; players: Record<string, unknown> }> }; selfId: string }) => { if (net.games) for (const g of net.games.all.values()) if (g.state === 'running' && Object.hasOwn(g.players, net.selfId) && !SIDE.test(g.kind)) return true; return false; };
 /** Why the player cannot take part in a party game right now, in net's own words. */
-export const notFree = (g: { missions: { active: unknown }; wanted: { stars: number } }) => (g.missions.active ? 'Finish your current job first.' : g.wanted.stars > 0 ? 'Shake off campus safety first.' : null);
+export const notFree = (g: { missions: { active: unknown } }) => (g.missions.active ? 'Finish your current job first.' : null);

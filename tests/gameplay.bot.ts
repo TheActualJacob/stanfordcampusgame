@@ -1,5 +1,5 @@
-/** GP_AI=1 runs every suite with the real traffic and campus safety from src/ai instead of the fake. */
-/** Test kit for gameplay: fake UI and campus safety, and a bot that plays any mission by following the engine's step hints. */
+/** GP_AI=1 runs every suite with the real traffic from src/ai. */
+/** Test kit for gameplay: fake UI, a stand-in for src/ai/conduct.ts, and a bot that plays any mission by following the engine's step hints. */
 import * as THREE from 'three'; import { headless, type Headless } from './harness';
 import ai from '../src/ai/index'; import vehicles from '../src/vehicles/index'; import characters from '../src/characters/index'; import player from '../src/player/index'; import gameplay, { type Gameplay } from '../src/gameplay/index';
 import { MASK } from '../src/core/mapdata'; import type { Blip, Game, MenuItem, SystemFactory, Vehicle } from '../src/core/types'; import { posOf } from '../src/gameplay/engine/scene'; import { dist, headingTo, type XZ } from '../src/gameplay/places';
@@ -14,13 +14,13 @@ const uiFactory = (f: FakeUi): SystemFactory => g => {
   }); return { id: 'ui' };
 };
 /** Stars that fade by themselves, quickly, unless the player stands still next to nobody. */
-const wantedFactory: SystemFactory = g => { let imm = 0; const w = g.wanted; Object.assign(w, { set(n: number) { const prev = w.stars; w.stars = n; if (n !== prev) g.events.emit('wanted', { stars: n, prev }); }, clear() { w.set(0); }, immune(s: number) { imm = s; }, report(crime: any, pos: any) { if (imm <= 0) g.events.emit('crime', { crime, pos, heat: 1 }); } }); return { id: 'wanted', update(dt) { imm -= dt; } }; };
+const conductFactory: SystemFactory = g => { let imm = 0; Object.assign(g.conduct, { immune(s: number) { imm = s; }, report(what: any, pos: any) { if (imm <= 0) g.events.emit('misdeed', { what, pos }); } }); return { id: 'conduct', update(dt) { imm -= dt; } }; };
 
 export interface Rig extends Headless { /** live prompts added by scripts */ prompts: Set<unknown>; ui: FakeUi; gp: Gameplay; /** run() that also lets promises settle between slices */ play(seconds: number, each?: () => boolean | void): Promise<number>; tp(p: XZ): void }
 export async function rig(o: { at?: [number, number, number?]; save?: any; systems?: SystemFactory[]; before?: (g: Game) => void } = {}): Promise<Rig> {
   const ui: FakeUi = { blips: new Map(), stats: new Map(), objective: null, objectives: [], big: [], notes: [], said: [], menus: [], asked: [], answer: () => 0, faded: 0, hudOn: true, boxed: false, apps: [] };
   const seed: SystemFactory = g => { if (o.save) g.save.set('gameplay', o.save); o.before?.(g); return { id: 'seed' }; };
-  const t = await headless([seed, vehicles, characters, player, wantedFactory, ...(process.env.GP_AI ? [ai] : []), uiFactory(ui), ...(o.systems ?? []), gameplay], { at: o.at ?? [585, 420] }), gp = (t.g.systems.get('gameplay') as any).gp as Gameplay, g = t.g;
+  const t = await headless([seed, vehicles, characters, player, conductFactory, ...(process.env.GP_AI ? [ai] : []), uiFactory(ui), ...(o.systems ?? []), gameplay], { at: o.at ?? [585, 420] }), gp = (t.g.systems.get('gameplay') as any).gp as Gameplay, g = t.g;
   const prompts = new Set<unknown>(), add = g.interact.add.bind(g.interact); g.interact.add = q => { const off = add(q); if (q.priority === 5) prompts.add(q); return () => { prompts.delete(q); off(); }; };
   const settle = () => new Promise<void>(r => setImmediate(r)), tp = (p: XZ) => { const v = g.player.vehicle, pos = new THREE.Vector3(p.x, g.map.height(p.x, p.z) + 0.15, p.z); if (v) { const e = g.map.nearestEdge(p.x, p.z, MASK.drive), a = !/bicycle|bike|scooter|skateboard|motorcycle/.test(v.spec.cls) && e && e.dist < 6 ? e.heading : v.heading; v.teleport(pos, a); v.vel.set(0, 0, 0); } else g.player.char.teleport(pos); g.focus.copy(pos); };
   return { ...t, prompts, ui, gp, tp, async play(s, each) { let n = 0; for (; n < s; n += 0.05) { t.run(0.05); await settle(); if (each?.()) break; } return n; } };
@@ -37,7 +37,7 @@ export function bot(t: Rig, o: { until?: () => boolean } = {}) {
     switch (h.kind) {
       case 'goto': case 'use': case 'photo': { const q = h.target && posOf(h.target); if (!q) return; if (dist(me, q) > Math.min(1.5, h.r * 0.5)) t.tp({ x: q.x + 0.6, z: q.z }); if (h.kind === 'photo') p.camera.yaw = headingTo(me, q); if (h.kind !== 'goto') { input.tap('interact'); cool = 0.1; } return; }
       case 'enterAny': { const v = g.vehicles.nearest(me, 80, q => !q.wrecked && h.ok(q)); return v ? board(v) : undefined; } case 'enter': return board(h.vehicle); case 'leave': return p.vehicle ? off() : undefined;
-      case 'heat': g.wanted.clear(); return; case 'chase': case 'follow': case 'protect': { const v = h.target as Vehicle, d = h.kind === 'chase' ? 7 : 12; if (dist(me, v.pos) > d + 3 || h.kind === 'chase') t.tp(nearby(v, d)); if (h.kind === 'protect') { for (const f of [...h.foes]) if (dist(f.v.pos, v.pos) < 30) h.spoil(f); } return; }
+      case 'chase': case 'follow': case 'protect': { const v = h.target as Vehicle, d = h.kind === 'chase' ? 7 : 12; if (dist(me, v.pos) > d + 3 || h.kind === 'chase') t.tp(nearby(v, d)); if (h.kind === 'protect') { for (const f of [...h.foes]) if (dist(f.v.pos, v.pos) < 30) h.spoil(f); } return; }
       case 'tail': { const v = h.target as Vehicle; if (Math.abs(dist(me, v.pos) - 45) > 14) t.tp(nearby(v, 45)); return; }
       case 'shake': { t.tp({ x: me.x > 0 ? me.x - 700 : me.x + 700, z: me.z }); cool = 5; return; } case 'race': { t.tp(h.course.gates[Math.min(h.next, h.course.gates.length - 1)]); cool = 0.1; return; }
     }

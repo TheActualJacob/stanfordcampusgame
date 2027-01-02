@@ -1,4 +1,4 @@
-/** Steps with somebody else in them: chase, tail, follow, protect, sneak, shake off, race. */
+/** Steps with somebody else in them: chase, tail, follow, protect, sneak, shake off, race. Nobody in them is ever campus safety. */
 import * as THREE from 'three';
 import { G } from '../../core/physics';
 import type { Character, Vehicle } from '../../core/types';
@@ -15,9 +15,9 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export class Mission extends Steps {
   private opponents: Set<unknown> | null = null;
-  /** In a race or a chase vehicles will touch. It pays nothing, and for a moment it brings no trouble either, so an accident cannot end the mission. */
+  /** In a race or a chase vehicles will touch. It pays nothing, and for a moment it costs no goodwill either. */
   private spar(...who: (Vehicle | Character | null)[]) {
-    if (!this.opponents) { const set = (this.opponents = new Set()); this.on('impact', e => { const a = e.a?.ref, b = e.b?.ref, me = (q: unknown) => !!q && (q === this.ride || q === this.g.player.char); if ((me(a) && set.has(b)) || (me(b) && set.has(a))) this.g.wanted.immune(1.5); }); }
+    if (!this.opponents) { const set = (this.opponents = new Set()); this.on('impact', e => { const a = e.a?.ref, b = e.b?.ref, me = (q: unknown) => !!q && (q === this.ride || q === this.g.player.char); if ((me(a) && set.has(b)) || (me(b) && set.has(a))) this.g.conduct.immune(1.5); }); }
     for (const w of who) if (w) this.opponents.add(w);
   }
   /** Closely spaced points along the roads through these stops, without dead-end detours, so whoever follows can read the route. */

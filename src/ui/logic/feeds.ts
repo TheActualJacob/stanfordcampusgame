@@ -37,14 +37,14 @@ export class SubtitleQueue {
   clear() { const all = [this.current, ...this.q]; this.current = null; this.q = []; for (const s of all) s?.done(); }
 }
 
-export type CardStyle = 'pass' | 'fail' | 'busted' | 'wasted' | 'info';
+export type CardStyle = 'pass' | 'fail' | 'wasted' | 'info';
 export interface Card { title: string; sub?: string; style: CardStyle; age: number; ms: number; id: number }
 export class CardQueue {
   current: Card | null = null; private q: Card[] = []; private ids = 1; private last: Partial<Record<CardStyle, number>> = {}; private now = 0;
   push(title: string, sub?: string, style: CardStyle = 'info') {
-    if ((style === 'busted' || style === 'wasted') && this.recent(style, 2.5)) { const c = this.current; if (c?.style === style && sub) { c.title = title; c.sub = sub; c.id = this.ids++; } return; }
+    if (style === 'wasted' && this.recent(style, 2.5)) { const c = this.current; if (c?.style === style && sub) { c.title = title; c.sub = sub; c.id = this.ids++; } return; }
     this.last[style] = this.now; const c: Card = { title, sub, style, age: 0, ms: style === 'info' ? 3200 : 4600, id: this.ids++ };
-    if (style === 'busted' || style === 'wasted') { this.q = []; this.current = c; } else if (this.current) { this.q.push(c); if (this.q.length > 3) this.q.shift(); } else this.current = c;
+    if (style === 'wasted') { this.q = []; this.current = c; } else if (this.current) { this.q.push(c); if (this.q.length > 3) this.q.shift(); } else this.current = c;
   }
   /** Was a card of this style shown in the last `s` seconds? */
   recent(style: CardStyle, s: number) { return this.now - (this.last[style] ?? -1e9) < s; }

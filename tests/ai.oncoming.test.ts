@@ -28,7 +28,6 @@ for (const spec of ['bicycle', 'scooter']) it(`the player rides 300 m against th
     g.events.on('vehicleExit', e => { if (e.char === g.player.char) fell = true; });
     const before = metres;
     await live(t, 75, () => {
-      if (g.wanted.stars) g.wanted.clear(); // whoever rides like this is soon asked to stop
       while (k < line.length - 1 && Math.hypot(line[k].x - v.pos.x, line[k].z - v.pos.z) < 3.2) k++;
       const c = Math.cos(v.heading), s = Math.sin(v.heading), off = Math.atan2(Math.sin(Math.atan2(line[k].z - v.pos.z, line[k].x - v.pos.x) - v.heading), Math.cos(Math.atan2(line[k].z - v.pos.z, line[k].x - v.pos.x) - v.heading));
       // slows down for bends like anybody else

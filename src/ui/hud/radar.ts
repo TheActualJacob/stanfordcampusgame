@@ -41,7 +41,6 @@ export class Radar {
     const L = Math.min(2, levelFor(k * D)), reach = ar.h * .72 / k; c.setTransform(m.a * D, m.b * D, m.c * D, m.d * D, m.e * D, m.f * D);
     this.tiles.paint(c, L, px - reach, pz - reach, px + reach, pz + reach, true);
     c.globalAlpha = 1;
-    if (core.search) { const s = core.search, pulse = .16 + .07 * Math.sin(this.flash * 4); c.beginPath(); c.arc(s.x, s.z, s.r, 0, 7); c.fillStyle = `rgb(224 168 58 / ${pulse})`; c.fill(); c.lineWidth = 1.5 / k; c.strokeStyle = 'rgb(224 168 58 / .75)'; c.stroke(); }
     this.route(core.wayRoute, ROUTE.way, k, u); this.route(core.jobRoute, ROUTE.job, k, u);
     c.restore(); c.setTransform(D, 0, 0, D, 0, 0); c.save(); c.clip(this.outline);
     if (inside) { c.fillStyle = 'rgb(20 14 11 / .55)'; c.fillRect(0, 0, ar.w, ar.h); }
@@ -60,7 +59,6 @@ export class Radar {
   private blips(mode: ColourMode, yaw: number, u: number) {
     const { g, core } = this, pal = PALETTES[mode], w = core.waypoint, P = this.held;
     for (const b of core.blips.all.values()) { if (b.hidden) continue; const far = Math.abs(b.pos.x - P.x) + Math.abs(b.pos.z - P.z) > 700; if (far && !b.edge && !b.route) continue; this.mark(b.pos.x, b.pos.z, !!(b.edge || b.route), 7.5 * u * (b.scale ?? 1), b.cat, colourOf(b, mode), b.icon, b.heading === undefined ? 0 : screenAngle(b.heading, yaw)); }
-    if (g.wanted.stars > 0) { const near = 260; for (const v of g.vehicles.all) if (v.role === 'police' && !v.wrecked && Math.hypot(v.pos.x - P.x, v.pos.z - P.z) < near) this.mark(v.pos.x, v.pos.z, true, 5 * u, 'police', pal.police, 'dot'); for (const o of g.characters.all) if (o.kind === 'cop' && !o.vehicle && !o.down && Math.hypot(o.pos.x - P.x, o.pos.z - P.z) < near) this.mark(o.pos.x, o.pos.z, false, 3.6 * u, 'police', pal.police, 'dot'); }
     if (g.net.active) for (const p of g.net.players.values()) if (p.id !== g.net.selfId && p.char) { const c = p.char, q = applyMat(this.m, c.pos.x, c.pos.z, this.pt), e = clampArch(this.ar, q.x, q.y, 8 * u, this.cl); drawArrow(this.c, e.x, e.y, 5.5 * u, screenAngle(c.heading, yaw), mode === 'standard' ? safeColour(p.color) : pal.people); }
     if (w) this.mark(w.x, w.z, true, 7.5 * u, 'target', mode === 'standard' ? ROUTE.way : pal.target, 'pin');
   }

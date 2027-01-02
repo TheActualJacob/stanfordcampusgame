@@ -40,7 +40,7 @@ The rules are in `docs/PLAY.md`. Gadgets make people wet, sticky, slippery or st
 | `build.ts`, `models.ts` | The models. Launchers use the toy colours at the top of `models.ts`, never black, grey or metal |
 
 - **A hit:** startled at once, a push that ends within a third of a metre, then cross or amused. A slip slides up to .7 m. A push never goes into a wall or off a ledge.
-- **Trouble:** hitting people still reports `gadgetPed` or `hitCop`. It pays nothing.
+- **Goodwill:** hitting people with a gadget costs goodwill (`economy/goodwill.ts`) and pays nothing.
 - **Friends:** each machine moves the people it simulates. A friend's splash wets you on your own screen.
 - **Belfry of Hoover Tower:** only the camera comes out up there.
 - **Quiet places:** `g.gadgets.current` reads `fists` inside `isQuiet`, whatever is carried is put down, and things in the air end at the edge. The chosen gadget comes back afterwards.

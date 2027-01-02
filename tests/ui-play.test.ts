@@ -16,7 +16,7 @@ describe('areas', () => {
 });
 
 describe('words', () => {
-  it('replaces whole old labels only', () => { expect([say('Busted'), say('WASTED'), say('Fists'), say('Glitter bomb'), say('Lockdown'), say('Mission passed'), say('Health inspectors on site')]).toEqual(['Written up', 'Wiped out', 'Hands', 'Glitter popper', 'Parking freeze', 'Mission passed', 'Health inspectors on site']); });
+  it('replaces whole old labels only', () => { expect([say('WASTED'), say('Fists'), say('Glitter bomb'), say('Lockdown'), say('Mission passed'), say('Health inspectors on site')]).toEqual(['Wiped out', 'Hands', 'Glitter popper', 'Parking freeze', 'Mission passed', 'Health inspectors on site']); });
   it('never lists people who were knocked over', () => { for (const k of ['scares', 'knockdowns', 'pedsHit', 'hitPed', 'punches', 'copsRammed', 'assaults', 'peopleDown']) expect([k, statName(k)]).toEqual([k, null]); expect([statName('carsStolen'), statName('nearMisses'), statName('driftPoints')]).toEqual(['Vehicles borrowed', 'Close calls with traffic', 'Drift points']); });
   it('no excluded word is left in what the UI writes', () => {
     const root = path.resolve(__dirname, '../src/ui'), files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = path.join(d, f); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(f) ? [p] : []; }), bad = /\b(guns?|weapons?|bombs?|ammo|kill\w*|attack\w*|shoot\w*|punch\w*|fists?|busted|wasted|arrest\w*|detained|knocked|dead|death|blood|wanted|stars?|health)\b/i, out: string[] = [];
@@ -53,8 +53,8 @@ describe('play feeds', () => {
 
 describe('the installed system', () => {
   it('works without any of the new parts, and shows them once they exist', async () => {
-    const h = await headless([ui]), { g } = h; let immune = 0, cleared = 0; h.run(1); g.wanted = { ...g.wanted, stars: 3, immune: () => { immune++; }, clear: () => { cleared++; g.wanted.stars = 0; } } as typeof g.wanted; h.run(1); expect([immune, cleared]).toEqual([0, 0]);
-    (g.settings as Record<string, unknown>).calm = true; g.events.emit('settings', { key: 'calm' }); h.run(1); expect(immune).toBeGreaterThan(1); expect(cleared).toBe(1); expect(readUi(g.settings).calm).toBe(true);
+    const h = await headless([ui]), { g } = h; h.run(1);
+    (g.settings as Record<string, unknown>).calm = true; g.events.emit('settings', { key: 'calm' }); h.run(1); expect(readUi(g.settings).calm).toBe(true);
     const off = g.ui.feed!('cargo', () => ({ name: 'Wedding cake', condition: .5 })); h.run(1); off(); h.run(1); g.events.emit('photo', { score: 70, subjects: [{ kind: 'bird', id: 'owl', name: 'Owl', score: 70 }], pos: g.player.pos }); expect((g.save.get('ui.album', null) as { best: Record<string, unknown> } | null)?.best.owl).toBeTruthy();
   });
 });

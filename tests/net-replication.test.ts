@@ -27,10 +27,10 @@ it('driving looks continuous: small error against the delayed truth, no jumps', 
 
 it('a late joiner gets the full state: cars, colours, passengers, damage, time and weather', async () => {
   const p = await party(2, { conditions: BAD_NETWORK }), [a, b] = p.peers, car = await drive(p, a, 'pickup'), parked = a.g.vehicles.spawn('ev', { x: -70, z: -345 }, .4, { role: 'parked', color: 0x123456 }); parked.damage(.4); car.siren = true; const ped = a.g.characters.spawn({ kind: 'ped', pos: { x: -58, z: -340 }, look: a.g.characters.looks[5].id });
-  await b.g.characters.board(b.g.player.char, twin(b, car) ?? (await p.run(1), twin(b, car)!), 1, { instant: true }); a.g.env.setTod(21.5); a.g.env.setWeather('fog', 0); a.g.wanted.stars = 3; await p.run(1.5);
+  await b.g.characters.board(b.g.player.char, twin(b, car) ?? (await p.run(1), twin(b, car)!), 1, { instant: true }); a.g.env.setTod(21.5); a.g.env.setWeather('fog', 0); await p.run(1.5);
   const c = await p.add('Late', [-64, -335, 0]); await p.run(2.5); const v = twin(c, car)!, w = twin(c, parked)!, who = [...c.g.characters.all].find(x => x.netId === ped.netId)!;
   expect(v.spec.id).toBe('pickup'); expect(v.siren).toBe(true); expect(avatarOf(c, a)!.vehicle).toBe(v); expect(v.occupants[1]).toBe(avatarOf(c, b)); expect(w.color).toBe(0x123456); expect(w.health).toBeCloseTo(.6, 1); expect(w.pos.distanceTo(parked.pos)).toBeLessThan(.06); expect(yaw(w.heading, parked.heading)).toBeLessThan(.02); expect(who.look).toBe(a.g.characters.looks[5].id); expect(who.kind).toBe('ped');
-  expect(c.g.env.weather).toBe('fog'); expect(Math.abs(c.g.env.tod - a.g.env.tod)).toBeLessThan(.06); expect(c.g.net.players.get(a.g.net.selfId)!.stars).toBe(3); for (const q of [b, c]) expect(Math.abs(q.g.net.now() - a.g.net.now())).toBeLessThan(.06); expect(problems(p)).toEqual([]);
+  expect(c.g.env.weather).toBe('fog'); expect(Math.abs(c.g.env.tod - a.g.env.tod)).toBeLessThan(.06); for (const q of [b, c]) expect(Math.abs(q.g.net.now() - a.g.net.now())).toBeLessThan(.06); expect(problems(p)).toEqual([]);
 });
 
 it('actions, horns, sirens, looks and passengers show on the other side', async () => {

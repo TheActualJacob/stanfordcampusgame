@@ -3,7 +3,7 @@ import { SOUNDS, rateOf } from '../sfx/catalogue';
 import type { JobRunner } from './jobs';
 
 /** Rendered first: what a player hears in the first seconds. */
-const FIRST = ['ui.', 'step.asphalt', 'step.concrete', 'step.grass', 'step.brick', 'car.', 'amb.', 'jump', 'land', 'crash.', 'hit.', 'horn.', 'tyre', 'star.', 'sting.', 'cash', 'siren.', 'voice.', 'bird.'];
+const FIRST = ['ui.', 'step.asphalt', 'step.concrete', 'step.grass', 'step.brick', 'car.', 'amb.', 'jump', 'land', 'crash.', 'hit.', 'horn.', 'tyre', 'sting.', 'cash', 'siren.', 'voice.', 'bird.'];
 
 /** Most bytes of unpacked sounds. Unpacking takes about a millisecond for ten seconds of sound. */
 const OPEN = 10e6;

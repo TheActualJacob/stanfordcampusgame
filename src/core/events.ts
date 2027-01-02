@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { Character, Vehicle, Weather, GameState, Crime } from './types';
+import type { Character, Vehicle, Weather, GameState, Misdeed } from './types';
 
 /** Typed event bus. Add new events here (additive). */
 export interface Events {
@@ -10,7 +10,7 @@ export interface Events {
   vehicleDamage: { vehicle: Vehicle; amount: number; pos?: THREE.Vector3; by?: unknown }; vehicleWrecked: { vehicle: Vehicle; by?: unknown };
   vehicleSpawn: Vehicle; vehicleRemove: Vehicle; characterSpawn: Character; characterRemove: Character;
   knocked: { char: Character; by?: Character | Vehicle | null; vel: THREE.Vector3 }; hurt: { char: Character; amount: number; by?: Character | Vehicle | null }; ko: { char: Character; by?: Character | Vehicle | null };
-  crime: { crime: Crime; pos: THREE.Vector3; heat: number }; wanted: { stars: number; prev: number }; busted: {}; wasted: { cause: string }; respawn: { x: number; z: number };
+  misdeed: { what: Misdeed; pos: THREE.Vector3 }; wasted: { cause: string }; respawn: { x: number; z: number };
   cash: { cash: number; delta: number; reason?: string };
   missionStart: { id: string; name: string }; missionEnd: { id: string; name: string; passed: boolean; reward?: number }; checkpoint: { index: number; total: number };
   gadgetFired: { id: string; from: THREE.Vector3; dir: THREE.Vector3; by: Character }; gadgetHit: { id: string; pos: THREE.Vector3; target?: any; by: Character };
@@ -20,7 +20,7 @@ export interface Events {
   chat: { from: string; name: string; text: string }; playerJoin: { id: string; name: string }; playerLeave: { id: string; name: string };
   settings: { key: string };
   /** Someone jumped clear of a vehicle (docs/PLAY.md). */ dodged: { char: Character; vehicle: Vehicle; /** metres at the closest point */ gap: number }; goodwill: { value: number; delta: number; reason?: string };
-  photo: { score: number; subjects: { kind: string; id: string; name: string; score: number }[]; pos: THREE.Vector3 }; /** a clean driving run ended */ flow: { vehicle: Vehicle; score: number; ended: 'banked' | 'crash' | 'scare' }; caught: { how: 'fine' | 'talk' | 'service' };
+  photo: { score: number; subjects: { kind: string; id: string; name: string; score: number }[]; pos: THREE.Vector3 }; /** a clean driving run ended */ flow: { vehicle: Vehicle; score: number; ended: 'banked' | 'crash' | 'scare' };
 }
 type Cb<T> = (e: T) => void;
 export class EventBus {

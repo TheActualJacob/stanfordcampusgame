@@ -9,4 +9,4 @@ export function doorOf(g: Game, site: string, out = 0.7): Door | null { const id
 /** Go through the door, or open the menu: at the counter inside, and wherever there is no room. */
 export function through(g: Game, site: string, menu: () => void) { const d = g.interiors.current ? null : doorOf(g, site); if (d) void g.interiors.enter(d.id); else menu(); }
 /** The label at a door that leads inside; nobody opens to somebody who is being chased. Undefined where there is no room. */
-export function doorLabel(g: Game, site: string): string | null | undefined { const d = doorOf(g, site); return d ? (g.wanted.state === 'pursuit' ? null : `Go in: ${d.name}`) : undefined; }
+export function doorLabel(g: Game, site: string): string | undefined { const d = doorOf(g, site); return d ? `Go in: ${d.name}` : undefined; }

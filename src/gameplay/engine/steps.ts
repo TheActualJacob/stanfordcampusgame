@@ -12,7 +12,7 @@ import { posOf, Scene, type Line, type Target } from './scene';
 
 export type By = 'any' | 'foot' | 'vehicle' | Vehicle;
 export interface GoOpts { r?: number; by?: By; /** must be nearly stopped */ stop?: boolean; label?: string; icon?: string; color?: string; /** leave the objective text alone */ quiet?: boolean }
-/** What to do instead of a chase in calm mode. */ export interface Calm { text: string; reason: string }
+/** A dash across campus: see `rush`. */ export interface Calm { text: string; reason: string }
 export interface Clock { left: number; readonly total: number; add(s: number): void; stop(): void }
 export interface Cargo { value: number; hit(n: number): void; stop(): void }
 export const clockText = (s: number) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -143,14 +143,12 @@ export class Steps extends Scene {
     const offs = [this.blip(t, { icon: 'camera', route: true, label: o.label }), this.every(() => pos.copy(this.g.player.pos)), this.prompt(pos, 6, () => (facing() ? 'Take the photo' : dist(this.me, posOf(t)) < r ? 'Point the camera at it' : null), () => { if (facing()) shot = true; }, 'any')];
     this.hint = { kind: 'photo', target: t, r }; await this.until(() => shot); this.sound('camera'); for (const f of offs) f();
   }
-  /** Calm mode is on: no trouble, and nobody comes after the player. */ get calm() { return !!(this.g.settings as { calm?: boolean }).calm; }
-  /** Calm mode's stand-in for a chase: be somewhere across campus in time. "PLACE" in the text becomes its name. */
+  /** Calm mode is on: nobody comes after the player. */ get calm() { return !!(this.g.settings as { calm?: boolean }).calm; }
+  /** Be somewhere across campus in time. "PLACE" in the text becomes its name. Calm mode does this instead of being followed. */
   async rush(o: Calm): Promise<void> {
     const far = (Object.keys(PLACES) as PlaceId[]).map(id => ({ id, d: Math.abs(dist(this.places.road(id), this.me) - 620) })).sort((a, b) => a.d - b.d)[0].id, to = this.places.road(far), c = this.clock(this.allow([to], 8, 45), o.reason);
     await this.goTo(to, o.text.replace('PLACE', PLACES[far].name.replace(/^The /, 'the ')), { r: 16 }); c.stop(); this.sound('checkpoint');
   }
-  /** Shake off campus safety. In calm mode it is a rush across campus instead, or nothing. */
-  async loseHeat(stars: number, text = 'Lose campus safety', calm: Calm | null = null): Promise<void> { if (this.calm) return calm ? this.rush(calm) : undefined; const w = this.g.wanted; if (stars > w.stars) w.set(stars); if (w.stars <= 0) return; this.objective(text); this.hint = { kind: 'heat' }; await this.until(() => w.stars <= 0); }
   /** Stay in it for a while. */
   async hold(seconds: number, text: string, each?: (left: number, dt: number) => void): Promise<void> { this.objective(text); const m = this.meter('hold', 'Hold on'); this.hint = { kind: 'hold', seconds }; let t = seconds; await this.until(dt => { t -= dt; each?.(t, dt); m.set(clockText(t), 1 - t / seconds); return t <= 0; }); m.done(); }
 }

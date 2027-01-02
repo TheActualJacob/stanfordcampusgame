@@ -6,7 +6,6 @@ import { Ambience } from './world/ambience';
 import { Bells } from './world/bells';
 import { FlowSound } from './world/flow';
 import { installReactions } from './world/reactions';
-import { SafetySounds } from './world/safety';
 import { Steps } from './world/steps';
 
 /** What this system offers beyond the shared contract. */
@@ -21,7 +20,7 @@ export class AudioSystem implements System {
   }
   init() { this.stage.bank?.prepareAll(); }
   start() {
-    this.vehicles = new VehicleSounds(this.g, this.stage); this.world = [new Ambience(this.g, this.stage), new Bells(this.g, this.stage), new Steps(this.g, this.stage), new SafetySounds(this.g, this.stage), new FlowSound(this.g, this.stage)]; this.off = installReactions(this.g, this.stage, (s, f) => this.timers.push({ at: this.g.time.now + s, f }));
+    this.vehicles = new VehicleSounds(this.g, this.stage); this.world = [new Ambience(this.g, this.stage), new Bells(this.g, this.stage), new Steps(this.g, this.stage), new FlowSound(this.g, this.stage)]; this.off = installReactions(this.g, this.stage, (s, f) => this.timers.push({ at: this.g.time.now + s, f }));
   }
   update(dt: number) {
     const now = this.g.time.now; for (let i = this.timers.length - 1; i >= 0; i--) if (this.timers[i].at <= now) { const [t] = this.timers.splice(i, 1); t.f(); }

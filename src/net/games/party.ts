@@ -21,7 +21,7 @@ export class Party {
   /** The game we take part in, open or running. */ get mine(): NetGame | undefined { const p = this.engine.party; return p?.players[this.c.selfId] ? p : undefined; }
 
   start(on: (cb: (g: NetGame, c: GameChange) => void) => () => void) {
-    const at = this.pos, { interact } = this.g; this.c.teamColor = id => TEAM[this.teamOf(id)]?.css ?? null; this.off = [this.g.events.on('busted', () => { this.askedAt = this.g.time.now; }), this.g.events.on('caught', () => { this.askedAt = -1e9; }), on((g, c) => { if (isParty(g.kind)) this.changed(g, c); }),
+    const at = this.pos, { interact } = this.g; this.c.teamColor = id => TEAM[this.teamOf(id)]?.css ?? null; this.off = [on((g, c) => { if (isParty(g.kind)) this.changed(g, c); }),
       // Follows the player, so it can be answered anywhere. Real prompts nearby come first.
       interact.add({ pos: at, r: 6, when: 'any', priority: -1, label: () => this.invitation(), use: () => { const p = this.engine.party; if (p) this.engine.request({ op: 'join', id: p.id }); } }),
       interact.add({ pos: at, r: 6, when: 'any', priority: -1, label: () => (this.back && !this.mine && !this.invitation() ? 'Go back to where you were' : null), use: () => this.goBack() })];
@@ -29,8 +29,7 @@ export class Party {
   stop() { this.end(); this.dress(); for (const f of this.off) f(); this.off = []; this.board.show(null); this.ended = null; this.back = null; }
 
   /** Why we cannot take part right now, or null. */
-  busy(): string | null { const { g } = this; return g.missions.active ? 'Finish your current job first.' : g.wanted.stars > 0 ? 'Shake off campus safety first.' : this.g.time.now < this.askedAt + 90 ? 'Talk to campus safety first.' : null; }
-  /** They have caught us and are waiting for an answer. (`player.locked` would not tell: menus and the phone lock the player too.) */ private askedAt = -1e9;
+  busy(): string | null { const { g } = this; return g.missions.active ? 'Finish your current job first.' : null; }
   private invitation(): string | null {
     const p = this.engine.party; if (!p || p.players[this.c.selfId] || this.busy()) return null; const now = this.engine.now; if (p.state === 'lobby') return `Join ${p.title.toLowerCase()}, starts in ${Math.max(0, Math.ceil(p.startAt - now))} s`; return now - p.startAt < INVITE ? `Join ${p.title.toLowerCase()}` : null;
   }
@@ -72,7 +71,7 @@ export class Party {
     const { g } = this, p = this.engine.party, now = this.engine.now; this.pos.copy(g.player.pos); if (this.back && now > this.back.until) this.back = null; this.sync();
     if (this.live) this.guard(() => this.live!.play.tick?.()); this.dress(); this.lobby = !!p && p.state === 'lobby' && !!p.players[this.c.selfId];
     if (this.lobby) { const n = Object.keys(p!.players).length; g.ui.stat('net-game', { label: `${p!.title}, ${n} ${n === 1 ? 'player' : 'players'}`, value: `${Math.max(0, Math.ceil(p!.startAt - now))} s` }); } else if (!this.live && this.shown) g.ui.stat('net-game', null); this.shown = this.lobby;
-    if (this.live?.mine) g.wanted.immune(2); // campus safety has better things to do
+    if (this.live?.mine) g.conduct.immune(2); // it is only a game
     if (this.ended && now > this.ended.until) this.ended = null; const show = this.ended?.g ?? (this.live?.mine && p?.phase === 'break' ? p : null); this.board.show(show && now > this.tableAt ? table(show, this.name, this.c.selfId) : null);
   }
   private shown = false;

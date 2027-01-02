@@ -11,7 +11,7 @@ export const TUNE = {
   /** Seconds allowed per metre of route, plus slack. */ patiencePerMetre: 0.15, patienceBase: 45,
   shuttleFare: 9, shuttlePerMetre: 0.016, taxiBase: 30, taxiPerMetre: 0.09,
   raceShare: { 1: 1, 2: 0.45, 3: 0.2 } as Record<number, number>, replayShare: 0.25,
-  wastedFee: { share: 0.05, max: 350 }, bustedFee: { share: 0.06, perStar: 35, max: 600 },
+  wastedFee: { share: 0.05, max: 350 },
   resale: 0.55, /** Seconds of play in one in-game day at the default clock, and how often a day's income is paid out. */ day: 2880, payoutsPerDay: 4,
 } as const;
 
@@ -36,7 +36,6 @@ export const shuttleFare = (dist: number, comfort: number) => Math.round((TUNE.s
 export function taxiFare(dist: number, mood: number, left: number, goodwill = 50) { const fare = Math.round(TUNE.taxiBase + dist * TUNE.taxiPerMetre); return { fare, tip: Math.round(fare * 0.7 * clamp(mood, 0, 1) * clamp(left * 1.4, 0, 1) * tipMult(goodwill)) }; }
 
 export const wastedFee = (cash: number) => Math.round(clamp(cash * TUNE.wastedFee.share, 0, TUNE.wastedFee.max));
-export const bustedFee = (cash: number, stars: number) => Math.round(clamp(cash * TUNE.bustedFee.share + TUNE.bustedFee.perStar * stars, 0, Math.min(cash, TUNE.bustedFee.max)));
 export const repairCost = (price: number, health: number) => Math.round(clamp(20 + (1 - clamp(health, 0, 1)) * Math.max(120, price * 0.05), 0, 2500));
 export const resaleValue = (price: number, health: number, upgradeSpend = 0) => Math.round((price * TUNE.resale + upgradeSpend * 0.3) * (0.5 + 0.5 * clamp(health, 0, 1)));
 

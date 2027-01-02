@@ -8,7 +8,7 @@ const LEVEL = 2.2;
 const CELL = 16, SIZE = 64, MASK = SIZE - 1;
 /**
  * Allocation-free spatial hash over every vehicle and every character on foot near the player. Rebuilt 30 times a second and
- * shared by traffic, pedestrians and police, so nobody walks the global sets.
+ * shared by traffic and pedestrians, so nobody walks the global sets.
  */
 export class Obstacles {
   readonly list: Body2[] = [];

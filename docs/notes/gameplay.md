@@ -21,7 +21,6 @@ Missions, side jobs, shops, homes, money and progression. Everything lives in `s
 | Daily jobs | `activities/daily.ts` | Three a day, picked from the date, so everybody gets the same ones |
 | Town | `town/` | Five homes and three ventures (`economy/property.ts`), mechanic, spray shop, clothes, gadgets, food, garage and valet |
 | Money | `economy/` | Pay formulas, fees, income, save-safe wallet |
-| Written up (`busted`) | `caught.ts`, `activities/service.ts` | Pay the fine, talk your way out (timing game), or a minute of community service. Emits `caught` |
 | Wiped out (`wasted`) | `respawn.ts` | A sit-down and a smoothie at the nearest calm place |
 | Places left alone | `peace.ts` | `isQuiet` plus memorials, cemeteries, places of worship, small children |
 | Goodwill | `economy/goodwill.ts` | 0 to 100 on `g.economy.goodwill`. Anybody may call `addGoodwill(amount, reason)` |
@@ -62,7 +61,7 @@ After each story mission a notice says what is new on the map, and during act 1 
 
 ## How it was tested
 
-- `tests/gameplay.*`: every mission and side job is run to a pass, and to a fail for each reason its script can fail. Each is also cancelled, written up and wiped out half way, and must leave nothing behind (vehicles, people, blips, locks).
+- `tests/gameplay.*`: every mission and side job is run to a pass, and to a fail for each reason its script can fail. Each is also cancelled and wiped out half way, and must leave nothing behind (vehicles, people, blips, locks).
 - Most of those runs use a bot that jumps from step to step. `tests/gameplay.driver.ts` is a second bot that never teleports: it only uses pedals, steering and buttons. `gameplay.driven.test.ts` runs a few missions with it. It turns back after a wrong turn and honks at couriers. It does not look out for traffic.
 - `GP_NOISE=80 npx vitest run tests/gameplay.driven.test.ts -t noisy` drives s07 80 times with up to 5% random steering. None fail; before the bot learned to turn back it was 32 of 80. In the same test without traffic, s03, s08, s10, s12, s13 and the lake trial never failed either, and s11 failed 7 of 48 ("They boxed you in").
 - `GP_AI=1 npx vitest run tests/gameplay.act1` puts the real `src/ai` traffic into the test world.
@@ -90,7 +89,6 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 | What behaviour is worth, and what liking buys | `GOODWILL` in `economy/goodwill.ts` | Tips x0.5 to x1.5, waves from 70, free coffee a day from 75 |
 | Flow points, multiplier, pay | `FLOW` in `activities/flow.ts` | $1 per 12 points, at most $400 a run |
 | Loads: friction, rims, pieces; when soup spills | `LOADS`, `SPILL` in `engine/load.ts` | |
-| Talking your way out | `TALK` in `caught.ts` | Two of three; harder with each recent try |
 | Mission clocks | `m.clock(...)` in the scripts | `m.allow(stops, pace, slack)` works it out from the real route |
 
 `simulateCurve` in `economy/model.ts` estimates how money grows. Half the time spent on side work gives: story done after about 7 hours, everything bought after about 14.2 hours, $226,000 earned in total. It assumes one story mission every half hour. This is a model, not a playtest.
@@ -99,7 +97,7 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 
 - Start markers keep at least 8 m from each other and from every spot the story uses, so two prompts never compete.
 - Homes and shops hide their prompt while a mission is waiting for the button next to them.
-- **Calm mode** (`g.settings.calm`): no trouble starts and nobody comes after the player. Escapes become a rush to a place across campus, the ice cream escort has no couriers but melts, faster while the truck waits, and people the player has to catch up with drive gently and cannot get away. `m.calm` and `m.rush()` in `engine/steps.ts`.
+- **Calm mode** (`g.settings.calm`): nobody comes after the player. Shaking off couriers becomes a rush to a place across campus, the ice cream escort has no couriers but melts, faster while the truck waits, and people the player has to catch up with drive gently and cannot get away. `m.calm` and `m.rush()` in `engine/steps.ts`.
 - Drivers in missions ask `g.ai` first. If the vehicle has not moved after 2.5 s, a small built-in path follower takes over, so no mission can hang on a jammed car or on the AI stub.
 - A stolen vehicle sells for scrap value, at most $220. Otherwise theft would beat every job.
 - Being knocked out by another player costs nothing and keeps the mission (asked for in the net notes).
@@ -108,12 +106,11 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - Races drop parts of a route that go up a street and straight back down, so nobody meets the field head-on.
 - In the ice cream escort (s07) Dot slows down once the player is 100 m behind, and more past 150 m. The mission fails after 25 s beyond 300 m. Before this the truck never waited and the limit was 14 s beyond 240 m, so one corner missed by 9 s failed 5 of 21 runs, and the countdown could not be beaten from further back. Now none of 21 fail, and the mistake costs ice cream instead. Driving off for good still fails.
 - When couriers hunt the player (s11, s12), one of them close by counts half towards being boxed in, so it takes 8 s instead of 4, and a hint says to back out.
-- **Contact never pays** (docs/PLAY.md). Chases are won by staying close, the escort by honking. Bumping, gadgets and knocked-over riders do nothing for the player, and chased cars do not break. Touching a mission opponent still brings no trouble for 1.5 s, so an accident cannot end a mission.
-- Trouble no longer raises delivery pay, and people who jump aside do not count as near misses here. The AI still sends `nearMiss` for them (`src/ai/peds/people.ts`); it should not.
+- **Contact never pays** (docs/PLAY.md). Chases are won by staying close, the escort by honking. Bumping, gadgets and knocked-over riders do nothing for the player, and chased cars do not break. Touching a mission opponent costs no goodwill for 1.5 s.
+- People who jump aside do not count as near misses here. The AI still sends `nearMiss` for them (`src/ai/peds/people.ts`); it should not.
 - **Goodwill for other systems.** The AI can let witnesses look away when `g.economy.goodwill` is high, and let shortcuts open. Gameplay does neither: witnesses and gates are not its own. People wave or shake their heads at the player on foot (`wave`, `annoyed`).
 - Cargo uses collision bit 256, which nobody else uses. It touches its tray, the ground and buildings, never a vehicle, so it cannot disturb the driving. It stands in `spec.load`; racks that are too small get a board on top, and vehicles without a load area carry it on the roof. In the two closed vans nothing falls out, but it can still tip over. Things hold still until the felt push exceeds 60% of their friction (`GRIP`): without that, the physics engine lets a stack creep about a millimetre a second, and the length of the trip decided the result. Measured with the driving bot: gentle driving is gold on cart, pickup and van, harder driving costs a box or a cake tier.
 - One jump alone no longer pays; it counts towards flow.
-- Talking works while a mission runs: its clock stands still, and it goes on if the story is good. Fine and service end the mission, with the usual retry.
 - `src/core/quiet.ts` covers three places. Gameplay also stays away from memorial stones, cemeteries, places of worship and the contemplative garden near Lagunita. The other systems may want the same list: it is `playful()` in `peace.ts`.
 - Chased drivers slow down with time, so every chase ends within about three minutes if the player keeps up.
 - `enter` takes the nearest vehicle. When that is not the one a mission wants, a second button names the right one.
@@ -131,7 +128,7 @@ On this branch alone, with the baseline cars, the driving bot failed s01, s02, s
 - *The leaves.* Fen's cart takes you in, and both officers stay outside with Fen for 45 s.
 - *Quietly.* Crouch, use what stands in the yard, set off the alarm of the brown car or press every button on the vending machine.
 
-Being noticed brings two stars, never an end. In calm mode it brings nothing.
+Being noticed is never an end and nobody follows: Officer Pell lets the cart go, but the form has to be stamped across campus before the desk closes (`m.rush`).
 
 `Watch` in `engine/stealth.ts` is the general part: `new Watch(m, { guards, talk, onFull, reason? })`. A guard has several rounds and picks the next one, pauses and looks about, meets the other one to talk (and then sees only what is within 5 m), goes to noises (`noise(at, r)`; horns, gadgets and knocked-over props make them too) and turns when somebody runs within 8 m. All numbers are in `STEALTH`.
 
@@ -233,8 +230,8 @@ No changes to `src/core`, `package.json`, `index.html` or `src/style.css`. No ne
 
 Things this relies on from others:
 
-- Events: `airtime`, `drift`, `nearMiss`, `impact`, `gadgetHit`, `knocked`, `ko`, `busted`, `wasted`. Stunt scoring earns nothing until the vehicles system sends the first three.
-- Prop kind `barrier`, screen grades `busted` and `wasted` (internal names only).
+- Events: `airtime`, `drift`, `nearMiss`, `impact`, `gadgetHit`, `knocked`, `ko`, `wasted`. Stunt scoring earns nothing until the vehicles system sends the first three.
+- Prop kind `barrier`, screen grade `wasted` (internal name only).
 - Sounds: `notify`, `checkpoint`, `countdown`, `go`, `deliver`, `pickup`, `order`, `door`, `camera`, `gate`, `bells`, `purchase`, `collect`, `splash`, `missionPassed`, `missionFailed`. The audio branch has them.
 - Blip icons: mission, job, race, delivery, activity, objective, vehicle, target, friend, enemy, guard, racer, gate, finish, search, camera, bus, person, pickup, drop, home, venture, bike, mechanic, clothes, gadget, food, fountain. In the ui branch, `enemy`, `guard`, `gate`, `finish`, `drop` and `venture` have no rule and land under "Places"; colours still show.
 - Notice icons: cash, note, stunt, daily, acorn, photo, save, sleep, paint, upgrade, map.
@@ -243,7 +240,6 @@ Things this relies on from others:
 
 - **How any of it looks.** No GPU here. This branch and the full merge were both booted in a software renderer: they start, mission 1 begins, and there are no errors. The opening conversation was looked at in still frames, on the merge, and is framed properly. The other scenes, markers and movement need a look on a real screen.
 - **How hard it feels to a person.** The bots do not get lost, distracted or impatient. The clocks and gold times are a starting point.
-- **Real wanted level and campus safety.** Missions that raise heat were tested with a fake. Only s07 was driven with the real one.
 - **Real network play.** Shared races were tested with two worlds joined by a fake connection.
 - **Playing for hours.** The longest single run was about 18 minutes of game time.
 - **A whole round of disc golf.** Rounds were played with a stand-in; with the real discs only the start of the course was tried, by a bot that throws badly. Par follows the lengths in the player notes.

@@ -36,7 +36,7 @@ Getting in and out of vehicles, small vehicles, and how people behave around the
 | `ai/peds/people.ts` | Hooks for `social`; most people near the player and walking his way; a new count at once after a jump; tours start 50 m away, only when nine more people fit, and nobody is taken out of the middle of one |
 | `ai/peds/ped.ts` | `social`, `after`; `rejoin` only takes paths that can be reached without a wall between (`pathNear`) |
 | `ai/peds/walker.ts` | Oncoming people keep right from 5 m away |
-| `ai/police/crimes.ts` | Taking a parked scooter, e-bike or board is no theft; a bicycle counts half |
+| `ai/conduct.ts` | Taking a parked scooter, e-bike or board is no theft |
 | `vehicles/index.ts` | `swing()` leaves doors alone that a person has just used (`doorAt`) |
 | `vehicles/vehicle.ts` | `doorAt`, `riseFrom()`, and `standUp()` is drawn as a swing upright (`lift`) |
 | `vehicles/contract.ts` | `standUp`, `riseFrom` |
@@ -46,7 +46,7 @@ Getting in and out of vehicles, small vehicles, and how people behave around the
 
 The skateboard's `sprint` of 2.82 s is a narrow choice: below about 2.8 the 4 m drop in `vehicles.terrain.test.ts` stops it dead at one spot on a terrain grid line, above about 2.85 the sprint test fails. The cause of the first is not found.
 
-`tests/ai.people.test.ts`: the check for people inside walls no longer counts arcades, where a path runs through the footprint of a building, nor people who follow a guide or a friend. `tests/ai.hiding.test.ts`: the tour now starts outside the Quad, because its gates are solid walls without the landmarks system.
+`tests/ai.people.test.ts`: the check for people inside walls no longer counts arcades, where a path runs through the footprint of a building, nor people who follow a guide or a friend.
 
 ## Tests
 
@@ -56,7 +56,6 @@ The skateboard's `sprint` of 2.82 s is a narrow choice: below about 2.8 the 4 m 
 
 Any change to the order of random numbers can turn these. Compare several seeds before you look for a cause.
 
-- `ai.officers`, "boxes a car in": over six seeds, a cruiser stayed close in 2 runs before this work and in none now. Pursuit rarely catches a car at 13 m/s.
 - `ai.dodge-*`: 1 contact in 154 attempts with the AI as its owner left it, 0 in 161 with this work.
 
 ## Known gaps

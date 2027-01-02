@@ -1,6 +1,6 @@
 # Farm Run
 
-Open-world campus chaos on a real map of Stanford, in the browser. Drive, deliver, flee campus safety, and (optionally) bring friends.
+Open-world campus chaos on a real map of Stanford, in the browser. Drive, deliver, explore, and (optionally) bring friends.
 Unofficial fan project, not affiliated with or endorsed by Stanford University.
 
 **Status: early foundation.** The real map data, engine core and system contracts are in place; the game systems are being built on top.

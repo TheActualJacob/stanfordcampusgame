@@ -53,7 +53,7 @@ export class Regulars {
   private write() { const r = this.pick(); if (!r) { this.wait = 30; return; } this.d.next = r.id; this.d.turn[r.id] = Math.max(0, ...Object.values(this.d.turn)) + 1; this.kit.state.touch(); this.kit.mail.post(r.beats[this.count(r.id)].ask, { icon: 'chat', title: r.name }); }
 
   update(dt: number) {
-    this.scene.update(dt); this.sky(); if ((this.t += dt) < 0.5) return; const step = this.t; this.t = 0; const { g, state } = this.kit, free = !this.engine.run && !this.engine.hold && !this.kit.mail.party && !g.wanted.stars && !g.player.locked && this.kit.titleT <= 0;
+    this.scene.update(dt); this.sky(); if ((this.t += dt) < 0.5) return; const step = this.t; this.t = 0; const { g, state } = this.kit, free = !this.engine.run && !this.engine.hold && !this.kit.mail.party && !g.player.locked && this.kit.titleT <= 0;
     for (const r of REGULARS) if (r.from && state.d.done[r.from] && !this.known(r.id)) this.meet(r.id, true);
     if (free && this.d.known.length && !this.now && (this.wait -= step) <= 0) { this.write(); this.wait = CALLING.again; }
     this.around();

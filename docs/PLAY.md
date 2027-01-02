@@ -5,24 +5,22 @@ Farm Run is an open-world campus driving and delivery game. The fun comes from s
 ## Rules for everything in the game
 
 1. **People cannot be run over.** They see cars coming and jump clear. If a car still touches someone, they tumble to the side, never under the wheels, get up within two seconds, dust themselves off and complain. No blood, no limp bodies, no screams of pain, no sirens for injuries.
-2. **Hitting people never pays.** It costs goodwill and tips, and brings trouble. There are no counters, medals or missions for it.
+2. **Hitting people never pays.** It costs goodwill and tips. There are no counters, medals or missions for it.
 3. **No fighting.** Empty hands wave, high-five, knock on doors, pick things up and throw them. No punching or kicking of people, by anyone.
 4. **Gadgets are toys.** Bright colours, wet, sticky or silly results. No word on screen like gun, weapon, bomb, ammo, kill, attack, shoot or target practice on people. Say refill, splash, launch.
 5. **Cars break down, they do not blow up.** Steam, a popped bonnet, a stuck horn, a wheel rolling away. No fireballs. Small flames only from an engine with nobody near it, and foam puts them out.
-6. **Campus safety are people doing their job,** a bit tired and mostly right. You outrun, outwit or talk to them. You never defeat them, and slowing them down with gadgets raises trouble and pays nothing.
+6. **Nobody runs from campus safety** (since January 2027). There is no wanted level, no chase and no being caught, in the open world or in a job. Officers are people in the story, a bit tired and mostly right: you talk to them, help them or do their paperwork. Chases and being followed happen only with a bike thief, a rival or couriers on motorbikes.
 7. **Quiet places:** Memorial Church, the Stanford Mausoleum, the Angel of Grief and their immediate surroundings (`src/core/quiet.ts`). No missions, races, gadgets, collectables, jokes or props to knock over. Gadgets put themselves away there. Buildings can never be damaged anywhere.
 8. **Nobody jumps from a building.** No launching, climbing over a railing or stepping off a tower, roof edge, bridge or window as something the game offers or rewards. The deck of Hoover Tower is enclosed, as in reality. Flights start from hills and from the hot-air balloon. Roofs that can be reached have an easy way down.
 9. **No real-world scares:** no lockdowns, evacuations, bomb threats, weapons rumours, stalking, drugs, or real staff, students and student groups. Officers never draw anything.
 10. **Names:** no university logos, seals, mascots or slogans. The place line in the HUD shows the area of campus ("The Oval", "West Campus", "Escondido Village"), not the university's name.
 
-Code may keep internal names (`wanted`, `busted`, `wasted`, `fists`, `hurt`). Only what players see and hear has to change.
+Code may keep internal names (`wasted`, `fists`, `hurt`). Only what players see and hear has to change.
 
 ## New words on screen
 
 | Before | Now |
 |---|---|
-| Wanted stars | Trouble: five clipboards |
-| Busted | Written up |
 | Wasted | Wiped out |
 | Health | Cool (it runs out, you sit down for a minute) |
 | Fists | Hands |
@@ -34,15 +32,11 @@ Code may keep internal names (`wanted`, `busted`, `wasted`, `fists`, `hurt`). On
 
 ## What makes it more fun than fighting
 
-**Goodwill.** One number from 0 to 100, shown as a small sun. It rises when you deliver cleanly, stop for people at crossings, return lost things, tidy up and help strangers. It falls when people have to jump. High goodwill brings bigger tips, shortcuts opened for you, free coffee, people waving, and bystanders who do not report you. Low goodwill means small tips and quick complaints.
+**Goodwill.** One number from 0 to 100, shown as a small sun. It rises when you deliver cleanly, stop for people at crossings, return lost things, tidy up and help strangers. It falls when people have to jump. High goodwill brings bigger tips, shortcuts opened for you, free coffee and people waving. Low goodwill means small tips and quick complaints. Taking somebody's car, speeding, running red lights and driving where people walk cost goodwill, and that is all they cost.
 
 **Flow.** Driving well is a score: drifts, jumps, slipstreams, threading through cones, clean junctions, long runs without touching anything. Near misses count with cars and objects only, never with people. A crash or a scared pedestrian ends the run.
 
 **Fragile cargo.** Soup without lids, a wedding cake, a tower of boxes, a nervous goldfish, forty balloons that want to fly away. Cargo has real physics on the back of the vehicle, and what arrives decides the pay.
-
-**Talking your way out.** When campus safety catches you: pay the fine, tell a story (a short timing game that gets harder each time), or do a minute of community service, such as sorting recycling, picking up scooters or watering a flower bed. Service raises goodwill.
-
-**Hiding in plain sight.** Sit on a bench with a book, join a tour group, step onto a shuttle, change your outfit, walk through an arcade with a crowd. Each lowers the chance of being recognised.
 
 ## New things to do
 
@@ -81,5 +75,5 @@ All additions in `src/core/types.ts` and `src/core/events.ts` are optional, so e
 - `Character.dodge?(dir, how)`: jump clear, `'step'` or `'dive'`. Traffic and pedestrians call it about a second before a car would reach them. Without it, fall back to `move()`.
 - New actions: `dive`, `tumble`, `highfive`, `annoyed`, `photo`, `study`, `carry`, `glide`, `kite`, `bow`, `shrug`.
 - `g.economy.goodwill?` (0 to 100) and `g.economy.addGoodwill?(amount, reason)`. Everybody may call it, gameplay owns the rules.
-- Events: `dodged`, `photo`, `goodwill`, `flow`, `caught`.
+- Events: `dodged`, `photo`, `goodwill`, `flow`, `misdeed`.
 - `isQuiet(x, z)` in `src/core/quiet.ts`: true near the quiet places.

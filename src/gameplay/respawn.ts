@@ -39,7 +39,7 @@ export class Respawn {
     const at = REST.map(id => places.foot(id)).sort((a, b) => dist(a, g.player.pos) - dist(b, g.player.pos))[0]; s.own(() => { g.player.unlock('gameplay:respawn'); g.env.setGrade(null); if (solo) g.time.scale = 1; void g.ui.fade(0, 500); this.engine.hold = false; this.seq = null; });
     void (async () => {
       g.player.lock('gameplay:respawn'); g.env.setGrade('wasted'); if (solo) g.time.scale = 0.35; g.ui.big('Wiped out', WHY[n % WHY.length], 'wasted'); await s.wait(solo ? 0.9 : 2.4); if (solo) g.time.scale = 1;
-      void g.ui.fade(1, 500); await s.wait(0.7); g.wanted.clear(); g.wanted.immune(10); g.player.respawn({ x: at.x, z: at.z, heading: at.heading + Math.PI }); let t = 0; await s.until(dt => (t += dt) > 3 || (t > 0.3 && dist(g.player.pos, at) < 12)); this.revive(); void g.ui.fade(0, 500); g.player.char?.play('sit', { hold: true }); await s.wait(1.2); g.player.char?.stopAction();
+      void g.ui.fade(1, 500); await s.wait(0.7); g.conduct.immune(10); g.player.respawn({ x: at.x, z: at.z, heading: at.heading + Math.PI }); let t = 0; await s.until(dt => (t += dt) > 3 || (t > 0.3 && dist(g.player.pos, at) < 12)); this.revive(); void g.ui.fade(0, 500); g.player.char?.play('sit', { hold: true }); await s.wait(1.2); g.player.char?.stopAction();
       if (fee > 0 && eco.spend(fee, 'Smoothie')) g.ui.notify(`A smoothie and a sit-down: ${money(fee)}. ${AFTER[n % AFTER.length]}`, { icon: 'cash' }); else g.ui.notify('A sit-down on the house. You looked like you needed it', { icon: 'cash' });
       state.commit();
     })().catch(() => {}).finally(() => s.close());
